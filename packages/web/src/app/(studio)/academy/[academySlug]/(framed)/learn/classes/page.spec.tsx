@@ -17,7 +17,7 @@ beforeEach(() => {
   reads.classes.mockReset().mockResolvedValue({ classes: [] }); reads.drafts.mockReset().mockResolvedValue({ drafts: [] });
 });
 it('keeps classes when the independent draft read fails', async () => {
-  reads.drafts.mockRejectedValue(new Error('unavailable'));
+  reads.drafts.mockRejectedValue(new ApiError('unavailable', 503, [], 'STUDENT_SESSION_UNAVAILABLE'));
   const html = renderToStaticMarkup(await Page({ params: Promise.resolve({ academySlug: 'academy' }) }));
   expect(html).toContain('Loaded classes'); expect(html).toContain('Drafts unavailable');
 });

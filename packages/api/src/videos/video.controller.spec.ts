@@ -28,8 +28,6 @@ function fixture(get: (...args: unknown[]) => Promise<globalThis.Response>) {
     {
       verifyAccessToken: vi.fn().mockResolvedValue({ authUserId: "learner" }),
     } as never,
-    {} as never,
-    { isStudentAnywhere: vi.fn().mockResolvedValue(false) } as never,
     { assert: vi.fn() } as never,
   );
   const run = () =>

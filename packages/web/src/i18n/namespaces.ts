@@ -235,13 +235,7 @@ export const contentImportNamespaces = [
   'errors',
 ] as const;
 
-/**
- * The student inactivity countdown, mounted by the academy layout.
- *
- * Its own list, and a very small one: it is the only copy every authenticated
- * student page needs regardless of what they are doing, and folding it into a
- * larger namespace would make a warning banner cost a teacher's analytics copy.
- */
+/** The return link for students signed out by an older client. */
 export const sessionNamespaces = ["session"] as const;
 
 /**

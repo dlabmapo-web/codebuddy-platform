@@ -126,7 +126,9 @@ async function expectMirror(page: Page, value: number) {
 }
 
 test('six live students keep the same monitoring connections through idle and active token renewals', async ({ browser }, info) => {
-  test.setTimeout(600_000);
+  const realIdle = process.env.COVE_E2E_REAL_IDLE === '1';
+  const minute = 60_000;
+  test.setTimeout((realIdle ? 45 : 10) * minute);
   const owner = await openAccount(browser, 'lab_head', 'Class manager');
   const parent = owner.profile.id;
   const tutor = await openAccount(browser, 'tutor', 'Assigned teacher', parent, 200, 300);
@@ -298,6 +300,63 @@ test('six live students keep the same monitoring connections through idle and ac
   await input.fill('95000');
   await input.press('Enter');
   await expect(teacher.getByTestId('mirrored-terminal').locator('span').filter({ hasText: /^95001\s*$/ })).toHaveCount(1);
+  const fixtureResponse = await first.page.request.get(provider + '/fixtures/' + first.profile.id);
+  expect(fixtureResponse.ok()).toBe(true);
+  expect((await fixtureResponse.json()).studentLeaseCount).toBe(0);
+  const idleSince = Date.now();
+  const beforeIdleTeacher = continuity(teacherEvents);
+  const beforeIdleStudent = continuity(studentEvents);
+  for (const minutes of [16, 31]) {
+    if (realIdle) {
+      await first.page.waitForTimeout(Math.max(0, idleSince + minutes * minute - Date.now()));
+    } else {
+      // A clock jump also skips the transport's heartbeat deadline. Only the
+      // wall-clock run can assert continuity of individual WebSocket connections.
+      await Promise.all([teacher, first.page].map(page => page.clock.setFixedTime(idleSince + minutes * minute)));
+      await first.page.waitForTimeout(1_200);
+    }
+    console.log('Idle sign-out check at %d %s minutes.', minutes, realIdle ? 'elapsed' : 'simulated');
+    await expect(first.page.getByRole('button', { name: 'Continue session' })).toHaveCount(0);
+    await expect(teacher.getByTestId('observation-connection')).toHaveText('Live');
+  }
+  await typeCode(first.page, 'print(96001)');
+  await expect.poll(() => visibleCode(teacher)).toBe('print(96001)');
+  const lines = await first.page.locator('.monaco-editor .view-lines').first().boundingBox();
+  expect(lines).not.toBeNull();
+  const pointer = teacher.locator('[data-testid="peer-pointer"][data-peer-surface="editor"]').first();
+  let movement = 0;
+  await expect.poll(async () => {
+    await first.page.mouse.move(lines!.x + 45 + (++movement % 2), lines!.y + Math.min(12, lines!.height / 3));
+    return pointer.isVisible();
+  }, { intervals: [150], timeout: 15_000 }).toBe(true);
+  await run(first.page, '96001');
+  await expectMirror(teacher, 96001);
+  const token = (await browserSession(first.page)).access_token;
+  await expect.poll(async () => {
+    const saved = await first.page.request.post(rpc + '/learn/getExerciseWorkspace', {
+      headers: { Authorization: 'Bearer ' + token },
+      data: { json: { academyId: scope.id, classId, materialId } },
+    });
+    expect(saved.ok()).toBe(true);
+    return (await saved.json()).json.draft?.code;
+  }).toBe('print(96001)');
+  if (realIdle) {
+    expect(continuity(teacherEvents)).toEqual(beforeIdleTeacher);
+    expect(continuity(studentEvents)).toEqual(beforeIdleStudent);
+  }
+  console.log('After the idle pause the teacher saw the new code, mouse pointer and Python output.');
   expect(studentEvents.documents).toBe(studentDocs);
   expect(teacherEvents.documents).toBe(teacherDocs);
+
+  if (realIdle) {
+    await Promise.all(students.map(async ({ page }, i) => {
+      await typeCode(page, 'print(' + (97001 + i) + ')');
+      await run(page, String(97001 + i));
+    }));
+    for (const [i, returning] of students.entries()) {
+      if (i > 0) await select(returning.membership);
+      await expectMirror(teacher, 97001 + i);
+    }
+    console.log('All six returning students edited and ran code. The teacher saw all six results.');
+  }
 });

@@ -1,6 +1,4 @@
 import { replaceExerciseSolutions } from "../src/content/exercise-solutions.js";
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { config } from 'dotenv';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from '../src/generated/prisma/client.js';
@@ -19,24 +17,6 @@ const courseId = 'ee040000-0000-4000-8000-000000000001';
 const moduleId = 'ee040000-0000-4000-8000-000000000010';
 const lectureId = 'ee040000-0000-4000-8000-000000000020';
 try {
-  // Restored browser sessions need a lease in this local Redis too. Use the
-  // same authenticated begin endpoint as sign-in; do not disable inactivity.
-  if (process.env.E2E_AUTH_STATE_DIR) {
-    const apiUrl = new URL(process.env.E2E_API_URL ?? 'http://localhost:4000/api/rpc');
-    if (!['localhost', '127.0.0.1'].includes(apiUrl.hostname)) throw new Error('Local API required');
-    const state = JSON.parse(readFileSync(join(process.env.E2E_AUTH_STATE_DIR, 'student@cove.test.json'), 'utf8')) as { cookies: { name: string; value: string }[] };
-    let raw = decodeURIComponent(state.cookies.filter(c => /^sb-.+-auth-token(?:\.\d+)?$/.test(c.name))
-      .sort((a,b) => Number(/\.(\d+)$/.exec(a.name)?.[1] ?? 0) - Number(/\.(\d+)$/.exec(b.name)?.[1] ?? 0))
-      .map(c => c.value).join(''));
-    if (raw.startsWith('base64-')) raw = Buffer.from(raw.slice(7), 'base64url').toString('utf8');
-    const { access_token } = JSON.parse(raw) as { access_token: string };
-    const response = await fetch(`${apiUrl.href}/studentSession/begin`, { method: 'POST',
-      headers: { Authorization: `Bearer ${access_token}`, 'Content-Type': 'application/json',
-        ...(process.env.BFF_SHARED_SECRET ? { 'X-Cove-Bff-Secret': process.env.BFF_SHARED_SECRET } : {}) },
-      body: JSON.stringify({ json: {} }),
-    });
-    if (!response.ok) throw new Error(`Could not begin local test session: HTTP ${response.status}`);
-  }
   const mode = process.argv[2] ?? 'seed';
   if (!['seed', 'samples-on', 'samples-off'].includes(mode)) throw new Error('Unknown fixture action');
   await prisma.academyFeatureFlag.upsert({

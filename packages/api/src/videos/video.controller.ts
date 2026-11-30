@@ -24,8 +24,6 @@ import {
   videoReportQuerySchema,
 } from "@cove/shared";
 import { SupabaseAuthService } from "../auth/supabase-auth.service.js";
-import { StudentSessionService } from "../auth/student-session.service.js";
-import { AcademyAccessService } from "../authorization/academy-access.service.js";
 import { RateLimitService } from "../academies/rate-limit.service.js";
 import { VideoService } from "./video.service.js";
 import { VideoStorage } from "./video-storage.js";
@@ -54,15 +52,11 @@ export class VideoController {
     private readonly videos: VideoService,
     private readonly storage: VideoStorage,
     private readonly auth: SupabaseAuthService,
-    private readonly sessions: StudentSessionService,
-    private readonly access: AcademyAccessService,
     private readonly limits: RateLimitService,
   ) {}
   private async identify(header?: string, media = false) {
     if (!header?.startsWith("Bearer ")) throw new UnauthorizedException();
     const identity = await this.auth.verifyAccessToken(header.slice(7));
-    if (await this.access.isStudentAnywhere(identity.authUserId))
-      await this.sessions.requireActive(identity);
     this.limits.assert(
       `video:${media ? "media" : "control"}:${identity.authUserId}`,
       media ? 600 : 120,

@@ -56,7 +56,7 @@ describe('SSO academy entry', () => {
     const response = await complete('/academy/dlab-mapo', role);
     expect(response.headers.get('location')).toBe(`https://cove.test/academy/dlab-mapo${suffix}`);
     expect(mocks.signOut).not.toHaveBeenCalled();
-    expect(mocks.begin).toHaveBeenCalledTimes(role === 'STUDENT' ? 1 : 0);
+    expect(mocks.begin).not.toHaveBeenCalled();
   });
 
   it('preserves an explicit course deep link', async () => {

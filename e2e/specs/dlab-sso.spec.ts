@@ -97,7 +97,7 @@ for (const [osRole, role] of [['student', 'STUDENT'], ['instructor', 'TEAM_LEAD'
     await expect(page.getByRole('heading', { name: entry[role].heading, level: 1, exact: true })).toBeVisible();
     await page.screenshot({ path: test.info().outputPath('dashboard.png'), animations: 'disabled', timeout: 15_000 });
     const first = await (await request.get(fixtureOrigin + '/fixtures/' + value.id, { maxRetries: 2 })).json();
-    expect(first.studentLeaseCount).toBe(role === 'STUDENT' ? 1 : 0);
+    expect(first.studentLeaseCount).toBe(0);
     expect(first.platformRole).toBe('USER'); expect(first.memberships).toHaveLength(1); expect(first.memberships[0].role).toBe(role);
     const expectedRoles = role === 'MANAGER' ? ['MANAGER', 'TEAM_LEAD', 'TEACHER'] : role === 'TEAM_LEAD' ? ['TEAM_LEAD', 'TEACHER'] : [role];
     expect(first.memberships[0].roles.sort()).toEqual(expectedRoles.sort());

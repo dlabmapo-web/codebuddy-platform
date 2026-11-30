@@ -46,7 +46,7 @@ describe('social login callback', () => {
     const response = await GET(new NextRequest('https://internal.test/auth/callback?code=test'));
     expect(response.headers.get('location')).toBe('https://cove.test/academy/test');
     expect(mocks.signOut).not.toHaveBeenCalled();
-    expect(mocks.begin).toHaveBeenCalledOnce();
+    expect(mocks.begin).not.toHaveBeenCalled();
     expect(mocks.complete).toHaveBeenCalledWith({});
     expect(mocks.exchange).toHaveBeenCalledWith('test');
   });

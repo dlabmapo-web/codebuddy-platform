@@ -398,25 +398,6 @@ NestFactory.create = async (...args) => {
     data: { contentRevision: { increment: 1 } },
   });
   return loopbackApplication(app, async () => {
-    const cookie = auth.student.cookies.find(
-      (c) => c.name === "sb-127-auth-token",
-    );
-    const token = JSON.parse(
-      Buffer.from(cookie.value.slice(7), "base64url").toString(),
-    ).access_token;
-    const begin = await fetch(
-      "http://127.0.0.1:4342/api/rpc/studentSession/begin",
-      {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: "Bearer " + token,
-          "X-Cove-Bff-Secret": process.env.BFF_SHARED_SECRET,
-        },
-        body: JSON.stringify({ json: {} }),
-      },
-    );
-    if (!begin.ok) throw Error("Student lease failed: " + (await begin.text()));
     await writeFile(
       resolve(directory, "browser.json"),
       JSON.stringify({ ids, slug, auth, copyId, explanationId, exerciseId }),

@@ -27,8 +27,6 @@ import {
   manualReviewSchema,
 } from "@cove/shared";
 import { SupabaseAuthService } from "../auth/supabase-auth.service.js";
-import { StudentSessionService } from "../auth/student-session.service.js";
-import { AcademyAccessService } from "../authorization/academy-access.service.js";
 import { RateLimitService } from "../academies/rate-limit.service.js";
 import { ManualService } from "./manual.service.js";
 function parse<T>(schema: z.ZodType<T>, value: unknown): T {
@@ -44,16 +42,12 @@ export class ManualController {
   constructor(
     private readonly service: ManualService,
     private readonly auth: SupabaseAuthService,
-    private readonly sessions: StudentSessionService,
-    private readonly access: AcademyAccessService,
     private readonly limits: RateLimitService,
     private readonly reviewExecution: ReviewExecutionService,
   ) {}
   private async identify(header?: string) {
     if (!header?.startsWith("Bearer ")) throw new UnauthorizedException();
     const identity = await this.auth.verifyAccessToken(header.slice(7));
-    if (await this.access.isStudentAnywhere(identity.authUserId))
-      await this.sessions.requireActive(identity);
     this.limits.assert(`manual:${identity.authUserId}`, 120, 60000);
     return identity;
   }

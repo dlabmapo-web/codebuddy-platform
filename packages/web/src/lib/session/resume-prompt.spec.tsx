@@ -8,7 +8,7 @@ vi.mock('next/navigation', () => ({ usePathname: () => route.pathname }));
 vi.mock('next/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props} /> }));
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 import { ResumePrompt } from './resume-prompt';
-import { INACTIVITY_RETURN_KEY } from './inactivity';
+import { SESSION_RETURN_KEY } from './resume-path';
 
 let root: Root;
 let host: HTMLDivElement;
@@ -20,7 +20,7 @@ beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   route.pathname = '/academy/test';
   window.sessionStorage.clear();
-  window.sessionStorage.setItem(INACTIVITY_RETURN_KEY, target);
+  window.sessionStorage.setItem(SESSION_RETURN_KEY, target);
   host = document.createElement('div');
   document.body.append(host);
   root = createRoot(host);
@@ -34,7 +34,7 @@ describe('post-login return prompt', () => {
   it('offers the saved page once, including under Strict Mode', async () => {
     await render();
     expect(host.querySelector('a')?.getAttribute('href')).toBe(target);
-    expect(window.sessionStorage.getItem(INACTIVITY_RETURN_KEY)).toBeNull();
+    expect(window.sessionStorage.getItem(SESSION_RETURN_KEY)).toBeNull();
     await act(async () => root.unmount());
     root = createRoot(host);
     await render();
@@ -60,7 +60,7 @@ describe('post-login return prompt', () => {
     expect(host.querySelector('a')).toBeNull();
   });
   it('rejects an external return path', async () => {
-    window.sessionStorage.setItem(INACTIVITY_RETURN_KEY, '/\\example.com');
+    window.sessionStorage.setItem(SESSION_RETURN_KEY, '/\\example.com');
     await render();
     expect(host.querySelector('a')).toBeNull();
   });

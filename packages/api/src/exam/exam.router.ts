@@ -7,19 +7,19 @@ export function createExamRouter(os: ORPCImplementer, deps: ORPCDeps) {
   const staff = deps.examStaffService;
   return {
     serverTime: os.exam.serverTime.use(access.authenticated).handler(() => student.serverTime()),
-    studentTest: os.exam.studentTest.use(access.studentAuthenticated)
+    studentTest: os.exam.studentTest.use(access.authenticated)
       .handler(({ context, input }) => student.studentTest(context.identity, input)),
-    start: os.exam.start.use(access.studentAuthenticated)
+    start: os.exam.start.use(access.authenticated)
       .handler(({ context, input }) => student.start(context.identity, input, { requestId: requestId(context.req) })),
-    attempt: os.exam.attempt.use(access.studentAuthenticated)
+    attempt: os.exam.attempt.use(access.authenticated)
       .handler(({ context, input }) => student.attempt(context.identity, input)),
-    item: os.exam.item.use(access.studentAuthenticated)
+    item: os.exam.item.use(access.authenticated)
       .handler(({ context, input }) => student.item(context.identity, input)),
-    submit: os.exam.submit.use(access.studentAuthenticated)
+    submit: os.exam.submit.use(access.authenticated)
       .handler(({ context, input }) => student.submit(context.identity, input)),
-    recordRun: os.exam.recordRun.use(access.studentAuthenticated)
+    recordRun: os.exam.recordRun.use(access.authenticated)
       .handler(({ context, input }) => student.recordRun(context.identity, input)),
-    end: os.exam.end.use(access.studentAuthenticated)
+    end: os.exam.end.use(access.authenticated)
       .handler(({ context, input }) => student.end(context.identity, input, { requestId: requestId(context.req) })),
 
     staffTest: os.exam.staffTest.use(access.authenticated)

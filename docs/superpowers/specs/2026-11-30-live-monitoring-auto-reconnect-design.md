@@ -50,3 +50,9 @@ Use isolated local SSO, disposable PostgreSQL and Redis, independent browser con
 | Repeated signals, navigation, and access loss | In focused lifecycle tests, combine typing, clicks, online events, and renewal during one pending attempt. Assert a single in-flight handshake per socket. Switch students during sync and deliver the old reply. Sign out, revoke a watch, or dispose the pool while retrying. Verify stale callbacks cannot reopen a retired watch or publish into another draft. |
 
 Run the existing network recovery, student-switching, and terminal mirror coverage alongside the new tests. Record the actual browser recovery times and test results when implementing the change.
+
+## Students returning after a long pause
+
+Students can leave a problem open for longer than 30 minutes and resume typing and running code under their existing login. Remove the inactivity warning, automatic sign-out and Redis deadline checks across student pages. An authorized teacher watching a connected student continues to see edits, the shared mouse pointer and output. Normal token validation, membership checks, explicit sign-out and learning-time accounting continue to apply.
+
+Deploy the API before the web client. During rollout, older clients can request a deadline using the previous authenticated API. The response must satisfy their existing date format without creating a Redis entry or imposing a new classroom timeout. An old tab that already holds an earlier deadline can still reach it before contacting the updated API. Opening the updated web app removes that timer. Verify a pause past the former cutoff with signed-in student and teacher browsers and an authenticated coursework read.

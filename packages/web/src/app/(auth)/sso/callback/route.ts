@@ -30,7 +30,6 @@ export async function GET(request: NextRequest) {
     if (!destination) throw new Error('Invalid destination');
     if (adminDestination && activated.requiresStudentSession) throw new Error('Invalid admin session');
     const client = createServerORPCClient(data.session.access_token);
-    if (activated.requiresStudentSession) await client.studentSession.begin({});
     const account = await client.auth.me({});
     const target = account.user.memberships.find(m => {
       const root = routes.academy(m.academy.slug);

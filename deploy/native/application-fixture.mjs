@@ -133,9 +133,6 @@ try {
                             const cookie = storageState.cookies.find(value => value.name === 'sb-127-auth-token');
                             const session = JSON.parse(Buffer.from(cookie.value.slice(7), 'base64url'));
                             const client = createNextApiClient(session.access_token);
-                            // Match real sign-in completion: authenticated cookies alone do
-                            // not create the mandatory server-side student inactivity lease.
-                            await client.studentSession.begin({});
                             await client.learn.getMaterialType({ academyId: ids.academy, materialId });
                             nextStudents.push({ id: person.id, url: nextOrigin + '/academy/nf-' + ids.academy + '/learn/exercises/' + materialId + '?classId=' + ids.class, storageState });
                         }

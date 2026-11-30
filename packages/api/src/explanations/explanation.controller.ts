@@ -3,8 +3,6 @@ import { explanationReadSchema, explanationTargetSchema, saveExplanationSchema }
 import { z } from "zod";
 import { AppException } from "../common/app-exception.js";
 import { SupabaseAuthService } from "../auth/supabase-auth.service.js";
-import { StudentSessionService } from "../auth/student-session.service.js";
-import { AcademyAccessService } from "../authorization/academy-access.service.js";
 import { RateLimitService } from "../academies/rate-limit.service.js";
 import { ExplanationService } from "./explanation.service.js";
 @Catch(AppException)
@@ -23,11 +21,10 @@ const mutationSchema = explanationTargetSchema.extend({ materialId: z.uuid(), is
 @UseFilters(ExplanationExceptionFilter)
 export class ExplanationController {
   constructor(private readonly service: ExplanationService, private readonly auth: SupabaseAuthService,
-    private readonly sessions: StudentSessionService, private readonly access: AcademyAccessService, private readonly limits: RateLimitService) {}
+    private readonly limits: RateLimitService) {}
   private async identify(header?: string) {
     if (!header?.startsWith("Bearer ")) throw new AppException("AUTHENTICATION_REQUIRED", 401);
     const identity = await this.auth.verifyAccessToken(header.slice(7).trim());
-    if (await this.access.isStudentAnywhere(identity.authUserId)) await this.sessions.requireActive(identity);
     this.limits.assert(`explanation:${identity.authUserId}`, 120, 60_000);
     return identity;
   }

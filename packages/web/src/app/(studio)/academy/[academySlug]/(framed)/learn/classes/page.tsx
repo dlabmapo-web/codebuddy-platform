@@ -1,5 +1,5 @@
 import { requireAcademyRoute } from '@/lib/academy-route';
-import { toApiError } from '@/lib/api-errors';
+import { isSessionEnded } from '@/lib/session/expired-session';
 import { logoutAction } from '@/app/(auth)/actions';
 
 import { getServerTranslation } from '@/i18n/server/get-server-translation';
@@ -31,7 +31,7 @@ export default async function LearnClassesPage({
   const classes = classRead.status === 'fulfilled' ? classRead.value.classes : null;
   const drafts = draftRead.status === 'fulfilled' ? draftRead.value.drafts : null;
   const sessionEnded = [classRead, draftRead].some(read => read.status === 'rejected' &&
-    ['STUDENT_SESSION_EXPIRED', 'STUDENT_SESSION_UNAVAILABLE'].includes(toApiError(read.reason).code ?? ''));
+    isSessionEnded(read.reason));
 
   return (
     <StudioPage

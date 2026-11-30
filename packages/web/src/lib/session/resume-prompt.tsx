@@ -6,7 +6,7 @@ import { usePathname } from 'next/navigation';
 import * as React from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { INACTIVITY_RETURN_KEY, safeReturnPath } from './inactivity';
+import { SESSION_RETURN_KEY, safeReturnPath } from './resume-path';
 
 /**
  * The way back to the page an automatic sign-out interrupted.
@@ -35,10 +35,10 @@ export function ResumePrompt() {
   React.useEffect(() => {
     let stored: string | null = null;
     try {
-      stored = window.sessionStorage.getItem(INACTIVITY_RETURN_KEY);
+      stored = window.sessionStorage.getItem(SESSION_RETURN_KEY);
       // Consumed on read, so a student who dismisses it — or who simply
       // navigates away — is not offered the same page again on every load.
-      window.sessionStorage.removeItem(INACTIVITY_RETURN_KEY);
+      window.sessionStorage.removeItem(SESSION_RETURN_KEY);
     } catch {
       return;
     }

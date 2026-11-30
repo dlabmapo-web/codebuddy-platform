@@ -93,15 +93,6 @@ await db.material.create({ data: { id: ids.MULTI, lectureId: ids.lectureCpp, tit
 await db.$disconnect();
 const provider = nextAuthFixture(studio);
 const auth = Object.fromEntries(Object.entries(identities).map(([role, user]) => [role, provider.storageState(user, providerOrigin)]));
-async function beginStudent(state) {
-  const cookie = state.cookies.find(c => c.name === 'sb-127-auth-token');
-  const session = JSON.parse(Buffer.from(cookie.value.slice(7), 'base64url').toString());
-  const begin = await fetch('http://127.0.0.1:4317/api/rpc/studentSession/begin', {
-    method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + session.access_token, 'X-Cove-Bff-Secret': process.env.BFF_SHARED_SECRET },
-    body: JSON.stringify({ json: {} }), signal: AbortSignal.timeout(10_000),
-  });
-  if (!begin.ok) throw Error('Synthetic student sign-in could not create its inactivity lease: ' + await begin.text());
-}
 async function handlePlayground(request, response, url) {
   if (!playground || request.method !== 'GET' || !['/', '/playground/login'].includes(url.pathname)) return false;
   if (request.headers.host !== '127.0.0.1:4327' || (url.pathname === '/playground/login' && request.headers['sec-fetch-site'] === 'cross-site')) {
@@ -125,7 +116,6 @@ async function handlePlayground(request, response, url) {
   const role = url.searchParams.get('role');
   if (!['student', 'teacher', 'manager'].includes(role)) { response.writeHead(400).end('Choose a local role'); return true; }
   const state = provider.storageState(identities[role], providerOrigin);
-  if (role === 'student') await beginStudent(state);
   response.setHeader('Set-Cookie', state.cookies.map(cookie => `${cookie.name}=${cookie.value}; Path=/; SameSite=Lax; Max-Age=3600`));
   const problem = ['C', 'CPP', 'CPP10', 'MULTI'].includes(url.searchParams.get('problem')) ? url.searchParams.get('problem') : 'C';
   const target = role === 'student' ? `/academy/${slug}/learn/exercises/${ids[problem]}?classId=${ids.class}`
@@ -165,7 +155,6 @@ SampleCheckService.prototype.get = async function (...args) {
   return view;
 };
 NestFactory.create = async (...args) => loopbackApplication(await create(...args), async () => {
-  await beginStudent(auth.student);
   await writeFile(resolve(directory, 'browser.json'), JSON.stringify({ ids, slug, sources, auth }), { mode: 0o600 });
   apiReady = true;
   console.log('Local C/C++ acceptance API ready');

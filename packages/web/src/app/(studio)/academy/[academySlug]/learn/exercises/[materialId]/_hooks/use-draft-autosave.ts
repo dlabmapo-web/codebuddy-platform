@@ -6,7 +6,6 @@ import * as React from 'react';
 
 import { orpc } from '@/lib/orpc';
 import { coerceToBundle } from '@/lib/workspace/file-bundle';
-import { registerDraftFlush } from '@/lib/session/draft-flush';
 
 import {
   isPageLeaving,
@@ -460,16 +459,6 @@ export function useDraftAutosave({
   );
 
   const flushNow = React.useCallback(() => flush('submit'), [flush]);
-
-  /**
-   * §9.3 — an automatic sign-out saves the draft before it ends the session.
-   *
-   * Registered rather than called from the guard directly: the guard lives in
-   * the academy layout and has no way to reach an editor several routes below
-   * it, and the registration lasting exactly as long as this hook is mounted
-   * means an unmounted editor can never be asked to save.
-   */
-  React.useEffect(() => registerDraftFlush(flushNow), [flushNow]);
 
   /** The buffer last handed to a beacon, so one departure sends it once. */
   const beaconedRef = React.useRef<{ key: string; code: string } | null>(null);

@@ -1,4 +1,3 @@
-import { AppException } from "../common/app-exception.js";
 import { randomUUID } from "node:crypto";
 
 import { Logger, Optional } from "@nestjs/common";
@@ -59,7 +58,6 @@ import type { z } from "zod";
 
 import type { SupabaseIdentity } from "../auth/auth.types.js";
 import { SupabaseAuthService } from "../auth/supabase-auth.service.js";
-import { StudentSessionService } from "../auth/student-session.service.js";
 import { PrismaService } from "../database/prisma.service.js";
 import { effectivelyVisibleActivityWhere } from "../learn/curriculum-visibility.js";
 import { LearningActivityAccumulator } from "../teach/learning-activity.accumulator.js";
@@ -265,7 +263,6 @@ export class MonitoringGateway
   constructor(
     private readonly prisma: PrismaService,
     private readonly auth: SupabaseAuthService,
-    private readonly studentSessions: StudentSessionService,
     private readonly access: MonitoringAccessService,
     private readonly presence: PresenceRegistry,
     private readonly documents: CollaborationDocumentService,
@@ -985,18 +982,6 @@ export class MonitoringGateway
 
     const student = await this.resolveStudent(socket, parsed.data.academyId);
     if (!student) return;
-    try {
-      await this.studentSessions.requireActive(socket.data.identity);
-    } catch (error) {
-      // A failed session-store read is not an expired session. Keep the
-      // transport alive so the next heartbeat can retry; an explicit server
-      // disconnect disables Socket.IO reconnection until the page reloads.
-      if (error instanceof AppException && error.code === "STUDENT_SESSION_UNAVAILABLE") {
-        return;
-      }
-      socket.disconnect(true);
-      return;
-    }
     // The same verification the roster needs, selecting the titles the
     // watch-context event needs as well: a movement event has to name where
     // the student went, and re-reading the curriculum to find out would put a

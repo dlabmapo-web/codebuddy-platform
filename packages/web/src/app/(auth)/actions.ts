@@ -151,13 +151,6 @@ export async function loginAction(
     await supabase.auth.signOut();
     return { message: t('error.sign_in_failed') };
   }
-  // Not blocking, for the reason signup does not block either: the lease is
-  // the student inactivity policy, and `studentAuthenticated` asks for it only
-  // from somebody who is already a student somewhere. Refusing the sign-in
-  // turned a Redis outage into nobody being able to sign in at all — staff
-  // included, who are not subject to the policy — and said only "Sign in could
-  // not be completed", which points at the password.
-  await beginStudentSession(data.session.access_token);
   if ((await cookies()).has('cove_invitation')) {
     redirect('/invite', RedirectType.replace);
   }
@@ -291,17 +284,6 @@ export async function signupAction(
   }
 
   if (data.session) {
-    // Deliberately not blocking. The Supabase account exists by now and cannot
-    // be rolled back, so a failure here used to sign the person out and report
-    // "unable to create the account" for an account that had just been created
-    // — after which every retry answered "already registered" and the only way
-    // back in was a password reset they had no reason to think they needed.
-    //
-    // Nothing is lost by continuing. The lease is the thirty-minute student
-    // inactivity policy, `studentAuthenticated` only demands it of somebody who
-    // is already a student somewhere, and a brand-new account is a student
-    // nowhere until an invitation or an approval makes it one.
-    await beginStudentSession(data.session.access_token);
     redirect(
       hasInvitation ? '/invite' : await landingPath(data.session.access_token),
       RedirectType.replace,
@@ -542,15 +524,5 @@ async function landingPath(accessToken: string): Promise<string> {
     );
   } catch {
     return '/welcome';
-  }
-}
-
-async function beginStudentSession(accessToken: string): Promise<boolean> {
-  try {
-    await createServerORPCClient(accessToken, await clientAddress())
-      .studentSession.begin({});
-    return true;
-  } catch {
-    return false;
   }
 }

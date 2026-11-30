@@ -20,7 +20,6 @@ import type { PasswordRecoveryService } from "../auth/password-recovery.service.
 import type { SupabaseAuthService } from "../auth/supabase-auth.service.js";
 import type { TurnstileService } from "../auth/turnstile.service.js";
 import type { StudentCredentialService } from "../academies/student-credential.service.js";
-import type { StudentSessionService } from "../auth/student-session.service.js";
 import type { AcademyDiscoveryService } from "../academies/academy-discovery.service.js";
 import type { AcademyInvitationService } from "../academies/academy-invitation.service.js";
 import type { AcademyJoinRequestService } from "../academies/academy-join-request.service.js";
@@ -92,7 +91,6 @@ export type ORPCDeps = {
   passwordRecoveryService: PasswordRecoveryService;
   supabaseAuthService: SupabaseAuthService;
   turnstileService: TurnstileService;
-  studentSessionService: StudentSessionService;
   academyDiscoveryService: AcademyDiscoveryService;
   academyInvitationService: AcademyInvitationService;
   academyJoinRequestService: AcademyJoinRequestService;

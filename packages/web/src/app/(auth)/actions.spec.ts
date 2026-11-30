@@ -339,16 +339,14 @@ describe('loginAction failure reporting', () => {
     });
   });
 
-  // The account exists and the password was right; a Redis outage must not
-  // turn that into a sign-in nobody can complete.
-  it('signs in even when the student session lease fails', async () => {
+  it('signs in without an inactivity lease', async () => {
     mocks.signInWithPassword.mockResolvedValue({
       data: { session: { access_token: 'access-token' } },
       error: null,
     });
-    mocks.beginStudentSession.mockRejectedValue(new Error('redis down'));
 
     await loginAction({}, formData(withCaptcha));
+    expect(mocks.beginStudentSession).not.toHaveBeenCalled();
 
     expect(mocks.redirect).toHaveBeenCalledWith('/welcome', 'replace');
   });
@@ -426,17 +424,14 @@ describe('signupAction failure reporting', () => {
     });
   });
 
-  // The account exists in Supabase by the time the lease is attempted, so a
-  // Redis outage must not report "unable to create the account" and sign the
-  // person out of one that was just created.
-  it('completes signup even when the student session lease fails', async () => {
+  it('completes signup without an inactivity lease', async () => {
     mocks.signUp.mockResolvedValue({
       data: { session: { access_token: 'access-token' }, user: { identities: [{}] } },
       error: null,
     });
-    mocks.beginStudentSession.mockRejectedValue(new Error('redis down'));
 
     await signupAction({}, formData(withCaptcha));
+    expect(mocks.beginStudentSession).not.toHaveBeenCalled();
 
     expect(mocks.redirect).toHaveBeenCalledWith('/welcome', 'replace');
   });

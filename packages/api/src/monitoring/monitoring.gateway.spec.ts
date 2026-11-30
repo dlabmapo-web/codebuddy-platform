@@ -165,7 +165,6 @@ function createGateway(overrides?: {
     record: vi.fn().mockResolvedValue(undefined),
     close: vi.fn().mockResolvedValue(undefined),
   };
-  const studentSessions = { requireActive: vi.fn().mockResolvedValue(undefined) };
 
   // Only the collaborators these two paths reach are stubbed; the rest are
   // absent on purpose, so a call that starts touching them fails loudly here.
@@ -173,7 +172,6 @@ function createGateway(overrides?: {
   const gateway = new MonitoringGateway(
     (overrides?.prisma ?? absent) as never,
     absent,
-    studentSessions as never,
     absent,
     presence as never,
     documents as never,
@@ -188,7 +186,6 @@ function createGateway(overrides?: {
   gateway.server = server;
   return {
     gateway,
-    studentSessions,
     emissions,
     presence,
     documents,
@@ -1467,24 +1464,6 @@ describe("student movement", () => {
     expect(presence.publish).toHaveBeenCalledWith(expect.objectContaining({ classId, materialId, courseId }));
     const context = emissions.find(entry => entry.event === monitoringServerEvents.studentContextChanged);
     expect(context?.payload).toMatchObject({ available: false, materialId: null, courseId: null, path: null });
-  });
-
-  it("retries presence after a temporary session-store failure without forcing a reload", async () => {
-    const { studentSessions, socket, publish, presence } = createStudent();
-    studentSessions.requireActive.mockRejectedValueOnce(new AppException("STUDENT_SESSION_UNAVAILABLE"));
-    await publish(materialId);
-    expect(socket.disconnected).toBe(false);
-    expect(presence.publish).not.toHaveBeenCalled();
-    await publish(materialId);
-    expect(presence.publish).toHaveBeenCalled();
-  });
-
-  it("still disconnects a genuinely expired student session", async () => {
-    const { studentSessions, socket, publish, presence } = createStudent();
-    studentSessions.requireActive.mockRejectedValueOnce(new AppException("STUDENT_SESSION_EXPIRED"));
-    await publish(materialId);
-    expect(socket.disconnected).toBe(true);
-    expect(presence.publish).not.toHaveBeenCalled();
   });
 
   const movements = (emissions: Emission[]) =>

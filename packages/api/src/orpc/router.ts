@@ -29,7 +29,6 @@ import { PasswordRecoveryService } from "../auth/password-recovery.service.js";
 import { TurnstileService } from "../auth/turnstile.service.js";
 import { StudentCredentialService } from "../academies/student-credential.service.js";
 import { SupabaseAuthService } from "../auth/supabase-auth.service.js";
-import { StudentSessionService } from "../auth/student-session.service.js";
 import { createStudentSessionRouter } from "../auth/student-session.router.js";
 import { createAuthRouter } from "../auth/auth.router.js";
 import { ClassesService } from "../classes/classes.service.js";
@@ -127,7 +126,6 @@ export function registerORPCRoutes(app: NestExpressApplication): void {
     }),
     supabaseAuthService: app.get(SupabaseAuthService, { strict: false }),
     turnstileService: app.get(TurnstileService, { strict: false }),
-    studentSessionService: app.get(StudentSessionService, { strict: false }),
     academyDiscoveryService: app.get(AcademyDiscoveryService, { strict: false }),
     academyInvitationService: app.get(AcademyInvitationService, {
       strict: false,

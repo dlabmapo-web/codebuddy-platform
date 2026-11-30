@@ -22,8 +22,6 @@ import {
 } from "@cove/shared";
 import { z } from "zod";
 import { AppException } from "../common/app-exception.js";
-import { StudentSessionService } from "../auth/student-session.service.js";
-import { AcademyAccessService } from "../authorization/academy-access.service.js";
 import { SupabaseAuthService } from "../auth/supabase-auth.service.js";
 import { RateLimitService } from "../academies/rate-limit.service.js";
 import { PdfDocumentService } from "./pdf-document.service.js";
@@ -49,16 +47,11 @@ export class PdfDocumentController {
     private readonly documents: PdfDocumentService,
     private readonly auth: SupabaseAuthService,
     private readonly limits: RateLimitService,
-    private readonly sessions: StudentSessionService,
-    private readonly access: AcademyAccessService,
   ) {}
   private async identify(header?: string) {
     if (!header?.startsWith("Bearer "))
       throw new AppException("AUTHENTICATION_REQUIRED", 401);
-    const identity = await this.auth.verifyAccessToken(header.slice(7).trim());
-    if (await this.access.isStudentAnywhere(identity.authUserId))
-      await this.sessions.requireActive(identity);
-    return identity;
+    return this.auth.verifyAccessToken(header.slice(7).trim());
   }
   @Post("upload")
   async upload(

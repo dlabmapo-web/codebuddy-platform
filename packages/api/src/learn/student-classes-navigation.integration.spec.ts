@@ -1,5 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { writeFile } from 'node:fs/promises';
+import { call, implement } from '@orpc/server';
+import { appContract } from '@cove/shared/api';
+import { createLearnRouter } from './learn.router.js';
+import { createStudentSessionRouter } from '../auth/student-session.router.js';
+import type { ORPCContext, ORPCDeps } from '../orpc/context.js';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { PrismaClient } from '../generated/prisma/client.js';
@@ -52,6 +57,31 @@ describe.skipIf(!databaseUrl)('student class navigation on disposable PostgreSQL
     if (process.env.COVE_STUDENT_NAV_SQL_EVIDENCE) await writeFile(process.env.COVE_STUDENT_NAV_SQL_EVIDENCE, JSON.stringify(evidence, null, 2) + '\n');
     await db.$disconnect();
   });
+  it('reads student drafts through the authenticated route with no inactivity lease', async () => {
+    // The identity provider is stubbed. Real membership and draft reads use PostgreSQL.
+    const os = implement<typeof appContract, ORPCContext>(appContract);
+    const deps = { learnService: learn, academyAccessService: access,
+      supabaseAuthService: { verifyAccessToken: async () => identity },
+    } as unknown as ORPCDeps;
+    const context = { req: { headers: { authorization: 'Bearer fixture' } } } as ORPCContext;
+    const router = createLearnRouter(os, deps);
+    statements = 0;
+    const result = await call(router.listDrafts, { academyId }, { context });
+    expect(result.drafts.length).toBeGreaterThan(0);
+    expect(statements).toBe(6);
+
+    const legacy = createStudentSessionRouter(os, deps);
+    statements = 0;
+    for (const endpoint of [legacy.current, legacy.extend]) {
+      const { deadline } = await call(endpoint, {}, { context });
+      expect(Date.parse(deadline)).toBeGreaterThan(Date.now() + 31 * 60_000);
+    }
+    expect(statements).toBe(0);
+    const anonymous = { req: { headers: {} } } as ORPCContext;
+    await expect(call(router.listDrafts, { academyId }, { context: anonymous })).rejects.toThrow();
+    await expect(call(legacy.current, {}, { context: anonymous })).rejects.toThrow();
+  });
+
   it('keeps page-read budgets fixed as classes, courses and saved drafts grow', async () => {
     const measure = async () => {
       const counts: Record<string, number> = {};

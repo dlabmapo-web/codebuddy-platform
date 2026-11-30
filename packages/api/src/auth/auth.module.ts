@@ -7,14 +7,11 @@ import { OAuthOnboardingIntentService } from "./oauth-onboarding-intent.service.
 import { PasswordRecoveryService } from "./password-recovery.service.js";
 import { SupabaseAuthModule } from "./supabase-auth.module.js";
 import { TurnstileService } from "./turnstile.service.js";
-import { MonitoringRevocationModule } from "../monitoring/monitoring-revocation.module.js";
-import { StudentSessionService } from "./student-session.service.js";
 
 @Module({
   imports: [
     AcademiesModule,
     MediaModule,
-    MonitoringRevocationModule,
     SupabaseAuthModule,
   ],
   providers: [
@@ -22,7 +19,6 @@ import { StudentSessionService } from "./student-session.service.js";
     OAuthOnboardingIntentService,
     PasswordRecoveryService,
     TurnstileService,
-    StudentSessionService,
   ],
   exports: [
     AuthService,
@@ -30,7 +26,6 @@ import { StudentSessionService } from "./student-session.service.js";
     PasswordRecoveryService,
     SupabaseAuthModule,
     TurnstileService,
-    StudentSessionService,
   ],
 })
 export class AuthModule {}

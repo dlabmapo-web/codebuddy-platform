@@ -44,13 +44,13 @@ describe('DLAB browser start and callback', () => {
     await callback(new NextRequest(`https://internal.test/sso/callback?state=${state}&code=one&code=two`));
     expect(fetcher).not.toHaveBeenCalled();
   });
-  it('bridges server-side, activates the session, begins inactivity policy, and redirects cleanly', async () => {
+  it('bridges server-side, activates the session, and redirects cleanly', async () => {
     const fetcher = vi.fn().mockResolvedValueOnce(new Response(JSON.stringify({ tokenHash: 'private-hash', authUserId: uid, ticket }))).mockResolvedValueOnce(new Response(JSON.stringify({ destination: '/academy/dlab-mapo', requiresStudentSession: true })));
     vi.stubGlobal('fetch', fetcher);
     const result = await callback(new NextRequest(`https://internal.test/sso/callback?state=${state}&code=private-code`));
     expect(m.verify).toHaveBeenCalledWith({ token_hash: 'private-hash', type: 'email' });
     expect(fetcher.mock.calls[1]![1].headers.Authorization).toBe('Bearer fake-access');
-    expect(m.begin).toHaveBeenCalledOnce(); expect(m.me).toHaveBeenCalledOnce();
+    expect(m.begin).not.toHaveBeenCalled(); expect(m.me).toHaveBeenCalledOnce();
     expect(result.headers.get('location')).toBe('https://cs.coveedu.com/academy/dlab-mapo/learn/classes');
     expect(result.headers.get('set-cookie')).toContain('Max-Age=0');
     expect(result.headers.get('location')).not.toMatch(/code|state|token|hash/);
@@ -63,9 +63,9 @@ describe('DLAB browser start and callback', () => {
     expect(m.begin).not.toHaveBeenCalled();
     expect(result.headers.get('location')).toBe('https://cs.coveedu.com/sso/error');
   });
-  it('fails closed when the required student lease cannot be started', async () => {
+  it('fails closed when the account cannot be verified', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(new Response(JSON.stringify({ tokenHash: 'private-hash', authUserId: uid, ticket }))).mockResolvedValueOnce(new Response(JSON.stringify({ destination: '/academy/dlab-mapo', requiresStudentSession: true }))));
-    m.begin.mockRejectedValue(new Error('Redis unavailable'));
+    m.me.mockRejectedValue(new Error('Account unavailable'));
     const result = await callback(new NextRequest(`https://internal.test/sso/callback?state=${state}&code=private-code`));
     expect(m.signOut).toHaveBeenCalledOnce(); expect(result.headers.get('location')).toContain('/sso/error');
   });

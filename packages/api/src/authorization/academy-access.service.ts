@@ -325,39 +325,4 @@ export class AcademyAccessService {
       : null;
   }
 
-  /**
-   * Whether this account is a student of any academy.
-   *
-   * The thirty-minute inactivity lease is a *student* policy, but the lease
-   * itself is keyed on the Supabase session rather than on a membership — one
-   * session, one lease, whatever academies the person belongs to. So the
-   * question the guard has to ask is the session-shaped one: is this person a
-   * student anywhere. Asking per academy would be a different question, and
-   * the lease has no way to answer it.
-   *
-   * Staff answer `false` and are not held to the policy. That is not leniency:
-   * §5.2 keeps staff session policy separate, and until now a manager was
-   * being given a student's lease at sign-in with nothing to renew it — which
-   * expired thirty minutes later and locked them out of curriculum they are
-   * entitled to read.
-   *
-   * A `count` against the composite index, not a membership load: the answer
-   * is one bit and this runs on every request to the learning surfaces.
-   */
-  async isStudentAnywhere(authUserId: string): Promise<boolean> {
-    // Still `role`, not the role set, and correctly so: `STUDENT` is exclusive
-    // (`canCombineAcademyRoles`), so a membership is a student membership
-    // exactly when its primary role says it is. No extra-role join is needed
-    // to answer this, and adding one would cost a request that runs on every
-    // learning page.
-    const count = await this.prisma.academyMembership.count({
-      where: {
-        role: "STUDENT",
-        status: "ACTIVE",
-        user: { authUserId },
-        academy: { status: "ACTIVE" },
-      },
-    });
-    return count > 0;
-  }
 }

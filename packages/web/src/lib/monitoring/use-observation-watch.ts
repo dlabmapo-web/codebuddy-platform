@@ -19,6 +19,7 @@ export function useObservationWatch(scope: { academyId: string; classId: string;
     let active = true;
     let accessEnded = false;
     let attempts = 0;
+    let request = 0;
     let sequence = -1;
     let awarenessSource = ''; let awarenessSequence = -1;
     let retry: ReturnType<typeof setTimeout> | undefined;
@@ -42,12 +43,13 @@ export function useObservationWatch(scope: { academyId: string; classId: string;
     };
     const start = () => {
       if (!active || accessEnded || !socket.connected) return;
+      const current = ++request;
       sequence = -1;
       clearTimeout(retry);
       setError(null);
       socket.timeout(10000).emit(observationEvents.start, { ...scope, sessionId: session.current, version: observationVersion },
         (failure: Error | null, reply: { ok: boolean; code?: string; snapshot?: unknown }) => {
-          if (!active) return;
+          if (!active || accessEnded || current !== request) return;
           if (!failure && reply?.ok && accept(reply.snapshot)) { attempts = 0; report({ type: 'synchronized' }); }
           else {
             setError(reply?.code ?? 'MONITORING_REALTIME_UNAVAILABLE');
@@ -78,7 +80,7 @@ export function useObservationWatch(scope: { academyId: string; classId: string;
       // explicit clear or the source/session lifecycle ends. Idle is not leave.
       setAwareness(next);
     };
-    const clearAwareness = () => { awarenessSource = ''; awarenessSequence = -1; setAwareness(null); };
+    const clearAwareness = () => { ++request; clearTimeout(retry); awarenessSource = ''; awarenessSequence = -1; setAwareness(null); };
     socket.on(observationEvents.awareness, receiveAwareness);
     socket.on('disconnect', clearAwareness);
     socket.on('connect', start);

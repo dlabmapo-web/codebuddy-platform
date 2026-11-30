@@ -49,7 +49,8 @@ export function useTerminalMirrorPublisher({
     const mirror = createTerminalMirror({
       cursor: cursorRef.current,
       draftId,
-      send: (event, payload) => socket.emit(event, payload),
+      // The transcript snapshot on rejoin includes everything produced offline.
+      send: (event, payload) => { if (socket.connected) socket.emit(event, payload); },
     });
 
     let timer: ReturnType<typeof setTimeout> | null = null;

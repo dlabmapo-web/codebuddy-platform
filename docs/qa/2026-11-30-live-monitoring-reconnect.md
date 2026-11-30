@@ -16,7 +16,7 @@ Tested on November 30, 2026 against Cove revision `9682584e`. Six students signe
 2. Run `print(86001)` and verify that both terminals display `86001`. Leave both pages open through token renewal and expiry of the original token.
 3. After the server disconnects monitoring, click the editor, enter `print(86002)`, and press **Run**. The student saw `86002`. After 25 seconds the teacher still saw `print(86001)` and output `86001`. The browser recorded zero new monitoring connections and zero page reloads during that check.
 
-The gateway checks the access token from the original handshake every ten seconds. A failed check closes the socket from the server. Socket.IO stops automatic retries for that kind of close. Cove's existing network-online handler can request another connection with the current token. Student input currently publishes activity without requesting that connection. [Gateway](../../packages/api/src/monitoring/monitoring.gateway.ts) · [Token checks](../../packages/api/src/auth/supabase-auth.service.ts) · [Browser reconnect handler](../../packages/web/src/lib/monitoring/use-monitoring-socket.ts) · [Student activity](../../packages/web/src/lib/monitoring/student-presence.tsx)
+The gateway checks the access token from the original handshake every ten seconds. A failed check closes the socket from the server. Socket.IO stops automatic retries for that kind of close. At the tested revision, Cove’s network-online handler could request another connection with the current token. Student input published activity without requesting that connection. [Gateway](../../packages/api/src/monitoring/monitoring.gateway.ts) · [Token checks](../../packages/api/src/auth/supabase-auth.service.ts) · [Browser reconnect handler](../../packages/web/src/lib/monitoring/use-monitoring-socket.ts) · [Student activity](../../packages/web/src/lib/monitoring/student-presence.tsx)
 
 ## Recovery checks
 
@@ -24,6 +24,28 @@ Two additional sessions repeated the original-token expiry. In one, refreshing o
 
 A separate attempt exposed a timing issue. An edit made immediately after the new socket connected reached the student's editor but did not reach the teacher within 30 seconds. The teacher showed the edit made during the outage instead. A repair needs to preserve edits made while the shared document is resynchronizing.
 
-**Recommended change.** When the original token expires and the browser still has a valid session, reconnect monitoring with the current token and restore the document and terminal. A click or keystroke can trigger a retry if monitoring is still disconnected. The click listener was confined to the test browser.
+**Baseline recommendation.** When the original token expires and the browser still has a valid session, reconnect monitoring with the current token and restore the document and terminal. A click or keystroke can trigger a retry if monitoring is still disconnected. The click listener was confined to the test browser.
 
 The 29 existing monitoring editor, workspace, and terminal unit tests passed. Confirming whether the 2 PM class encountered this same failure would require production monitoring logs for that session.
+
+## Verification after the fix
+
+The regression test signs in six students and an assigned teacher through local SSO. Each has a separate Chromium session. All six open the same exercise, type different Python programs and run them concurrently. The teacher checks each editor and its execution output before and after the selected student's and the teacher's original tokens expire. The test counts full-page navigations while both pages are open.
+
+The first optimized-build run reproduced both server disconnects. A replacement authenticated in 86 ms on the student side and 748 ms on the teacher side. Two-way editing and new Python output worked after each expiry, with zero page reloads. These times measure local handshakes.
+
+On the final build the test measured the interval from the first server disconnect to synchronization of the watched document using a renewed credential. The student recovered in **349 ms** and the teacher in **3.819 s**. Both pages were idle until synchronization completed. The browser recorded zero full-page reloads and no clicks to reopen the execution output.
+
+| Forced network outage | Observed result |
+| --- | --- |
+| Student offline for 32 seconds | The student changed the program to `print(84001)` and ran it offline. After connectivity returned, the teacher saw the code and output `84001`. The exercise API returned the same saved draft. |
+| Teacher offline for 32 seconds | The student changed the program to `print(84002)` and ran it. The teacher’s existing page caught up with code and output `84002` and the saved draft matched. |
+| Student disconnected while Python waited for input | After automatic document recovery, the teacher saw the waiting prompt, the student entered `95000`, and the teacher saw `95001` once from the same run. |
+
+All four browser tests passed, including student switching as a lab head, instructor, and tutor. The monitoring suites passed 289 web tests and 77 gateway tests. The optimized build and TypeScript checks passed.
+
+In a separate component test, the replacement connection is held at document synchronization. The student types before the drop, during the outage, and while the reply is held. A teacher edit arrives in the same interval. The student editor and server-side Yjs document contain each change exactly once in both the single-file and multi-file cases.
+
+The API logged two PostgreSQL serialization conflicts while the role-based written-response tests ran alongside the Python classroom. The browser trace confirms one failed `POST /api/manual/draft` (HTTP 500), recorded twice with the same timestamp. The endpoint for the second conflict and the eventual outcome of the failed written-response save were unverified. The Python test reads the saved exercise draft separately.
+
+Run the local browser suite with `pnpm e2e:monitoring:reconnect`. It creates disposable PostgreSQL and Redis containers, builds the web app, and starts a local identity provider and API. [Browser test](../../e2e/specs/classroom-monitoring-reconnect.spec.ts) · [Edit synchronization test](../../packages/web/src/lib/monitoring/use-student-monitoring.spec.tsx)

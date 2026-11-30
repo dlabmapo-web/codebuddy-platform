@@ -1,0 +1,235 @@
+import { expect, test, type Browser, type Page } from '@playwright/test';
+import { routes } from '../../packages/web/src/lib/routes';
+import { enter, fixture, provider, visibleCode } from '../support/classroom-live';
+
+const studio = 'http://127.0.0.1:3309';
+const classroomSize = 6;
+const rpc = 'http://127.0.0.1:4319/api/rpc';
+
+async function openAccount(browser: Browser, role: string, name: string, parent?: string, initialTokenSeconds?: number) {
+  const context = await browser.newContext({ baseURL: studio, viewport: { width: 1440, height: 1000 } });
+  const page = await context.newPage();
+  const profile = await fixture(page.request, role, parent, name, initialTokenSeconds);
+  await enter(page, profile);
+  const response = await page.request.get(provider + '/fixtures/' + profile.id);
+  expect(response.ok()).toBe(true);
+  const membership = (await response.json()).memberships[0].id as string;
+  return { page, profile, membership };
+}
+
+// Chromium can retain an established WebSocket when HTTP is set offline.
+// Only the explicit outage steps use this hook. Expiry runs against the real gateway.
+async function enableNetworkCuts(page: Page) {
+  await page.addInitScript(() => {
+    const transports = new Set<WebSocket>();
+    const NativeWebSocket = window.WebSocket;
+    window.WebSocket = class extends NativeWebSocket {
+      constructor(url: string | URL, protocols?: string | string[]) {
+        super(url, protocols);
+        if (!String(url).includes('/socket.io')) return;
+        transports.add(this);
+        this.addEventListener('close', () => transports.delete(this));
+      }
+    };
+    window.addEventListener('qa-cut-network', () => {
+      for (const socket of transports) socket.close(4000, 'Simulated network outage');
+    });
+  });
+}
+
+async function cutNetwork(page: Page, events: ReturnType<typeof observe>) {
+  const before = events.closedTransports;
+  await page.context().setOffline(true);
+  await page.evaluate(() => window.dispatchEvent(new Event('qa-cut-network')));
+  await expect.poll(() => events.closedTransports).toBeGreaterThan(before);
+}
+
+async function browserSession(page: Page) {
+  const parts = (await page.context().cookies()).filter(c => /auth-token(?:\.\d+)?$/.test(c.name)).sort((a,b) => a.name.localeCompare(b.name));
+  return JSON.parse(Buffer.from(parts.map(c => c.value).join('').replace(/^base64-/, ''), 'base64url').toString()) as
+    { access_token: string; expires_at: number };
+}
+
+// Observe the protocol without holding, closing or rewriting the connections.
+function observe(page: Page) {
+  const events = { documents: 0, expires: 0, serverClose: 0, syncedExpiry: 0, syncedAt: 0, documentSyncs: 0, closedTransports: 0 };
+  page.on('request', req => {
+    if (req.isNavigationRequest() && req.frame() === page.mainFrame()) events.documents++;
+  });
+  page.on('websocket', socket => {
+    if (!socket.url().includes('/socket.io')) return;
+    let expires = 0;
+    socket.on('framesent', ({ payload }) => {
+      if (typeof payload !== 'string' || !payload.startsWith('40/monitoring,')) return;
+      const token = JSON.parse(payload.slice(payload.indexOf(',') + 1)).token as string;
+      expires = JSON.parse(Buffer.from(token.split('.')[1]!, 'base64url').toString()).exp;
+    });
+    socket.on('framereceived', ({ payload }) => {
+      if (typeof payload !== 'string') return;
+      if (payload.startsWith('41/monitoring')) events.serverClose ||= Date.now();
+      if (payload.startsWith('40/monitoring,')) {
+        events.expires = expires;
+      }
+      if (payload.includes('/monitoring,["document.synced"')) {
+        events.documentSyncs++;
+        if (expires > events.syncedExpiry) {
+          events.syncedExpiry = expires;
+          events.syncedAt = Date.now();
+        }
+      }
+    });
+    socket.on('close', () => { if (expires) events.closedTransports++; });
+  });
+  return events;
+}
+
+async function typeCode(page: Page, value: string) {
+  await page.locator('.monaco-editor').first().click();
+  // Playwright may be running a Windows-emulated Chrome on a Mac. Select using
+  // Monaco's command so the OS modifier cannot turn this into an append.
+  await page.evaluate(() => {
+    type Editor = { hasTextFocus(): boolean; trigger(source: string, command: string, args: object): void };
+    const { monaco } = window as unknown as { monaco: { editor: { getEditors(): Editor[] } } };
+    monaco.editor.getEditors().find(editor => editor.hasTextFocus())!.trigger('keyboard', 'editor.action.selectAll', {});
+  });
+  await page.keyboard.insertText(value);
+  await expect.poll(() => visibleCode(page), { timeout: 5_000 }).toBe(value);
+}
+
+async function run(page: Page, output: string) {
+  await page.getByRole('button', { name: 'Run', exact: true }).click();
+  await expect(page.getByTestId('terminal')).toContainText(output);
+}
+
+async function expectMirror(page: Page, value: number) {
+  await expect.poll(() => visibleCode(page)).toBe('print(' + value + ')');
+  const lines = page.getByTestId('mirrored-terminal').locator('span');
+  await expect.poll(async () => (await lines.allTextContents()).map(line => line.trim()).filter(line => /^\d+$/.test(line)))
+    .toEqual([String(value)]);
+}
+
+test('six live students recover idle student and teacher sockets after real token expiry', async ({ browser }, info) => {
+  const owner = await openAccount(browser, 'lab_head', 'Class manager');
+  const parent = owner.profile.id;
+  const tutor = await openAccount(browser, 'tutor', 'Assigned teacher', parent, 210);
+  const teacher = tutor.page;
+  const teacherEvents = observe(teacher);
+  const students: Awaited<ReturnType<typeof openAccount>>[] = [];
+  for (let i = 0; i < classroomSize; i++) {
+    students.push(await openAccount(browser, 'student', 'Student ' + (i + 1), parent, i === 0 ? 140 : undefined));
+  }
+  const first = students[0]!;
+  const studentEvents = observe(first.page);
+  await Promise.all([enableNetworkCuts(teacher), enableNetworkCuts(first.page)]);
+  const scope = owner.profile.academy;
+  const setup = await owner.page.request.post(provider + '/fixtures/' + parent + '/classroom', {
+    data: { studentFixtureId: first.profile.id, teacherFixtureId: tutor.profile.id },
+  });
+  expect(setup.ok(), await setup.text()).toBe(true);
+  const { classes, materialId } = await setup.json();
+  const classId = classes[0].id as string;
+  const enrolled = await owner.page.request.post(rpc + '/academyClasses/addStudents', {
+    headers: { Authorization: 'Bearer ' + (await browserSession(owner.page)).access_token },
+    data: { json: { academyId: scope.id, classId, membershipIds: students.slice(1).map(s => s.membership) } },
+  });
+  expect(enrolled.ok(), await enrolled.text()).toBe(true);
+  await owner.page.context().close();
+  for (const { page } of students) {
+    await page.goto(routes.academyLearnExercise(scope.slug, materialId, { classId }));
+    await expect.poll(() => visibleCode(page)).toBeTruthy();
+  }
+  await teacher.goto(routes.academyClassroom(scope.slug, classId));
+  await Promise.all(students.map(({ page }, i) => typeCode(page, 'print(' + (54001 + i) + ')')));
+  await expect(teacher.getByTestId('classroom-live-counts')).toHaveText('6 online · 0 offline · 6 solving');
+  console.log('Six students are online and solving the same exercise');
+  const select = async (id: string) => {
+    await teacher.getByRole('button', { name: /^Switch student,/ }).click();
+    const href = routes.academyTeachStudentLive(scope.slug, classId, id);
+    await teacher.getByRole('dialog').locator('a[href="' + href + '"]').first().click();
+    await expect(teacher).toHaveURL(studio + href);
+  };
+  await select(first.membership);
+  await Promise.all(students.map(({ page }, i) => run(page, String(54001 + i))));
+  const visitAll = async () => {
+    for (let i = 1; i < classroomSize; i++) {
+      await select(students[i]!.membership);
+      await expectMirror(teacher, 54001 + i);
+    }
+    await select(first.membership);
+  };
+  await expectMirror(teacher, 54001);
+  await visitAll();
+  await expectMirror(teacher, 54001);
+  console.log('Teacher verified six distinct editors and run outputs');
+
+  const studentDocs = studentEvents.documents;
+  const teacherDocs = teacherEvents.documents;
+  const initialTeacherExpiry = teacherEvents.expires;
+  const initialStudentExpiry = studentEvents.expires;
+  for (const [name, page, events, expiry] of [
+    ['student', first.page, studentEvents, initialStudentExpiry],
+    ['teacher', teacher, teacherEvents, initialTeacherExpiry],
+  ] as const) {
+    expect(expiry * 1000).toBeGreaterThan(Date.now());
+    // Passive waits: the browser renews, the gateway drops the original socket,
+    // and the replacement must authenticate before either participant acts.
+    await expect.poll(async () => (await browserSession(page)).expires_at, { timeout: 240_000 }).toBeGreaterThan(expiry);
+    await expect.poll(() => events.serverClose, { timeout: 180_000 }).toBeGreaterThan(0);
+    await expect.poll(() => events.expires, { timeout: 15_000 }).toBeGreaterThan(expiry);
+    await expect(teacher.getByTestId('observation-connection')).toHaveText('Live');
+    await expect.poll(() => events.syncedExpiry, { timeout: 30_000 }).toBeGreaterThan(expiry);
+    const elapsed = events.syncedAt - events.serverClose;
+    expect(elapsed).toBeGreaterThanOrEqual(0);
+    console.log(name + ' idle document recovery in ' + elapsed + ' ms');
+    info.annotations.push({ type: name + ' document recovery', description: elapsed + ' ms' });
+    const value = name === 'student' ? 64001 : 74001;
+    await typeCode(teacher, 'print(' + (value - 1) + ')');
+    await expect.poll(() => visibleCode(first.page)).toBe('print(' + (value - 1) + ')');
+    await typeCode(first.page, 'print(' + value + ')');
+    await run(first.page, String(value));
+    await expectMirror(teacher, value);
+  }
+  await visitAll();
+  await expectMirror(teacher, 74001);
+  expect(studentEvents.documents).toBe(studentDocs);
+  expect(teacherEvents.documents).toBe(teacherDocs);
+
+  // Keep the gap open past the 30-second presence grace. Clearing it is the
+  // only recovery signal; the completed run and document must catch up idle.
+  for (const [i, page] of [first.page, teacher].entries()) {
+    await cutNetwork(page, i === 0 ? studentEvents : teacherEvents);
+    try {
+      const value = 84001 + i;
+      await typeCode(first.page, 'print(' + value + ')');
+      await run(first.page, String(value));
+      await page.waitForTimeout(32_000);
+    } finally {
+      await page.context().setOffline(false);
+    }
+    await expectMirror(teacher, 84001 + i);
+    const token = (await browserSession(first.page)).access_token;
+    await expect.poll(async () => {
+      const response = await first.page.request.post(rpc + '/learn/getExerciseWorkspace', {
+        headers: { Authorization: 'Bearer ' + token },
+        data: { json: { academyId: scope.id, classId, materialId } },
+      });
+      expect(response.ok()).toBe(true);
+      return (await response.json()).json.draft?.code;
+    }).toBe('print(' + (84001 + i) + ')');
+    console.log((i === 0 ? 'Student' : 'Teacher') + ' network returned after 32 seconds; editor, output and saved draft matched');
+  }
+  await typeCode(first.page, 'print(int(input()) + 1)');
+  await first.page.getByRole('button', { name: 'Run', exact: true }).click();
+  await expect(teacher.getByTestId('mirrored-waiting')).toBeVisible();
+  const beforeInput = studentEvents.documentSyncs;
+  await cutNetwork(first.page, studentEvents);
+  await first.page.context().setOffline(false);
+  await expect.poll(() => studentEvents.documentSyncs).toBeGreaterThan(beforeInput);
+  await expect(teacher.getByTestId('mirrored-waiting')).toBeVisible();
+  const input = first.page.getByRole('textbox', { name: /program input/i });
+  await input.fill('95000');
+  await input.press('Enter');
+  await expect(teacher.getByTestId('mirrored-terminal').locator('span').filter({ hasText: /^95001\s*$/ })).toHaveCount(1);
+  expect(studentEvents.documents).toBe(studentDocs);
+  expect(teacherEvents.documents).toBe(teacherDocs);
+});

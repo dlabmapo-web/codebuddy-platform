@@ -68,11 +68,16 @@ function claims(token) {
   const parsed = JSON.parse(Buffer.from(p, 'base64url').toString());
   return sessions.has(parsed.session_id) && parsed.exp > Date.now() / 1000 ? parsed : null;
 }
+// Only the first token for a selected fixture expires early. Its browser
+// renews normally, while the real monitoring gateway still checks the old token.
+const initialTokenLifetimes = new Map();
 function session(user, previous) {
+  const lifetime = initialTokenLifetimes.get(user.id) ?? 86400;
+  initialTokenLifetimes.delete(user.id);
   const id = previous ?? randomUUID(), now = Math.floor(Date.now() / 1000);
   sessions.set(id, user.id);
   const refresh = randomUUID(); refreshes.set(refresh, { id, user });
-  return { access_token: sign({ sub: user.id, aud: 'authenticated', role: 'authenticated', email: user.email, email_verified: true, user_metadata: user.user_metadata, app_metadata: user.app_metadata, session_id: id, iat: now, exp: now + 86400, iss: origin + '/auth/v1' }), token_type: 'bearer', expires_in: 86400, expires_at: now + 86400, refresh_token: refresh, user };
+  return { access_token: sign({ sub: user.id, aud: 'authenticated', role: 'authenticated', email: user.email, email_verified: true, user_metadata: user.user_metadata, app_metadata: user.app_metadata, session_id: id, iat: now, exp: now + lifetime, iss: origin + '/auth/v1' }), token_type: 'bearer', expires_in: lifetime, expires_at: now + lifetime, refresh_token: refresh, user };
 }
 function authUser(input) {
   return { id: input.id ?? randomUUID(), aud: 'authenticated', role: 'authenticated', email: input.email, email_confirmed_at: new Date().toISOString(), created_at: new Date().toISOString(), updated_at: new Date().toISOString(), app_metadata: { provider: 'email', providers: ['email'], ...input.app_metadata }, user_metadata: input.user_metadata ?? {}, identities: [] };
@@ -230,12 +235,16 @@ const server = createServer(async (req, res) => {
         if (input.role !== 'ADMIN') await db.academyMembership.create({ data: { academyId: academy.id, userId: id, role: input.role, status: 'ACTIVE', joinedAt: new Date() } });
         return json(res, { id, academy, email, username: 'legacy_' + id.replaceAll('-', '').slice(0, 20) });
       }
-      if (input.prelogin) {
+      if (input.prelogin || input.initialTokenSeconds) {
         const response = await originalFetch(api + '/api/integrations/dlab/v1/users/' + id, {
           method:'PUT',headers:{Authorization:'Bearer '+process.env.DLAB_INBOUND_SERVER_KEY,'Content-Type':'application/json','X-Request-Id':randomUUID()},
           body:JSON.stringify(os),
         });
         if (!response.ok) throw new Error('Pre-login sync failed: '+response.status);
+        if (input.initialTokenSeconds) {
+          const identity = await db.dlabIdentity.findUniqueOrThrow({ where: { externalUserId: id }, select: { reservedUserId: true } });
+          initialTokenLifetimes.set(identity.reservedUserId, input.initialTokenSeconds);
+        }
       }
       return json(res, { id, academy, campus });
     }

@@ -1,5 +1,7 @@
 import type { Socket } from 'socket.io-client';
 
+import { closeMonitoringSocket } from './socket-recovery';
+
 export type MonitoringChannel = 'class' | 'observation' | 'workspace';
 
 /** A bounded set of transports owned by one mounted class workspace. */
@@ -23,7 +25,7 @@ export class ClassTransportPool {
   close() {
     if (this.closed) return;
     this.closed = true;
-    for (const pending of this.sockets.values()) void pending.then(socket => socket.close(), () => undefined);
+    for (const pending of this.sockets.values()) void pending.then(closeMonitoringSocket, () => undefined);
     this.sockets.clear();
   }
 }

@@ -29,7 +29,7 @@ import {
 
 import { staysUntilCleared } from './awareness/pointer-lifecycle';
 import { useAwareness } from './awareness/use-awareness';
-import { canEditSynchronizedDraft, isExpectedWatchReplacement } from './connection';
+import { canEditSynchronizedDraft, isExpectedWatchReplacement, monitoringRevocationApplies } from './connection';
 import { applyDocumentSyncResult, toBytes } from './document-sync';
 import { canReplayPendingDocument } from './pending-document';
 import { PendingTeacherUpdates } from './pending-teacher-updates';
@@ -255,6 +255,7 @@ export function useLiveWorkspace({
   React.useEffect(() => {
     if (!socket) return;
 
+    let accessEnded = false;
     let cancelCommand = () => {};
     const unavailable = () => {
       if (recoveringRef.current) setPendingRecovery('blocked');
@@ -263,6 +264,7 @@ export function useLiveWorkspace({
       report({ type: 'degraded' });
     };
     const startWatch = () => {
+      if (accessEnded) return;
       // Reauthorize the watch without discarding its undelivered operations.
       const retained = pendingUpdates.pending ? pendingDocumentRef.current : null;
       recoveringRef.current = retained !== null;
@@ -310,11 +312,13 @@ export function useLiveWorkspace({
             if (ack?.code === 'MONITORING_STUDENT_UNAVAILABLE') report({ type: 'recovery_failed' });
             if (!ack || ack.code === 'MONITORING_REALTIME_UNAVAILABLE') unavailable();
             if (ack?.code === 'MONITORING_ACCESS_DENIED') {
+              accessEnded = true;
               report({ type: 'revoked' });
             }
             // Reconnecting would only earn the same refusal. The teacher is
             // told to reload, which is the actual remedy.
             if (ack?.code === 'MONITORING_REFRESH_REQUIRED') {
+              accessEnded = true;
               setRefreshRequired(true);
             }
             return;
@@ -393,8 +397,10 @@ export function useLiveWorkspace({
                 if (retained) setPendingRecovery('blocked');
                 if (syncAck?.code === 'MONITORING_ACCESS_DENIED') {
                   setDenied(syncAck.code);
+                  accessEnded = true;
                   report({ type: 'revoked' });
                 } else if (syncAck?.code === 'MONITORING_REFRESH_REQUIRED') {
+                  accessEnded = true;
                   setRefreshRequired(true);
                 } else {
                   unavailable();
@@ -424,8 +430,10 @@ export function useLiveWorkspace({
                       setPendingRecovery('blocked');
                       if (permission && !permission.ok && permission.code === 'MONITORING_ACCESS_DENIED') {
                         setDenied(permission.code);
+                        accessEnded = true;
                         report({ type: 'revoked' });
                       } else if (permission && !permission.ok && permission.code === 'MONITORING_REFRESH_REQUIRED') {
+                        accessEnded = true;
                         setRefreshRequired(true);
                       } else unavailable();
                       return;
@@ -471,13 +479,21 @@ export function useLiveWorkspace({
     };
     startWatchRef.current = startWatch;
     const disconnect = () => {
+      cancelWatchRef.current?.();
+      setSyncedDraftId(null);
       if (!pendingUpdates.pending || !pendingDocumentRef.current) return;
       pendingUpdates.pause();
       recoveringRef.current = true;
       recoveryHistoryReadyRef.current = false;
       setPendingRecovery('recovering');
+    };
+    const revoked = (event: { classId?: string; studentMembershipId?: string | null }) => {
+      if (!monitoringRevocationApplies({ classId, studentMembershipId }, event)) return;
+      accessEnded = true;
+      cancelWatchRef.current?.();
       setSyncedDraftId(null);
     };
+    socket.on(monitoringServerEvents.accessRevoked, revoked);
     socket.on('disconnect', disconnect);
     socket.on('connect', startWatch);
     if (socket.connected) startWatch();
@@ -488,6 +504,7 @@ export function useLiveWorkspace({
       replacingVisitRef.current = null;
       cancelWatchRef.current = null;
       startWatchRef.current = null;
+      socket.off(monitoringServerEvents.accessRevoked, revoked);
       socket.off('connect', startWatch);
       socket.off('disconnect', disconnect);
       // Names the watch it means to stop. A tab closing races its own

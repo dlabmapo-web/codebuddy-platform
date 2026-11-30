@@ -162,6 +162,7 @@ export function StudentPresenceProvider({
     if (!socket) return;
 
     const publish = () => {
+      if (!socket.connected) return;
       lastPublishedAtRef.current = Date.now();
       socket.emit(monitoringClientEvents.presencePublish, {
         protocolVersion: monitoringProtocolVersion,
@@ -192,10 +193,8 @@ export function StudentPresenceProvider({
       if (event.target instanceof HTMLMediaElement) closeActivity();
     };
 
-    // Publishing to a disconnected Socket.IO client relies on its temporary
-    // send buffer. That is useful for commands, but presence describes the
-    // connection that actually delivered it. Reassert it on every connect so
-    // the teacher-first and reconnect paths have the same deterministic start.
+    // Presence describes this connection. Send only the current material and
+    // activity on rejoin, including changes made during the interruption.
     socket.on('connect', publish);
     if (socket.connected) publish();
     const timer = setInterval(publish, monitoringTiming.presenceHeartbeatMs);

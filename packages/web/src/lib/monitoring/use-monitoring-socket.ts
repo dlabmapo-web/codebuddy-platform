@@ -5,6 +5,7 @@ import type { Socket } from 'socket.io-client';
 
 import { ClassTransportContext } from './class-monitoring-context';
 import type { MonitoringChannel } from './class-transport-pool';
+import { closeMonitoringSocket, monitoringSynchronized } from './socket-recovery';
 import { createMonitoringSocket } from './socket';
 import {
   nextConnectionState,
@@ -32,7 +33,9 @@ export function useMonitoringSocket(scope?: { classId: string; studentMembership
     'connecting',
   );
 
+  const activeSocket = React.useRef<Socket | null>(null);
   const report = React.useCallback((event: ConnectionEvent) => {
+    if (event.type === 'synchronized' && activeSocket.current?.connected) monitoringSynchronized(activeSocket.current);
     setState((current) => nextConnectionState(current, event));
   }, []);
 
@@ -47,10 +50,11 @@ export function useMonitoringSocket(scope?: { classId: string; studentMembership
     let detach: (() => void) | undefined;
     void (pool ? pool.get(channel) : createMonitoringSocket()).then((instance) => {
       if (!active) {
-        if (!pool) instance.close();
+        if (!pool) closeMonitoringSocket(instance);
         return;
       }
       created = instance;
+      activeSocket.current = instance;
       setSocket(instance);
 
       const onConnect = () => report({ type: instance.recovered ? 'recovered' : 'connect' });
@@ -77,13 +81,11 @@ export function useMonitoringSocket(scope?: { classId: string; studentMembership
       // Browsers can enter offline mode without immediately closing an
       // established WebSocket. Reflect the browser's network signal instead
       // of continuing to claim the workspace is live, then either reuse the
-      // still-connected transport or ask Socket.IO to reconnect on return.
+      // still-connected transport or let its owner perform recovery on return.
       const onOffline = () => report({ type: 'disconnect' });
       const onOnline = () => {
         if (instance.connected) {
           report({ type: 'recovered' });
-        } else {
-          instance.connect();
         }
       };
       globalThis.addEventListener('offline', onOffline);
@@ -98,7 +100,8 @@ export function useMonitoringSocket(scope?: { classId: string; studentMembership
         globalThis.removeEventListener('online', networkListeners.onOnline);
       }
       detach?.();
-      if (!pool) { created?.removeAllListeners(); created?.close(); }
+      activeSocket.current = null;
+      if (created && !pool) { closeMonitoringSocket(created); created.removeAllListeners(); }
     };
   }, [report, pool, channel, enabled]);
 

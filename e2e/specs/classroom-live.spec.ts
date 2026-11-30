@@ -1,26 +1,7 @@
-import { test, expect, type APIRequestContext, type Page } from '@playwright/test';
+import { test, expect } from '@playwright/test';
 import { routes } from '../../packages/web/src/lib/routes';
 
-const provider = 'http://127.0.0.1:4320';
-type Fixture = { id: string; academy: { id: string; slug: string } };
-async function fixture(request: APIRequestContext, role: string, parentFixtureId?: string, name?: string): Promise<Fixture> {
-  const response = await request.post(provider + '/fixtures', { data: { role, parentFixtureId, name } });
-  expect(response.ok()).toBe(true); return response.json();
-}
-async function enter(page: Page, fixture: Fixture) {
-  const response = await page.request.get('/sso/start', { maxRedirects: 0, timeout: 90_000 });
-  const target = new URL(response.headers().location!); target.searchParams.set('fixture', fixture.id);
-  await page.goto(provider + '/os/authorize?' + target.searchParams);
-  await expect(page).toHaveURL(new RegExp('/academy/' + fixture.academy.slug + '/(?:classes|teach/classes|learn/classes)$'));
-}
-async function visibleCode(page: Page, next?: string) {
-  return page.evaluate(value => {
-    const monaco = (window as unknown as { monaco?: { editor: { getEditors(): Array<{ getDomNode(): HTMLElement | null; getModel(): { getValue(): string; setValue(value: string): void } | null }> } } }).monaco;
-    const model = monaco?.editor.getEditors().find(editor => editor.getDomNode()?.getClientRects().length && getComputedStyle(editor.getDomNode()!).visibility !== 'hidden')?.getModel();
-    if (value !== undefined) model?.setValue(value);
-    return model?.getValue();
-  }, next);
-}
+import { enter, fixture, provider, visibleCode } from '../support/classroom-live';
 
 for (const role of ['lab_head', 'instructor', 'tutor'] as const) {
   test(`${role}: classroom keeps live counts and transports while switching students`, async ({ page, browser, request }, info) => {
@@ -32,7 +13,25 @@ for (const role of ['lab_head', 'instructor', 'tutor'] as const) {
     let activity: ReturnType<typeof setInterval> | undefined;
     page.on('websocket', socket => {
       if (!socket.url().includes('/socket.io')) return;
-      opened++; socket.on('close', () => { closed++; });
+      // A transport can also carry the academy-wide notifications namespace
+      // after the classroom exits. Count the actual monitoring joins and leaves.
+      let joined = false;
+      const leave = () => {
+        if (joined) closed++;
+        joined = false;
+      };
+      const packet = ({ payload }: { payload: string | Buffer }) => {
+        if (typeof payload === 'string' && payload.startsWith('41/monitoring')) leave();
+      };
+      socket.on('framesent', frame => {
+        if (typeof frame.payload === 'string' && frame.payload.startsWith('40/monitoring,') && !joined) {
+          joined = true;
+          opened++;
+        }
+        packet(frame);
+      });
+      socket.on('framereceived', packet);
+      socket.on('close', leave);
     });
     try {
       const owner = await ownerContext.newPage();

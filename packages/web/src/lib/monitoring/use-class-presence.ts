@@ -4,6 +4,7 @@ import {
   applyPresenceDelta,
   monitoringClientEvents,
   monitoringServerEvents,
+  type AccessRevokedEvent,
   type PresenceDelta,
   type PresenceEntry,
   type PresenceSnapshot,
@@ -14,6 +15,7 @@ import type { Socket } from 'socket.io-client';
 import { ClassPresenceContext } from './class-monitoring-context';
 import { nextPresenceDeadline } from './presence-deadline';
 import { monitoringAck } from './types';
+import { wakeMonitoringSocket } from './socket-recovery';
 import { useMonitoringSocket } from './use-monitoring-socket';
 
 /**
@@ -45,12 +47,17 @@ export function useClassPresence({
   // window are still compared against one another, not against stale state.
   const presenceRef = React.useRef(presence);
 
+  const subscriptionRef = React.useRef({ revoked: false, request: 0 });
   const requestSnapshot = React.useCallback(
     (instance: Socket) => {
+      const subscription = subscriptionRef.current;
+      if (subscription.revoked || !instance.connected) return;
+      const request = ++subscription.request;
       instance.emit(
         monitoringClientEvents.classJoin,
         { eventId: crypto.randomUUID(), academyId, classId },
         monitoringAck<{ joined: true }>((ack) => {
+          if (subscription.revoked || request !== subscription.request) return;
           if (ack?.ok) {
             report({ type: 'synchronized' });
             setDenied(null);
@@ -58,6 +65,7 @@ export function useClassPresence({
           }
           // A denial is a state, not an error banner: the class may have been
           // reassigned while the page was open.
+          subscription.revoked = ack?.code === 'MONITORING_ACCESS_DENIED';
           setDenied(ack?.code ?? 'MONITORING_REALTIME_UNAVAILABLE');
           report({ type: ack?.code === 'MONITORING_ACCESS_DENIED' ? 'revoked' : 'degraded' });
         }),
@@ -68,9 +76,11 @@ export function useClassPresence({
 
   React.useEffect(() => {
     if (!socket) return;
+    const subscription = { revoked: false, request: 0 };
+    subscriptionRef.current = subscription;
 
     const onSnapshot = (snapshot: PresenceSnapshot) => {
-      if (snapshot.classId !== classId) return;
+      if (subscription.revoked || snapshot.classId !== classId) return;
       const next = { entries: snapshot.entries, version: snapshot.version };
       presenceRef.current = next;
       setPresence(next);
@@ -80,7 +90,7 @@ export function useClassPresence({
     };
 
     const onDelta = (delta: PresenceDelta) => {
-      if (delta.classId !== classId) return;
+      if (subscription.revoked || delta.classId !== classId) return;
       const result = applyPresenceDelta(presenceRef.current, delta);
       if (result.outcome === 'stale') return;
       if (result.outcome === 'gap') {
@@ -101,12 +111,20 @@ export function useClassPresence({
 
     socket.on(monitoringServerEvents.classSnapshot, onSnapshot);
     socket.on(monitoringServerEvents.presenceChanged, onDelta);
-    const onDisconnect = () => setSnapshotReady(false);
+    const onDisconnect = () => { ++subscription.request; setSnapshotReady(false); };
+    const onRevoked = (event: AccessRevokedEvent) => {
+      if (event.classId !== classId || event.studentMembershipId) return;
+      subscription.revoked = true;
+      setSnapshotReady(false);
+    };
+    socket.on(monitoringServerEvents.accessRevoked, onRevoked);
     socket.on('disconnect', onDisconnect);
     socket.on('connect', onConnect);
     if (socket.connected) requestSnapshot(socket);
 
     return () => {
+      subscription.revoked = true;
+      socket.off(monitoringServerEvents.accessRevoked, onRevoked);
       socket.off(monitoringServerEvents.classSnapshot, onSnapshot);
       socket.off(monitoringServerEvents.presenceChanged, onDelta);
       socket.off('connect', onConnect);
@@ -136,7 +154,7 @@ export function useClassPresence({
   const refresh = React.useCallback(() => {
     setSnapshotReady(false);
     if (socket?.connected) requestSnapshot(socket);
-    else socket?.connect();
+    else if (socket) wakeMonitoringSocket(socket);
   }, [requestSnapshot, socket]);
 
   return shared ?? {

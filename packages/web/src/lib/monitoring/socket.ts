@@ -5,6 +5,7 @@ import { io, type Socket } from 'socket.io-client';
 import { publicConfig } from '@/lib/config';
 import { createClient } from '@/lib/supabase/client';
 
+import { attachMonitoringRecovery } from './socket-recovery';
 import { monitoringSocketUrl } from './connection';
 
 /**
@@ -28,19 +29,12 @@ export async function createMonitoringSocket(): Promise<Socket> {
     // global retries serialize the queue behind those events. Reliable
     // transport preserves connected delivery, while reconnect performs a
     // fresh CRDT sync and command event IDs keep explicit retries idempotent.
-    auth: (callback: (data: { token: string | null }) => void) => {
-      void createClient()
-        .auth.getSession()
-        .then(({ data }) =>
-          callback({ token: data.session?.access_token ?? null }),
-        );
-    },
   });
   socket.on('assessment.changed', (detail: unknown) => {
     if (!detail || typeof detail !== 'object' || !('academyId' in detail) || !('submissionId' in detail)) return;
     window.dispatchEvent(new CustomEvent('cove:assessment-changed', {detail}));
   });
   socket.on('connect', () => window.dispatchEvent(new Event('cove:assessment-changed')));
-  socket.connect();
+  attachMonitoringRecovery(socket, createClient().auth);
   return socket;
 }

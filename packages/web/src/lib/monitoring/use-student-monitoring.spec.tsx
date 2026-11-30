@@ -3,7 +3,9 @@ import React, { Activity, act, useEffect } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, expect, it, vi } from 'vitest';
 import * as Y from 'yjs';
-import { monitoringClientEvents, monitoringServerEvents } from '@cove/shared';
+import { encodeFileBundle, monitoringClientEvents, monitoringServerEvents } from '@cove/shared';
+import { MonacoModelDouble } from './monaco-model-double';
+import type { BundleHost } from './yjs-bundle';
 import { useStudentMonitoring } from './use-student-monitoring';
 const setup = vi.hoisted(() => {
   const academyId = '10000000-0000-4000-8000-000000000001', classId = '10000000-0000-4000-8000-000000000002';
@@ -94,4 +96,73 @@ it.each([true, false])('reports readiness only after the authorized snapshot bin
     await sync(setup.draftId); expect(host.textContent).toBe('bound');
     expect(setup.report).toHaveBeenCalledTimes(connected ? 1 : 0);
   } finally { await act(() => root.unmount()); host.remove(); serverDoc.destroy(); }
+});
+
+it.each([false, true])('merges edits before, during and at rejoin with a concurrent teacher edit (bundle %s)', async bundle => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  const actual = await vi.importActual<typeof import('./yjs-monaco')>('./yjs-monaco');
+  if (!bundle) setup.binding.mockImplementationOnce((...args) =>
+    actual.bindYTextToMonaco(...args as Parameters<typeof actual.bindYTextToMonaco>));
+  const format = (main: string, helper: string) => bundle
+    ? encodeFileBundle([{ path: 'main.c', content: main }, { path: 'helper.c', content: helper }])
+    : main + ' ' + helper;
+  const initial = format('AB', 'xy');
+  const authority = new Y.Doc();
+  const text = authority.getText('code');
+  text.insert(0, initial);
+  const model = new MonacoModelDouble(initial);
+  const noListener = () => ({ dispose() {} });
+  const editor = { getModel: () => model, onDidChangeCursorSelection: noListener, onDidChangeModelContent: noListener,
+    onDidScrollChange: noListener, onDidLayoutChange: noListener, onDidChangeConfiguration: noListener, onDidChangeModel: noListener };
+  let files = initial;
+  let changed: (() => void) | undefined;
+  const host: BundleHost = {
+    read: () => files, apply: value => { files = value; },
+    onLocalChange: callback => { changed = callback; return { dispose: () => { changed = undefined; } }; },
+  };
+  const read = () => bundle ? files : model.getValue();
+  const insertBeforeB = (value: string) => {
+    if (bundle) { files = files.replace('B', value + 'B'); changed?.(); }
+    else model.typeAt(model.getPositionAt(read().indexOf('B')), value);
+  };
+  const receive = (event: string, payload?: unknown) => {
+    for (const listener of setup.handlers.get(event) ?? []) listener(payload);
+  };
+  let releaseSync!: () => void;
+  setup.socket.emit.mockImplementation((name: string, payload: { update: Uint8Array; stateVector: Uint8Array }, reply?: (...args: unknown[]) => void) => {
+    if (name === monitoringClientEvents.studentBindingFetch) reply?.(null, { ok: true, data: {
+      classId: setup.classId, studentMembershipId: setup.academyId, materialId: setup.materialId,
+      draftId: setup.draftId, indicator: 'HELPING', startedAt: new Date().toISOString(),
+    } });
+    if (name === monitoringClientEvents.documentSync) releaseSync = () => receive(monitoringServerEvents.documentSynced, {
+      draftId: setup.draftId, update: Y.encodeStateAsUpdate(authority, payload.stateVector), stateVector: Y.encodeStateVector(authority),
+    });
+    if (name === monitoringClientEvents.documentUpdate) Y.applyUpdate(authority, payload.update);
+  });
+  const terminal = {} as Parameters<typeof useStudentMonitoring>[0]['terminal'];
+  function Workspace() {
+    const { phase, registerEditor } = useStudentMonitoring({ classId: setup.classId, courseId: setup.academyId,
+      materialId: setup.materialId, ready: true, hasLocalEdits: false, teacherLabel: 'Teacher', terminal });
+    useEffect(() => registerEditor(editor as never, bundle ? host : undefined), [registerEditor]);
+    return <span>{phase}</span>;
+  }
+  const node = document.createElement('div'); const root = createRoot(node);
+  try {
+    await act(() => root.render(<Workspace />)); await act(() => releaseSync());
+    await act(() => insertBeforeB('P'));
+    expect(text.toString()).toBe(format('APB', 'xy'));
+    setup.socket.connected = false;
+    await act(() => receive('disconnect'));
+    await act(() => insertBeforeB('Q'));
+    setup.socket.connected = true;
+    await act(() => receive('connect'));
+    expect(node.textContent).toBe('syncing');
+    await act(() => insertBeforeB('R'));
+    expect(text.toString()).toBe(format('APB', 'xy'));
+    text.insert(text.toString().indexOf('xy') + 1, 'T');
+    await act(() => releaseSync());
+    expect(node.textContent).toBe('bound');
+    expect(read()).toBe(format('APQRB', 'xTy'));
+    expect(text.toString()).toBe(read());
+  } finally { await act(() => root.unmount()); authority.destroy(); }
 });

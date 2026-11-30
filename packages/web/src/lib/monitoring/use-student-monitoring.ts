@@ -284,7 +284,6 @@ export function useStudentMonitoring({
     const current = sessionRef.current;
     const editor = editorRef.current;
     if (
-      bindingRef.current ||
       !editor || !editor.getModel() ||
       !readyRef.current ||
       !syncedRef.current ||
@@ -294,18 +293,21 @@ export function useStudentMonitoring({
     ) {
       return;
     }
-    const firstHandoff = !handedOffRef.current.has(current.draftId);
-    handedOffRef.current.add(current.draftId);
-    const seed = firstHandoff && seedFromModelRef.current ? 'model' : 'text';
-    bindingRef.current = bundleHostRef.current
-      ? bindYTextToBundle(docRef.current.getText('code'), bundleHostRef.current, {
-        seed,
-        pointerIdentity: { draftId: current.draftId, material: current.materialId },
-      })
-      : bindYTextToMonaco(docRef.current.getText('code'), editor, {
-        seed,
-        pointerIdentity: { draftId: current.draftId, material: current.materialId },
-      });
+    if (bindingRef.current && current.phase === 'bound') return;
+    if (!bindingRef.current) {
+      const firstHandoff = !handedOffRef.current.has(current.draftId);
+      handedOffRef.current.add(current.draftId);
+      const seed = firstHandoff && seedFromModelRef.current ? 'model' : 'text';
+      bindingRef.current = bundleHostRef.current
+        ? bindYTextToBundle(docRef.current.getText('code'), bundleHostRef.current, {
+          seed,
+          pointerIdentity: { draftId: current.draftId, material: current.materialId },
+        })
+        : bindYTextToMonaco(docRef.current.getText('code'), editor, {
+          seed,
+          pointerIdentity: { draftId: current.draftId, material: current.materialId },
+        });
+    }
     publish({ ...current, phase: 'bound' });
     // The presence socket starts as resynchronizing. A validated document and
     // editor binding complete that handshake; otherwise the student's pointer
@@ -356,7 +358,9 @@ export function useStudentMonitoring({
 
       setIndicator(event.indicator);
       if (current.draftId !== event.draftId || current.phase === 'local') seedFromModelRef.current = localEditsRef.current;
-      if (resync) { bindingRef.current?.destroy(); bindingRef.current = null; }
+      // A reconnect to the same draft keeps Monaco writing into this Y.Doc
+      // while its state vector is in flight. Rebinding from a snapshot here
+      // would erase keystrokes made between authorization and synchronization.
       // A different draft is a different document. Reusing this one would
       // merge two problems' histories and send the result to the server.
       if (current.draftId !== null && current.draftId !== event.draftId) {
@@ -526,10 +530,20 @@ export function useStudentMonitoring({
         }
       });
     };
+    const disconnect = () => {
+      ++bindingRequest;
+      clearTimeout(retry);
+      bindingAttempts = 0;
+      syncedRef.current = false;
+      const current = sessionRef.current;
+      if (current.phase === 'bound') publish({ ...current, phase: 'syncing' });
+    };
+    socket.on('disconnect', disconnect);
     socket.on('connect', requestBinding);
     requestBinding();
     return () => {
       active = false; clearTimeout(retry); socket.off('connect', requestBinding);
+      socket.off('disconnect', disconnect);
       socket.off(monitoringServerEvents.watchStarted, onWatchStarted);
       socket.off(monitoringServerEvents.watchEnded, onWatchEnded);
       socket.off(monitoringServerEvents.watchSummary, onWatchSummary);
@@ -582,7 +596,7 @@ export function useStudentMonitoring({
     const onUpdate = (update: Uint8Array, origin: unknown) => {
       const current = sessionRef.current;
       if (
-        !current.draftId ||
+        !current.draftId || !socket.connected || !syncedRef.current ||
         current.phase === 'retired' ||
         origin === 'remote' ||
         origin === 'server'

@@ -3,7 +3,7 @@ import React, { act, useCallback, useLayoutEffect, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import * as Y from 'yjs';
-import { monitoringClientEvents } from '@cove/shared';
+import { monitoringClientEvents, monitoringServerEvents } from '@cove/shared';
 import { nextConnectionState, type MonitoringConnectionState } from './connection';
 import { useLiveWorkspace } from './use-live-workspace';
 
@@ -158,5 +158,25 @@ it('preserves unacknowledged edits instead of starting availability recovery ove
   await render(available); await advance(60000);
   expect(starts()).toBe(attempts);
   expect(current.text.toString()).toContain('# unsent teacher edit');
+  expect(current.canEditCode).toBe(false);
+});
+
+it('ignores the old synchronization reply and keeps a revoked student watch closed on reconnect', async () => {
+  grant = true;
+  await render(available);
+  const previousReply = syncReply!;
+  const dispatch = (event: string, payload?: unknown) => act(() => {
+    for (const handler of setup.handlers.get(event) ?? []) handler(payload);
+  });
+  await dispatch('disconnect');
+  await act(() => previousReply());
+  expect(current.canEditCode).toBe(false);
+  await dispatch(monitoringServerEvents.accessRevoked, { classId, studentMembershipId: 'other' });
+  await dispatch('connect');
+  expect(starts()).toBe(2);
+  const revokedReply = syncReply!;
+  await dispatch(monitoringServerEvents.accessRevoked, { classId, studentMembershipId: membershipId });
+  await dispatch('disconnect'); await dispatch('connect'); await act(() => revokedReply());
+  expect(starts()).toBe(2);
   expect(current.canEditCode).toBe(false);
 });

@@ -57,6 +57,7 @@ supabase/.temp/
 # !docs/design/**
 test-results/
 packages/web/.next-dlab/
+packages/web/.next-monitoring-reconnect/
 packages/web/.next-turtle/
 packages/web/.next-course-turtle/
 playwright-report/

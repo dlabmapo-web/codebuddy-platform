@@ -57,6 +57,7 @@ describe("monitoringRateRules", () => {
 
   it("bounds every command a client can send", () => {
     for (const event of [
+      "session.renew",
       "class.join",
       "student.watch.start",
       "presence.publish",

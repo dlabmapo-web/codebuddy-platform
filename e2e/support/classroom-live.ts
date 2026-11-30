@@ -2,8 +2,8 @@ import { expect, type APIRequestContext, type Page } from '@playwright/test';
 
 export const provider = 'http://127.0.0.1:4320';
 export type Fixture = { id: string; academy: { id: string; slug: string } };
-export async function fixture(request: APIRequestContext, role: string, parentFixtureId?: string, name?: string, initialTokenSeconds?: number): Promise<Fixture> {
-  const response = await request.post(provider + '/fixtures', { data: { role, parentFixtureId, name, initialTokenSeconds } });
+export async function fixture(request: APIRequestContext, role: string, parentFixtureId?: string, name?: string, initialTokenSeconds?: number, secondTokenSeconds?: number): Promise<Fixture> {
+  const response = await request.post(provider + '/fixtures', { data: { role, parentFixtureId, name, initialTokenSeconds, secondTokenSeconds } });
   expect(response.ok()).toBe(true); return response.json();
 }
 export async function enter(page: Page, fixture: Fixture) {

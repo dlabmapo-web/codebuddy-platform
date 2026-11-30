@@ -1,5 +1,6 @@
 'use client';
 
+import { createStudentDocumentPublisher } from './student-document-publisher';
 import {
   monitoringClientEvents,
   monitoringServerEvents,
@@ -182,6 +183,7 @@ export function useStudentMonitoring({
   const bindingRef = React.useRef<YjsMonacoBinding | null>(null);
   /** Whether this session's authoritative snapshot has arrived. */
   const syncedRef = React.useRef(false);
+  const publisherRef = React.useRef<ReturnType<typeof createStudentDocumentPublisher> | null>(null);
   /**
    * Drafts this client has already handed its buffer to.
    *
@@ -326,6 +328,9 @@ export function useStudentMonitoring({
   React.useEffect(() => {
     if (!socket) return;
 
+    const publisher = createStudentDocumentPublisher(socket, draftId =>
+      sessionRef.current.draftId === draftId && sessionRef.current.phase !== 'retired' && syncedRef.current);
+    publisherRef.current = publisher;
     const onWatchStarted = (event: WatchStartedEvent, resync = false) => {
       const current = sessionRef.current;
       // A watch is about one exercise in one class. An event naming anywhere
@@ -364,6 +369,7 @@ export function useStudentMonitoring({
       // A different draft is a different document. Reusing this one would
       // merge two problems' histories and send the result to the server.
       if (current.draftId !== null && current.draftId !== event.draftId) {
+        publisher.reset();
         bindingRef.current?.destroy();
         bindingRef.current = null;
         handedOffRef.current = new Set();
@@ -436,6 +442,7 @@ export function useStudentMonitoring({
       // resuming ordinary snapshot writes would race it.
       if (!event.snapshot) return;
       onAfterCollaborate?.(event.snapshot);
+      publisher.reset();
       if (current.draftId === null) return;
       bindingRef.current?.destroy();
       bindingRef.current = null;
@@ -489,11 +496,7 @@ export function useStudentMonitoring({
         toBytes(event.stateVector),
       );
       if (missing.byteLength > 2) {
-        socket.emit(
-          monitoringClientEvents.documentUpdate,
-          { eventId: crypto.randomUUID(), draftId: event.draftId, update: missing },
-          () => undefined,
-        );
+        publisher.publish(event.draftId, missing);
       }
     };
 
@@ -531,6 +534,7 @@ export function useStudentMonitoring({
       });
     };
     const disconnect = () => {
+      publisher.reset();
       ++bindingRequest;
       clearTimeout(retry);
       bindingAttempts = 0;
@@ -542,7 +546,8 @@ export function useStudentMonitoring({
     socket.on('connect', requestBinding);
     requestBinding();
     return () => {
-      active = false; clearTimeout(retry); socket.off('connect', requestBinding);
+      active = false; publisher.reset(); publisherRef.current = null;
+      clearTimeout(retry); socket.off('connect', requestBinding);
       socket.off('disconnect', disconnect);
       socket.off(monitoringServerEvents.watchStarted, onWatchStarted);
       socket.off(monitoringServerEvents.watchEnded, onWatchEnded);
@@ -603,11 +608,7 @@ export function useStudentMonitoring({
       ) {
         return;
       }
-      socket.emit(
-        monitoringClientEvents.documentUpdate,
-        { eventId: crypto.randomUUID(), draftId: current.draftId, update },
-        () => undefined,
-      );
+      publisherRef.current?.publish(current.draftId, update);
     };
     doc.on('update', onUpdate);
     return () => doc.off('update', onUpdate);

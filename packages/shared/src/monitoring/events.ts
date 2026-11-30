@@ -531,6 +531,7 @@ export const studentIndicatorEventSchema = z.object({
 /* --------------------------------------------------------- event names */
 
 export const monitoringClientEvents = {
+  renewSession: "session.renew",
   classJoin: "class.join",
   classLeave: "class.leave",
   watchStart: "student.watch.start",
@@ -565,6 +566,7 @@ export const monitoringClientEvents = {
 } as const;
 
 export const monitoringServerEvents = {
+  sessionRenewalDue: "session.renewal.due",
   helpRequestChanged: "help.request.changed",
   classSnapshot: "class.snapshot",
   presenceChanged: "presence.changed",

@@ -151,3 +151,23 @@ describe("user-scoped security changes", () => {
     expect(fetcher).toHaveBeenCalledWith("https://example.supabase.co/auth/v1/user/identities/google-id", expect.objectContaining({ method: "DELETE", headers: expect.objectContaining({ Authorization: "Bearer user-token" }) }));
   });
 });
+
+it('rechecks the installed credential when a policy check races renewal', async () => {
+  vi.useFakeTimers();
+  const { service } = createService();
+  let rejectOld!: (reason: Error) => void;
+  const verify = vi.spyOn(service, 'verifyAccessToken')
+    .mockImplementationOnce(() => new Promise((_resolve, reject) => { rejectOld = reject; }))
+    .mockRejectedValueOnce(new Error('Access revoked'));
+  let token = 'first';
+  const invalid = vi.fn();
+  const stop = service.watchAccessToken(() => token, invalid, 'student');
+  try {
+    await vi.advanceTimersByTimeAsync(10_000);
+    token = 'renewed';
+    rejectOld(new Error('Expired'));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(verify.mock.calls).toEqual([['first'], ['renewed']]);
+    expect(invalid).toHaveBeenCalledOnce();
+  } finally { stop(); vi.useRealTimers(); }
+});

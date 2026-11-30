@@ -28,13 +28,13 @@ A separate attempt exposed a timing issue. An edit made immediately after the ne
 
 The 29 existing monitoring editor, workspace, and terminal unit tests passed. Confirming whether the 2 PM class encountered this same failure would require production monitoring logs for that session.
 
-## Verification after the fix
+## Verification of reconnect after expiry (revision `5ab629cd`)
 
 The regression test signs in six students and an assigned teacher through local SSO. Each has a separate Chromium session. All six open the same exercise, type different Python programs and run them concurrently. The teacher checks each editor and its execution output before and after the selected student's and the teacher's original tokens expire. The test counts full-page navigations while both pages are open.
 
 The first optimized-build run reproduced both server disconnects. A replacement authenticated in 86 ms on the student side and 748 ms on the teacher side. Two-way editing and new Python output worked after each expiry, with zero page reloads. These times measure local handshakes.
 
-On the final build the test measured the interval from the first server disconnect to synchronization of the watched document using a renewed credential. The student recovered in **349 ms** and the teacher in **3.819 s**. Both pages were idle until synchronization completed. The browser recorded zero full-page reloads and no clicks to reopen the execution output.
+On that build the test measured the interval from the first server disconnect to synchronization of the watched document using a renewed credential. The student recovered in **349 ms** and the teacher in **3.819 s**. Both pages were idle until synchronization completed. The browser recorded zero full-page reloads and no clicks to reopen the execution output.
 
 | Forced network outage | Observed result |
 | --- | --- |
@@ -49,3 +49,15 @@ In a separate component test, the replacement connection is held at document syn
 The API logged two PostgreSQL serialization conflicts while the role-based written-response tests ran alongside the Python classroom. The browser trace confirms one failed `POST /api/manual/draft` (HTTP 500), recorded twice with the same timestamp. The endpoint for the second conflict and the eventual outcome of the failed written-response save were unverified. The Python test reads the saved exercise draft separately.
 
 Run the local browser suite with `pnpm e2e:monitoring:reconnect`. It creates disposable PostgreSQL and Redis containers, builds the web app, and starts a local identity provider and API. [Browser test](../../e2e/specs/classroom-monitoring-reconnect.spec.ts) · [Edit synchronization test](../../packages/web/src/lib/monitoring/use-student-monitoring.spec.tsx)
+
+## Keep monitoring live during login renewal
+
+The optimized local browser test signed in an assigned teacher and six students. The teacher and the selected student left their pages alone for **142 seconds** on the final test run and **148 seconds** on the preceding run. Both logins renewed and both original tokens expired. The student kept the same monitoring connection and the teacher kept the same three connections for the roster, observation and shared editor. The gateway acknowledged the new credentials on all four original connections. The teacher could still see the student's code and execution output. A second learner simulating the previous client missed renewal, reached the original expiry, and automatically reconnected.
+
+An initial sustained-editing run exposed a second failure while monitoring was connected. The student's program ended in `print(value + 1)`. The teacher’s copy and the PostgreSQL draft stopped after the plus sign. The student publisher had discarded failed acknowledgements. It now keeps the missing operations and merges them for retry on the original draft. Regression tests verify that the final characters arrive exactly once after a rate-limit response or a lost acknowledgement, including when the student stops typing.
+
+During a second renewal on the same four connections, the teacher wrote an assignment and the student completed and ran the Python program **35 times**. The test checked both editors and the mirrored output on each round. The four original channels each acknowledged two successive renewals. Across both expiries there were **zero monitoring disconnects, replacement connections, watch restarts, page reloads, or observed interruptions of the teacher’s Live status**. The gateway rate-limited 62 student document updates in this sustained-input test. The teacher received the complete program each time.
+
+The test also cut the student's network and the teacher's network separately for 32 seconds each. After each return, both editors, the teacher's terminal and the saved Python draft matched. A run waiting for input survived another interruption and produced its output once. All four browser tests passed in 9.1 minutes. The focused suites passed 295 web tests and 104 API tests, including a disposable PostgreSQL check of one SQL statement per new credential and zero additional statements for duplicate delivery.
+
+Two written-response draft saves returned HTTP 500 during the earlier parallel run that exposed the missing characters. Those requests used the manual-draft endpoint. The final Python run verified its own saved drafts through the exercise API.

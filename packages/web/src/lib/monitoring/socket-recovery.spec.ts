@@ -23,7 +23,10 @@ function setup() {
       return { data: { subscription: { unsubscribe } } };
     },
   };
+  const sendRenewal = vi.fn();
   const transport = Object.assign(new EventEmitter(), {
+    connected: false,
+    timeout: () => ({ emit: sendRenewal }),
     active: false,
     auth: vi.fn<(send: (data: { token: string | null }) => void) => void>(),
     connect: vi.fn(() => { transport.active = true; }),
@@ -40,7 +43,7 @@ function setup() {
   notify('INITIAL_SESSION', { access_token: current });
   const handshake = () => new Promise<{ token: string | null }>(resolve => transport.auth(resolve));
   const serverClose = () => { transport.active = false; transport.emit('disconnect', 'io server disconnect'); };
-  return { socket, transport, read, issue, notify, handshake, serverClose, unsubscribe };
+  return { socket, transport, read, issue, notify, handshake, serverClose, unsubscribe, sendRenewal };
 }
 
 it('recovers while idle when renewal preceded the close and coalesces concurrent signals', async () => {
@@ -130,4 +133,44 @@ it('backs off a temporary auth read error even while the student is typing', asy
     expect(h.transport.connect).toHaveBeenCalledTimes(2);
     expect((await h.handshake()).token).toBe(token('first', 1));
   } finally { vi.useRealTimers(); }
+});
+
+it('rotates an idle connected socket once, including renewal during its initial handshake', async () => {
+  const h = setup(); await Promise.resolve(); await h.handshake();
+  h.issue(token('first', 2)); await Promise.resolve();
+  expect(h.sendRenewal).not.toHaveBeenCalled();
+  h.transport.connected = true;
+  h.transport.emit('connect');
+  h.issue(token('first', 2)); await Promise.resolve();
+  expect(h.sendRenewal).toHaveBeenCalledOnce();
+  expect(h.sendRenewal.mock.calls[0]?.slice(0, 2)).toEqual(['session.renew', { token: token('first', 2) }]);
+  h.sendRenewal.mock.calls[0]![2](null, true);
+  h.issue(token('first', 2)); await Promise.resolve();
+  expect(h.sendRenewal).toHaveBeenCalledOnce();
+  expect(h.transport.connect).toHaveBeenCalledTimes(1);
+});
+
+it('answers a server reminder from a running idle tab and ignores it after signout', async () => {
+  const h = setup(); await Promise.resolve(); await h.handshake();
+  h.transport.connected = true;
+  h.read.mockResolvedValueOnce({ data: { session: { access_token: token('first', 2) } } });
+  h.transport.emit('session.renewal.due'); await Promise.resolve();
+  expect(h.sendRenewal).toHaveBeenCalledOnce();
+  h.notify('SIGNED_OUT', null);
+  h.transport.emit('session.renewal.due'); await Promise.resolve();
+  expect(h.read).toHaveBeenCalledTimes(2);
+});
+
+it('keeps the newer login when a reminder finishes reading the previous token', async () => {
+  const h = setup(); await Promise.resolve(); await h.handshake();
+  h.transport.connected = true;
+  let finish!: () => void;
+  h.read.mockImplementationOnce(() => new Promise(resolve => {
+    finish = () => resolve({ data: { session: { access_token: token('first', 1) } } });
+  }));
+  h.transport.emit('session.renewal.due');
+  h.issue(token('first', 2)); await Promise.resolve();
+  h.sendRenewal.mock.calls[0]![2](null, true);
+  finish(); await Promise.resolve();
+  expect(h.sendRenewal).toHaveBeenCalledOnce();
 });

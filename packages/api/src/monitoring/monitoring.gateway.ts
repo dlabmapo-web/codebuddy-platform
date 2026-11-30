@@ -76,6 +76,7 @@ import {
 } from "./monitoring-event-mapper.js";
 import { MonitoringFeedbackBroadcaster } from "./monitoring-feedback-broadcaster.js";
 import { MonitoringFeedbackService } from "./monitoring-feedback.service.js";
+import { MonitoringCredential } from './monitoring-credential.js';
 import { MonitoringMetricsService } from "./monitoring-metrics.service.js";
 import { MonitoringRevocationService } from "./monitoring-revocation.service.js";
 import { MonitoringVisitService } from "./monitoring-visit.service.js";
@@ -255,6 +256,7 @@ export class MonitoringGateway
    * to re-derive from a client.
    */
   private readonly draftRooms = new Map<string, string>();
+  private readonly credentials = new WeakMap<Socket, MonitoringCredential>();
   private readonly localWatches = new Map<string, { socket: MonitoringSocket; watch: WatchState }>();
   private sweepTimer: ReturnType<typeof setInterval> | null = null;
   private sweepRunning = false;
@@ -296,8 +298,10 @@ export class MonitoringGateway
       void this.auth
         .verifyAccessToken(token)
         .then((identity) => {
-          const stopDlabCheck = this.auth.watchAccessToken?.(token, () => socket.disconnect(true), identity.authUserId);
-          if (stopDlabCheck) socket.once('disconnect', stopDlabCheck);
+          if (!identity.accessTokenExpiresAt || !Number.isFinite(identity.accessTokenExpiresAt) || identity.accessTokenExpiresAt <= Date.now()) {
+            next(new Error("MONITORING_ACCESS_DENIED"));
+            return;
+          }
           socket.data = {
             identity,
             generation: randomUUID(),
@@ -394,14 +398,23 @@ export class MonitoringGateway
     }
   }
 
-  /**
-   * Authentication happens once, here, before any event is accepted.
-   *
-   * The token is verified with the same service the HTTP surface uses, so a
-   * socket cannot be a second, weaker way in.
-   */
-  handleConnection(_socket: MonitoringSocket): void {
+  /** Start timers only after the authenticated peer finishes joining the namespace. */
+  handleConnection(socket: MonitoringSocket): void {
+    const token = bearerFromHandshake(socket);
+    if (!token) { socket.disconnect(); return; }
+    const credential = new MonitoringCredential(this.auth, token, socket.data.identity,
+      () => socket.emit(monitoringServerEvents.sessionRenewalDue), () => socket.disconnect());
+    this.credentials.set(socket, credential);
+    socket.once('disconnect', () => { credential.close(); this.credentials.delete(socket); });
     this.metrics.increment("socket.connected");
+  }
+
+  @SubscribeMessage(monitoringClientEvents.renewSession)
+  async renewSession(@ConnectedSocket() socket: MonitoringSocket, @MessageBody() body: unknown): Promise<boolean> {
+    if (!this.allow(socket, monitoringClientEvents.renewSession)) return false;
+    const token = body && typeof body === 'object' && 'token' in body ? body.token : null;
+    if (typeof token !== 'string' || !token.length || token.length > 16_384) return false;
+    return await this.credentials.get(socket)?.renew(token) ?? false;
   }
 
   async handleDisconnect(socket: MonitoringSocket): Promise<void> {

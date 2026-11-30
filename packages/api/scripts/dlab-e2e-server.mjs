@@ -68,12 +68,12 @@ function claims(token) {
   const parsed = JSON.parse(Buffer.from(p, 'base64url').toString());
   return sessions.has(parsed.session_id) && parsed.exp > Date.now() / 1000 ? parsed : null;
 }
-// Only the first token for a selected fixture expires early. Its browser
-// renews normally, while the real monitoring gateway still checks the old token.
+// Short test tokens exercise consecutive real browser renewals.
 const initialTokenLifetimes = new Map();
 function session(user, previous) {
-  const lifetime = initialTokenLifetimes.get(user.id) ?? 86400;
-  initialTokenLifetimes.delete(user.id);
+  const lifetimes = initialTokenLifetimes.get(user.id);
+  const lifetime = lifetimes?.shift() ?? 86400;
+  if (!lifetimes?.length) initialTokenLifetimes.delete(user.id);
   const id = previous ?? randomUUID(), now = Math.floor(Date.now() / 1000);
   sessions.set(id, user.id);
   const refresh = randomUUID(); refreshes.set(refresh, { id, user });
@@ -243,7 +243,7 @@ const server = createServer(async (req, res) => {
         if (!response.ok) throw new Error('Pre-login sync failed: '+response.status);
         if (input.initialTokenSeconds) {
           const identity = await db.dlabIdentity.findUniqueOrThrow({ where: { externalUserId: id }, select: { reservedUserId: true } });
-          initialTokenLifetimes.set(identity.reservedUserId, input.initialTokenSeconds);
+          initialTokenLifetimes.set(identity.reservedUserId, [input.initialTokenSeconds, input.secondTokenSeconds].filter(Boolean));
         }
       }
       return json(res, { id, academy, campus });

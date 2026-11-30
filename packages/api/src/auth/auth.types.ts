@@ -4,6 +4,8 @@ export type SupabaseIdentity = {
   authUserId: string;
   /** Stable across access-token refreshes, new for every Supabase login. */
   sessionId?: string | null;
+  /** Expiration of the verified access token, in Unix milliseconds. */
+  accessTokenExpiresAt?: number;
   email: string | null;
   /**
    * Whether `email` is a generated address for an account that has none — a

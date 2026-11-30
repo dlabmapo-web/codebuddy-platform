@@ -60,7 +60,8 @@ export class NotificationsGateway implements OnGatewayConnection {
             next(new Error("PROFILE_INCOMPLETE"));
             return;
           }
-          const stopDlabCheck = this.auth.watchAccessToken?.(token, () => socket.disconnect(true), identity.authUserId);
+          // Other namespaces on this transport verify their own credentials.
+          const stopDlabCheck = this.auth.watchAccessToken?.(token, () => socket.disconnect(), identity.authUserId);
           if (stopDlabCheck) socket.once('disconnect', stopDlabCheck);
           socket.data = { userId: user.id };
           next();

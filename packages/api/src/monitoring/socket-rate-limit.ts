@@ -51,6 +51,7 @@ export class SocketRateLimiter {
  * side; these stop a modified client from turning one room into a fire hose.
  */
 export const monitoringRateRules: Record<string, RateLimitRule> = {
+  "session.renew": { capacity: 4, windowMs: 60_000 },
   'student.binding.fetch': { capacity: 60, windowMs: 60_000 },
   'observation.teacherAwareness': { capacity: 900, windowMs: 60_000 },
   'observation.awareness': { capacity: 900, windowMs: 60_000 },

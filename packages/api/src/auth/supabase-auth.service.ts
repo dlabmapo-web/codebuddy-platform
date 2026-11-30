@@ -88,12 +88,21 @@ export class SupabaseAuthService {
 
   /** `authUserId` (the token's own account) limits change notices to ones
    * about this account or about everyone; the periodic check is unchanged. */
-  watchAccessToken(token: string, invalid: () => void, authUserId?: string): () => void {
-    const check = () => { void this.verifyAccessToken(token).catch(invalid); };
+  watchAccessToken(token: string | (() => string), invalid: () => void, authUserId?: string): () => void {
+    const current = typeof token === 'string' ? () => token : token;
+    let stopped = false;
+    const check = () => {
+      const checked = current();
+      void this.verifyAccessToken(checked).catch(() => {
+        if (stopped) return;
+        if (current() === checked) invalid();
+        else check(); // A policy change can race a successful token rotation.
+      });
+    };
     const unwatch = this.dlab?.watch(check, authUserId);
     const timer = setInterval(check, 10_000);
     timer.unref();
-    return () => { clearInterval(timer); unwatch?.(); };
+    return () => { stopped = true; clearInterval(timer); unwatch?.(); };
   }
 
   async dlabAcademyIds(authUserId: string): Promise<string[] | null> {
@@ -133,6 +142,7 @@ export class SupabaseAuthService {
     return {
       authUserId: claims.sub,
       sessionId: firstUuid(claims.session_id),
+      accessTokenExpiresAt: claims.exp * 1000,
       email,
       // Decided here, from the address itself, so no caller has to know what a
       // generated address looks like in order to avoid displaying one.

@@ -1,3 +1,4 @@
+import { monitoringClientEvents, monitoringServerEvents } from '@cove/shared';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { decodeJwt } from 'jose';
 import type { Socket } from 'socket.io-client';
@@ -16,6 +17,7 @@ export function attachMonitoringRecovery(socket: Socket, auth: MonitoringAuth) {
   let identity: string | undefined;
   let credential: string | null = null;
   let handshake: string | null = null;
+  let pendingRenewal: string | null = null;
   let refused: string | null = null;
   let replacement: string | null = null;
   let recovering = false;
@@ -38,6 +40,33 @@ export function attachMonitoringRecovery(socket: Socket, auth: MonitoringAuth) {
     identity = key;
     credential = token;
     return true;
+  };
+
+  const renewConnected = () => {
+    const token = credential;
+    if (disposed || !socket.connected || !token || token === handshake || token === pendingRenewal) return;
+    const attempt = generation;
+    pendingRenewal = token;
+    socket.timeout(5_000).emit(monitoringClientEvents.renewSession, { token }, (error: Error | null, accepted: boolean) => {
+      if (disposed || generation !== attempt || pendingRenewal !== token) return;
+      pendingRenewal = null;
+      if (!error && accepted) {
+        if (replacement === handshake) replacement = token;
+        handshake = token;
+      }
+    });
+  };
+
+  const renewalDue = () => {
+    const attempt = generation;
+    const previous = credential;
+    // Read once near expiry, including when the tab is idle in the background.
+    // The shared Supabase session coordinates concurrent reads from teacher channels.
+    void auth.getSession().then(({ data }) => {
+      if (disposed || attempt !== generation || !data.session) return;
+      if (credential !== previous && credential !== data.session.access_token) return;
+      if (observeToken(data.session.access_token)) renewConnected();
+    }, () => { /* Expiry falls back to the authenticated reconnect path. */ });
   };
 
   socket.auth = (send) => {
@@ -70,6 +99,7 @@ export function attachMonitoringRecovery(socket: Socket, auth: MonitoringAuth) {
 
   const disconnected = (reason: string) => {
     generation++;
+    pendingRenewal = null;
     if (reason !== 'io server disconnect') return;
     if (replacement && replacement === handshake) refused = replacement;
     recovering = true;
@@ -97,10 +127,14 @@ export function attachMonitoringRecovery(socket: Socket, auth: MonitoringAuth) {
     window.removeEventListener('offline', offline);
     for (const event of signals) window.removeEventListener(event, wake, true);
     document.removeEventListener('visibilitychange', visible);
+    socket.off('connect', renewConnected);
+    socket.off(monitoringServerEvents.sessionRenewalDue, renewalDue);
     socket.off('connect_error', failed);
     socket.off('disconnect', disconnected);
   };
   owners.set(socket, { wake, dispose, synchronized: () => { replacement = null; recovering = false; } });
+  socket.on('connect', renewConnected);
+  socket.on(monitoringServerEvents.sessionRenewalDue, renewalDue);
   socket.on('connect_error', failed);
   socket.on('disconnect', disconnected);
   window.addEventListener('offline', offline);
@@ -112,7 +146,7 @@ export function attachMonitoringRecovery(socket: Socket, auth: MonitoringAuth) {
       closeMonitoringSocket(socket);
     } else if (session && observeToken(session.access_token)) {
       // Supabase emits these notifications while holding its session lock.
-      queueMicrotask(wake);
+      queueMicrotask(() => { wake(); renewConnected(); });
     }
   });
 }

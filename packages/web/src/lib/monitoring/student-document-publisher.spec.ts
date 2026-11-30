@@ -1,0 +1,48 @@
+import type { Socket } from 'socket.io-client';
+import { afterEach, expect, it, vi } from 'vitest';
+import * as Y from 'yjs';
+import { createStudentDocumentPublisher } from './student-document-publisher';
+
+function setup() {
+  vi.useFakeTimers();
+  const learner = new Y.Doc();
+  const teacher = new Y.Doc();
+  const socket = { connected: true, timeout: vi.fn(), emit: vi.fn() };
+  socket.timeout.mockReturnValue(socket);
+  const publisher = createStudentDocumentPublisher(socket as unknown as Socket, id => id === 'draft');
+  learner.on('update', (update: Uint8Array) => publisher.publish('draft', update));
+  const write = (value: string) => learner.getText('code').insert(learner.getText('code').length, value);
+  return { learner, teacher, socket, publisher, write };
+}
+afterEach(() => vi.useRealTimers());
+
+it.each(['rate limit', 'lost acknowledgement'])('delivers the final characters after a %s while both editors are idle', async failure => {
+  const h = setup();
+  let attempts = 0;
+  h.socket.emit.mockImplementation((_event, packet, ack) => {
+    if (++attempts === 2) {
+      if (failure === 'rate limit') ack(null, { ok: false, code: 'RATE_LIMITED' });
+      else { Y.applyUpdate(h.teacher, packet.update); ack(new Error('timeout')); }
+    } else { Y.applyUpdate(h.teacher, packet.update); ack(null, { ok: true }); }
+  });
+  try {
+    h.write('print(value + '); h.write('1'); h.write(')');
+    expect(attempts).toBe(2);
+    await vi.advanceTimersByTimeAsync(301);
+    expect(attempts).toBe(3);
+    expect(h.teacher.getText('code').toString()).toBe('print(value + 1)');
+  } finally { h.publisher.reset(); h.learner.destroy(); h.teacher.destroy(); }
+});
+
+it('discards queued operations and late replies when the original connection or draft retires', async () => {
+  const h = setup();
+  try {
+    h.write('A'); h.write('B');
+    const [[,, late], [,, rejected]] = h.socket.emit.mock.calls;
+    rejected(null, { ok: false, code: 'RATE_LIMITED' });
+    h.publisher.reset();
+    late(new Error('Disconnected'));
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(h.socket.emit).toHaveBeenCalledTimes(2);
+  } finally { h.publisher.reset(); h.learner.destroy(); h.teacher.destroy(); }
+});

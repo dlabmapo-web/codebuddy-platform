@@ -6,10 +6,10 @@ const studio = 'http://127.0.0.1:3309';
 const classroomSize = 6;
 const rpc = 'http://127.0.0.1:4319/api/rpc';
 
-async function openAccount(browser: Browser, role: string, name: string, parent?: string, initialTokenSeconds?: number) {
+async function openAccount(browser: Browser, role: string, name: string, parent?: string, initialTokenSeconds?: number, secondTokenSeconds?: number) {
   const context = await browser.newContext({ baseURL: studio, viewport: { width: 1440, height: 1000 } });
   const page = await context.newPage();
-  const profile = await fixture(page.request, role, parent, name, initialTokenSeconds);
+  const profile = await fixture(page.request, role, parent, name, initialTokenSeconds, secondTokenSeconds);
   await enter(page, profile);
   const response = await page.request.get(provider + '/fixtures/' + profile.id);
   expect(response.ok()).toBe(true);
@@ -52,33 +52,50 @@ async function browserSession(page: Page) {
 
 // Observe the protocol without holding, closing or rewriting the connections.
 function observe(page: Page) {
-  const events = { documents: 0, expires: 0, serverClose: 0, syncedExpiry: 0, syncedAt: 0, documentSyncs: 0, closedTransports: 0 };
+  type Channel = { expires: number; renewals: number };
+  const active = new Set<Channel>();
+  const events = { active, rateLimited: 0, documents: 0, joins: 0, leaves: 0, watchStarts: 0, documentSyncs: 0, closedTransports: 0 };
   page.on('request', req => {
     if (req.isNavigationRequest() && req.frame() === page.mainFrame()) events.documents++;
   });
   page.on('websocket', socket => {
     if (!socket.url().includes('/socket.io')) return;
-    let expires = 0;
+    const channel: Channel = { expires: 0, renewals: 0 };
+    const pending = new Map<string, number>();
+    const updates = new Set<string>();
+    const expiry = (token: string): number => JSON.parse(Buffer.from(token.split('.')[1]!, 'base64url').toString()).exp;
+    const leave = () => { if (active.delete(channel)) events.leaves++; };
     socket.on('framesent', ({ payload }) => {
-      if (typeof payload !== 'string' || !payload.startsWith('40/monitoring,')) return;
-      const token = JSON.parse(payload.slice(payload.indexOf(',') + 1)).token as string;
-      expires = JSON.parse(Buffer.from(token.split('.')[1]!, 'base64url').toString()).exp;
+      if (typeof payload !== 'string') return;
+      if (payload.startsWith('40/monitoring,')) {
+        channel.expires = expiry(JSON.parse(payload.slice(payload.indexOf(',') + 1)).token);
+      }
+      const update = /\/monitoring,(\d+)\["document\.update"/.exec(payload);
+      if (update) updates.add(update[1]!);
+      const renewal = /^42\/monitoring,(\d+)(\["session\.renew",.*)$/.exec(payload);
+      if (renewal) pending.set(renewal[1]!, expiry(JSON.parse(renewal[2]!)[1].token));
+      if (payload.includes('["student.watch.start"') || payload.includes('["observation.start"')) events.watchStarts++;
+      if (payload.startsWith('41/monitoring')) leave();
     });
     socket.on('framereceived', ({ payload }) => {
       if (typeof payload !== 'string') return;
-      if (payload.startsWith('41/monitoring')) events.serverClose ||= Date.now();
-      if (payload.startsWith('40/monitoring,')) {
-        events.expires = expires;
+      if (payload.startsWith('40/monitoring,')) { events.joins++; active.add(channel); }
+      if (payload.startsWith('41/monitoring')) leave();
+      const updateReply = /^43\/monitoring,(\d+)\[/.exec(payload);
+      if (updateReply && updates.delete(updateReply[1]!) && payload.includes('"code":"RATE_LIMITED"')) events.rateLimited++;
+      const reply = /^43\/monitoring,(\d+)\[true\]$/.exec(payload);
+      const accepted = reply && pending.get(reply[1]!);
+      if (reply && accepted) {
+        pending.delete(reply[1]!);
+        channel.expires = accepted;
+        channel.renewals++;
       }
-      if (payload.includes('/monitoring,["document.synced"')) {
-        events.documentSyncs++;
-        if (expires > events.syncedExpiry) {
-          events.syncedExpiry = expires;
-          events.syncedAt = Date.now();
-        }
-      }
+      if (payload.includes('/monitoring,["document.synced"')) events.documentSyncs++;
     });
-    socket.on('close', () => { if (expires) events.closedTransports++; });
+    socket.on('close', () => {
+      if (channel.expires) events.closedTransports++;
+      leave();
+    });
   });
   return events;
 }
@@ -108,19 +125,31 @@ async function expectMirror(page: Page, value: number) {
     .toEqual([String(value)]);
 }
 
-test('six live students recover idle student and teacher sockets after real token expiry', async ({ browser }, info) => {
+test('six live students keep the same monitoring connections through idle and active token renewals', async ({ browser }, info) => {
+  test.setTimeout(600_000);
   const owner = await openAccount(browser, 'lab_head', 'Class manager');
   const parent = owner.profile.id;
-  const tutor = await openAccount(browser, 'tutor', 'Assigned teacher', parent, 210);
+  const tutor = await openAccount(browser, 'tutor', 'Assigned teacher', parent, 200, 300);
   const teacher = tutor.page;
   const teacherEvents = observe(teacher);
   const students: Awaited<ReturnType<typeof openAccount>>[] = [];
   for (let i = 0; i < classroomSize; i++) {
-    students.push(await openAccount(browser, 'student', 'Student ' + (i + 1), parent, i === 0 ? 140 : undefined));
+    students.push(await openAccount(browser, 'student', 'Student ' + (i + 1), parent, i < 2 ? 185 : undefined, i === 0 ? 300 : undefined));
   }
   const first = students[0]!;
   const studentEvents = observe(first.page);
   await Promise.all([enableNetworkCuts(teacher), enableNetworkCuts(first.page)]);
+  // This second learner behaves like a pre-renewal browser. The old token
+  // must still expire on the server, then automatic reconnect must recover.
+  const legacy = students[1]!.page;
+  const legacyEvents = observe(legacy);
+  await legacy.addInitScript(() => {
+    const send = WebSocket.prototype.send;
+    WebSocket.prototype.send = function (packet) {
+      if (typeof packet === 'string' && packet.includes('["session.renew"')) return;
+      send.call(this, packet);
+    };
+  });
   const scope = owner.profile.academy;
   const setup = await owner.page.request.post(provider + '/fixtures/' + parent + '/classroom', {
     data: { studentFixtureId: first.profile.id, teacherFixtureId: tutor.profile.id },
@@ -164,31 +193,70 @@ test('six live students recover idle student and teacher sockets after real toke
 
   const studentDocs = studentEvents.documents;
   const teacherDocs = teacherEvents.documents;
-  const initialTeacherExpiry = teacherEvents.expires;
-  const initialStudentExpiry = studentEvents.expires;
-  for (const [name, page, events, expiry] of [
-    ['student', first.page, studentEvents, initialStudentExpiry],
-    ['teacher', teacher, teacherEvents, initialTeacherExpiry],
-  ] as const) {
-    expect(expiry * 1000).toBeGreaterThan(Date.now());
-    // Passive waits: the browser renews, the gateway drops the original socket,
-    // and the replacement must authenticate before either participant acts.
-    await expect.poll(async () => (await browserSession(page)).expires_at, { timeout: 240_000 }).toBeGreaterThan(expiry);
-    await expect.poll(() => events.serverClose, { timeout: 180_000 }).toBeGreaterThan(0);
-    await expect.poll(() => events.expires, { timeout: 15_000 }).toBeGreaterThan(expiry);
-    await expect(teacher.getByTestId('observation-connection')).toHaveText('Live');
-    await expect.poll(() => events.syncedExpiry, { timeout: 30_000 }).toBeGreaterThan(expiry);
-    const elapsed = events.syncedAt - events.serverClose;
-    expect(elapsed).toBeGreaterThanOrEqual(0);
-    console.log(name + ' idle document recovery in ' + elapsed + ' ms');
-    info.annotations.push({ type: name + ' document recovery', description: elapsed + ' ms' });
-    const value = name === 'student' ? 64001 : 74001;
-    await typeCode(teacher, 'print(' + (value - 1) + ')');
-    await expect.poll(() => visibleCode(first.page)).toBe('print(' + (value - 1) + ')');
-    await typeCode(first.page, 'print(' + value + ')');
-    await run(first.page, String(value));
-    await expectMirror(teacher, value);
-  }
+  await expect.poll(() => [teacherEvents.active.size, studentEvents.active.size, legacyEvents.active.size]).toEqual([3, 1, 1]);
+  const continuity = (events: typeof teacherEvents) => ({
+    joins: events.joins, leaves: events.leaves, watchStarts: events.watchStarts, documents: events.documents,
+  });
+  const staffBefore = continuity(teacherEvents);
+  const studentBefore = continuity(studentEvents);
+  await expect(teacher.getByTestId('observation-connection')).toHaveText('Live');
+  // Sample the visible status throughout both rotations, including DOM
+  // replacement. Reading it only after expiry could miss a brief interruption.
+  const measureStatus = await teacher.evaluateHandle(() => {
+    let interruptions = 0;
+    let live = true;
+    const observe = new MutationObserver(() => {
+      const next = document.querySelector('[data-testid="observation-connection"]')?.textContent?.trim() === 'Live';
+      if (live && !next) interruptions++;
+      live = next;
+    });
+    observe.observe(document.body, { subtree: true, childList: true, characterData: true });
+    return () => { observe.disconnect(); return interruptions; };
+  });
+  const idleStarted = Date.now();
+  const legacyBefore = legacyEvents.joins;
+  const channels = [...teacherEvents.active, ...studentEvents.active];
+  const firstExpiry = Math.max(...channels.map(channel => channel.expires));
+  expect(channels.every(channel => channel.renewals === 0)).toBe(true);
+  // Neither participant acts while all four existing channels renew and every
+  // original token expires. A replacement connection cannot satisfy these checks.
+  await expect.poll(() => channels.every(channel => channel.renewals >= 1), { timeout: 240_000 }).toBe(true);
+  await expect.poll(() => Date.now(), { timeout: 120_000 }).toBeGreaterThan((firstExpiry + 1) * 1000);
+  expect(continuity(teacherEvents)).toEqual(staffBefore);
+  expect(continuity(studentEvents)).toEqual(studentBefore);
+  await expect(teacher.getByTestId('observation-connection')).toHaveText('Live');
+  await expectMirror(teacher, 54001);
+  await expect.poll(() => legacyEvents.joins).toBeGreaterThan(legacyBefore);
+  console.log('Idle renewal: all four original channels stayed connected for %d idle seconds through expiry. The older client automatically rejoined.', Math.floor((Date.now() - idleStarted) / 1000));
+
+  // Continue solving together while the next real renewal happens. The
+  // teacher writes the variable and the student completes and runs the program.
+  const secondExpiry = Math.max(...channels.map(channel => channel.expires));
+  expect(channels.every(channel => channel.renewals === 1)).toBe(true);
+  let rounds = 0;
+  do {
+    const value = 64001 + rounds++;
+    const assignment = 'value = ' + value;
+    await typeCode(teacher, assignment);
+    await expect.poll(() => visibleCode(first.page)).toBe(assignment);
+    const program = assignment + '\nprint(value + 1)';
+    await typeCode(first.page, program);
+    await run(first.page, String(value + 1));
+    await expect.poll(() => visibleCode(teacher)).toBe(program);
+    await expect(teacher.getByTestId('mirrored-terminal')).toContainText(String(value + 1));
+    if (channels.every(channel => channel.renewals >= 2) && Date.now() > secondExpiry * 1000) break;
+    await first.page.waitForTimeout(5_000);
+  } while (Date.now() < (secondExpiry + 15) * 1000);
+  expect(channels.every(channel => channel.renewals >= 2)).toBe(true);
+  expect(continuity(teacherEvents)).toEqual(staffBefore);
+  expect(continuity(studentEvents)).toEqual(studentBefore);
+  expect(await measureStatus.evaluate(finish => finish())).toBe(0);
+  await measureStatus.dispose();
+  console.log('Rate-limited document updates during the journey: student %d, teacher %d.', studentEvents.rateLimited, teacherEvents.rateLimited);
+  console.log('Active renewal: %d collaborative edits and Python runs, zero monitoring disconnects or watch restarts.', rounds);
+  info.annotations.push({ type: 'renewal continuity', description: '4 original channels, two renewals per channel, ' + rounds + ' collaborative runs' });
+  await typeCode(first.page, 'print(74001)');
+  await run(first.page, '74001');
   await visitAll();
   await expectMirror(teacher, 74001);
   expect(studentEvents.documents).toBe(studentDocs);

@@ -69,3 +69,31 @@ A local teacher and student left the same Python problem open while the test adv
 In the elapsed-time test, six students and one assigned teacher used separate Chromium sessions. With no clicks or typing on either watched page for **31 actual minutes**, the teacher’s Live view stayed on the same student. The browser counters recorded zero monitoring disconnects, replacement connections, watch restarts or page reloads for the watched pair during the pause and first edit. The student resumed editing and ran Python. The teacher saw the edit, shared mouse pointer and output, and the API returned the saved code. All six students then edited and ran distinct programs, and the teacher viewed all six results. The complete run, including earlier credential renewals and intentional network outages, passed in 40.3 minutes.
 
 Run the elapsed-time check with `COVE_E2E_REAL_IDLE=1 pnpm e2e:monitoring:reconnect --grep 'six live students'`. It uses a local identity provider and disposable PostgreSQL and Redis. [Classroom regression test](../../e2e/specs/classroom-monitoring-reconnect.spec.ts)
+
+## Local classroom with 18 students
+
+Tested the application at `ad0c7376` with 18 independent Chromium student sessions, an assigned teacher, local school sign-in, disposable PostgreSQL and Redis, and real Python execution. All 18 students had the same problem open and entered distinct programs concurrently. The teacher’s roster showed **18 online · 0 offline · 18 solving**, and the code and output matched the selected student on every visit.
+
+The class then left all pages untouched for **31 actual minutes**. At 5, 16 and 31 minutes the roster still showed all 18 students online and solving, and the teacher’s selected view showed Live. The 18 student connections and the teacher’s three monitoring connections all renewed their login credentials. Across the idle period the test counted **zero monitoring disconnects, replacement connections, watch restarts or page reloads**. On return, the selected student received the teacher’s edit and the teacher saw the student’s mouse pointer. All 18 students ran a second set of programs concurrently, and the teacher saw every matching editor and output.
+
+Reproduce the idle check with `COVE_E2E_REAL_IDLE=1 pnpm e2e:monitoring:reconnect --trace off --grep '18 students work concurrently'`. The connection counters attach to fresh problem and teacher pages after sign-in. [Classroom regression tests](../../e2e/specs/classroom-monitoring-reconnect.spec.ts)
+
+### 18 detailed teacher views open together
+
+The same teacher opened a separate monitoring tab for each student. All 18 students typed different programs and ran them concurrently. The test checked all teacher tabs together. On the first run, student 13 ran `print(83013)`, but after 90 seconds the teacher’s editor still showed only `pri`.
+
+The second run also failed. All 18 students initially typed and ran the expected program. After waiting for the teacher views to catch up, the test compared the editors, terminals, connection status and saved drafts.
+
+| Check on the second run | Students |
+| --- | ---: |
+| Teacher saw the complete program, correct output and Live status together | 12 of 18 |
+| Teacher saw the complete program | 13 of 18 |
+| Teacher saw the correct execution output | 18 of 18 |
+| Teacher tab displayed “Live updates unavailable” | 6 of 18 |
+| Student editor and saved draft still contained the complete program | 17 of 18 |
+
+Student 6 ran `print(83006)`. The output remained visible, but both editors later showed an empty document, and a separate read through the workspace API returned an empty saved draft. For students 9 and 10, the teacher saw only `prin` and `pr` respectively, while the saved drafts contained their full programs.
+
+All six affected teacher tabs restarted their watch. The API also logged failures writing collaboration updates to PostgreSQL and rejected conflicting draft snapshots. The test ran all 36 browser pages and the local services on a single Mac with 8 GB of memory. The cause of the failures and the production capacity remain unverified.
+
+Reproduce the simultaneous-view check with `COVE_E2E_PARALLEL_WATCHES=1 pnpm e2e:monitoring:reconnect --trace off --grep 'one teacher watches 18 student editors'`.

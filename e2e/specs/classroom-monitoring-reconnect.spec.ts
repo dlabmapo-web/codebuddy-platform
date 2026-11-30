@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 import { expect, test, type Browser, type Page } from '@playwright/test';
 import { routes } from '../../packages/web/src/lib/routes';
 import { enter, fixture, provider, visibleCode } from '../support/classroom-live';
@@ -120,7 +121,7 @@ async function run(page: Page, output: string) {
 
 async function expectMirror(page: Page, value: number) {
   await expect.poll(() => visibleCode(page)).toBe('print(' + value + ')');
-  const lines = page.getByTestId('mirrored-terminal').locator('span');
+  const lines = page.getByTestId('mirrored-terminal').filter({ visible: true }).first().locator('span');
   await expect.poll(async () => (await lines.allTextContents()).map(line => line.trim()).filter(line => /^\d+$/.test(line)))
     .toEqual([String(value)]);
 }
@@ -358,5 +359,182 @@ test('six live students keep the same monitoring connections through idle and ac
       await expectMirror(teacher, 97001 + i);
     }
     console.log('All six returning students edited and ran code. The teacher saw all six results.');
+  }
+});
+
+async function openLargeClass(browser: Browser, tokenSeconds?: number) {
+  const size = 18;
+  const owner = await openAccount(browser, 'lab_head', 'Class manager');
+  const parent = owner.profile.id;
+  const tutor = await openAccount(browser, 'tutor', 'Assigned teacher', parent, tokenSeconds);
+  // Count sockets opened by the problem and watch pages. Login can finish
+  // opening its own dashboard socket after the redirect has completed.
+  const teacher = await tutor.page.context().newPage();
+  await tutor.page.close();
+  const teacherEvents = observe(teacher);
+  const students: Array<Awaited<ReturnType<typeof openAccount>> & { events: ReturnType<typeof observe> }> = [];
+  for (let i = 0; i < size; i++) {
+    const student = await openAccount(browser, 'student', 'Learner ' + (i + 1), parent, tokenSeconds);
+    const page = await student.page.context().newPage();
+    await student.page.close();
+    students.push({ ...student, page, events: observe(page) });
+  }
+  const first = students[0]!;
+  const setup = await owner.page.request.post(provider + '/fixtures/' + parent + '/classroom', {
+    data: { studentFixtureId: first.profile.id, teacherFixtureId: tutor.profile.id },
+  });
+  expect(setup.ok(), await setup.text()).toBe(true);
+  const { classes, materialId } = await setup.json();
+  const classId = classes[0].id as string;
+  const scope = owner.profile.academy;
+  const enrolled = await owner.page.request.post(rpc + '/academyClasses/addStudents', {
+    headers: { Authorization: 'Bearer ' + (await browserSession(owner.page)).access_token },
+    data: { json: { academyId: scope.id, classId, membershipIds: students.slice(1).map(s => s.membership) } },
+  });
+  expect(enrolled.ok(), await enrolled.text()).toBe(true);
+  await owner.page.context().close();
+  // Stagger the initial editor downloads on the local machine. All editors
+  // stay open, and each editing and execution round starts across all 18 at once.
+  for (let i = 0; i < size; i += 3) {
+    await Promise.all(students.slice(i, i + 3).map(async ({ page }) => {
+      await page.goto(routes.academyLearnExercise(scope.slug, materialId, { classId }));
+      await expect.poll(() => visibleCode(page)).toBeTruthy();
+    }));
+  }
+  await teacher.goto(routes.academyClassroom(scope.slug, classId));
+  const roster = teacher.getByTestId('classroom-live-counts');
+  const counts = '18 online · 0 offline · 18 solving';
+  await expect(roster).toHaveText(counts);
+  console.log('All 18 signed-in student editors are open and the roster shows ' + counts);
+
+  return { scope, classId, materialId, students, teacher, teacherEvents, counts, roster };
+}
+
+test('18 students work concurrently and stay connected through 31 idle minutes', async ({ browser }) => {
+  test.skip(process.env.COVE_E2E_REAL_IDLE !== '1', 'Run the elapsed-time classroom check explicitly.');
+  test.setTimeout(55 * 60_000);
+  const { scope, classId, students, teacher, teacherEvents, counts, roster } = await openLargeClass(browser, 900);
+  const first = students[0]!;
+  const select = async (membership: string) => {
+    await teacher.getByRole('button', { name: /^Switch student,/ }).click();
+    const href = routes.academyTeachStudentLive(scope.slug, classId, membership);
+    await teacher.getByRole('dialog').locator('a[href="' + href + '"]').first().click();
+    await expect(teacher).toHaveURL(studio + href);
+  };
+  await select(first.membership);
+  const runClassRound = async (base: number) => {
+    await Promise.all(students.map(({ page }, i) => typeCode(page, 'print(' + (base + i) + ')')));
+    await Promise.all(students.map(({ page }, i) => run(page, String(base + i))));
+    for (const [i, student] of students.entries()) {
+      if (i > 0) await select(student.membership);
+      await expectMirror(teacher, base + i);
+    }
+    await select(first.membership);
+    await expectMirror(teacher, base);
+    console.log('All 18 distinct editors and Python outputs matched on the teacher screen for round ' + base);
+  };
+  await runClassRound(81001);
+  const participants = [teacherEvents, ...students.map(s => s.events)];
+  const snapshot = () => participants.map(e => ({
+    active: e.active.size, joins: e.joins, leaves: e.leaves,
+    watches: e.watchStarts, pages: e.documents, closes: e.closedTransports,
+  }));
+  await expect.poll(() => participants.map(e => e.active.size)).toEqual([3, ...students.map(() => 1)]);
+  const initial = snapshot();
+  const channels = participants.flatMap(e => [...e.active]);
+  const status = teacher.getByTestId('observation-connection');
+  await expect(status).toHaveText('Live');
+  await expect(roster).toHaveText(counts);
+  const idleSince = Date.now();
+  console.log('Starting the 31-minute idle period with ' + channels.length + ' original connections.');
+  for (const minutes of [5, 16, 31]) {
+    await teacher.waitForTimeout(Math.max(0, idleSince + minutes * 60_000 - Date.now()));
+    await expect(roster).toHaveText(counts);
+    await expect(status).toHaveText('Live');
+    expect(snapshot()).toEqual(initial);
+    console.log('Elapsed idle minutes: %d. All 18 are online, the teacher is live, and all original connections remain.', minutes);
+  }
+  expect(channels.filter(c => c.renewals > 0)).toHaveLength(channels.length);
+  await typeCode(teacher, 'print(81999)');
+  await expect.poll(() => visibleCode(first.page)).toBe('print(81999)');
+  const editor = await first.page.locator('.monaco-editor .view-lines').first().boundingBox();
+  expect(editor).not.toBeNull();
+  const pointer = teacher.locator('[data-testid="peer-pointer"][data-peer-surface="editor"]').first();
+  let movement = 0;
+  await expect.poll(async () => {
+    await first.page.mouse.move(editor!.x + 45 + (++movement % 2), editor!.y + Math.min(12, editor!.height / 3));
+    return pointer.isVisible();
+  }, { intervals: [150], timeout: 15_000 }).toBe(true);
+  expect(snapshot()).toEqual(initial);
+  console.log('The first teacher edit reached the student, and the student mouse pointer appeared on the teacher screen.');
+  await runClassRound(82001);
+  // A teacher switch starts a new watch deliberately. Each learner's connection
+  // and page must still be the one they had before the pause.
+  expect(snapshot().slice(1)).toEqual(initial.slice(1));
+  await expect(roster).toHaveText(counts);
+  await expect(status).toHaveText('Live');
+  console.log('All %d original channels renewed; all 18 students returned and ran new code.', channels.length);
+});
+
+test('one teacher watches 18 student editors simultaneously during concurrent runs', async ({ browser }) => {
+  test.skip(process.env.COVE_E2E_PARALLEL_WATCHES !== '1', 'Run the large classroom browser check explicitly.');
+  test.setTimeout(20 * 60_000);
+  const { scope, classId, materialId, students, teacher } = await openLargeClass(browser);
+  const context = teacher.context();
+  await teacher.close();
+  const watches: Array<{ tab: Page; events: ReturnType<typeof observe> }> = [];
+  for (let start = 0; start < students.length; start += 2) {
+    const pairs = await Promise.all(students.slice(start, start + 2).map(async student => {
+      const tab = await context.newPage();
+      const events = observe(tab);
+      await tab.goto(routes.academyTeachStudentLive(scope.slug, classId, student.membership));
+      await expect(tab.getByTestId('observation-connection').filter({ visible: true }).first()).toHaveText('Live');
+      await expect.poll(() => visibleCode(tab)).toBeTruthy();
+      return { tab, events };
+    }));
+    watches.push(...pairs);
+    if (watches.length % 6 === 0) console.log('Live teacher views open: ' + watches.length);
+  }
+  const participants = [...watches, ...students];
+  const connectionCounts = () => participants.map(({ events }) => ({
+    open: events.active.size, joins: events.joins, leaves: events.leaves,
+    pages: events.documents, watches: events.watchStarts,
+  }));
+  const before = connectionCounts();
+  expect(before.every(participant => participant.open > 0)).toBe(true);
+  console.log('One teacher has 18 open live editor tabs. Starting simultaneous student edits and runs.');
+  for (const base of [83001, 84001]) {
+    await Promise.all(students.map(({ page }, i) => typeCode(page, 'print(' + (base + i) + ')')));
+    await Promise.all(students.map(({ page }, i) => run(page, String(base + i))));
+    const matches = await Promise.allSettled(watches.map(async ({ tab }, i) => {
+      await expectMirror(tab, base + i);
+      await expect(tab.getByTestId('observation-connection').filter({ visible: true }).first()).toHaveText('Live');
+    }));
+    const missed = matches.flatMap((result, i) => result.status === 'rejected' ? [i] : []);
+    console.log('Teacher views matching code, output and Live status: %d of %d.', watches.length - missed.length, watches.length);
+    const changed = connectionCounts().flatMap((current, i) => isDeepStrictEqual(current, before[i]) ? [] : [{
+      participant: i < watches.length ? 'teacher' : 'student', number: i % watches.length + 1, before: before[i], current,
+    }]);
+    if (missed.length || changed.length) {
+      const rows = await Promise.all(students.map(async ({ page }, i) => {
+        const teacherTab = watches[i]!.tab;
+        const expected = 'print(' + (base + i) + ')';
+        const token = (await browserSession(page)).access_token;
+        const [studentCode, teacherCode, terminal, badge, workspace] = await Promise.all([
+          visibleCode(page), visibleCode(teacherTab),
+          teacherTab.getByTestId('mirrored-terminal').filter({ visible: true }).first().textContent({ timeout: 4_000 }).catch(() => null),
+          teacherTab.getByTestId('observation-connection').filter({ visible: true }).first().textContent({ timeout: 4_000 }).catch(() => null),
+          page.request.post(rpc + '/learn/getExerciseWorkspace', { headers: { Authorization: 'Bearer ' + token },
+            data: { json: { academyId: scope.id, classId, materialId } } }),
+        ]);
+        const saved = workspace.ok() ? (await workspace.json()).json.draft?.code : 'HTTP ' + workspace.status();
+        return { number: i + 1, expected, studentCode, teacherCode, saved,
+          teacherHasOutput: terminal?.includes(String(base + i)) ?? false, badge };
+      }));
+      console.log('Concurrent classroom comparison: ' + JSON.stringify({ rows, changed }));
+    }
+    expect(missed.map(i => i + 1), 'Student numbers with missing teacher updates').toEqual([]);
+    expect(changed, 'Monitoring connections or watch sessions changed during the round').toEqual([]);
+    console.log('All 18 teacher tabs received the correct live code and Python output for round ' + base);
   }
 });

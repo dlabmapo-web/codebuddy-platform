@@ -1,4 +1,6 @@
 import { isDeepStrictEqual } from 'node:util';
+import { createRequire } from 'node:module';
+import { resolve } from 'node:path';
 import { expect, test, type Browser, type Page } from '@playwright/test';
 import { routes } from '../../packages/web/src/lib/routes';
 import { enter, fixture, provider, visibleCode } from '../support/classroom-live';
@@ -55,7 +57,9 @@ async function browserSession(page: Page) {
 function observe(page: Page) {
   type Channel = { expires: number; renewals: number };
   const active = new Set<Channel>();
-  const events = { active, rateLimited: 0, documents: 0, joins: 0, leaves: 0, watchStarts: 0, documentSyncs: 0, closedTransports: 0 };
+  const endedReasons: string[] = [];
+  const rejected: Record<string, number> = {};
+  const events = { active, endedReasons, rejected, rateLimited: 0, documents: 0, joins: 0, leaves: 0, watchStarts: 0, documentSyncs: 0, closedTransports: 0 };
   page.on('request', req => {
     if (req.isNavigationRequest() && req.frame() === page.mainFrame()) events.documents++;
   });
@@ -63,6 +67,9 @@ function observe(page: Page) {
     if (!socket.url().includes('/socket.io')) return;
     const channel: Channel = { expires: 0, renewals: 0 };
     const pending = new Map<string, number>();
+    const watchRequests = new Set<string>();
+    const commands = new Map<string, string>();
+    let visit: string | undefined;
     const updates = new Set<string>();
     const expiry = (token: string): number => JSON.parse(Buffer.from(token.split('.')[1]!, 'base64url').toString()).exp;
     const leave = () => { if (active.delete(channel)) events.leaves++; };
@@ -73,8 +80,12 @@ function observe(page: Page) {
       }
       const update = /\/monitoring,(\d+)\["document\.update"/.exec(payload);
       if (update) updates.add(update[1]!);
+      const command = /\/monitoring,(\d+)\["([^"]+)"/.exec(payload);
+      if (command) commands.set(command[1]!, command[2]!);
       const renewal = /^42\/monitoring,(\d+)(\["session\.renew",.*)$/.exec(payload);
       if (renewal) pending.set(renewal[1]!, expiry(JSON.parse(renewal[2]!)[1].token));
+      const watch = /^42\/monitoring,(\d+)\["student\.watch\.start"/.exec(payload);
+      if (watch) watchRequests.add(watch[1]!);
       if (payload.includes('["student.watch.start"') || payload.includes('["observation.start"')) events.watchStarts++;
       if (payload.startsWith('41/monitoring')) leave();
     });
@@ -82,7 +93,24 @@ function observe(page: Page) {
       if (typeof payload !== 'string') return;
       if (payload.startsWith('40/monitoring,')) { events.joins++; active.add(channel); }
       if (payload.startsWith('41/monitoring')) leave();
-      const updateReply = /^43\/monitoring,(\d+)\[/.exec(payload);
+      const updateReply = /^(?:43|46\d+-)\/monitoring,(\d+)\[/.exec(payload);
+      if (updateReply) {
+        const command = commands.get(updateReply[1]!);
+        commands.delete(updateReply[1]!);
+        if (command && payload.includes('"ok":false')) {
+          const [ack] = JSON.parse(payload.slice(payload.indexOf('[')));
+          const reason = command + ' ' + ack.code;
+          rejected[reason] = (rejected[reason] ?? 0) + 1;
+        }
+      }
+      if (updateReply && watchRequests.delete(updateReply[1]!)) {
+        const [ack] = JSON.parse(payload.slice(payload.indexOf('[')));
+        if (ack?.ok) visit = ack.data.visitId;
+      }
+      if (visit && payload.startsWith('42/monitoring,["watch.ended",')) {
+        const [, ended] = JSON.parse(payload.slice(payload.indexOf('[')));
+        if (ended.visitId === visit) events.endedReasons.push(ended.reason);
+      }
       if (updateReply && updates.delete(updateReply[1]!) && payload.includes('"code":"RATE_LIMITED"')) events.rateLimited++;
       const reply = /^43\/monitoring,(\d+)\[true\]$/.exec(payload);
       const accepted = reply && pending.get(reply[1]!);
@@ -124,6 +152,26 @@ async function expectMirror(page: Page, value: number) {
   const lines = page.getByTestId('mirrored-terminal').filter({ visible: true }).first().locator('span');
   await expect.poll(async () => (await lines.allTextContents()).map(line => line.trim()).filter(line => /^\d+$/.test(line)))
     .toEqual([String(value)]);
+}
+
+async function expectStoredClassDrafts(memberships: string[], materialId: string, programs: string[]) {
+  const url = new URL(process.env.COVE_INTEGRATION_DATABASE_URL!);
+  if (url.hostname !== '127.0.0.1' || url.pathname !== '/cove_dlab_test') throw new Error('Disposable classroom database required');
+  const { Client } = createRequire(resolve('packages/api/package.json'))('pg');
+  const db = new Client({ connectionString: url.href });
+  await db.connect();
+  try {
+    await expect.poll(async () => {
+      const { rows }: { rows: { code: string }[] } = await db.query(
+        `SELECT d.code FROM academy_memberships m JOIN exercise_drafts d ON d.user_id = m.user_id
+         WHERE m.id = ANY($1::uuid[]) AND d.material_id = $2::uuid ORDER BY array_position($1::uuid[], m.id)`,
+        [memberships, materialId],
+      );
+      return rows.map(row => row.code);
+    }, { message: 'All 18 durable student drafts', intervals: [1_000, 3_000] }).toEqual(programs);
+  } finally {
+    await db.end();
+  }
 }
 
 test('six live students keep the same monitoring connections through idle and active token renewals', async ({ browser }, info) => {
@@ -500,11 +548,21 @@ test('one teacher watches 18 student editors simultaneously during concurrent ru
     open: events.active.size, joins: events.joins, leaves: events.leaves,
     pages: events.documents, watches: events.watchStarts,
   }));
+  const initialStatuses = await Promise.all(watches.map(({ tab }) =>
+    tab.getByTestId('observation-connection').filter({ visible: true }).first().innerText()));
+  console.log('Teacher views Live immediately before typing: %d of %d.', initialStatuses.filter(status => status === 'Live').length, watches.length);
   const before = connectionCounts();
   expect(before.every(participant => participant.open > 0)).toBe(true);
   console.log('One teacher has 18 open live editor tabs. Starting simultaneous student edits and runs.');
   for (const base of [83001, 84001]) {
-    await Promise.all(students.map(({ page }, i) => typeCode(page, 'print(' + (base + i) + ')')));
+    const edits = await Promise.allSettled(students.map(({ page }, i) => typeCode(page, 'print(' + (base + i) + ')')));
+    const failedEdits = edits.flatMap((edit, i) => edit.status === 'rejected' ? [i] : []);
+    if (failedEdits.length) {
+      const editors = await Promise.all(failedEdits.map(async i =>
+        ({ student: i + 1, expected: 'print(' + (base + i) + ')', actual: await visibleCode(students[i]!.page) })));
+      console.log('Student editors after input timed out: ' + JSON.stringify(editors));
+      throw new Error('Student input failed: ' + JSON.stringify(editors));
+    }
     await Promise.all(students.map(({ page }, i) => run(page, String(base + i))));
     const matches = await Promise.allSettled(watches.map(async ({ tab }, i) => {
       await expectMirror(tab, base + i);
@@ -531,10 +589,36 @@ test('one teacher watches 18 student editors simultaneously during concurrent ru
         return { number: i + 1, expected, studentCode, teacherCode, saved,
           teacherHasOutput: terminal?.includes(String(base + i)) ?? false, badge };
       }));
-      console.log('Concurrent classroom comparison: ' + JSON.stringify({ rows, changed }));
+      const endedWatches = watches.map(({ events }, i) => ({ student: i + 1, reasons: events.endedReasons,
+        teacherRejected: events.rejected, studentRejected: students[i]!.events.rejected }));
+      console.log('Concurrent classroom comparison: ' + JSON.stringify({ rows, changed, endedWatches }));
     }
     expect(missed.map(i => i + 1), 'Student numbers with missing teacher updates').toEqual([]);
+    expect(watches.flatMap(({ tab }) => tab.workers().filter(worker => worker.url().includes('/pyodide-worker.js')))).toHaveLength(0);
+    const programs = students.map((_, i) => 'print(' + (base + i) + ')');
+    await expectStoredClassDrafts(students.map(student => student.membership), materialId, programs);
+    console.log('PostgreSQL contains all 18 programs for round ' + base);
+    // The edits and real Python runs above are simultaneous. Verify the ordinary
+    // workspace reads separately without adding a second classroom of page loads.
+    for (let start = 0; start < students.length; start += 3) {
+      await Promise.all(students.slice(start, start + 3).map(async ({ page }, offset) => {
+        const token = (await browserSession(page)).access_token;
+        const response = await page.request.post(rpc + '/learn/getExerciseWorkspace', {
+          headers: { Authorization: 'Bearer ' + token }, data: { json: { academyId: scope.id, classId, materialId } },
+        });
+        expect(response.ok()).toBe(true);
+        const expected = programs[start + offset]!;
+        expect((await response.json()).json.draft?.code).toBe(expected);
+        expect(await visibleCode(page)).toBe(expected);
+      }));
+    }
     expect(changed, 'Monitoring connections or watch sessions changed during the round').toEqual([]);
-    console.log('All 18 teacher tabs received the correct live code and Python output for round ' + base);
+    expect(connectionCounts(), 'Every session stayed connected while checking saved work').toEqual(before);
+    console.log('All 18 teacher tabs, student editors and saved drafts matched for round ' + base);
   }
+  const privateTab = watches[0]!.tab;
+  await privateTab.getByRole('tab', { name: 'Your run', exact: true }).click();
+  await run(privateTab, '84001');
+  expect(privateTab.workers().some(worker => worker.url().includes('/pyodide-worker.js'))).toBe(true);
+  await expect(students[0]!.page.getByTestId('terminal')).toContainText('84001');
 });

@@ -3,32 +3,8 @@ import {
   test,
   expect,
   type Page,
-  type APIRequestContext,
 } from "@playwright/test";
-const provider = "http://127.0.0.1:4320";
-type Fixture = { id: string; academy: { id: string; slug: string } };
-async function fixture(
-  request: APIRequestContext,
-  role: string,
-  parentFixtureId?: string,
-  name?: string,
-): Promise<Fixture> {
-  const r = await request.post(provider + "/fixtures", {
-    data: { role, parentFixtureId, name },
-  });
-  expect(r.ok(), await r.text()).toBe(true);
-  return r.json();
-}
-async function enter(page: Page, f: Fixture) {
-  const r = await page.request.get("/sso/start", {
-    maxRedirects: 0,
-    timeout: 180000,
-  });
-  const target = new URL(r.headers().location!);
-  target.searchParams.set("fixture", f.id);
-  await page.goto(provider + "/os/authorize?" + target.searchParams);
-  await expect(page).toHaveURL(new RegExp("/academy/" + f.academy.slug + "$"));
-}
+import { enter, fixture, provider } from "../support/classroom-live";
 async function token(page: Page) {
   const cookies = (await page.context().cookies())
     .filter((c) => /auth-token(?:\.\d+)?$/.test(c.name))
@@ -595,17 +571,24 @@ for (const role of ["lab_head", "instructor", "tutor"] as const) {
       await expect(learner.getByTestId("peer-pointer").first()).toBeVisible();
       await moveInEditor(learner);
       await expect(page.getByTestId("peer-pointer").first()).toBeVisible();
-      // The top selector also opens offline work for the same exercise.
+      // History remains available on the progress page. The live switcher only offers live destinations.
       await page
         .getByRole("button", {
           name: "Switch student, current student Browser student",
           exact: true,
         })
         .click();
-      await page
-        .getByRole("button")
-        .filter({ hasText: "Offline student 10" })
-        .click();
+      const menu = page.getByRole("dialog");
+      await expect(menu.getByText("Open history", { exact: true })).toHaveCount(0);
+      const offlineRow = menu.getByRole("listitem").filter({ hasText: "Offline student 10" });
+      await expect(offlineRow).toBeVisible();
+      await expect(offlineRow.getByRole("link")).toHaveCount(0);
+      await expect(offlineRow.getByRole("button", { name: "Open live", exact: true })).toBeDisabled();
+      await page.keyboard.press("Escape");
+      // The tutoring list opens saved work for an offline student on this exercise.
+      await page.getByRole("button", { name: "Tutoring", exact: true }).click();
+      await page.getByRole("complementary", { name: "Tutoring", exact: true })
+        .getByRole("button").filter({ hasText: "Offline student 10" }).click();
       await expect
         .poll(() => editor(page))
         .toBe('print("OFFLINE STUDENT SUBMISSION")');
@@ -690,19 +673,7 @@ for (const role of ["lab_head", "instructor", "tutor"] as const) {
         await moveInEditor(page);
         await expect(learner.getByTestId("peer-pointer").first()).toBeVisible();
       }
-      // Each student has a separate full-page History action.
-      await page
-        .getByRole("button", {
-          name: "Switch student, current student Browser student",
-          exact: true,
-        })
-        .click();
-      await page
-        .getByRole("link", {
-          name: "Student history · Offline student 10",
-          exact: true,
-        })
-        .click();
+      await page.goto(routes.academyTeachProgress(manager.academy.slug, classId) + "?view=students&student=" + c.reviewStudentMembershipId);
       await expect(page).toHaveURL(
         new RegExp(`/progress.*student=${c.reviewStudentMembershipId}`),
       );

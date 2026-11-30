@@ -4,7 +4,7 @@ import { useClassLive } from '@/components/classroom/class-live-provider';
 import { monitoringServerEvents, type AccessRevokedEvent } from "@cove/shared";
 import * as Popover from "@radix-ui/react-popover";
 import { useQuery } from "@tanstack/react-query";
-import { ChevronDown, ExternalLink, Search, History } from "lucide-react";
+import { ChevronDown, ExternalLink, Monitor, Search } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import * as React from "react";
@@ -286,7 +286,6 @@ function ParticipantRows({
   onCurrent: () => void;
 }) {
   const { t } = useTranslation("monitoring");
-  const { t: historyT } = useTranslation("teach");
   const classLive = useClassLive(undefined, classId);
   const tutoring = React.useContext(HistoryPresentationContext);
   const { presence, query, retry, rows } = data;
@@ -367,10 +366,6 @@ function ParticipantRows({
               row.exercise?.materialId !== tutoring.materialId ||
               tutoring.selectedStudent),
           );
-          const historyHref =
-            routes.academyTeachProgress(slug, classId) +
-            "?view=students&student=" +
-            row.membershipId;
           const detail = !fresh
             ? t("switcher.updating")
             : !row.active
@@ -406,6 +401,8 @@ function ParticipantRows({
               ) : null}
             </>
           );
+          const liveLabel = <><Monitor aria-hidden className="size-4" />{t("roster.open_live")}</>;
+          const liveAction = "inline-flex shrink-0 items-center gap-1 rounded-lg border border-border px-2 py-2 text-xs";
           const primary = `flex min-h-16 min-w-0 flex-1 items-center gap-2.5 rounded-lg px-2 text-left ${focusStyle}`;
           return (
             <li
@@ -436,55 +433,30 @@ function ParticipantRows({
                 >
                   {content}
                 </button>
-              ) : available ? (
+              ) : !available ? (
+                <div className={primary}>{content}</div>
+              ) : null}
+              {available && !current ? (
                 <Link
-                  prefetch={false}
-                  href={href}
+                  data-tutoring-navigation
                   data-classroom-navigation={classLive ? true : undefined}
-                  className={`${primary} hover:bg-canvas`}
+                  href={href}
+                  prefetch={false}
+                  aria-label={`${t("roster.open_live")} · ${name}`}
+                  className={reviewable ? `mr-2 rounded-lg ${focusStyle}` : `${primary} hover:bg-canvas`}
                   onClick={(event) => {
-                    if (
-                      event.button !== 0 ||
-                      event.metaKey ||
-                      event.ctrlKey ||
-                      event.shiftKey ||
-                      event.altKey
-                    )
-                      return;
+                    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
                     event.preventDefault();
                     onSelect(href);
                   }}
                 >
-                  {content}
+                  {reviewable ? null : content}
+                  <span className={`${liveAction} text-brand`}>{liveLabel}</span>
                 </Link>
-              ) : (
-                <div className={primary}>{content}</div>
-              )}
-              {row.active ? (
-                <Link
-                  data-tutoring-navigation
-                  data-classroom-navigation={classLive ? true : undefined}
-                  href={historyHref}
-                  prefetch={false}
-                  aria-label={`${historyT("history.title")} · ${name}`}
-                  title={historyT("history.title")}
-                  className={`mr-2 inline-flex shrink-0 items-center gap-1 rounded-lg border border-border px-2 py-2 text-xs text-brand ${focusStyle}`}
-                  onClick={(event) => {
-                    if (
-                      event.button !== 0 ||
-                      event.metaKey ||
-                      event.ctrlKey ||
-                      event.shiftKey ||
-                      event.altKey
-                    )
-                      return;
-                    event.preventDefault();
-                    onSelect(historyHref);
-                  }}
-                >
-                  <History aria-hidden className="size-4" />
-                  <span>{historyT("history.open_history")}</span>
-                </Link>
+              ) : row.active && !current ? (
+                <button type="button" disabled title={detail} className={`mr-2 ${liveAction} text-sub opacity-60`}>
+                  {liveLabel}
+                </button>
               ) : null}
               {!current && available ? (
                 <Link

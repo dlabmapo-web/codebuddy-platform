@@ -77,8 +77,8 @@ it.each([true, false])('reports readiness only after the authorized snapshot bin
   const host = document.createElement('div'); document.body.append(host); const root = createRoot(host);
   const terminal = {} as Parameters<typeof useStudentMonitoring>[0]['terminal'];
   const editor = { getModel: () => ({}), onDidChangeCursorSelection: () => ({ dispose() {} }), onDidChangeModelContent: () => ({ dispose() {} }) };
-  function Harness() {
-    const state = useStudentMonitoring({ classId: setup.classId, courseId: setup.academyId, materialId: setup.materialId, ready: true, teacherLabel: 'Teacher', terminal });
+  function Harness({ dirty = false }: { dirty?: boolean }) {
+    const state = useStudentMonitoring({ classId: setup.classId, courseId: setup.academyId, materialId: setup.materialId, ready: true, hasLocalEdits: dirty, teacherLabel: 'Teacher', terminal });
     const registerEditor = state.registerEditor;
     useEffect(() => registerEditor(editor as never), [registerEditor]);
     return <span>{state.phase}</span>;
@@ -91,11 +91,48 @@ it.each([true, false])('reports readiness only after the authorized snapshot bin
   try {
     await act(() => root.render(<Harness />));
     expect(host.textContent).toBe('syncing'); expect(setup.report).not.toHaveBeenCalled();
+    await act(() => root.render(<Harness dirty />));
+    await act(() => root.render(<Harness />));
     await sync('different-draft'); expect(setup.report).not.toHaveBeenCalled();
     setup.socket.connected = connected;
     await sync(setup.draftId); expect(host.textContent).toBe('bound');
+    expect(setup.binding.mock.calls[0]?.[2]).toMatchObject({ seed: 'model' });
     expect(setup.report).toHaveBeenCalledTimes(connected ? 1 : 0);
   } finally { await act(() => root.unmount()); host.remove(); serverDoc.destroy(); }
+});
+
+it('recovers an idle student whose first document sync requests time out', async () => {
+  vi.useFakeTimers();
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  const source = new Y.Doc();
+  source.getText('code').insert(0, 'print(42)');
+  let requests = 0;
+  setup.socket.emit.mockImplementation((name: string, _data: unknown, reply?: (...args: unknown[]) => void) => {
+    if (name === monitoringClientEvents.studentBindingFetch) reply?.(null, { ok: true, data: {
+      classId: setup.classId, studentMembershipId: setup.academyId, materialId: setup.materialId,
+      draftId: setup.draftId, indicator: 'HELPING', startedAt: new Date().toISOString(),
+    } });
+    if (name === monitoringClientEvents.documentSync && ++requests === 5) reply?.({
+      ok: true, data: { draftId: setup.draftId, update: Y.encodeStateAsUpdate(source), stateVector: Y.encodeStateVector(source) },
+    });
+  });
+  const terminal = {} as Parameters<typeof useStudentMonitoring>[0]['terminal'];
+  const noListener = () => ({ dispose() {} });
+  const editor = { getModel: () => ({}), onDidChangeCursorSelection: noListener, onDidChangeModelContent: noListener };
+  function Harness() {
+    const { phase, registerEditor } = useStudentMonitoring({ classId: setup.classId, courseId: setup.academyId,
+      materialId: setup.materialId, ready: true, teacherLabel: 'Teacher', terminal });
+    useEffect(() => registerEditor(editor as never), [registerEditor]);
+    return <span>{phase}</span>;
+  }
+  const node = document.createElement('div');
+  const root = createRoot(node);
+  try {
+    await act(() => root.render(<Harness />));
+    await act(() => vi.advanceTimersByTimeAsync(50_000));
+    expect(node.textContent).toBe('bound');
+    expect(requests).toBe(5);
+  } finally { await act(() => root.unmount()); source.destroy(); vi.useRealTimers(); }
 });
 
 it.each([false, true])('merges edits before, during and at rejoin with a concurrent teacher edit (bundle %s)', async bundle => {
@@ -137,7 +174,7 @@ it.each([false, true])('merges edits before, during and at rejoin with a concurr
     if (name === monitoringClientEvents.documentSync) releaseSync = () => receive(monitoringServerEvents.documentSynced, {
       draftId: setup.draftId, update: Y.encodeStateAsUpdate(authority, payload.stateVector), stateVector: Y.encodeStateVector(authority),
     });
-    if (name === monitoringClientEvents.documentUpdate) Y.applyUpdate(authority, payload.update);
+    if (name === monitoringClientEvents.documentUpdate) { Y.applyUpdate(authority, payload.update); reply?.(null, { ok: true }); }
   });
   const terminal = {} as Parameters<typeof useStudentMonitoring>[0]['terminal'];
   function Workspace() {

@@ -38,21 +38,22 @@ function createService(options?: {
   };
 
   const prisma = {
-    $queryRawUnsafe: vi.fn().mockResolvedValue([{ pg_advisory_xact_lock: null }]),
+    $queryRawUnsafe: vi.fn(async (_sql, _draftId, yjsState: Buffer, expected: bigint | null, codeHash: string, code: string) => {
+      if (options?.concurrentWrite) {
+        state.document = options.concurrentWrite();
+        options.concurrentWrite = undefined;
+      }
+      if (options?.holdWrite) await options.holdWrite();
+      if (options?.failWrite) throw new Error("write failed");
+      if ((state.document?.snapshotVersion ?? null) !== expected) return [];
+      state.document = { yjsState, snapshotVersion: (expected ?? 0n) + 1n, codeHash };
+      state.draftCode = code;
+      state.updatedAt = new Date();
+      return [{ updatedAt: state.updatedAt }];
+    }),
     exerciseCollaborationDocument: {
       findUnique: vi.fn(async () => state.document),
-      upsert: vi.fn(
-        async ({ create }: { create: StoredDocument & { draftId: string } }) => {
-          if (options?.holdWrite) await options.holdWrite();
-          if (options?.failWrite) throw new Error("write failed");
-          state.document = {
-            yjsState: create.yjsState,
-            snapshotVersion: create.snapshotVersion,
-            codeHash: create.codeHash,
-          };
-          return state.document;
-        },
-      ),
+      findUniqueOrThrow: vi.fn(async () => state.document),
     },
     exerciseDraft: {
       updateManyAndReturn: vi.fn(async ({ data }: { data: { code: string; updatedAt: Date } }) => {
@@ -65,20 +66,7 @@ function createService(options?: {
         code: state.draftCode,
         updatedAt: state.updatedAt,
       })),
-      update: vi.fn(async ({ data }: { data: { code: string } }) => {
-        if (options?.failWrite) throw new Error("write failed");
-        state.draftCode = data.code;
-        state.updatedAt = new Date();
-        return { code: data.code, updatedAt: state.updatedAt };
-      }),
     },
-    $transaction: vi.fn(async (callback: (tx: unknown) => Promise<unknown>) => {
-      if (options?.concurrentWrite) {
-        state.document = options.concurrentWrite();
-        options.concurrentWrite = undefined;
-      }
-      return callback(prisma);
-    }),
   } as unknown as PrismaService;
 
   // The real coordinator, against the same stand-in Postgres: the service
@@ -95,8 +83,7 @@ function createService(options?: {
     drafts,
     state,
     prisma: prisma as unknown as {
-      exerciseDraft: { update: ReturnType<typeof vi.fn> };
-      exerciseCollaborationDocument: { upsert: ReturnType<typeof vi.fn> };
+      $queryRawUnsafe: ReturnType<typeof vi.fn>;
     },
   };
 }
@@ -636,14 +623,14 @@ describe("flush outage and concurrency recovery", () => {
     try {
       await service.applyUpdate(draftId, Y.encodeStateAsUpdate(clientDoc("keep me")));
       await service.flush(draftId);
-      expect(prisma.exerciseDraft.update).toHaveBeenCalledTimes(1);
+      expect(prisma.$queryRawUnsafe).toHaveBeenCalledTimes(1);
       await vi.advanceTimersByTimeAsync(1_000);
-      expect(prisma.exerciseDraft.update).toHaveBeenCalledTimes(2);
+      expect(prisma.$queryRawUnsafe).toHaveBeenCalledTimes(2);
       await vi.advanceTimersByTimeAsync(1_000);
-      expect(prisma.exerciseDraft.update).toHaveBeenCalledTimes(2);
+      expect(prisma.$queryRawUnsafe).toHaveBeenCalledTimes(2);
       options.failWrite = false;
       await vi.advanceTimersByTimeAsync(1_000);
-      expect(prisma.exerciseDraft.update).toHaveBeenCalledTimes(3);
+      expect(prisma.$queryRawUnsafe).toHaveBeenCalledTimes(3);
       expect(state.draftCode).toBe("keep me");
       expect(service.hasUnsavedWork(draftId)).toBe(false);
       expect(vi.getTimerCount()).toBe(0);
@@ -659,8 +646,8 @@ describe("flush outage and concurrency recovery", () => {
     try {
       await service.applyUpdate(draftId, Y.encodeStateAsUpdate(clientDoc("resident")));
       await vi.advanceTimersByTimeAsync(120_000);
-      expect(prisma.exerciseDraft.update.mock.calls.length).toBeGreaterThan(6);
-      expect(prisma.exerciseDraft.update.mock.calls.length).toBeLessThan(15);
+      expect(prisma.$queryRawUnsafe.mock.calls.length).toBeGreaterThan(6);
+      expect(prisma.$queryRawUnsafe.mock.calls.length).toBeLessThan(15);
       expect(service.hasUnsavedWork(draftId)).toBe(true);
       await service.onModuleDestroy();
       expect(vi.getTimerCount()).toBe(0);
@@ -699,13 +686,13 @@ describe("flush outage and concurrency recovery", () => {
     Y.applyUpdate(client, Y.encodeStateAsUpdate(await service.load(draftId)));
     client.getText("code").insert(5, "-late");
     await service.applyUpdate(draftId, Y.encodeStateAsUpdate(client));
-    expect(prisma.exerciseCollaborationDocument.upsert).toHaveBeenCalledTimes(1);
+    expect(prisma.$queryRawUnsafe).toHaveBeenCalledTimes(1);
     held.open();
     await Promise.all([first, second, third]);
     expect(service.hasUnsavedWork(draftId)).toBe(true);
     await service.flush(draftId);
     expect(state.draftCode).toBe("first-late");
-    expect(prisma.exerciseCollaborationDocument.upsert).toHaveBeenCalledTimes(2);
+    expect(prisma.$queryRawUnsafe).toHaveBeenCalledTimes(2);
     client.destroy();
     await service.onModuleDestroy();
   });

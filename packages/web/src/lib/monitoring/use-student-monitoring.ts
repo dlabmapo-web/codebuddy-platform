@@ -2,6 +2,7 @@
 
 import { createStudentDocumentPublisher } from './student-document-publisher';
 import {
+  documentSyncResultSchema,
   monitoringClientEvents,
   monitoringServerEvents,
   watchStartedEventSchema,
@@ -16,6 +17,8 @@ import * as Y from 'yjs';
 import type { TerminalTranscript } from '@/lib/workspace/terminal-transcript';
 import type { TerminalEvent } from '@/lib/workspace/use-python-runner';
 
+import { retryMonitoringCommand } from './retry-command';
+import { monitoringAck } from './types';
 import { expiresWhenIdle } from './awareness/pointer-lifecycle';
 import { useAwareness } from './awareness/use-awareness';
 import { bindYTextToMonaco, type MonacoCodeEditor, type YjsMonacoBinding } from './yjs-monaco';
@@ -183,6 +186,7 @@ export function useStudentMonitoring({
   const bindingRef = React.useRef<YjsMonacoBinding | null>(null);
   /** Whether this session's authoritative snapshot has arrived. */
   const syncedRef = React.useRef(false);
+  const cancelSyncRef = React.useRef<() => void>(() => {});
   const publisherRef = React.useRef<ReturnType<typeof createStudentDocumentPublisher> | null>(null);
   /**
    * Drafts this client has already handed its buffer to.
@@ -196,7 +200,14 @@ export function useStudentMonitoring({
   const handedOffRef = React.useRef<Set<string>>(new Set());
   const localEditsRef = React.useRef(hasLocalEdits);
   const seedFromModelRef = React.useRef(hasLocalEdits);
-  React.useLayoutEffect(() => { localEditsRef.current = hasLocalEdits; }, [hasLocalEdits]);
+  React.useLayoutEffect(() => {
+    localEditsRef.current = hasLocalEdits;
+    // The student can type after the watch starts and before its first snapshot.
+    // A completed background autosave must not clear that handoff in flight.
+    if (hasLocalEdits && sessionRef.current.phase === 'syncing' && !bindingRef.current) {
+      seedFromModelRef.current = true;
+    }
+  }, [hasLocalEdits]);
 
   /* ------------------------------------------------------------- presence */
 
@@ -223,6 +234,7 @@ export function useStudentMonitoring({
    * document.
    */
   const retire = React.useCallback(() => {
+    cancelSyncRef.current();
     bindingRef.current?.destroy();
     bindingRef.current = null;
     syncedRef.current = false;
@@ -394,15 +406,21 @@ export function useStudentMonitoring({
       // it is missing, so unsaved work is preserved independently of this
       // background durability write.
       void onBeforeCollaborate?.();
-      socket.emit(
-        monitoringClientEvents.documentSync,
-        {
+      cancelSyncRef.current();
+      cancelSyncRef.current = retryMonitoringCommand({
+        keepRetrying: true,
+        send: done => socket.emit(monitoringClientEvents.documentSync, {
           eventId: crypto.randomUUID(),
           draftId: event.draftId,
           stateVector: Y.encodeStateVector(docRef.current),
+        }, monitoringAck(done)),
+        onRetry: () => {},
+        onResult: ack => {
+          if (!ack?.ok || syncedRef.current) return;
+          const result = documentSyncResultSchema.safeParse(ack.data);
+          if (result.success) onSynced(result.data);
         },
-        () => undefined,
-      );
+      });
     };
 
     const onIndicator = (payload: { state: StudentIndicatorState }) => {
@@ -441,6 +459,7 @@ export function useStudentMonitoring({
       // successfully; without one the server is still holding the text, and
       // resuming ordinary snapshot writes would race it.
       if (!event.snapshot) return;
+      cancelSyncRef.current();
       onAfterCollaborate?.(event.snapshot);
       publisher.reset();
       if (current.draftId === null) return;
@@ -481,11 +500,12 @@ export function useStudentMonitoring({
 
     const onSynced = (event: {
       draftId: string;
-      update: Uint8Array;
-      stateVector: Uint8Array;
+      update: Uint8Array | ArrayBuffer;
+      stateVector: Uint8Array | ArrayBuffer;
     }) => {
       const current = sessionRef.current;
       if (event.draftId !== current.draftId || current.phase === 'retired') return;
+      cancelSyncRef.current();
       Y.applyUpdate(docRef.current, toBytes(event.update), 'server');
       // Idempotent: Yjs updates converge, and binding is guarded on its own,
       // so a duplicated synchronization costs nothing and changes nothing.
@@ -534,6 +554,7 @@ export function useStudentMonitoring({
       });
     };
     const disconnect = () => {
+      cancelSyncRef.current();
       publisher.reset();
       ++bindingRequest;
       clearTimeout(retry);
@@ -546,7 +567,7 @@ export function useStudentMonitoring({
     socket.on('connect', requestBinding);
     requestBinding();
     return () => {
-      active = false; publisher.reset(); publisherRef.current = null;
+      active = false; cancelSyncRef.current(); publisher.reset(); publisherRef.current = null;
       clearTimeout(retry); socket.off('connect', requestBinding);
       socket.off('disconnect', disconnect);
       socket.off(monitoringServerEvents.watchStarted, onWatchStarted);

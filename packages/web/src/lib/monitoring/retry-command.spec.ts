@@ -72,6 +72,19 @@ describe('monitoring command recovery', () => {
     },
   );
 
+  it('resynchronizes an open watch after a prolonged outage without a click', async () => {
+    vi.useFakeTimers();
+    let attempts = 0;
+    const send = vi.fn(reply => reply(++attempts <= 6
+      ? { ok: false, code: 'MONITORING_REALTIME_UNAVAILABLE' }
+      : { ok: true, data: 'ready' }));
+    const onResult = vi.fn();
+    retryMonitoringCommand({ send, onResult, onRetry: vi.fn(), keepRetrying: true });
+    await vi.runAllTimersAsync();
+    expect(send).toHaveBeenCalledTimes(7);
+    expect(onResult).toHaveBeenCalledExactlyOnceWith({ ok: true, data: 'ready' });
+  });
+
   it('cancels retries and late callbacks on navigation or a newer watch', async () => {
     vi.useFakeTimers();
     let reply!: (ack: MonitoringAckResult<string>) => void;

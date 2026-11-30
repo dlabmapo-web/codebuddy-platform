@@ -42,7 +42,7 @@ for (const role of ['lab_head', 'instructor', 'tutor'] as const) {
       await enter(first, firstFixture); await enter(second, secondFixture);
       const staff = role === 'lab_head' ? ownerFixture : await fixture(request, role, ownerFixture.id);
       await enter(page, staff);
-      const setup = await request.post(`${provider}/fixtures/${ownerFixture.id}/classroom`, { data: { studentFixtureId: firstFixture.id, reviewStudentFixtureId: secondFixture.id, teacherFixtureId: staff.id } });
+      const setup = await request.post(`${provider}/fixtures/${ownerFixture.id}/classroom`, { data: { studentFixtureId: firstFixture.id, reviewStudentFixtureId: secondFixture.id, teacherFixtureId: role === 'tutor' ? staff.id : undefined } });
       expect(setup.ok(), await setup.text()).toBe(true);
       const data = await setup.json() as { classes: Array<{ id: string }>; materialId: string; writtenMaterialId: string; studentMembershipId: string; reviewStudentMembershipId: string };
       const classId = data.classes[0].id, slug = staff.academy.slug;
@@ -74,7 +74,9 @@ for (const role of ['lab_head', 'instructor', 'tutor'] as const) {
       const switcher = () => page.getByRole('button', { name: /^Switch student,/ });
       const choose = async (id: string) => {
         await switcher().click();
-        await page.getByRole('dialog').locator(`a[href="${routes.academyTeachStudentLive(slug, classId, id)}"]`).first().click();
+        const menu = page.getByRole('dialog');
+        await expect(menu.getByText('Open history', { exact: true })).toHaveCount(0);
+        await menu.locator(`a[href="${routes.academyTeachStudentLive(slug, classId, id)}"]`).getByText('Open live', { exact: true }).click();
         await expect(page).toHaveURL(new RegExp('/students/' + id + '/live$'));
       };
       await choose(data.studentMembershipId);
@@ -148,6 +150,11 @@ for (const role of ['lab_head', 'instructor', 'tutor'] as const) {
       await secondContext.close();
       await expect(counts).toHaveText('1 online · 1 offline · 1 solving', { timeout: 45_000 });
       expect(old).toBe('2 online · 0 offline · 2 solving');
+      await switcher().click();
+      const offlineStudent = page.getByRole('dialog').getByRole('listitem').filter({ hasText: 'Live Two' });
+      await expect(offlineStudent.getByRole('button', { name: 'Open live', exact: true })).toBeDisabled();
+      await expect(offlineStudent.getByRole('link')).toHaveCount(0);
+      await page.keyboard.press('Escape');
       const socketsBeforeExit = opened;
       await page.getByRole('link', { name: 'Back to class', exact: true }).click();
       // The roster may open its own connection; every earlier class transport must close.

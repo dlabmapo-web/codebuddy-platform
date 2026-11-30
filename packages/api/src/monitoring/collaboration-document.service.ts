@@ -42,7 +42,7 @@ const repairOrigin = "repair";
 
 type CachedDocument = {
   doc: Y.Doc;
-  snapshotVersion: bigint;
+  snapshotVersion: bigint | null;
   /**
    * Which revision of this document exists, and which one reached Postgres.
    *
@@ -52,18 +52,6 @@ type CachedDocument = {
    */
   revision: number;
   persistedRevision: number;
-  /**
-   * Whether this document was rebuilt because the stored history no longer
-   * described the draft.
-   *
-   * The flush below merges whatever is stored before it writes, so that two
-   * instances cannot overwrite each other. That merge has to be skipped
-   * exactly once here, or it would bring back the history the load deliberately
-   * discarded — and the student would get their old session's text appended to
-   * the work that superseded it. Cleared by the first write, after which the
-   * stored state is this document's own and merging is right again.
-   */
-  supersededHistory: boolean;
   flushTimer: NodeJS.Timeout | null;
   flushFailures: number;
   persistedCodeHash: string;
@@ -321,10 +309,9 @@ export class CollaborationDocumentService implements OnModuleInit, OnModuleDestr
     await this.evictIdle();
     const cached: CachedDocument = {
       doc,
-      snapshotVersion: document?.snapshotVersion ?? 0n,
+      snapshotVersion: document?.snapshotVersion ?? null,
       revision: 0,
       persistedRevision: 0,
-      supersededHistory: superseded,
       flushTimer: null,
       flushFailures: 0,
       persistedCodeHash: hashOf(stored),
@@ -436,58 +423,19 @@ export class CollaborationDocumentService implements OnModuleInit, OnModuleDestr
     this.cancelFlush(cached);
 
     try {
-      const persisted = await this.prisma.$transaction(async (tx) => {
-        await tx.$queryRawUnsafe(
-          "SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))::text AS locked",
-          draftId,
-        );
-        const existing = await tx.exerciseCollaborationDocument.findUnique({
-          where: { draftId },
-          select: { snapshotVersion: true, yjsState: true },
+      let persisted = await this.writeSnapshot(draftId, cached, cached.snapshotVersion);
+      if (!persisted) {
+        // Another replica advanced the version. Merge its committed state, then
+        // serialize again so edits received during the read are included too.
+        const latest = await this.prisma.exerciseCollaborationDocument.findUniqueOrThrow({
+          where: { draftId }, select: { snapshotVersion: true, yjsState: true },
         });
-
-        if (existing && !cached.supersededHistory) {
-          Y.applyUpdate(cached.doc, new Uint8Array(existing.yjsState), "remote");
-          // The state merged in was written by another instance, which may be
-          // running an older build. The invariant is re-established before the
-          // merged document is what gets written back.
-          this.normalizeCached(draftId, cached);
-        }
-
-        // Captured with the bytes rather than before the transaction, so the
-        // revision this flush acknowledges is exactly the one it writes. An
-        // edit that lands while Postgres is busy stays unsaved, and is
-        // rescheduled below.
-        const writtenRevision = cached.revision;
-        const state = Y.encodeStateAsUpdate(cached.doc);
-        const code = cached.doc.getText(codeField).toString();
-        const nextVersion = (existing?.snapshotVersion ?? 0n) + 1n;
-        const codeHash = hashOf(code);
-
-        const savedDraft = await tx.exerciseDraft.update({
-          where: { id: draftId },
-          data: { code },
-          select: { code: true, updatedAt: true },
-        });
-        await tx.exerciseCollaborationDocument.upsert({
-          where: { draftId },
-          create: {
-            draftId,
-            yjsState: Buffer.from(state),
-            snapshotVersion: nextVersion,
-            codeHash,
-          },
-          update: {
-            yjsState: Buffer.from(state),
-            snapshotVersion: nextVersion,
-            codeHash,
-          },
-        });
-        return { snapshotVersion: nextVersion, writtenRevision, codeHash, snapshot: savedDraft };
-      });
+        Y.applyUpdate(cached.doc, new Uint8Array(latest.yjsState), "remote");
+        this.normalizeCached(draftId, cached);
+        persisted = await this.writeSnapshot(draftId, cached, latest.snapshotVersion);
+        if (!persisted) throw new Error("collaboration snapshot version changed again");
+      }
       cached.snapshotVersion = persisted.snapshotVersion;
-      // What is stored is now this document's own.
-      cached.supersededHistory = false;
       if (persisted.writtenRevision > cached.persistedRevision) {
         cached.persistedRevision = persisted.writtenRevision;
       }
@@ -508,17 +456,53 @@ export class CollaborationDocumentService implements OnModuleInit, OnModuleDestr
       // outcome that is never acceptable here.
       this.logger.error(
         `collaboration flush failed: ${
-          error instanceof Error ? error.name : "unknown error"
+          error instanceof Error ? error.name + ("code" in error ? " " + String(error.code) : "") : "unknown error"
         }`,
       );
       // Said out loud, so the editor keeps showing unsaved work rather than
       // implying a save that did not happen.
-      this.announce(draftId, false, cached.snapshotVersion);
+      this.announce(draftId, false, cached.snapshotVersion ?? 0n);
       cached.flushFailures = Math.min(cached.flushFailures + 1, 6);
       this.cancelFlush(cached);
       this.scheduleFlush(draftId, cached);
-      return { persisted: false, snapshotVersion: cached.snapshotVersion };
+      return { persisted: false, snapshotVersion: cached.snapshotVersion ?? 0n };
     }
+  }
+
+  /** A normal flush uses one database round trip, with no open transaction waiting on Node. */
+  private async writeSnapshot(draftId: string, cached: CachedDocument, expectedVersion: bigint | null) {
+    const writtenRevision = cached.revision;
+    const state = Buffer.from(Y.encodeStateAsUpdate(cached.doc));
+    const code = cached.doc.getText(codeField).toString();
+    const codeHash = hashOf(code);
+    const snapshotVersion = (expectedVersion ?? 0n) + 1n;
+    // The advisory lock also serializes writes with an older API during rollout.
+    // The version predicate is evaluated by the upsert even if it waited on a lock.
+    const [saved] = await this.prisma.$queryRawUnsafe<Array<{ updatedAt: Date }>>(
+      `WITH locked AS MATERIALIZED (
+         SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))
+       ), written AS (
+         INSERT INTO exercise_collaboration_documents AS current_doc
+           (draft_id, yjs_state, snapshot_version, code_hash, updated_at)
+         SELECT d.id, $2, COALESCE($3::bigint, 0) + 1, $4, clock_timestamp()
+         FROM locked CROSS JOIN exercise_drafts d
+         WHERE d.id = $1::uuid
+           AND ($3::bigint IS NULL OR EXISTS (
+             SELECT 1 FROM exercise_collaboration_documents WHERE draft_id = d.id
+           ))
+         ON CONFLICT (draft_id) DO UPDATE SET
+           yjs_state = EXCLUDED.yjs_state, snapshot_version = EXCLUDED.snapshot_version,
+           code_hash = EXCLUDED.code_hash, updated_at = EXCLUDED.updated_at
+         WHERE current_doc.snapshot_version = $3::bigint
+         RETURNING draft_id
+       )
+       UPDATE exercise_drafts d SET code = $5,
+         updated_at = GREATEST(date_trunc('milliseconds', clock_timestamp()),
+                               date_trunc('milliseconds', d.updated_at) + interval '1 millisecond')
+       FROM written WHERE d.id = written.draft_id RETURNING d.updated_at AS "updatedAt"`,
+      draftId, state, expectedVersion, codeHash, code,
+    );
+    return saved && { writtenRevision, snapshotVersion, codeHash, snapshot: { code, updatedAt: saved.updatedAt } };
   }
 
   /**

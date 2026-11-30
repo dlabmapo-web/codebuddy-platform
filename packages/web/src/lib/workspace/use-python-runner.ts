@@ -95,13 +95,16 @@ export function usePythonRunner(options?: {
    * The transcript, external runs and mirroring work the same either way.
    */
   browserRuntime?: boolean;
+  /** Monitoring tabs only need a private Python worker when the teacher runs code. */
+  preload?: boolean;
 }) {
   const browserRuntime = options?.browserRuntime ?? true;
+  const preload = options?.preload ?? true;
   const [transcript, setTranscript] =
     React.useState<TerminalTranscript>(emptyTranscript);
   const [running, setRunning] = React.useState(false);
   const [awaitingInput, setAwaitingInput] = React.useState(false);
-  const [ready, setReady] = React.useState(!browserRuntime);
+  const [ready, setReady] = React.useState(!browserRuntime || !preload);
   /** The error the coach is explaining, until the next run replaces it. */
   const [lastError, setLastError] = React.useState<PythonExecutionError | null>(
     null,
@@ -329,14 +332,18 @@ export function usePythonRunner(options?: {
    */
   React.useEffect(() => {
     if (!browserRuntime) return;
-    const runner = ensureRunner();
-    void runner.whenReady().then(() => setReady(!runner.isFailed));
+    if (preload) {
+      const runner = ensureRunner();
+      void runner.whenReady().then(() => {
+        if (runnerRef.current === runner) setReady(true);
+      });
+    }
     return () => {
-      runner.dispose();
+      runnerRef.current?.dispose();
       runnerRef.current = null;
       if (flushTimerRef.current) clearTimeout(flushTimerRef.current);
     };
-  }, [browserRuntime, ensureRunner]);
+  }, [browserRuntime, ensureRunner, preload]);
 
   const run = React.useCallback(
     (

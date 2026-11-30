@@ -97,3 +97,27 @@ Student 6 ran `print(83006)`. The output remained visible, but both editors late
 All six affected teacher tabs restarted their watch. The API also logged failures writing collaboration updates to PostgreSQL and rejected conflicting draft snapshots. The test ran all 36 browser pages and the local services on a single Mac with 8 GB of memory. The cause of the failures and the production capacity remain unverified.
 
 Reproduce the simultaneous-view check with `COVE_E2E_PARALLEL_WATCHES=1 pnpm e2e:monitoring:reconnect --trace off --grep 'one teacher watches 18 student editors'`.
+
+## Student switcher and simultaneous monitoring fixes
+
+The student dropdown now offers **Open live / 실시간 보기** for each other student who has monitorable work open. Selecting it uses the current tab and waits for pending teacher edits before switching. The current student is marked in the list. An offline student shows their status. The separate new-tab control opens an independent watch.
+
+On localhost, an academy Manager and Team Lead each opened a class without a teaching assignment. A Teacher opened their assigned class. Each switched from the first student to the second and back, saw the selected student's new work, and kept the existing classroom connections. Opening the dropdown or selecting the current student also preserved the watch.
+
+A separate Manager test verified the offline student's disabled live action and opened their saved history from Progress. The Manager privately ran historical Python and Turtle submissions. After 125 seconds in an offline student's tutoring view, the Manager returned to the live student and saw their next edit. The student saw the Manager's pointer in the editor.
+
+The first repair stopped teacher tabs from starting a private Python worker just to mirror a student and protected edits made before the student's first shared document arrived. In the next 18-tab stress run all 18 student drafts survived, but only two teacher views showed the complete live result. The API recorded Prisma P2028 errors while saving shared documents. A subsequent run reached all 18 teacher tabs but timed out checking the student's own editor during simultaneous typing, before it could verify the mirrors.
+
+A normal shared draft save now writes the readable program and its versioned Yjs state in one PostgreSQL statement. Two API instances editing the same draft were exercised against disposable PostgreSQL. An uncontested save used **one statement**. Two competing saves used **four statements total**, and the database retained both edits. A teacher tab loads its private Python runtime on demand. Students send the first edit immediately and combine subsequent edits while waiting for its acknowledgement. A watch that encounters a temporary service error retries automatically until it recovers or is closed.
+
+With all fixes present, one assigned Teacher opened 18 live tabs and 18 signed-in students typed and ran two distinct programs each. All **18 of 18** teacher screens matched the student's code, execution output, and Live badge in both rounds. The connection counters stayed unchanged through those checks. All 18 first-round drafts were also read back through the workspace API. During the second-round verification, a request in a simultaneous burst of 18 additional workspace reads timed out after 25 seconds. The second-round save check was incomplete in that run.
+
+The repeat used fresh logins, PostgreSQL and Redis with the same optimized build and standard Chromium settings. It passed in **5.3 minutes**. All 36 browser pages stayed open. Students entered and ran their programs simultaneously. After each round, one independent SQL query checked the 18 drafts together, then each student read their own workspace through the API in groups of three.
+
+| Check | First programs (83001–83018) | Second programs (84001–84018) |
+| --- | ---: | ---: |
+| Teacher tabs showing complete code, matching Python output and Live | 18/18 | 18/18 |
+| Student editors, PostgreSQL drafts and workspace API responses matching the program | 18/18 | 18/18 |
+| Monitoring disconnects, replacement connections, watch restarts or page reloads across all participants | 0 | 0 |
+
+The teacher then opened **Your run** in one tab and ran the program privately. That tab loaded its Python worker and produced the expected output. None of the 18 teacher tabs had started a private Python worker during monitoring. The API logged zero collaboration save errors in either final run. During the repeat it logged four transaction timeouts in background learning-time tracking. The test did not measure whether that time was eventually recorded. These measurements cover localhost on the 8 GB Mac. [Browser regression](../../e2e/specs/classroom-monitoring-reconnect.spec.ts) · [PostgreSQL regression](../../packages/api/src/monitoring/collaboration-document.integration.spec.ts)

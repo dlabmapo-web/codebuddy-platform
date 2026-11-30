@@ -282,6 +282,7 @@ export function useLiveWorkspace({
       replacingVisitRef.current = sessionRef.current?.visitId ?? null;
       cancelCommand = retryMonitoringCommand<LiveWorkspaceSession>({
         retryUnavailableStudent: true,
+        keepRetrying: true,
         onRetry: ack => {
           if (ack && !ack.ok && ack.code === 'MONITORING_STUDENT_UNAVAILABLE') report({ type: 'recovery_failed' });
           else unavailable();
@@ -365,6 +366,7 @@ export function useLiveWorkspace({
           // Synchronization follows the watch: the surface is not live until
           // the server has answered with the document it holds.
           cancelCommand = retryMonitoringCommand<DocumentSyncResult>({
+            keepRetrying: true,
             onRetry: unavailable,
             send: (done) => {
               if (!socket.connected) { done(undefined); return; }

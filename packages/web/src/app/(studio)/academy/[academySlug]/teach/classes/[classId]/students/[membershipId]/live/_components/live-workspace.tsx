@@ -122,7 +122,7 @@ export function LiveWorkspace({
       observation.state !== 'OFFLINE' && observation.state !== 'RECONNECTING'
       ? { materialId: observation.materialId, source: observation.source } : null,
   });
-  const runner = usePythonRunner();
+  const runner = usePythonRunner({ preload: false });
   // Local runs only: the teacher's copy never claims a server verdict.
   const { runSample } = useSampleRunner(runner);
   const preferences = useEditorPreferences();

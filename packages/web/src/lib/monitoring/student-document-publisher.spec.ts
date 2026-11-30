@@ -38,11 +38,25 @@ it('discards queued operations and late replies when the original connection or 
   const h = setup();
   try {
     h.write('A'); h.write('B');
-    const [[,, late], [,, rejected]] = h.socket.emit.mock.calls;
-    rejected(null, { ok: false, code: 'RATE_LIMITED' });
+    const [[,, late]] = h.socket.emit.mock.calls;
     h.publisher.reset();
     late(new Error('Disconnected'));
     await vi.advanceTimersByTimeAsync(5_000);
+    expect(h.socket.emit).toHaveBeenCalledTimes(1);
+  } finally { h.publisher.reset(); h.learner.destroy(); h.teacher.destroy(); }
+});
+
+it('sends a typing burst in order with one outstanding acknowledgement and no timer delay', () => {
+  const h = setup();
+  try {
+    for (const char of 'print(83006)') h.write(char);
+    expect(h.socket.emit).toHaveBeenCalledTimes(1);
+    for (let i = 0; i < 2; i++) {
+      const [, packet, acknowledge] = h.socket.emit.mock.calls[i]!;
+      Y.applyUpdate(h.teacher, packet.update);
+      acknowledge(null, { ok: true });
+    }
     expect(h.socket.emit).toHaveBeenCalledTimes(2);
+    expect(h.teacher.getText('code').toString()).toBe('print(83006)');
   } finally { h.publisher.reset(); h.learner.destroy(); h.teacher.destroy(); }
 });

@@ -159,6 +159,8 @@ export function Version({
         <p className="text-[13px] italic text-sub">{t('compare.absent')}</p>
       ) : value.kind === 'unknown' ? (
         <p className="text-[13px] italic text-sub">{t('compare.unknown')}</p>
+      ) : unitKey === 'exercise.submissionPolicy' && (value.value === 'AUTOMATIC' || value.value === 'MANUAL_REVIEW' || value.value === 'PRACTICE_ONLY') ? (
+        <p className="text-sm font-semibold">{t(`grading_policy.${value.value}`)}</p>
       ) : value.kind === 'html' && typeof value.value === 'string' ? (
         <RichTextFrame
           content={value.value}

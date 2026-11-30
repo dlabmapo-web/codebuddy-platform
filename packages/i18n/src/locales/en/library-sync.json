@@ -131,7 +131,15 @@
     "select": "Choose an existing item…",
     "deleted": "Keep this library item out of this course",
     "save": "Save identity",
-    "add": "Add this as a new library item"
+    "add": "Add this as a new library item",
+    "search": "Search library paths",
+    "search_local": "Search academy paths",
+    "suggested": "Suggested academy item · {{path}}",
+    "confirm": "Confirm selected matches ({{count}})",
+    "done": "All material identities have been reviewed.",
+    "no_results": "No matching library items.",
+    "more": "Show more materials",
+    "candidates": "View matching options"
   },
   "fields": {
     "title": "Title",
@@ -178,5 +186,10 @@
   },
   "row": {
     "review": "Admin changes to review"
+  },
+  "grading_policy": {
+    "AUTOMATIC": "Automatic grading",
+    "MANUAL_REVIEW": "Teacher grading",
+    "PRACTICE_ONLY": "Practice only"
   }
 }

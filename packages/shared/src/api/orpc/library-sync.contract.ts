@@ -8,6 +8,7 @@ import {
   libraryReleaseSchema,
   librarySyncConflictDetailSchema,
   librarySyncCopySchema,
+  librarySyncRunStatusSchema,
   publishLibraryUpdateSchema,
   resolveLibrarySyncConflictSchema,
 } from "../../library-sync/sync.js";
@@ -26,6 +27,14 @@ export const platformLibrarySyncContract = {
           academyName: z.string(),
           title: z.string(),
           revision: z.number(),
+          copiedRevision: z.number().nullable(),
+          academySlug: z.string(),
+          customized: z.boolean(),
+          published: z.number(),
+          processed: z.number(),
+          status: librarySyncRunStatusSchema.nullable(),
+          unmatched: z.number(),
+          reviews: z.number(),
           linked: z.boolean(),
           releaseId: z.uuid().nullable(),
         }),
@@ -38,6 +47,9 @@ export const platformLibrarySyncContract = {
       releaseId: z.uuid().nullable(),
       releaseNumber: z.number(),
       nodeCount: z.number(),
+      sourceTitle: z.string(),
+      destinationTitle: z.string(),
+      academyName: z.string(),
     }),
   ),
   linkCopy: oc
@@ -88,11 +100,15 @@ export const academyLibrarySyncContract = {
             materialType: z.string().nullable(),
             title: z.string(),
             localId: z.uuid().nullable(),
+            path: z.string(),
+            parentKey: z.string().nullable(),
+            suggestedLocalId: z.uuid().nullable(),
           }),
         ),
         candidates: z.array(
           z.object({
             id: z.uuid(),
+            parentKey: z.string().nullable(),
             title: z.string(),
             kind: z.string(),
             materialType: z.string().nullable(),
@@ -100,6 +116,19 @@ export const academyLibrarySyncContract = {
         ),
       }),
     ),
+  resolveMatches: oc
+    .input(
+      z.object({
+        academyId: z.uuid(),
+        courseId: z.uuid(),
+        expectedHash: z.string(),
+        matches: z
+          .array(z.object({ nodeKey: z.uuid(), localId: z.uuid() }))
+          .min(1)
+          .max(200),
+      }),
+    )
+    .output(z.object({ resolved: z.boolean() })),
   resolveLink: oc
     .input(
       z.object({
@@ -114,7 +143,13 @@ export const academyLibrarySyncContract = {
     .output(z.object({ resolved: z.boolean() })),
   /** The Library updates page in one call: status, open decisions and history. */
   updates: oc
-    .input(z.object({ academyId: z.uuid(), courseId: z.uuid(), nodeKey: z.string().max(128).optional() }))
+    .input(
+      z.object({
+        academyId: z.uuid(),
+        courseId: z.uuid(),
+        nodeKey: z.string().max(128).optional(),
+      }),
+    )
     .output(academyLibrarySyncUpdatesSchema),
   conflict: oc
     .input(z.object({ academyId: z.uuid(), conflictId: z.uuid() }))

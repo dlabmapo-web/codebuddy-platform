@@ -66,6 +66,11 @@ export function createLibrarySyncRouters(os: ORPCImplementer, deps: ORPCDeps) {
         .handler(({ context, input }) =>
           deps.legacyLibraryLinkService.unmatched(context.identity, input),
         ),
+      resolveMatches: os.academyLibrarySync.resolveMatches
+        .use(access.authenticated)
+        .handler(({ context, input }) =>
+          deps.legacyLibraryLinkService.resolveMatches(context.identity, input),
+        ),
       resolveLink: os.academyLibrarySync.resolveLink
         .use(access.authenticated)
         .handler(({ context, input }) =>

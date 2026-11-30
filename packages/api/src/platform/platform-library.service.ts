@@ -1,7 +1,3 @@
-import {
-  courseTreeCountSelect,
-  courseTreeCounts,
-} from "./course-tree-counts.js";
 import { PlatformLibraryImportService } from "./platform-library-import.service.js";
 import { lockLibraryTitles } from "../content/library/library-title-lock.js";
 import { HttpStatus, Injectable } from "@nestjs/common";
@@ -24,7 +20,7 @@ import { AppException } from "../common/app-exception.js";
 import { PrismaService } from "../database/prisma.service.js";
 import type { ApiEnvironment } from "../config/env.schema.js";
 import type { Prisma } from "../generated/prisma/client.js";
-import { librarySelect, toLibraryCourse } from "./library-course-summary.js";
+import { librarySelect, readCopyCounts, toLibraryCourse } from "./library-course-summary.js";
 import { resolveContentLibrary } from "./library-academy.js";
 
 /**
@@ -113,44 +109,16 @@ export class PlatformLibraryService {
       this.prisma.course.count({ where }),
       this.prisma.course.findMany({
         where,
-        select: {
-          id: true,
-          title: true,
-          description: true,
-          isVisible: true,
-          retiredAt: true,
-          language: true,
-          contentRevision: true,
-          updatedAt: true,
-          ...courseTreeCountSelect,
-          // Every copy's stamp, so `behindCount` is computed here rather than
-          // in a second query per row. A master with fifty adopters is fifty
-          // integers, which is cheaper than fifty round trips and cheaper than
-          // the group-by that would replace them.
-          copies: { select: { sourceContentRevision: true } },
-        },
+        select: librarySelect,
         orderBy: [{ updatedAt: "desc" }, { id: "asc" }],
         skip: (input.page - 1) * LIBRARY_PAGE_SIZE,
         take: LIBRARY_PAGE_SIZE,
       }),
     ]);
 
+    const counts = await readCopyCounts(this.prisma, records.map((record) => record.id));
     return {
-      courses: records.map((record) => ({
-        id: record.id,
-        title: record.title,
-        description: record.description,
-        isVisible: record.isVisible,
-        retiredAt: record.retiredAt?.toISOString() ?? null,
-        language: record.language,
-        contentRevision: record.contentRevision,
-        ...courseTreeCounts(record),
-        copyCount: record.copies.length,
-        behindCount: record.copies.filter(
-          (copy) => (copy.sourceContentRevision ?? 0) < record.contentRevision,
-        ).length,
-        updatedAt: record.updatedAt.toISOString(),
-      })),
+      courses: records.map((record) => toLibraryCourse(record, counts.get(record.id))),
       total,
       page: input.page,
       pageSize: LIBRARY_PAGE_SIZE,
@@ -260,7 +228,8 @@ export class PlatformLibraryService {
       return next;
     });
 
-    return toLibraryCourse(updated);
+    const counts = await readCopyCounts(this.prisma, [updated.id]);
+    return toLibraryCourse(updated, counts.get(updated.id));
   }
 
   /**

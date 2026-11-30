@@ -130,7 +130,15 @@
     "select": "기존 항목 선택…",
     "deleted": "이 라이브러리 항목을 강좌에 추가하지 않음",
     "save": "연결 저장",
-    "add": "새 라이브러리 항목으로 추가"
+    "add": "새 라이브러리 항목으로 추가",
+    "search": "라이브러리 경로 검색",
+    "search_local": "학원 경로 검색",
+    "suggested": "추천 학원 항목 · {{path}}",
+    "confirm": "선택한 항목 매칭 ({{count}})",
+    "done": "모든 자료의 매칭을 검토했습니다.",
+    "no_results": "검색 결과가 없습니다.",
+    "more": "자료 더 보기",
+    "candidates": "매칭 선택지 보기"
   },
   "fields": {
     "title": "제목",
@@ -177,5 +185,10 @@
   },
   "row": {
     "review": "관리자 변경 사항 검토"
+  },
+  "grading_policy": {
+    "AUTOMATIC": "자동 채점",
+    "MANUAL_REVIEW": "교사 채점",
+    "PRACTICE_ONLY": "연습 전용"
   }
 }

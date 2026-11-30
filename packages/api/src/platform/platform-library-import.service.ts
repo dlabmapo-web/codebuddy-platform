@@ -29,11 +29,11 @@ import {
   type LibraryCourseImport,
 } from "../generated/prisma/client.js";
 import { resolveContentLibrary } from "./library-academy.js";
-import { librarySelect, toLibraryCourse } from "./library-course-summary.js";
+import { librarySelect, readCopyCounts, toLibraryCourse } from "./library-course-summary.js";
 import { problemWithoutTests } from "./content-stat-predicates.js";
 import { readCourseImportPreview } from "../content/library/course-import-preview.js";
 
-type Reader = Pick<Prisma.TransactionClient, "course" | "libraryCourseImport">;
+type Reader = Pick<Prisma.TransactionClient, "course" | "libraryCourseImport" | "$queryRaw">;
 
 /** Prisma's pg adapter wraps raw-query serialization failures in P2010. */
 function isRetryableImportError(error: unknown): boolean {
@@ -179,9 +179,10 @@ export class PlatformLibraryImportService {
     });
     if (!course)
       throw new AppException("COURSE_NOT_FOUND", HttpStatus.NOT_FOUND);
+    const counts = await readCopyCounts(db, [course.id]);
     return {
       academyId: course.academyId,
-      course: toLibraryCourse(course),
+      course: toLibraryCourse(course, counts.get(course.id)),
     };
   }
 
@@ -316,7 +317,6 @@ export class PlatformLibraryImportService {
             });
             const course = toLibraryCourse({
               ...createdCourse,
-              copies: [],
               modules: source.modules.map((module) => ({
                 _count: { lectures: module.lectures.length },
                 lectures: module.lectures.map((lecture) => ({

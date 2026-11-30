@@ -65,6 +65,7 @@ export default async function PlatformLibraryPage({
     >
       {initialData ? (
         <LibraryTable
+          canManageLibrary={platformRoleHasPermission(account.user.platformRole, 'platform.library.manage')}
           canCopyFromAcademy={canCopyFromAcademy}
           academyId={academyId}
           initialData={initialData}

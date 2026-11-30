@@ -101,11 +101,13 @@ function CountCell({ value }: { value: number }) {
  */
 export function LibraryTable({
   canCopyFromAcademy = false,
+  canManageLibrary = false,
   academyId,
   initialData,
   initialSearch,
 }: {
   canCopyFromAcademy?: boolean;
+  canManageLibrary?: boolean;
   /** The library's own academy. Null only while no library exists. */
   academyId: string | null;
   initialData: LibraryPage;
@@ -249,6 +251,7 @@ export function LibraryTable({
             >
               <Users className="size-3.5" />
               {course.copyCount}
+              {course.unconnectedCount > 0 && <span className="rounded-full bg-draft-soft px-1.5 text-[11.5px] text-draft">{t('copies.unconnected', { count: course.unconnectedCount })}</span>}
               {course.behindCount > 0 ? (
                 <span className="rounded-full bg-draft-soft px-1.5 text-[11.5px] font-bold text-draft">
                   {t('copies.behind', { count: course.behindCount })}
@@ -486,6 +489,8 @@ export function LibraryTable({
 
       <LibraryCopiesPanel
         course={openCopies}
+        canManage={canManageLibrary}
+        onChanged={reload}
         onClose={() => setOpenCopies(null)}
       />
     </>

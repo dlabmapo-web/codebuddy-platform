@@ -248,7 +248,7 @@ export class LibraryReleaseService {
       await tx.$executeRaw`
         UPDATE course_sync_states SET status = CASE WHEN paused_at IS NULL THEN 'PENDING'::"LibrarySyncStatus" ELSE status END,
           last_error_code = NULL, updated_at = now()
-        WHERE course_id = ${input.copyCourseId}::uuid AND target_release_number > applied_release_number`;
+        WHERE course_id = ${input.copyCourseId}::uuid AND (target_release_number > applied_release_number OR last_synced_content_revision IS NULL)`;
       await enqueue(tx, input.copyCourseId);
     });
     this.jobs.requestDrain();
@@ -297,7 +297,7 @@ export class LibraryReleaseService {
         UPDATE course_sync_states SET paused_at = NULL,
           target_release_id = CASE WHEN ${latest?.number ?? 0} > target_release_number THEN ${latest?.id ?? null}::uuid ELSE target_release_id END,
           target_release_number = GREATEST(target_release_number, ${latest?.number ?? 0}),
-          status = CASE WHEN GREATEST(target_release_number, ${latest?.number ?? 0}) > applied_release_number THEN 'PENDING'::"LibrarySyncStatus" ELSE 'IDLE'::"LibrarySyncStatus" END,
+          status = CASE WHEN GREATEST(target_release_number, ${latest?.number ?? 0}) > applied_release_number OR last_synced_content_revision IS NULL THEN 'PENDING'::"LibrarySyncStatus" ELSE 'IDLE'::"LibrarySyncStatus" END,
           updated_at = now()
         WHERE course_id = ${input.copyCourseId}::uuid`;
       await enqueue(tx, input.copyCourseId);
@@ -359,7 +359,7 @@ async function enqueue(
     SELECT gen_random_uuid(), s.course_id, s.target_release_id, s.target_release_number, 'PENDING', now()
     FROM course_sync_states s
     WHERE s.course_id = ${copyCourseId}::uuid AND s.paused_at IS NULL AND s.target_release_id IS NOT NULL
-      AND s.target_release_number > s.applied_release_number
+      AND (s.target_release_number > s.applied_release_number OR s.last_synced_content_revision IS NULL)
     ON CONFLICT (copy_course_id) WHERE status = 'PENDING'
     DO UPDATE SET next_attempt_at = now(), target_release_id = EXCLUDED.target_release_id,
       target_release_number = EXCLUDED.target_release_number`;

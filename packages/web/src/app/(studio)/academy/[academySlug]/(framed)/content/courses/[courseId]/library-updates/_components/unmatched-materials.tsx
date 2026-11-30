@@ -23,13 +23,46 @@ export function UnmatchedMaterials({
   const [selected, setSelected] = React.useState<Record<string, string>>({});
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<unknown>(null);
-  async function resolve(nodeKey: string) {
-    const value = selected[nodeKey];
-    if (!value) return;
+  const [checked, setChecked] = React.useState<string[]>([]);
+  const [search, setSearch] = React.useState('');
+  const [localSearch, setLocalSearch] = React.useState('');
+  const [expanded, setExpanded] = React.useState<string | null>(null);
+  const [limit, setLimit] = React.useState(30);
+  const candidates = new Map(report.candidates.map((c) => [c.id, c]));
+  const visible = report.nodes.filter((n) =>
+    n.path.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()),
+  );
+  const choices = report.candidates.filter((c) =>
+    c.title
+      .toLocaleLowerCase()
+      .includes(localSearch.trim().toLocaleLowerCase()),
+  );
+  async function save(work: () => Promise<unknown>) {
     setBusy(true);
     setError(null);
     try {
-      await orpc.academyLibrarySync.resolveLink({
+      await work();
+    } catch (e) {
+      setError(e);
+    }
+    try {
+      setReport(
+        await orpc.academyLibrarySync.unmatched({ academyId, courseId }),
+      );
+    } catch (e) {
+      setError(e);
+    } finally {
+      setChecked([]);
+      setExpanded(null);
+      setSelected({});
+      setBusy(false);
+    }
+  }
+  function resolve(nodeKey: string) {
+    const value = selected[nodeKey];
+    if (!value) return;
+    return save(() =>
+      orpc.academyLibrarySync.resolveLink({
         academyId,
         courseId,
         nodeKey,
@@ -41,68 +74,164 @@ export function UnmatchedMaterials({
               ? 'KEEP_DELETED'
               : 'MATCH',
         expectedHash: report.hash,
-      });
-      setReport(
-        await orpc.academyLibrarySync.unmatched({ academyId, courseId }),
-      );
-      setSelected({});
-    } catch (e) {
-      setError(e);
-      setReport(
-        await orpc.academyLibrarySync.unmatched({ academyId, courseId }),
-      );
-    } finally {
-      setBusy(false);
-    }
+      }),
+    );
   }
-  if (!report.nodes.length) return null;
+  function confirm() {
+    const chosen = new Set(checked);
+    const matches = report.nodes.flatMap((n) =>
+      chosen.has(n.nodeKey) && n.suggestedLocalId
+        ? [{ nodeKey: n.nodeKey, localId: n.suggestedLocalId }]
+        : [],
+    );
+    return save(() =>
+      orpc.academyLibrarySync.resolveMatches({
+        academyId,
+        courseId,
+        expectedHash: report.hash,
+        matches,
+      }),
+    );
+  }
   return (
-    <section className="mb-5 rounded-card border border-border bg-card p-4">
+    <section className="mb-5 space-y-3 rounded-card border border-border bg-card p-4">
       <h2 className="font-bold">{t('legacy.title')}</h2>
-      <p className="mt-1 text-sm text-sub">{t('legacy.description')}</p>
       {error ? <p role="alert">{errorText(error)}</p> : null}
-      <ul className="mt-3 space-y-3">
-        {report.nodes.map((n) => (
-          <li key={n.nodeKey}>
-            <p className="text-sm font-semibold">
-              {n.title} · {n.materialType ?? n.kind}
-            </p>
-            {canResolve ? (
-              <div className="mt-1 flex flex-wrap gap-2">
-                <select
-                  aria-label={t('legacy.choose', { title: n.title })}
-                  className="max-w-full rounded border border-border bg-card p-2 text-sm"
-                  disabled={busy}
-                  value={selected[n.nodeKey] ?? ''}
-                  onChange={(e) =>
-                    setSelected({ ...selected, [n.nodeKey]: e.target.value })
-                  }
-                >
-                  <option value="">{t('legacy.select')}</option>
-                  {report.candidates
-                    .filter(
-                      (c) =>
-                        c.kind === n.kind && c.materialType === n.materialType,
-                    )
-                    .map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.title}
-                      </option>
-                    ))}
-                  <option value="new">{t('legacy.add')}</option>
-                  <option value="deleted">{t('legacy.deleted')}</option>
-                </select>
+      {!report.nodes.length ? (
+        <p role="status">{t('legacy.done')}</p>
+      ) : (
+        <>
+          <p className="text-sm text-sub">{t('legacy.description')}</p>
+          <div className="flex flex-wrap gap-2">
+            <input
+              type="search"
+              aria-label={t('legacy.search')}
+              placeholder={t('legacy.search')}
+              value={search}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setLimit(30);
+              }}
+              className="rounded border border-border p-2"
+            />
+          </div>
+          {canResolve && (
+            <Button
+              disabled={busy || !checked.length}
+              onClick={() => void confirm()}
+            >
+              {t('legacy.confirm', { count: checked.length })}
+            </Button>
+          )}
+          <ul className="divide-y divide-border">
+            {visible.slice(0, limit).map((n) => (
+              <li key={n.nodeKey} className="space-y-2 py-3">
+                <p className="text-sm font-semibold">
+                  {n.path} · {n.materialType ?? n.kind}
+                </p>
+                {n.suggestedLocalId && (
+                  <label className="flex items-center gap-2 text-sm">
+                    {canResolve && (
+                      <input
+                        type="checkbox"
+                        checked={checked.includes(n.nodeKey)}
+                        disabled={
+                          busy ||
+                          (!checked.includes(n.nodeKey) &&
+                            checked.length >= 200)
+                        }
+                        onChange={(e) =>
+                          setChecked(
+                            e.target.checked
+                              ? [...checked, n.nodeKey]
+                              : checked.filter((k) => k !== n.nodeKey),
+                          )
+                        }
+                      />
+                    )}
+                    {t('legacy.suggested', {
+                      path: candidates.get(n.suggestedLocalId)?.title,
+                    })}
+                  </label>
+                )}
                 <Button
-                  disabled={busy || !selected[n.nodeKey]}
-                  onClick={() => void resolve(n.nodeKey)}
+                  variant="outline"
+                  aria-expanded={expanded === n.nodeKey}
+                  onClick={() => {
+                    setExpanded(expanded === n.nodeKey ? null : n.nodeKey);
+                    setLocalSearch('');
+                    setSelected({});
+                  }}
                 >
-                  {t('legacy.save')}
+                  {t('legacy.candidates')}
                 </Button>
-              </div>
-            ) : null}
-          </li>
-        ))}
-      </ul>
+                {expanded === n.nodeKey && (
+                  <div className="flex flex-wrap gap-2">
+                    <input
+                      type="search"
+                      aria-label={t('legacy.search_local')}
+                      placeholder={t('legacy.search_local')}
+                      value={localSearch}
+                      onChange={(e) => {
+                        setLocalSearch(e.target.value);
+                        setSelected({});
+                      }}
+                      className="rounded border border-border p-2"
+                    />
+                    <select
+                      className="max-w-full rounded border border-border bg-card p-2 text-sm"
+                      aria-label={t('legacy.choose', { title: n.title })}
+                      disabled={busy}
+                      value={selected[n.nodeKey] ?? ''}
+                      onChange={(e) =>
+                        setSelected({
+                          ...selected,
+                          [n.nodeKey]: e.target.value,
+                        })
+                      }
+                    >
+                      <option value="">{t('legacy.select')}</option>
+                      {choices
+                        .filter(
+                          (c) =>
+                            n.parentKey &&
+                            c.parentKey &&
+                            c.kind === n.kind &&
+                            c.materialType === n.materialType,
+                        )
+                        .map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.title} · {c.materialType ?? c.kind}
+                          </option>
+                        ))}
+                      {canResolve && (
+                        <option value="new">{t('legacy.add')}</option>
+                      )}
+                      {canResolve && (
+                        <option value="deleted">{t('legacy.deleted')}</option>
+                      )}
+                    </select>
+                    {canResolve && (
+                      <Button
+                        disabled={busy || !selected[n.nodeKey]}
+                        onClick={() => void resolve(n.nodeKey)}
+                      >
+                        {t('legacy.save')}
+                      </Button>
+                    )}
+                  </div>
+                )}
+              </li>
+            ))}
+          </ul>
+          {!visible.length && <p role="status">{t('legacy.no_results')}</p>}
+          {visible.length > limit && (
+            <Button variant="outline" onClick={() => setLimit(limit + 30)}>
+              {t('legacy.more')}
+            </Button>
+          )}
+        </>
+      )}
     </section>
   );
 }

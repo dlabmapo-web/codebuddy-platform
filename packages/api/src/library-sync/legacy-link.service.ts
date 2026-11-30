@@ -13,18 +13,21 @@ import { hashUnits, storedReleaseView } from "./nodes.js";
 import { readCourseProjection } from "./projection.js";
 import { readValues } from "./values.js";
 import { LibrarySyncJobService } from "./sync-job.service.js";
-import { latestRelease } from "./release-access.js";
+import type { LibrarySyncRunStatus } from "@cove/shared";
 
 type Tx = Prisma.TransactionClient;
 const deny = () =>
   new AppException("CONTENT_EDIT_CONFLICT", HttpStatus.CONFLICT);
-type Candidate = {
-  nodeKey: string;
-  kind: string;
-  materialType: string | null;
-  title: string;
-  localId: string | null;
-};
+type Pair = { nodeKey: string; localId: string };
+type Inspection = Awaited<ReturnType<LegacyLibraryLinkService["inspect"]>>;
+
+function receiptKey(payload: unknown) {
+  const requestHash = createHash("sha256")
+    .update(canonicalJson(payload))
+    .digest("hex");
+  const requestKey = `${requestHash.slice(0, 8)}-${requestHash.slice(8, 12)}-${requestHash.slice(12, 16)}-${requestHash.slice(16, 20)}-${requestHash.slice(20, 32)}`;
+  return { requestHash, requestKey };
+}
 
 /** Legacy identity is separate from historical base. Historical audit absence is never used as proof. */
 @Injectable()
@@ -49,15 +52,40 @@ export class LegacyLibraryLinkService {
         academyName: string;
         title: string;
         revision: number;
+        copiedRevision: number | null;
+        academySlug: string;
+        customized: boolean;
+        published: number;
+        processed: number;
+        status: LibrarySyncRunStatus | null;
+        unmatched: number;
+        reviews: number;
         linked: boolean;
         releaseId: string | null;
       }>
     >`
-      SELECT cp.id AS "courseId", cp.academy_id AS "academyId", a.name AS "academyName", cp.title, cp.content_revision AS revision,
-        EXISTS(SELECT 1 FROM course_sync_states s WHERE s.course_id=cp.id) AS linked,
-        (SELECT id FROM library_releases r WHERE r.library_course_id=m.id ORDER BY number DESC LIMIT 1) AS "releaseId"
+      SELECT cp.id AS "courseId", cp.academy_id AS "academyId", a.name AS "academyName", a.slug AS "academySlug",
+        cp.title, cp.content_revision AS revision,
+        CASE WHEN s.course_id IS NULL THEN cp.source_content_revision ELSE origin.revision END AS "copiedRevision",
+        CASE WHEN s.course_id IS NULL THEN coalesce(cp.content_revision > cp.baseline_revision,false)
+          ELSE s.divergent_unit_count > 0 OR coalesce(cp.content_revision > s.last_synced_content_revision, false)
+            OR (s.applied_release_number=0 AND coalesce(cp.content_revision > cp.baseline_revision,false)) END AS customized,
+        s.course_id IS NOT NULL AS linked, r.id AS "releaseId", coalesce(r.number,0) AS published,
+        coalesce(s.applied_release_number,0) AS processed,
+        CASE WHEN s.paused_at IS NOT NULL THEN 'PAUSED'
+          WHEN EXISTS (SELECT 1 FROM library_sync_jobs j WHERE j.copy_course_id=cp.id AND j.status='RUNNING') THEN 'RUNNING'
+          ELSE s.status::text END AS status, coalesce(s.open_conflict_count,0) AS reviews,
+        (SELECT count(*)::int FROM library_sync_links k JOIN library_release_nodes n
+          ON n.release_id=r.id AND n.node_key=k.node_key WHERE k.copy_course_id=s.course_id AND k.meta->>'legacyUnmatched'='true') AS unmatched
       FROM courses m JOIN academies lib ON lib.id=m.academy_id AND lib.kind='LIBRARY'
       JOIN courses cp ON cp.source_course_id=m.id JOIN academies a ON a.id=cp.academy_id AND a.organization_id=lib.organization_id AND a.kind='ACADEMY'
+      LEFT JOIN course_sync_states s ON s.course_id=cp.id AND s.library_course_id=m.id
+      LEFT JOIN LATERAL (SELECT id,number FROM library_releases WHERE library_course_id=m.id ORDER BY number DESC LIMIT 1) r ON true
+      LEFT JOIN LATERAL (SELECT (log.after->>'sourceContentRevision')::int AS revision FROM audit_logs log
+        WHERE log.academy_id=cp.academy_id AND log.target_type='Course' AND log.target_id=cp.id::text
+          AND log.action IN ('content.course.adopted_from_library','content.library_sync.legacy_linked')
+          AND jsonb_typeof(log.after->'sourceContentRevision')='number'
+        ORDER BY log.created_at,log.id LIMIT 1) origin ON s.course_id IS NOT NULL
       WHERE m.id=${input.courseId}::uuid ORDER BY a.name,cp.id`;
     return { copies: rows };
   }
@@ -67,11 +95,12 @@ export class LegacyLibraryLinkService {
       identity.authUserId,
       "platform.library.manage",
     );
-    const report = await this.db.$transaction(
+    const { report, titles } = await this.db.$transaction(
       (tx) => this.inspect(tx, input.copyCourseId),
       { timeout: 60_000 },
     );
     return {
+      ...titles,
       hash: report.hash,
       releaseId: report.releaseId,
       releaseNumber: report.releaseNumber,
@@ -90,7 +119,8 @@ export class LegacyLibraryLinkService {
       "curriculum.review",
     );
     return this.db.$transaction(
-      (tx) => this.inspect(tx, input.courseId, input.academyId),
+      async (tx) =>
+        (await this.inspect(tx, input.courseId, input.academyId)).report,
       { timeout: 60_000 },
     );
   }
@@ -108,18 +138,17 @@ export class LegacyLibraryLinkService {
       async (tx) => {
         await tx.$queryRaw`SELECT id FROM courses WHERE id=${input.courseId}::uuid FOR UPDATE`;
         await tx.$queryRaw`SELECT id FROM courses WHERE id=${input.copyCourseId}::uuid FOR UPDATE`;
-        const report = await this.inspect(tx, input.copyCourseId);
+        const receipt = receiptKey({ legacySetup: input });
+        if (await this.replayed(tx, input.copyCourseId, receipt)) return;
+        const inspection = await this.inspect(tx, input.copyCourseId);
+        const { report } = inspection;
         if (
           report.libraryCourseId !== input.courseId ||
           report.hash !== input.expectedHash ||
           !report.releaseId
         )
           throw deny();
-        const existing = await tx.courseSyncState.findUnique({
-          where: { courseId: input.copyCourseId },
-          select: { courseId: true },
-        });
-        if (existing) return;
+        if (inspection.linked) throw deny();
         await tx.courseSyncState.create({
           data: {
             courseId: input.copyCourseId,
@@ -131,19 +160,16 @@ export class LegacyLibraryLinkService {
             status: "PENDING",
           },
         });
-        await tx.librarySyncLink.createMany({
-          data: report.nodes.map((n) => ({
-            copyCourseId: input.copyCourseId,
-            nodeKey: n.nodeKey,
-            kind: n.kind as "MODULE",
-            localId: null,
-            state: "LOCAL_DELETED",
-            evidence: "MANUAL",
-            meta: { legacyUnmatched: true },
-          })),
-        });
+        await tx.$executeRaw`INSERT INTO library_sync_links(copy_course_id,node_key,kind,state,evidence,meta,updated_at)
+          SELECT ${input.copyCourseId}::uuid, node_key, kind, 'LOCAL_DELETED','MANUAL','{"legacyUnmatched":true}'::jsonb,now()
+          FROM library_release_nodes WHERE release_id=${report.releaseId}::uuid AND kind <> 'COURSE'`;
         // UNKNOWN content and structure is explicit, not confused with absent.
-        await this.seedBases(tx, input.copyCourseId, input.courseId);
+        await this.seedBases(
+          tx,
+          input.copyCourseId,
+          inspection.source,
+          inspection.mine,
+        );
         await this.queue(tx, input.copyCourseId);
         await this.audit.write(tx, {
           actorUserId: actor.userId,
@@ -156,6 +182,16 @@ export class LegacyLibraryLinkService {
             releaseNumber: report.releaseNumber,
             unmatched: report.nodes.length,
             basePolicy: "UNKNOWN",
+            sourceContentRevision: inspection.copiedRevision,
+          },
+        });
+        await tx.librarySyncResolutionReceipt.create({
+          data: {
+            copyCourseId: input.copyCourseId,
+            ...receipt,
+            actorUserId: actor.userId,
+            groupId: input.courseId,
+            result: { linked: true },
           },
         });
       },
@@ -182,34 +218,14 @@ export class LegacyLibraryLinkService {
       input.academyId,
       "curriculum.manage",
     );
-    const requestHash = createHash("sha256")
-      .update(canonicalJson({ legacyIdentity: input }))
-      .digest("hex");
-    const requestKey = `${requestHash.slice(0, 8)}-${requestHash.slice(8, 12)}-${requestHash.slice(12, 16)}-${requestHash.slice(16, 20)}-${requestHash.slice(20, 32)}`;
+    const { requestHash, requestKey } = receiptKey({ legacyIdentity: input });
     await this.db.$transaction(
       async (tx) => {
-        const state = await tx.courseSyncState.findFirst({
-          where: {
-            courseId: input.courseId,
-            course: { academyId: input.academyId },
-          },
-          select: { libraryCourseId: true },
+        const inspection = await this.inspectDecision(tx, input, {
+          requestKey,
+          requestHash,
         });
-        if (!state) throw deny();
-        await tx.$queryRaw`SELECT id FROM courses WHERE id=${state.libraryCourseId}::uuid FOR UPDATE`;
-        await tx.$queryRaw`SELECT id FROM courses WHERE id=${input.courseId}::uuid FOR UPDATE`;
-        const receipt = await tx.librarySyncResolutionReceipt.findUnique({
-          where: {
-            copyCourseId_requestKey: {
-              copyCourseId: input.courseId,
-              requestKey,
-            },
-          },
-        });
-        if (receipt) {
-          if (receipt.requestHash !== requestHash) throw deny();
-          return;
-        }
+        if (!inspection) return;
         const recordDecision = () =>
           tx.librarySyncResolutionReceipt.create({
             data: {
@@ -221,16 +237,22 @@ export class LegacyLibraryLinkService {
               result: { legacyIdentity: true },
             },
           });
-        const report = await this.inspect(tx, input.courseId, input.academyId);
-        if (report.hash !== input.expectedHash) throw deny();
+        const { report } = inspection;
         const node = report.nodes.find((n) => n.nodeKey === input.nodeKey);
         if (!node || !report.releaseId) throw deny();
-        if (input.action === "ADD" && input.localId !== null) throw deny();
+        if (
+          (input.action === "ADD" || input.action === "KEEP_DELETED") &&
+          input.localId !== null
+        )
+          throw deny();
+        if (input.action === "MATCH" && !input.localId) throw deny();
         if (
           input.localId &&
           !report.candidates.some(
             (c) =>
               c.id === input.localId &&
+              c.parentKey !== null &&
+              node.parentKey !== null &&
               c.kind === node.kind &&
               c.materialType === node.materialType,
           )
@@ -269,20 +291,12 @@ export class LegacyLibraryLinkService {
             evidence: "MANUAL",
           },
         });
-        if (input.localId)
-          await this.alignItems(
-            tx,
-            input.courseId,
-            input.nodeKey,
-            input.localId,
-            report.releaseId,
-          );
-        const sourceNodes = await this.seedBases(
-          tx,
-          input.courseId,
-          state.libraryCourseId,
-          input.nodeKey,
-        );
+        const sourceNodes = inspection.source;
+        if (input.localId) {
+          await this.alignMatched(tx, input.courseId, inspection, [
+            { nodeKey: input.nodeKey, localId: input.localId },
+          ]);
+        }
         // A deleted node's incoming revision has been explicitly acknowledged.
         if (!input.localId) {
           const excluded = new Set([input.nodeKey]);
@@ -293,20 +307,20 @@ export class LegacyLibraryLinkService {
               if (
                 n.parentKey &&
                 excluded.has(n.parentKey) &&
-                !excluded.has(n.nodeKey)
+                !excluded.has(n.key)
               ) {
-                excluded.add(n.nodeKey);
+                excluded.add(n.key);
                 grew = true;
               }
           }
           const rows = sourceNodes
-            .filter((n) => excluded.has(n.nodeKey))
+            .filter((n) => excluded.has(n.key))
             .map((n) => ({
-              key: n.nodeKey,
+              key: n.key,
               meta: {
                 legacyUnmatched: false,
                 legacyDeletedBase: {
-                  nodeKey: n.nodeKey,
+                  nodeKey: n.key,
                   kind: n.kind,
                   materialType: n.materialType,
                   parentKey: n.parentKey,
@@ -347,12 +361,17 @@ export class LegacyLibraryLinkService {
         academyId: string;
         contentRevision: number;
         sourceCourseId: string;
+        copiedRevision: number | null;
+        sourceTitle: string;
+        destinationTitle: string;
+        academyName: string;
         linked: boolean;
         releaseId: string | null;
         releaseNumber: number | null;
       }>
     >`
       SELECT cp.id,cp.academy_id AS "academyId",cp.content_revision AS "contentRevision",m.id AS "sourceCourseId",
+        cp.source_content_revision AS "copiedRevision",m.title AS "sourceTitle", cp.title AS "destinationTitle", a.name AS "academyName",
         EXISTS(SELECT 1 FROM course_sync_states s WHERE s.course_id=cp.id) AS linked,r.id AS "releaseId",r.number AS "releaseNumber"
       FROM courses cp JOIN academies a ON a.id=cp.academy_id AND a.kind='ACADEMY'
       JOIN courses m ON m.id=cp.source_course_id JOIN academies lib ON lib.id=m.academy_id AND lib.kind='LIBRARY' AND lib.organization_id=a.organization_id
@@ -386,27 +405,58 @@ export class LegacyLibraryLinkService {
       projection!.links.filter((l) => l.localId).map((l) => l.localId),
     );
     const linkOf = new Map(projection!.links.map((l) => [l.nodeKey, l]));
-    const mineByKey = new Map(mine.map((n) => [n.key, n]));
-    const localPath = (key: string): string => {
-      const parts: string[] = [];
-      for (
-        let n = mineByKey.get(key);
-        n && n.kind !== "COURSE";
-        n = n.parentKey ? mineByKey.get(n.parentKey) : undefined
-      ) {
-        const title =
-          n.units[
-            n.kind === "MODULE"
-              ? "module.title"
-              : n.kind === "LECTURE"
-                ? "lecture.title"
-                : "material.title"
-          ];
-        parts.unshift(String(title ?? ""));
-      }
-      return parts.join(" › ");
+    const titleUnit = (kind: string) =>
+      kind === "MODULE"
+        ? "module.title"
+        : kind === "LECTURE"
+          ? "lecture.title"
+          : "material.title";
+    const mineNames = mine.map((n) => ({
+      ...n,
+      title: String(n.units[titleUnit(n.kind)] ?? ""),
+    }));
+    const sourceNames = source.map((n) => ({
+      ...n,
+      title: String(names.get(n.unitHashes[titleUnit(n.kind)]!) ?? ""),
+    }));
+    type Named = {
+      key: string;
+      parentKey: string | null;
+      kind: string;
+      materialType: string | null;
+      title: string;
     };
-    const nodes: Candidate[] = source
+    function index<T extends Named>(items: T[]) {
+      const byKey = new Map(items.map((n) => [n.key, n]));
+      const siblings = new Map<string, T[]>();
+      const signature = (n: Named) =>
+        JSON.stringify([n.parentKey, n.kind, n.materialType, n.title]);
+      for (const n of items) {
+        const k = signature(n);
+        const group = siblings.get(k);
+        if (group) group.push(n);
+        else siblings.set(k, [n]);
+      }
+      return {
+        peers: (n: Named) => siblings.get(signature(n)) ?? [],
+        path: (n: T) => {
+          const parts = [n.title];
+          let parent = byKey.get(n.parentKey ?? "");
+          while (parent && parent.kind !== "COURSE") {
+            parts.unshift(parent.title);
+            parent = byKey.get(parent.parentKey ?? "");
+          }
+          return parts.join(" › ");
+        },
+      };
+    }
+    const library = index(sourceNames);
+    const campus = index(mineNames);
+    const confirmedParent = (key: string | null) =>
+      key === master.id || linkOf.get(key ?? "")?.state === "LINKED"
+        ? key
+        : null;
+    const nodes = sourceNames
       .filter(
         (n) =>
           n.kind !== "COURSE" &&
@@ -418,23 +468,33 @@ export class LegacyLibraryLinkService {
           { COURSE: 0, MODULE: 1, LECTURE: 2, MATERIAL: 3 }[b.kind],
       )
       .map((n) => {
-        const titleKey =
-          n.kind === "MODULE"
-            ? "module.title"
-            : n.kind === "LECTURE"
-              ? "lecture.title"
-              : "material.title";
+        const parentKey = confirmedParent(n.parentKey);
+        const peers = campus.peers(n);
+        const match = peers.length === 1 ? peers[0] : undefined;
         return {
           nodeKey: n.key,
           kind: n.kind,
           materialType: n.materialType,
-          title: String(names.get(n.unitHashes[titleKey]!) ?? ""),
+          title: n.title,
+          path: library.path(n),
+          parentKey,
           localId: null,
+          suggestedLocalId:
+            parentKey &&
+            n.title &&
+            library.peers(n).length === 1 &&
+            match &&
+            !used.has(match.localId)
+              ? match.localId
+              : null,
         };
       });
     const hash = createHash("sha256")
       .update(
         canonicalJson({
+          copyId,
+          academyId: copy.academyId,
+          libraryCourseId: master.id,
           release: release?.id ?? null,
           revision: copy.contentRevision,
           nodes: mine.map((n) => ({
@@ -450,65 +510,53 @@ export class LegacyLibraryLinkService {
       )
       .digest("hex");
     return {
-      academyId: copy.academyId,
-      libraryCourseId: master.id,
-      releaseId: release?.id ?? null,
-      releaseNumber: release?.number ?? 0,
-      hash,
-      nodes,
-      candidates: mine
-        .filter((m) => m.kind !== "COURSE" && !used.has(m.localId))
-        .map((m) => ({
-          id: m.localId,
-          title: localPath(m.key),
-          kind: m.kind,
-          materialType: m.materialType,
-        })),
+      source,
+      mine,
+      linked: copy.linked,
+      copiedRevision: copy.copiedRevision,
+      titles: {
+        sourceTitle: copy.sourceTitle,
+        destinationTitle: copy.destinationTitle,
+        academyName: copy.academyName,
+      },
+      report: {
+        academyId: copy.academyId,
+        libraryCourseId: master.id,
+        releaseId: release?.id ?? null,
+        releaseNumber: release?.number ?? 0,
+        hash,
+        nodes,
+        candidates: mineNames
+          .filter((m) => m.kind !== "COURSE" && !used.has(m.localId))
+          .map((m) => ({
+            id: m.localId,
+            title: campus.path(m),
+            parentKey: confirmedParent(m.parentKey),
+            kind: m.kind,
+            materialType: m.materialType,
+          })),
+      },
     };
   }
 
   private async seedBases(
     tx: Tx,
     copyId: string,
-    masterId: string,
-    onlyNode?: string,
+    source: Inspection["source"],
+    mine: Inspection["mine"],
+    selected?: Set<string>,
   ) {
-    const state = await tx.courseSyncState.findUniqueOrThrow({
-      where: { courseId: copyId },
-    });
-    const [projection, source] = await Promise.all([
-      readCourseProjection(tx, copyId, { mode: "digest" }),
-      tx.libraryReleaseNode.findMany({
-        where: { releaseId: state.targetReleaseId! },
-      }),
-    ]);
-    const mine = projectNodes(projection!, copyKeyMap(projection!, masterId));
-    const rows = new Map<
-      string,
-      {
-        copyCourseId: string;
-        nodeKey: string;
-        unitKey: string;
-        baseState: "UNKNOWN";
-        baseHash: null;
-      }
-    >();
-    const add = (key: string, unit: string) => {
-      if (!onlyNode || key === onlyNode)
-        rows.set(key + "\0" + unit, {
-          copyCourseId: copyId,
-          nodeKey: key,
-          unitKey: unit,
-          baseState: "UNKNOWN",
-          baseHash: null,
-        });
+    const rows = new Map<string, { node: string; unit: string }>();
+    const add = (node: string, unit: string) => {
+      if (!selected || selected.has(node))
+        rows.set(node + "\0" + unit, { node, unit });
     };
     for (const n of source) {
       for (const key of Object.keys(n.unitHashes as object))
-        if (!key.startsWith("@")) add(n.nodeKey, key);
-      add(n.nodeKey, "@presence");
-      add(n.nodeKey, "@parent");
-      add(n.nodeKey, "@order");
+        if (!key.startsWith("@")) add(n.key, key);
+      add(n.key, "@presence");
+      add(n.key, "@parent");
+      add(n.key, "@order");
     }
     for (const n of mine) {
       if (n.key.startsWith("local:")) continue;
@@ -518,86 +566,204 @@ export class LegacyLibraryLinkService {
     await tx.librarySyncBase.deleteMany({
       where: {
         copyCourseId: copyId,
-        ...(onlyNode ? { nodeKey: onlyNode } : {}),
+        ...(selected ? { nodeKey: { in: [...selected] } } : {}),
       },
     });
     if (rows.size)
-      await tx.librarySyncBase.createMany({ data: [...rows.values()] });
-    return source;
+      await tx.$executeRaw`INSERT INTO library_sync_bases(copy_course_id,node_key,unit_key,base_state)
+        SELECT ${copyId}::uuid,v.node,v.unit,'UNKNOWN' FROM jsonb_to_recordset(${JSON.stringify([...rows.values()])}::jsonb)
+        AS v(node uuid, unit text)`;
   }
 
-  private async alignItems(
+  private async inspectDecision(
     tx: Tx,
-    copyId: string,
-    nodeKey: string,
-    localId: string,
-    releaseId: string,
+    input: { academyId: string; courseId: string; expectedHash: string },
+    receipt: ReturnType<typeof receiptKey>,
   ) {
-    const [node, projection] = await Promise.all([
-      tx.libraryReleaseNode.findUniqueOrThrow({
-        where: { releaseId_nodeKey: { releaseId, nodeKey } },
-      }),
-      readCourseProjection(tx, copyId, { mode: "digest" }),
-    ]);
-    const state = await tx.courseSyncState.findUniqueOrThrow({
-      where: { courseId: copyId },
+    const { courseId, academyId } = input;
+    const state = await tx.courseSyncState.findFirst({
+      where: { courseId, course: { academyId } },
       select: { libraryCourseId: true },
     });
-    const local = projectNodes(
-      projection!,
-      copyKeyMap(projection!, state.libraryCourseId),
-    ).find((n) => n.localId === localId)!;
-    const src = node.unitHashes as Record<string, string>;
-    const ours = hashUnits(local.units);
-    const changesFor = (prefix: string) => {
-      const changes: Array<{ old: string; next: string }> = [];
-      const source = Object.entries(src).filter(([k]) => k.startsWith(prefix));
-      const dest = Object.entries(ours).filter(([k]) => k.startsWith(prefix));
-      for (const [k, h] of source) {
-        const matches = dest.filter(([, hash]) => hash === h);
-        if (
-          matches.length === 1 &&
-          source.filter(([, hash]) => hash === h).length === 1 &&
-          !dest.some(([dk]) => dk === k)
-        )
-          changes.push({
-            old: matches[0]![0].slice(prefix.length),
-            next: k.slice(prefix.length),
-          });
+    if (!state) throw deny();
+    // Take the same locks, in the same order, as setup and publication.
+    await tx.$queryRaw`SELECT id FROM courses WHERE id=${state.libraryCourseId}::uuid FOR UPDATE`;
+    await tx.$queryRaw`SELECT id FROM courses WHERE id=${courseId}::uuid FOR UPDATE`;
+    if (await this.replayed(tx, courseId, receipt)) return null;
+    const inspection = await this.inspect(tx, courseId, academyId);
+    if (
+      !inspection.report.releaseId ||
+      inspection.report.hash !== input.expectedHash
+    )
+      throw deny();
+    return inspection;
+  }
+
+  private async replayed(
+    tx: Tx,
+    copyCourseId: string,
+    receipt: ReturnType<typeof receiptKey>,
+  ) {
+    const saved = await tx.librarySyncResolutionReceipt.findUnique({
+      where: {
+        copyCourseId_requestKey: {
+          copyCourseId,
+          requestKey: receipt.requestKey,
+        },
+      },
+      select: { requestHash: true },
+    });
+    if (saved && saved.requestHash !== receipt.requestHash) throw deny();
+    return Boolean(saved);
+  }
+
+  async resolveMatches(
+    identity: SupabaseIdentity,
+    input: {
+      academyId: string;
+      courseId: string;
+      expectedHash: string;
+      matches: Pair[];
+    },
+  ) {
+    const actor = await this.access.requirePermission(
+      identity.authUserId,
+      input.academyId,
+      "curriculum.manage",
+    );
+    const { courseId, academyId } = input;
+    const pairs = [...input.matches].sort((a, b) =>
+      a.nodeKey.localeCompare(b.nodeKey),
+    );
+    if (
+      !pairs.length ||
+      pairs.length > 200 ||
+      new Set(pairs.map((p) => p.nodeKey)).size !== pairs.length ||
+      new Set(pairs.map((p) => p.localId)).size !== pairs.length
+    )
+      throw deny();
+    const receipt = receiptKey({ legacyMatches: { ...input, matches: pairs } });
+    await this.db.$transaction(
+      async (tx) => {
+        const inspection = await this.inspectDecision(tx, input, receipt);
+        if (!inspection) return;
+        const { report } = inspection;
+        const suggestions = new Map(
+          report.nodes.map((n) => [n.nodeKey, n.suggestedLocalId]),
+        );
+        if (pairs.some((p) => suggestions.get(p.nodeKey) !== p.localId))
+          throw deny();
+        const changed =
+          await tx.$executeRaw`UPDATE library_sync_links k SET local_id=v."localId", state='LINKED',
+        meta='{"legacyUnmatched":false}'::jsonb, evidence='MANUAL', updated_at=now()
+        FROM jsonb_to_recordset(${JSON.stringify(pairs)}::jsonb) AS v("nodeKey" uuid,"localId" uuid)
+        WHERE k.copy_course_id=${courseId}::uuid AND k.node_key=v."nodeKey" AND k.local_id IS NULL
+        AND k.meta->>'legacyUnmatched'='true'`;
+        if (changed !== pairs.length) throw deny();
+        await this.alignMatched(tx, courseId, inspection, pairs);
+        await this.queue(tx, courseId);
+        await this.audit.write(tx, {
+          actorUserId: actor.userId,
+          academyId,
+          action: "content.library_sync.link_resolved",
+          targetType: "Course",
+          targetId: courseId,
+          after: { matches: pairs, releaseNumber: report.releaseNumber },
+        });
+        await tx.librarySyncResolutionReceipt.create({
+          data: {
+            copyCourseId: courseId,
+            ...receipt,
+            groupId: courseId,
+            actorUserId: actor.userId,
+            result: { resolved: true },
+          },
+        });
+      },
+      { timeout: 60_000 },
+    );
+    this.jobs.requestDrain();
+    return { resolved: true };
+  }
+
+  private async alignMatched(
+    tx: Tx,
+    copyId: string,
+    inspection: Inspection,
+    pairs: Pair[],
+  ) {
+    const byKey = new Map(inspection.source.map((n) => [n.key, n]));
+    const byId = new Map(inspection.mine.map((n) => [n.localId, n]));
+    type Change = { id: string; old: string; next: string };
+    const cases: Change[] = [],
+      hints: Change[] = [],
+      solutions: Change[] = [];
+    const mappings: { node: string; options: Record<string, string> }[] = [];
+    for (const { nodeKey, localId } of pairs) {
+      const source = byKey.get(nodeKey)!;
+      if (source.kind !== "MATERIAL") continue;
+      const ours = hashUnits(byId.get(localId)!.units);
+      const options: Record<string, string> = {};
+      for (const [prefix, changes] of [
+        ["exercise.testCase:", cases],
+        ["exercise.hint:", hints],
+        ["exercise.solution:", solutions],
+        ["mc.option:", null],
+      ] as const) {
+        const sourceKeys = Object.keys(source.unitHashes).filter((k) =>
+          k.startsWith(prefix),
+        );
+        const localKeys = Object.keys(ours).filter((k) => k.startsWith(prefix));
+        const uniqueByHash = (
+          keys: string[],
+          hashes: Record<string, string>,
+        ) => {
+          const unique = new Map<string, string | null>();
+          for (const key of keys) {
+            const hash = hashes[key]!;
+            unique.set(hash, unique.has(hash) ? null : key);
+          }
+          return unique;
+        };
+        const local = uniqueByHash(localKeys, ours);
+        for (const [hash, key] of uniqueByHash(sourceKeys, source.unitHashes)) {
+          const match = local.get(hash);
+          if (!key || !match) continue;
+          const old = match.slice(prefix.length),
+            next = key.slice(prefix.length);
+          if (!changes) options[next] = old.replace(/^local:/, "");
+          else if (!(key in ours)) changes.push({ id: localId, old, next });
+        }
       }
-      return JSON.stringify(changes);
-    };
-    const cases = changesFor("exercise.testCase:"),
-      hints = changesFor("exercise.hint:"),
-      solutions = changesFor("exercise.solution:");
-    if (cases !== "[]" || hints !== "[]" || solutions !== "[]")
-      await tx.$executeRaw`
-      WITH cases AS (UPDATE exercise_test_cases t SET sync_key=v.next FROM jsonb_to_recordset(${cases}::jsonb) AS v(old uuid,next uuid) WHERE t.exercise_material_id=${localId}::uuid AND t.sync_key=v.old RETURNING t.id),
-      hints AS (UPDATE exercise_hints t SET sync_key=v.next FROM jsonb_to_recordset(${hints}::jsonb) AS v(old uuid,next uuid) WHERE t.exercise_material_id=${localId}::uuid AND t.sync_key=v.old RETURNING t.id)
-      UPDATE programming_exercise_solutions t SET sync_key=v.next FROM jsonb_to_recordset(${solutions}::jsonb) AS v(old uuid,next uuid) WHERE t.material_id=${localId}::uuid AND t.sync_key=v.old`;
-    const options: Record<string, string> = {};
-    const prefix = "mc.option:";
-    for (const [k, h] of Object.entries(src).filter(([k]) =>
-      k.startsWith(prefix),
-    )) {
-      const matches = Object.entries(ours).filter(
-        ([dk, dh]) => dk.startsWith(prefix) && dh === h,
-      );
-      if (
-        matches.length === 1 &&
-        Object.entries(src).filter(
-          ([sk, sh]) => sk.startsWith(prefix) && sh === h,
-        ).length === 1
-      )
-        options[k.slice(prefix.length)] = matches[0]![0]
-          .slice(prefix.length)
-          .replace(/^local:/, "");
+      if (Object.keys(options).length)
+        mappings.push({ node: nodeKey, options });
     }
-    if (Object.keys(options).length)
-      await tx.librarySyncLink.update({
-        where: { copyCourseId_nodeKey: { copyCourseId: copyId, nodeKey } },
-        data: { meta: { legacyUnmatched: false, optionMap: options } },
-      });
+    if (cases.length || hints.length || solutions.length)
+      await tx.$executeRaw`WITH cases AS (
+        UPDATE exercise_test_cases t SET sync_key=v.next FROM jsonb_to_recordset(${JSON.stringify(cases)}::jsonb) v(id uuid,old uuid,next uuid)
+        WHERE t.exercise_material_id=v.id AND t.sync_key=v.old), hints AS (
+        UPDATE exercise_hints t SET sync_key=v.next FROM jsonb_to_recordset(${JSON.stringify(hints)}::jsonb) v(id uuid,old uuid,next uuid)
+        WHERE t.exercise_material_id=v.id AND t.sync_key=v.old)
+        UPDATE programming_exercise_solutions t SET sync_key=v.next FROM jsonb_to_recordset(${JSON.stringify(solutions)}::jsonb) v(id uuid,old uuid,next uuid)
+        WHERE t.material_id=v.id AND t.sync_key=v.old`;
+    if (mappings.length)
+      await tx.$executeRaw`UPDATE library_sync_links k SET meta=k.meta || jsonb_build_object('optionMap',v.options), updated_at=now()
+        FROM jsonb_to_recordset(${JSON.stringify(mappings)}::jsonb) v(node uuid,options jsonb)
+        WHERE k.copy_course_id=${copyId}::uuid AND k.node_key=v.node`;
+    const projection = await readCourseProjection(tx, copyId, {
+      mode: "digest",
+    });
+    const mine = projectNodes(
+      projection!,
+      copyKeyMap(projection!, inspection.report.libraryCourseId),
+    );
+    await this.seedBases(
+      tx,
+      copyId,
+      inspection.source,
+      mine,
+      new Set(pairs.map((p) => p.nodeKey)),
+    );
   }
 
   private async queue(tx: Tx, copyId: string) {

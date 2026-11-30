@@ -90,6 +90,7 @@ const sourceCourseInclude = {
   syncState: {
     select: {
       status: true,
+      linkMethod: true,
       appliedReleaseNumber: true,
       targetReleaseNumber: true,
       openConflictCount: true,
@@ -2131,6 +2132,7 @@ function courseProvenance(course: {
     retiredAt: Date | null;
   } | null;
   syncState?: {
+    linkMethod?: string;
     status: LibrarySyncRunStatus;
     appliedReleaseNumber: number;
     targetReleaseNumber: number;
@@ -2151,6 +2153,7 @@ function courseProvenance(course: {
       isCustomized: linked.divergentUnitCount > 0,
       copiedAt: course.createdAt.toISOString(),
       linked: {
+        ...(linked.linkMethod === "LEGACY_LINKED" ? { legacyLinked: true } : {}),
         releaseNumber: linked.appliedReleaseNumber,
         openConflictCount: linked.openConflictCount,
         ...(linked.reviewItems ? { reviewItems: linked.reviewItems as NonNullable<CourseProvenance["linked"]>["reviewItems"] } : {}),

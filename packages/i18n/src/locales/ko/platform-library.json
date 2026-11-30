@@ -45,7 +45,8 @@
     "loading": "불러오는 중…",
     "customized": "수정함",
     "at_revision_behind": "버전 {{revision}} 복사본",
-    "at_revision_current": "최신"
+    "at_revision_current": "최신",
+    "unconnected": "{{count}}개 미연결"
   },
   "empty": {
     "heading": "아직 라이브러리 과목이 없습니다",
@@ -245,6 +246,14 @@
     "preview": "연결 검토",
     "review": "라이브러리 항목 {{count}}개의 연결을 검토해야 합니다. 기존 내용은 덮어쓰지 않습니다.",
     "link": "이 복사 강좌 연결",
-    "cancel": "취소"
+    "cancel": "취소",
+    "setup": "동기화 연결",
+    "disconnected": "미연결",
+    "processed": "처리된 릴리스 {{processed}} / 게시된 릴리스 {{published}}",
+    "remaining": "매칭 필요 {{matches}}개 · 검토할 변경 {{reviews}}개",
+    "match": "기존 자료 매칭",
+    "decisions": "변경 사항 검토",
+    "destination": "{{source}} · 릴리스 {{release}} → {{campus}} · {{title}}",
+    "revision_unknown": "최초 복사 버전 기록 없음"
   }
 }

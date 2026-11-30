@@ -5,7 +5,7 @@ const scenario = process.env.COVE_LIBRARY_SYNC_SCENARIO;
 export default defineConfig({
   testDir: "./specs",
   testMatch:
-    scenario === "academy-copy"
+    scenario === "legacy-setup" ? "legacy-library-setup.spec.ts" : scenario === "academy-copy"
       ? "academy-library-copy.spec.ts"
       : scenario === "ten-problems" ? "library-sync-ten-problems.spec.ts" : "library-sync.spec.ts",
   workers: 1,

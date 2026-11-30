@@ -1,120 +1,126 @@
 'use client';
 
-import type { LibraryCopy, LibraryCourse } from '@cove/shared';
-import * as React from 'react';
+import type { LibraryCourse } from '@cove/shared';
+import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-
+import Link from 'next/link';
 import { Modal, ModalContent } from '@/components/studio/primitives';
 import { useErrorText } from '@/i18n/client/use-error-text';
 import { orpc } from '@/lib/orpc';
-
+import { routes } from '@/lib/routes';
 import { CustomizedMark } from './library-state-chip';
+import { LegacyCopiesPanel } from './legacy-copies-panel';
 
-/**
- * Which academies are teaching this master, and how far behind they are.
- *
- * Counts, revisions and names — never a branch's content. Knowing *that* a
- * branch changed its copy is what finds a bad master: five academies rewriting
- * the same lecture is a fault in the lecture. Knowing *how* they changed it is
- * theirs, and is not readable from here.
- *
- * "Behind" is drawn in the draft hue rather than the danger one. A branch on an
- * older revision is not broken — it is teaching the course it adopted, which is
- * the entire promise of copying rather than linking.
- */
 export function LibraryCopiesPanel({
   course,
+  canManage,
+  onChanged,
   onClose,
 }: {
   course: LibraryCourse | null;
+  canManage: boolean;
+  onChanged: () => Promise<void>;
   onClose: () => void;
 }) {
   const { t } = useTranslation('platform-library');
   const errorText = useErrorText();
-  // Keyed by the course it was fetched for, so opening a second master shows
-  // its own copies rather than the previous one's while the request is in
-  // flight. Deriving "is this stale" from the key beats clearing state
-  // synchronously inside the effect, which costs an extra render pass on every
-  // open.
-  const [loaded, setLoaded] = React.useState<{
-    courseId: string;
-    copies: LibraryCopy[];
-  } | null>(null);
-  const [error, setError] = React.useState<unknown>(null);
-
-  const courseId = course?.id ?? null;
-  React.useEffect(() => {
-    if (!courseId) return;
-    let cancelled = false;
-    orpc.platformLibrary
-      .copies({ courseId })
-      .then((result) => {
-        if (!cancelled) setLoaded({ courseId, copies: result.copies });
-      })
-      .catch((caught: unknown) => {
-        if (!cancelled) setError(caught);
-      });
-    return () => {
-      cancelled = true;
-      setError(null);
-    };
-  }, [courseId]);
-
-  const copies = loaded?.courseId === courseId ? loaded.copies : null;
-
+  const list = useQuery({
+    queryKey: ['library-copy-report', course?.id],
+    queryFn: () =>
+      orpc.platformLibrarySync.linkReport({ courseId: course!.id }),
+    enabled: Boolean(course),
+    refetchInterval: (query) =>
+      query.state.data?.copies.some(
+        (copy) => copy.status === 'PENDING' || copy.status === 'RUNNING',
+      )
+        ? 15_000
+        : false,
+  });
+  async function refresh() {
+    await Promise.all([list.refetch({ throwOnError: true }), onChanged()]);
+  }
   return (
-    <Modal onOpenChange={(next) => (next ? null : onClose())} open={Boolean(course)}>
+    <Modal
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+      open={Boolean(course)}
+    >
       <ModalContent
         description={t('copies.body')}
         title={t('copies.heading', { title: course?.title ?? '' })}
       >
         <div className="max-h-[60vh] overflow-y-auto px-6 py-5">
-          {error ? (
-            <p className="text-[14px] font-semibold text-danger" role="alert">
-              {errorText(error)}
-            </p>
-          ) : copies === null ? (
-            <p className="text-[14px] text-sub">{t('copies.loading')}</p>
-          ) : (
-            <ul className="divide-y divide-border">
-              {copies.map((copy) => {
-                const behind =
-                  course !== null &&
-                  copy.sourceContentRevision < course.contentRevision;
-                return (
-                  <li
-                    className="flex flex-wrap items-center gap-3 py-3 first:pt-0 last:pb-0"
-                    key={copy.courseId}
-                  >
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-[14px] font-bold text-ink">
-                        {copy.academyName}
-                      </p>
-                      <p className="truncate text-[13px] text-sub">
-                        {copy.courseTitle}
-                      </p>
+          {list.error && <p role="alert">{errorText(list.error)}</p>}
+          {list.isLoading && <p>{t('copies.loading')}</p>}
+          <ul className="divide-y divide-border">
+            {course &&
+              list.data?.copies.map((copy) => (
+                <li key={copy.courseId} className="space-y-2 py-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <p className="font-bold">{copy.academyName}</p>
+                      <p>{copy.title}</p>
                     </div>
-                    {copy.isCustomized ? (
+                    {copy.customized && (
                       <CustomizedMark label={t('copies.customized')} />
-                    ) : null}
-                    <span
-                      className={`rounded-full px-2.5 py-1 text-[12.5px] font-bold tabular-nums ${
-                        behind
-                          ? 'bg-draft-soft text-draft'
-                          : 'bg-canvas text-sub'
-                      }`}
+                    )}
+                  </div>
+                  <p className="text-sm text-sub">
+                    {copy.copiedRevision === null
+                      ? t('legacy.revision_unknown')
+                      : t('copies.at_revision_behind', {
+                          revision: copy.copiedRevision,
+                        })}{' '}
+                    ·{' '}
+                    {copy.status
+                      ? t('legacy.processed', {
+                          processed: copy.processed,
+                          published: copy.published,
+                        })
+                      : t('legacy.disconnected')}
+                  </p>
+                  {copy.status && (
+                    <p className="text-sm">
+                      {(copy.status !== 'IDLE' || (!copy.unmatched && !copy.reviews)) && <>{t(`sync.status.${copy.status}`)} · </>}
+                      {t('legacy.remaining', {
+                        matches: copy.unmatched,
+                        reviews: copy.reviews,
+                      })}
+                    </p>
+                  )}
+                  {copy.linked && copy.unmatched > 0 && (
+                    <Link
+                      className="text-brand underline"
+                      href={routes.academyCourseLibraryMatches(
+                        copy.academySlug,
+                        copy.courseId,
+                      )}
                     >
-                      {behind
-                        ? t('copies.at_revision_behind', {
-                            revision: copy.sourceContentRevision,
-                          })
-                        : t('copies.at_revision_current')}
-                    </span>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
+                      {t('legacy.match')}
+                    </Link>
+                  )}
+                  {copy.linked && copy.reviews > 0 && (
+                    <Link
+                      className="ml-2 text-brand underline"
+                      href={routes.academyCourseLibraryUpdates(
+                        copy.academySlug,
+                        copy.courseId,
+                      )}
+                    >
+                      {t('legacy.decisions')}
+                    </Link>
+                  )}
+                  {canManage && (
+                    <LegacyCopiesPanel
+                      course={course}
+                      copy={copy}
+                      onChanged={refresh}
+                    />
+                  )}
+                </li>
+              ))}
+          </ul>
         </div>
       </ModalContent>
     </Modal>

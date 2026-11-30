@@ -1,6 +1,6 @@
 # Enable library updates for existing academy course copies
 
-**Draft for review · November 30, 2026**
+**Implemented on `feat/live-monitoring-auto-reconnect` · November 30, 2026**
 
 An academy should be able to keep teaching from its existing course and receive the next published grading change on the same exercise. Give administrators a visible way to connect an older copy, help the academy identify its existing materials once, and send future changes through Cove’s existing library sync worker.
 
@@ -48,3 +48,9 @@ Start with a read-only inventory for the selected library course. The proposed p
 | Enroll the remaining fixture copies against the same release | Every intended exercise either shows the published grading in the student flow or has an explicit academy decision. An unresolved or failed copy remains visible with its next action. SQL counts stay bounded as the number of rows grows. |
 
 The browser regression should exercise the full path from the platform usage dialog through academy matching, grading review and a later publish. Run the existing library-sync and legacy-link integration suites alongside it. The existing worker and canonical merge rules are specified in the [library synchronization design](2026-11-18-library-course-sync-design.md), [merge-unit catalog](2026-11-18-library-course-sync-merge-units.md) and [operations guide](../../operations/library-sync.md).
+
+## Local verification
+
+The disposable PostgreSQL regression uses six adopters and eight older copies. It enrolls the older copies, checks the original exercise IDs and previous student records, and exercises pause, resume, retries and conflicting grading choices. The usage dialog takes two database statements including authorization for either one or fourteen copies. The course list takes eight. With four and 403 library items, setup preview and academy matching each take six statements. Confirming one or 200 module matches takes 18 statements in both cases.
+
+Run `COVE_LIBRARY_SYNC_BROWSER=1 COVE_LIBRARY_SYNC_SCENARIO=legacy-setup bash packages/api/scripts/test-library-sync.sh` from the repository root to exercise the platform setup, academy review, student submission and next publish against temporary local services.

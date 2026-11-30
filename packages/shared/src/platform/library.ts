@@ -49,7 +49,8 @@ export const libraryCourseSchema = z.object({
   problemsWithoutTests: z.number().int().nonnegative(),
   /** How many academies hold a copy. */
   copyCount: z.number().int().nonnegative(),
-  /** How many of those copies were taken before the current revision. */
+  unconnectedCount: z.number().int().nonnegative(),
+  /** Connected copies awaiting a published release. */
   behindCount: z.number().int().nonnegative(),
   updatedAt: z.iso.datetime(),
 });
@@ -197,6 +198,7 @@ export const courseProvenanceSchema = z.object({
   /** Present for a copy linked by library course sync. */
   linked: z
     .object({
+      legacyLinked: z.boolean().optional(),
       releaseNumber: z.number().int().nonnegative(),
       openConflictCount: z.number().int().nonnegative(),
       /**

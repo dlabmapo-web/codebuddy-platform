@@ -62,6 +62,11 @@ export function CourseBuilder({
         courseId={courseId}
       />
 
+      {surface === 'academy' && builder.tree.course.provenance?.linked?.legacyLinked && (
+        <Link className="inline-block text-sm font-semibold text-brand underline" href={routes.academyCourseLibraryMatches(academySlug, courseId)}>
+          {sync('legacy.title')}
+        </Link>
+      )}
       {surface === 'academy' && builder.editable && (builder.tree.course.provenance?.linked?.openConflictCount ?? 0) > 0 ? (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-draft/25 bg-draft-soft px-4 py-3" role="status">
           <div className="flex items-start gap-2.5">

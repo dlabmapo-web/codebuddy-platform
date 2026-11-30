@@ -50,7 +50,8 @@
     "loading": "Reading copies…",
     "customized": "Customized",
     "at_revision_behind": "Copied at revision {{revision}}",
-    "at_revision_current": "Current"
+    "at_revision_current": "Current",
+    "unconnected": "{{count}} not connected"
   },
   "empty": {
     "heading": "No master courses yet",
@@ -251,6 +252,14 @@
     "preview": "Review linking",
     "review": "{{count}} library nodes will require identity review. Linking will not replace academy content.",
     "link": "Link this copy",
-    "cancel": "Cancel"
+    "cancel": "Cancel",
+    "setup": "Set up sync",
+    "disconnected": "Not connected",
+    "processed": "Processed release {{processed}} of {{published}} published",
+    "remaining": "{{matches}} items to match · {{reviews}} changes to review",
+    "match": "Match existing materials",
+    "decisions": "Review changes",
+    "destination": "{{source}} · Release {{release}} → {{campus}} · {{title}}",
+    "revision_unknown": "Original copy revision unavailable"
   }
 }

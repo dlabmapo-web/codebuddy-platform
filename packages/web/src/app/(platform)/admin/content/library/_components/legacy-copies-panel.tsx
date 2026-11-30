@@ -1,112 +1,119 @@
 'use client';
-import * as React from 'react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/studio/button';
 import { useErrorText } from '@/i18n/client/use-error-text';
 import { orpc } from '@/lib/orpc';
 
-type Copy = {
-  courseId: string;
-  academyName: string;
-  title: string;
-  linked: boolean;
-  releaseId: string | null;
-};
+type Copy = Awaited<
+  ReturnType<typeof orpc.platformLibrarySync.linkReport>
+>['copies'][number];
+type Preview = Awaited<ReturnType<typeof orpc.platformLibrarySync.linkPreview>>;
 export function LegacyCopiesPanel({
-  courseId,
-  initial,
+  course,
+  copy,
+  onChanged,
 }: {
-  courseId: string;
-  initial: Copy[];
+  course: { id: string; title: string };
+  copy: Copy;
+  onChanged: () => Promise<void>;
 }) {
   const { t } = useTranslation('platform-library');
   const errorText = useErrorText();
-  const [copies, setCopies] = React.useState(initial);
-  const [review, setReview] = React.useState<{
-    id: string;
-    hash: string;
-    count: number;
-  } | null>(null);
-  const [busy, setBusy] = React.useState(false);
-  const [error, setError] = React.useState<unknown>(null);
-  async function preview(id: string) {
+  const [preview, setPreview] = useState<Preview | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<unknown>(null);
+  async function run(
+    action: 'preview' | 'link' | 'pause' | 'resume' | 'retry',
+  ) {
     setBusy(true);
     setError(null);
+    const target = { copyCourseId: copy.courseId };
     try {
-      const p = await orpc.platformLibrarySync.linkPreview({
-        copyCourseId: id,
-      });
-      setReview({ id, hash: p.hash, count: p.nodeCount });
+      if (action === 'preview')
+        setPreview(await orpc.platformLibrarySync.linkPreview(target));
+      else {
+        if (action === 'link' && preview)
+          await orpc.platformLibrarySync.linkCopy({
+            ...target,
+            courseId: course.id,
+            expectedHash: preview.hash,
+          });
+        else if (action !== 'link')
+          await orpc.platformLibrarySync[action](target);
+        setPreview(null);
+        await onChanged();
+      }
     } catch (e) {
       setError(e);
+      setPreview(null);
+      if (action === 'link') {
+        await onChanged().catch(setError);
+        try {
+          setPreview(await orpc.platformLibrarySync.linkPreview(target));
+        } catch (refreshError) {
+          setError(refreshError);
+        }
+      }
     } finally {
       setBusy(false);
     }
   }
-  async function link() {
-    if (!review) return;
-    setBusy(true);
-    setError(null);
-    try {
-      await orpc.platformLibrarySync.linkCopy({
-        courseId,
-        copyCourseId: review.id,
-        expectedHash: review.hash,
-      });
-      setCopies((c) =>
-        c.map((row) =>
-          row.courseId === review.id ? { ...row, linked: true } : row,
-        ),
-      );
-      setReview(null);
-    } catch (e) {
-      setError(e);
-    } finally {
-      setBusy(false);
-    }
-  }
-  const pending = copies.filter((c) => !c.linked);
-  if (!pending.length) return null;
   return (
-    <section className="mb-4 rounded-card border border-border bg-card p-4">
-      <h2 className="font-bold">{t('legacy.title')}</h2>
-      <p className="mt-1 text-sm text-sub">{t('legacy.description')}</p>
+    <div className="space-y-2">
       {error ? <p role="alert">{errorText(error)}</p> : null}
-      <ul className="mt-3 space-y-2">
-        {pending.map((c) => (
-          <li
-            key={c.courseId}
-            className="flex items-center justify-between gap-3"
-          >
-            <span>
-              {c.academyName} · {c.title}
-            </span>
-            <Button
-              disabled={busy || !c.releaseId}
-              onClick={() => void preview(c.courseId)}
-            >
-              {t('legacy.preview')}
+      {copy.linked ? (
+        <div className="flex gap-2">
+          {copy.status === 'FAILED' && (
+            <Button disabled={busy} onClick={() => void run('retry')}>
+              {t('sync.retry')}
             </Button>
-          </li>
-        ))}
-      </ul>
-      {review ? (
-        <div className="mt-3 rounded border border-border p-3">
-          <p className="mb-2 text-sm">
-            {t('legacy.review', { count: review.count })}
+          )}
+          <Button
+            variant="outline"
+            disabled={busy}
+            onClick={() =>
+              void run(copy.status === 'PAUSED' ? 'resume' : 'pause')
+            }
+          >
+            {t(copy.status === 'PAUSED' ? 'sync.resume' : 'sync.pause')}
+          </Button>
+        </div>
+      ) : preview ? (
+        <div className="space-y-2 rounded border border-border p-3">
+          <p>
+            {t('legacy.destination', {
+              source: preview.sourceTitle,
+              campus: preview.academyName,
+              title: preview.destinationTitle,
+              release: preview.releaseNumber,
+            })}
           </p>
-          <Button disabled={busy} onClick={() => void link()}>
+          <p className="text-sm">
+            {t('legacy.review', { count: preview.nodeCount })}
+          </p>
+          <Button
+            disabled={busy || !preview.releaseId}
+            onClick={() => void run('link')}
+          >
             {t('legacy.link')}
           </Button>
           <Button
             variant="ghost"
             disabled={busy}
-            onClick={() => setReview(null)}
+            onClick={() => setPreview(null)}
           >
             {t('legacy.cancel')}
           </Button>
         </div>
-      ) : null}
-    </section>
+      ) : (
+        <Button
+          disabled={busy || !copy.releaseId}
+          onClick={() => void run('preview')}
+        >
+          {t('legacy.setup')}
+        </Button>
+      )}
+    </div>
   );
 }

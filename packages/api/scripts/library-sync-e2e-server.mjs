@@ -11,6 +11,7 @@ import { loopbackApplication } from "../../../deploy/native/loopback-application
 
 const directory = process.env.COVE_LIBRARY_SYNC_BUILD_DIR;
 const academyCopy = process.env.COVE_LIBRARY_SYNC_SCENARIO === "academy-copy";
+const legacySetup = process.env.COVE_LIBRARY_SYNC_SCENARIO === "legacy-setup";
 const tenProblems = process.env.COVE_LIBRARY_SYNC_SCENARIO === "ten-problems";
 const database = new URL(process.env.DATABASE_URL ?? "http://invalid");
 if (
@@ -323,25 +324,57 @@ NestFactory.create = async (...args) => {
     }),
   );
   const access = new AcademyAccessService(db, new SupportGrantResolver(db));
-  copyId = (
-    await new AcademyLibraryService(db, access, audit).adopt(
-      { authUserId: identities.manager.authId },
-      {
-        academyId: ids.academy,
-        libraryCourseId: ids.master,
-        title: "Sync acceptance",
-      },
-    )
-  ).id;
-  const links = await db.librarySyncLink.findMany({
-    where: { copyCourseId: copyId },
-  });
-  explanationId = links.find((l) => l.nodeKey === ids.explanation).localId;
-  exerciseId = links.find((l) => l.nodeKey === ids.exercise).localId;
-  await db.exerciseTestCase.updateMany({
-    where: { exerciseMaterialId: exerciseId },
-    data: { input: "4", expectedOutput: "8" },
-  });
+  if (legacySetup) {
+    const { copyCourseTree, courseCopyInclude } = await load(
+      "content/library/course-tree-copy.js",
+    );
+    const source = await db.course.findUniqueOrThrow({
+      where: { id: ids.master },
+      include: courseCopyInclude,
+    });
+    copyId = randomUUID();
+    await db.$transaction(async (tx) => {
+      await tx.course.create({
+        data: {
+          id: copyId,
+          academyId: ids.academy,
+          sourceCourseId: ids.master,
+          sourceContentRevision: 1,
+          title: "Mapo pilot",
+          baselineRevision: 1,
+          createdByUserId: ids.manager,
+          isVisible: true,
+        },
+      });
+      await copyCourseTree(tx, source, copyId, "ACADEMY_ADOPTION");
+    });
+    const local = await db.material.findMany({
+      where: { lecture: { courseModule: { courseId: copyId } } },
+    });
+    exerciseId = local.find((n) => n.type === "PROGRAMMING_EXERCISE").id;
+    explanationId = local.find((n) => n.type === "EXPLANATION").id;
+  } else {
+    copyId = (
+      await new AcademyLibraryService(db, access, audit).adopt(
+        { authUserId: identities.manager.authId },
+        {
+          academyId: ids.academy,
+          libraryCourseId: ids.master,
+          title: "Sync acceptance",
+        },
+      )
+    ).id;
+    const links = await db.librarySyncLink.findMany({
+      where: { copyCourseId: copyId },
+    });
+    explanationId = links.find((l) => l.nodeKey === ids.explanation).localId;
+    exerciseId = links.find((l) => l.nodeKey === ids.exercise).localId;
+  }
+  if (!legacySetup)
+    await db.exerciseTestCase.updateMany({
+      where: { exerciseMaterialId: exerciseId },
+      data: { input: "4", expectedOutput: "8" },
+    });
   await db.explanationMaterial.update({
     where: { materialId: explanationId },
     data: { body: "<p>Academy custom text</p>", revision: { increment: 1 } },
@@ -385,14 +418,41 @@ NestFactory.create = async (...args) => {
       firstSolvedAt: new Date(),
     },
   });
-  await db.explanationMaterial.update({
-    where: { materialId: ids.explanation },
-    data: { body: "<p>Corrected library text</p>", revision: { increment: 1 } },
-  });
-  await db.exerciseTestCase.updateMany({
-    where: { exerciseMaterialId: ids.exercise },
-    data: { input: "6", expectedOutput: "12" },
-  });
+  if (legacySetup) {
+    await db.programmingExercise.update({
+      where: { materialId: ids.exercise },
+      data: { submissionPolicy: "MANUAL_REVIEW" },
+    });
+    await db.course.update({
+      where: { id: ids.master },
+      data: { contentRevision: { increment: 1 } },
+    });
+    await db.$transaction((tx) =>
+      publishRelease(tx, audit, {
+        libraryCourseId: ids.master,
+        note: "Teacher grading",
+        actorUserId: ids.admin,
+        requireChanges: true,
+      }),
+    );
+    // Stage the next release. The browser publishes it after resolving the first difference.
+    await db.programmingExercise.update({
+      where: { materialId: ids.exercise },
+      data: { submissionPolicy: "AUTOMATIC" },
+    });
+  } else {
+    await db.explanationMaterial.update({
+      where: { materialId: ids.explanation },
+      data: {
+        body: "<p>Corrected library text</p>",
+        revision: { increment: 1 },
+      },
+    });
+    await db.exerciseTestCase.updateMany({
+      where: { exerciseMaterialId: ids.exercise },
+      data: { input: "6", expectedOutput: "12" },
+    });
+  }
   await db.course.update({
     where: { id: ids.master },
     data: { contentRevision: { increment: 1 } },

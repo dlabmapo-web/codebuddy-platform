@@ -9,6 +9,8 @@
   "download": "코드 다운로드",
   "course": "강좌로 돌아가기",
   "problem": "학습 자료",
+  "hide_problem_description": "문제 설명 접기",
+  "show_problem_description": "문제 설명 펼치기",
   "code": "코드",
   "choose": "정답을 선택하세요",
   "submit": "제출",

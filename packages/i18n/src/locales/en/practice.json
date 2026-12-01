@@ -9,6 +9,8 @@
   "download": "Download code",
   "course": "Back to course",
   "problem": "Materials",
+  "hide_problem_description": "Hide problem description",
+  "show_problem_description": "Show problem description",
   "code": "Code",
   "choose": "Choose your answer",
   "submit": "Submit",

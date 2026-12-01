@@ -1,6 +1,6 @@
 import { AI_HELP_HISTORY_MAX, aiHelpHistoryItemSchema } from "./ai-help.js";
 import { latestSubmissionSchema } from "./latest-submission.js";
-import { manualAssessmentSettingsSchema } from "./course.js";
+import { manualAssessmentSettingsSchema, type MaterialType } from "./course.js";
 import { submissionPolicySchema } from "./course.js";
 import {videoMetadataSchema} from "./video.js";
 import { publicQuizSchema } from "./quiz.js";
@@ -911,13 +911,13 @@ export const practiceHistorySchema = z.object({
 
 /** Material order shared by the workspace footer and personal-practice navigation. */
 export function workspaceMaterialSequence(context: WorkspaceNavigatorContext | null | undefined): Array<{
-  materialId: string; title: string; position: number; type: string;
+  materialId: string; title: string; position: number; type: MaterialType;
 }> {
   return (context?.course?.modules ?? []).flatMap((module) => module.lectures.flatMap((lecture) => [
-    ...(lecture.explanations ?? []).map((item) => ({ ...item, type: "EXPLANATION" })),
-    ...lecture.exercises.map((item) => ({ materialId: item.materialId, title: item.title, position: item.position, type: "PROGRAMMING_EXERCISE" })),
-    ...(lecture.videos ?? []).map((item) => ({ materialId: item.materialId, title: item.title, position: item.position, type: "VIDEO_LESSON" })),
-    ...(lecture.documents ?? []).filter((item) => item.pdf.placement !== "SUPPLEMENTARY").map((item) => ({ materialId: item.materialId, title: item.title, position: item.position, type: "PDF_DOCUMENT", status: item.status })),
+    ...(lecture.explanations ?? []).map((item) => ({ ...item, type: "EXPLANATION" as const })),
+    ...lecture.exercises.map((item) => ({ materialId: item.materialId, title: item.title, position: item.position, type: "PROGRAMMING_EXERCISE" as const })),
+    ...(lecture.videos ?? []).map((item) => ({ materialId: item.materialId, title: item.title, position: item.position, type: "VIDEO_LESSON" as const })),
+    ...(lecture.documents ?? []).filter((item) => item.pdf.placement !== "SUPPLEMENTARY").map((item) => ({ materialId: item.materialId, title: item.title, position: item.position, type: "PDF_DOCUMENT" as const, status: item.status })),
     ...(lecture.manualMaterials ?? []).map((item) => ({ materialId: item.materialId, title: item.title, position: item.position, type: item.type })),
   ].sort((left, right) => left.position - right.position)));
 }

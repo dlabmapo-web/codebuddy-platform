@@ -9,6 +9,7 @@ import { useTranslation } from 'react-i18next';
 import { codeGeometryEvent, projectCodePointer } from '@/lib/monitoring/awareness/code-pointer';
 import {
   canvasLayoutReady,
+  collaborationCanvasAttribute,
   findAnchorElement,
   findCanvasElement,
   findSurfaceElement,
@@ -181,6 +182,9 @@ function RemotePointerContent({
       }
       if (anchored && surface) {
         mutations?.observe(surface, { attributes: true, attributeFilter: ['class', 'style', 'data-state'], childList: true, subtree: true });
+      } else if (surface && current.space === 'canvas' && !canvas) {
+        // A pane opened for the first time registers its canvas after layout.
+        mutations?.observe(surface, { attributes: true, attributeFilter: ['class', 'style', collaborationCanvasAttribute], childList: true, subtree: true });
       }
     };
     observeTargets();

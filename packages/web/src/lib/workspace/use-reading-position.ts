@@ -22,7 +22,7 @@ export function useReadingPosition(
     const capture = () => {
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => {
-        if (!restoring.current) {
+        if (!restoring.current && root.getClientRects().length > 0) {
           anchor.current = captureReadingAnchor(root, pane);
           geometry.current = size(root);
         }
@@ -49,7 +49,7 @@ export function useReadingPosition(
   React.useLayoutEffect(() => {
     const root = rootRef.current;
     const pane = root && readingPane(root);
-    if (!root || !pane) return;
+    if (!root || !pane || root.getClientRects().length === 0) return;
     restoring.current = true;
     if (!anchor.current || !restoreReadingAnchor(anchor.current, pane)) {
       anchor.current = captureReadingAnchor(root, pane);

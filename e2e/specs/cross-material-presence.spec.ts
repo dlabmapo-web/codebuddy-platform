@@ -1,12 +1,15 @@
-import { test, expect, type APIRequestContext, type Page } from '@playwright/test';
+import { test, expect, type APIRequestContext, type Page, type Route } from '@playwright/test';
+import { randomUUID } from 'node:crypto';
+import { resolve } from 'node:path';
 import { monitoringClientEvents, monitoringServerEvents } from '../../packages/shared/src/monitoring/events';
+import { observationEvents } from '../../packages/shared/src/monitoring/observation';
 import { routes } from '../../packages/web/src/lib/routes';
 
 const provider = 'http://127.0.0.1:4320';
 const studio = 'http://127.0.0.1:3309';
 type Fixture = { id: string; academy: { id: string; slug: string } };
-async function fixture(request: APIRequestContext, role: string, parentFixtureId?: string): Promise<Fixture> {
-  const response = await request.post(provider + '/fixtures', { data: { role, parentFixtureId, name: role === 'student' ? 'Cove Student' : undefined } });
+async function fixture(request: APIRequestContext, role: string, parentFixtureId?: string, name = role === 'student' ? 'Cove Student' : undefined): Promise<Fixture> {
+  const response = await request.post(provider + '/fixtures', { data: { role, parentFixtureId, name } });
   expect(response.ok()).toBe(true); return response.json();
 }
 async function enter(page: Page, data: Fixture) {
@@ -35,6 +38,164 @@ async function moveOverCode(page: Page) {
   expect(box).not.toBeNull(); await page.mouse.move(box!.x + offset, box!.y + 10, { steps: 4 });
 }
 const markers = '[data-testid="peer-pointer"], [data-testid="peer-pointer-elsewhere"], [data-testid="peer-pointer-direction"]';
+
+async function printPosition(page: Page) {
+  const line = page.locator('.monaco-editor:visible .view-line').first();
+  await expect(line).toContainText('print');
+  return line.evaluate((element) => {
+    const text = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+    while (text.nextNode()) {
+      const index = text.currentNode.textContent?.indexOf('print') ?? -1;
+      if (index < 0) continue;
+      const range = document.createRange();
+      range.setStart(text.currentNode, index + 2);
+      range.setEnd(text.currentNode, index + 3);
+      const bounds = range.getBoundingClientRect();
+      return { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 };
+    }
+    throw new Error('The visible editor did not paint the print token');
+  });
+}
+
+async function expectCodePointerAtPrint(from: Page, to: Page) {
+  const point = await printPosition(from);
+  await from.mouse.move(point.x, point.y, { steps: 4 });
+  const arrow = to.locator('[data-testid="peer-pointer"][data-peer-surface="editor"]');
+  await expect(arrow).toBeVisible();
+  const target = await printPosition(to);
+  await expect.poll(async () => {
+    const bounds = await arrow.boundingBox();
+    return bounds ? Math.hypot(bounds.x + 3.75 - target.x, bounds.y + 2 - target.y) : Infinity;
+  }).toBeLessThan(5);
+}
+
+test('Split View keeps tutor selection and maps pointers after collapsing the description', async ({ page, browser, request }) => {
+  const learnerContext = await browser.newContext({ baseURL: studio, viewport: { width: 1440, height: 1000 } });
+  const secondContext = await browser.newContext({ baseURL: studio });
+  const english = { name: 'i18next', value: 'en', url: studio };
+  let observationStarts = 0;
+  let observationStops = 0;
+  page.on('websocket', (socket) => {
+    socket.on('framesent', ({ payload }) => {
+      if (typeof payload !== 'string') return;
+      if (payload.includes(`"${observationEvents.start}"`)) observationStarts++;
+      if (payload.includes(`"${observationEvents.stop}"`)) observationStops++;
+    });
+  });
+  try {
+    await page.context().addCookies([english]);
+    await learnerContext.addCookies([english]);
+    const servePdf = (route: Route) => route.fulfill({
+      path: resolve('e2e/fixtures/lecture-material.pdf'),
+      contentType: 'application/pdf',
+      headers: { 'Access-Control-Allow-Origin': '*', 'Cross-Origin-Resource-Policy': 'cross-origin' },
+    });
+    const signedPdf = 'https://dlab-sso-provider.invalid/storage/v1/object/sign/**';
+    await learnerContext.route(signedPdf, servePdf);
+    await page.context().route(signedPdf, servePdf);
+    const manager = await fixture(request, 'lab_head');
+    const student = await fixture(request, 'student', manager.id);
+    const secondStudent = await fixture(request, 'student', manager.id, 'Second Student');
+    const learner = await learnerContext.newPage();
+    await enter(page, manager);
+    await enter(learner, student);
+    await enter(await secondContext.newPage(), secondStudent);
+    const seeded = await request.post(`${provider}/fixtures/${manager.id}/classroom`, { data: {
+      studentFixtureId: student.id, teacherFixtureId: manager.id, reviewStudentFixtureId: secondStudent.id,
+      includeSecondProgramming: true, includePdf: true, pdfPageCount: 2, materialLoading: true,
+    } });
+    expect(seeded.ok(), await seeded.text()).toBe(true);
+    const room = await seeded.json();
+    const slug = manager.academy.slug;
+    const classId = room.classes[0].id;
+    const studentPath = routes.academyLearnExercise(slug, room.materialId, { classId });
+    const livePath = routes.academyTeachStudentLive(slug, classId, room.studentMembershipId);
+    await learner.goto(studentPath);
+    await expect.poll(() => code(learner)).toBeTruthy();
+    const pdf = learner.getByTestId('pdf-reader');
+    await expect(pdf.locator('.react-pdf__Page__canvas')).toBeVisible();
+    await pdf.getByRole('button', { name: 'Next PDF page' }).click();
+    await expect(pdf.getByRole('spinbutton', { name: 'PDF page' })).toHaveValue('2');
+    const reader = await pdf.elementHandle();
+    await learner.getByRole('button', { name: 'Hide problem description' }).click();
+    await expect(pdf).toBeHidden();
+    await learner.getByRole('button', { name: 'Show problem description' }).press('Enter');
+    await expect(pdf).toBeVisible();
+    await expect(pdf.getByRole('spinbutton', { name: 'PDF page' })).toHaveValue('2');
+    expect(await reader?.evaluate((element) => element.isConnected)).toBe(true);
+    await learner.getByRole('tab', { name: /problem|instructions/i }).click();
+    await code(learner, 'print("TUTORING SPLIT VIEW")\n');
+
+    await page.goto(routes.academyLearnExercise(slug, room.materialId));
+    await page.getByRole('button', { name: 'Tutoring', exact: true }).click();
+    await page.getByRole('dialog').getByLabel('Assigned Python class').getByRole('button', { name: /Cove Student/ }).click();
+    await expect.poll(() => code(page)).toContain('TUTORING SPLIT VIEW');
+    await page.getByRole('button', { name: 'Feedback', exact: true }).click();
+    const feedback = page.getByRole('textbox', { name: 'Your note for this exercise' });
+    await feedback.fill('Unsent feedback');
+    page.once('dialog', (dialog) => dialog.dismiss());
+    await page.getByRole('button', { name: 'Next', exact: true }).click();
+    await expect(page).toHaveURL(routes.academyLearnExercise(slug, room.materialId));
+    await expect(feedback).toHaveValue('Unsent feedback');
+    await page.getByRole('button', { name: 'Hide problem description' }).click();
+    await code(page, 'print("TUTORING SPLIT VIEW")\n# Original draft edit\n');
+    page.once('dialog', (dialog) => dialog.accept());
+    await page.getByRole('button', { name: 'Next', exact: true }).click();
+    await expect(page).toHaveURL(routes.academyTeachStudentLive(slug, classId, room.studentMembershipId, {
+      materialId: room.writtenMaterialId, tutoring: true,
+    }));
+    await expect(page.getByTestId('observed-manual-workspace')).toBeVisible();
+    await expect.poll(() => code(learner)).toContain('Original draft edit');
+    await expect.poll(() => observationStarts).toBe(1);
+    await moveOverCode(learner);
+    await expect(page.locator(markers)).toHaveCount(0);
+
+    await page.getByRole('button', { name: 'Previous', exact: true }).click();
+    await expect(page).toHaveURL(new RegExp(`${livePath}\\?materialId=${room.materialId}`));
+    await expect.poll(() => code(page)).toContain('TUTORING SPLIT VIEW');
+    const restore = page.getByRole('button', { name: 'Show problem description' });
+    await expect(restore).toHaveAttribute('aria-expanded', 'false');
+    await expect(page.getByRole('button', { name: 'Edit code · Off' })).toBeVisible();
+    await page.goBack();
+    await expect(page.getByTestId('observed-manual-workspace')).toBeVisible();
+    await page.goForward();
+    await expect.poll(() => code(page)).toContain('TUTORING SPLIT VIEW');
+
+    const parallelWatch = await page.context().newPage();
+    await parallelWatch.setViewportSize({ width: 695, height: 900 });
+    await parallelWatch.goto(routes.academyTeachStudentLive(slug, classId, room.reviewStudentMembershipId, { materialId: room.materialId }));
+    await expect(parallelWatch.getByRole('button', { name: 'Hide problem description' })).toBeVisible();
+    await parallelWatch.goto(routes.academyTeachStudentLive(slug, classId, room.reviewStudentMembershipId, { materialId: randomUUID() }));
+    await expect(parallelWatch.getByTestId('all-material-monitor').getByRole('alert')).toContainText('Live material is unavailable');
+    await expect(parallelWatch.locator('.monaco-editor')).toHaveCount(0);
+    await parallelWatch.close();
+
+    await page.getByRole('button', { name: 'Close the course outline' }).click();
+    await page.setViewportSize({ width: 695, height: 900 });
+    const editor = page.locator('.monaco-editor:visible').first();
+    await expect(editor).toBeVisible();
+    expect((await editor.boundingBox())?.width).toBeGreaterThan(650);
+    await expectCodePointerAtPrint(learner, page);
+    await page.getByRole('button', { name: 'Edit code · Off' }).click();
+    await expect(page.getByRole('button', { name: 'Edit code · On' })).toBeVisible();
+    await expectCodePointerAtPrint(page, learner);
+
+    await restore.press('Enter');
+    await page.getByRole('tab', { name: /problem|instructions/i }).click();
+    await learner.getByTestId('problem-statement').getByText('Problem', { exact: true }).hover();
+    const statementArrow = page.locator('[data-testid="peer-pointer"][data-peer-surface="statement"]');
+    await expect(statementArrow).toBeVisible();
+    await page.getByRole('button', { name: 'Hide problem description' }).press('Enter');
+    await expect(statementArrow).toHaveCount(0);
+    await expect(page.getByTestId('peer-pointer-elsewhere')).toBeVisible();
+    await restore.press('Enter');
+    await expect(statementArrow).toBeVisible();
+    expect({ observationStarts, observationStops }).toEqual({ observationStarts: 1, observationStops: 0 });
+  } finally {
+    await learnerContext.close();
+    await secondContext.close();
+  }
+});
 
 for (const [role, locale] of [['lab_head', 'en'], ['instructor', 'ko'], ['tutor', 'en']] as const) {
   test(`${role} (${locale}): presence follows the displayed material without restarting monitoring`, async ({ page, browser, request }, info) => {

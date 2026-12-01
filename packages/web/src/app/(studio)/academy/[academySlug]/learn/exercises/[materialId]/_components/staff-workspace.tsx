@@ -17,6 +17,7 @@ import { ExerciseReferencePane } from '@/components/pdf/exercise-reference-pane'
 import { WorkspaceCurriculumNavigator } from '@/components/workspace/curriculum-navigator';
 import { CurriculumTrigger } from '@/components/workspace/curriculum-trigger';
 import { ProblemStatement } from '@/components/workspace/problem-statement';
+import { ProblemDescriptionToggle, useProblemDescription } from '@/components/workspace/problem-description-toggle';
 import { usePythonRunner } from '@/lib/workspace/use-python-runner';
 import { runCommandFor, sourceFileName } from '@/lib/workspace/exercise-language';
 import { useSampleRunner, type SampleRun } from '@/lib/workspace/use-sample-runner';
@@ -51,7 +52,8 @@ export function StaffWorkspace({ academyId, bootstrap, userId }: {
   const [selectedStudent, setSelectedStudent] = React.useState<TutoringStudent | null>(null);
   const beforeStudentChange = React.useRef<TutoringTransitionGuard["current"]>(null);
   const [tab, setTab] = React.useState<OutputTab>('terminal');
-  const [mobile, setMobile] = React.useState<'problem' | 'code'>('problem');
+  const problemDescription = useProblemDescription();
+  const mobile = problemDescription.collapsed ? 'code' : 'problem';
   const [hints, setHints] = React.useState(0);
   const [historyOpen, setHistoryOpen] = React.useState(false);
   const [activeSample, setSample] = React.useState<number | null>(null);
@@ -113,12 +115,20 @@ export function StaffWorkspace({ academyId, bootstrap, userId }: {
   }
   async function navigate(id: string) {
     if (classroom) { await classroom.navigate(classroom.materialHref(id)); return; }
-    if (busy) return;
-    if (beforeStudentChange.current && !await beforeStudentChange.current()) return;
+    if (busy || id === exercise.materialId) return;
     setNavigating(true);
-    await draft.flushWithoutPromoting();
-    const destination = ordered.find((item) => item.materialId === id);
-    router.push(routes.academyLearnMaterial(slug, id, destination?.type ?? 'PROGRAMMING_EXERCISE', preview ? { preview: true } : undefined));
+    try {
+      if (beforeStudentChange.current && !await beforeStudentChange.current()) return;
+      await draft.flushWithoutPromoting();
+      if (selectedStudent) {
+        router.push(routes.academyTeachStudentLive(slug, selectedStudent.classId, selectedStudent.membershipId, { materialId: id, tutoring: true }));
+      } else {
+        const destination = ordered.find((item) => item.materialId === id);
+        router.push(routes.academyLearnMaterial(slug, id, destination?.type ?? 'PROGRAMMING_EXERCISE', preview ? { preview: true } : undefined));
+      }
+    } finally {
+      setNavigating(false);
+    }
   }
   async function runSample(index: number) {
     const sample = exercise.sampleTestCases[index];
@@ -156,11 +166,15 @@ export function StaffWorkspace({ academyId, bootstrap, userId }: {
   React.useEffect(() => () => { runningBatch.current = false; }, []);
   return <div ref={rootRef} className="relative flex h-dvh flex-col overflow-hidden bg-canvas text-ink">
     <ClassroomWorkspaceActions exercise={workspace}>
+      {classroom && !exercise.quiz ? <ProblemDescriptionToggle {...problemDescription} className="hidden md:inline-flex" /> : null}
       <MonitoringProblemEditLink canEdit={Boolean(access?.canAuthor)} exercise={workspace} />
       {access?.canViewSolutions ? <StaffSolutionDialog academyId={academyId} courseId={breadcrumb.course.id} lectureId={breadcrumb.lecture.id} materialId={exercise.materialId} userId={userId} language={exercise.language} label={monitoringT('answer.show')} /> : null}
     </ClassroomWorkspaceActions>
     <LessonHeader courseTitle={breadcrumb.course.title} lectureTitle={breadcrumb.lecture.title} title={exercise.title}
-      curriculum={<CurriculumTrigger compact ref={triggerRef} onToggle={togglePanel} open={panelOpen} panelId={panelId} path={bootstrap.navigator.path} />}>
+      curriculum={<div className="flex items-center">
+        <CurriculumTrigger compact ref={triggerRef} onToggle={togglePanel} open={panelOpen} panelId={panelId} path={bootstrap.navigator.path} />
+        {!exercise.quiz ? <ProblemDescriptionToggle {...problemDescription} className="hidden md:inline-flex" /> : null}
+      </div>}>
       <span className="hidden items-center gap-1.5 rounded-full bg-brand-soft px-2.5 py-1 text-xs font-semibold text-brand sm:inline-flex"><Code2 className="size-3.5" />{t(selectedStudent ? 'tutoring' : 'label')}</span>
       <button type="button" aria-label={t('history')} aria-expanded={historyOpen} onClick={() => setHistoryOpen(!historyOpen)} className="inline-flex items-center gap-1.5 rounded-lg p-2 text-sub hover:bg-accent"><History className="size-4" />{submission.history[0]?.score != null ? <span className="hidden text-xs font-semibold tabular-nums sm:inline" title={t('last_score', { score: submission.history[0].score })}>{submission.history[0].score}/100</span> : null}</button>
       {access?.canParticipateAsStudent ? <Link href={routes.academyLearnExercise(slug, exercise.materialId, { mode: 'student' })} onClick={(event) => void leaveTo(routes.academyLearnExercise(slug, exercise.materialId, { mode: 'student' }), event)} className="rounded-lg border border-border px-2 py-1.5 text-xs font-semibold text-sub">{t('learn_as_student')}</Link> : null}
@@ -184,7 +198,7 @@ export function StaffWorkspace({ academyId, bootstrap, userId }: {
       <h2 className="mb-2 text-xs font-bold">{t('history')}</h2>
       {!submission.history.length ? <p className="text-xs text-sub">{t('history_empty')}</p> : submission.history.map((attempt) => <button key={attempt.submissionId} type="button" disabled={busy} onClick={() => { void submission.select(attempt.submissionId); setTab('result'); }} className="mr-2 mb-2 rounded-lg border border-border px-3 py-2 text-xs hover:border-brand disabled:opacity-50">{new Date(attempt.createdAt).toLocaleString(undefined, { timeZone: displayTimeZone })} · {attempt.score ?? '—'}</button>)}
     </section> : null}
-    <div className="flex shrink-0 border-b border-border bg-card p-1 md:hidden">{(['problem', 'code'] as const).map((value) => <button type="button" key={value} onClick={() => setMobile(value)} className={`flex-1 rounded-md px-3 py-2 text-xs font-semibold ${mobile === value ? 'bg-brand-soft text-brand' : 'text-sub'}`}>{t(value)}</button>)}</div>
+    {!exercise.quiz ? <div className="flex shrink-0 border-b border-border bg-card p-1 md:hidden">{(['problem', 'code'] as const).map((value) => <button type="button" key={value} aria-pressed={mobile === value} onClick={() => problemDescription.setCollapsed(value === 'code')} className={`flex-1 rounded-md px-3 py-2 text-xs font-semibold ${mobile === value ? 'bg-brand-soft text-brand' : 'text-sub'}`}>{t(value)}</button>)}</div> : null}
     <div className="flex min-h-0 flex-1 overflow-hidden">
       <WorkspaceCurriculumNavigator context={bootstrap.navigator} displayedMaterialId={exercise.materialId} disabled={busy}
         busyMaterialId={null} error={false} footer={{ href: coursePath, label: t('course') }} onClose={closePanel}
@@ -200,13 +214,13 @@ export function StaffWorkspace({ academyId, bootstrap, userId }: {
           <ResultPanel submission={submission} />
         </div>
       </main> : <div ref={containerRef} className="flex min-h-0 min-w-0 flex-1 overflow-hidden">
-        <section className={`@container min-w-0 overflow-y-auto bg-card md:block md:flex-none ${mobile === 'problem' ? 'flex-1' : 'hidden'}`} style={{ flexBasis: `${size}%` }}>
+        <section id={problemDescription.panelId} className={`@container min-w-0 overflow-y-auto bg-card ${problemDescription.collapsed ? 'hidden' : 'flex-1 md:flex-none'}`} style={{ flexBasis: `${size}%` }}>
           <GradingNotice exercise={exercise} />
           <ExerciseReferencePane key={exercise.materialId} academyId={academyId} exercise={exercise} teacher preview={preview}>
             <ProblemStatement collaborating={Boolean(classroom)} exercise={exercise} revealedHints={hints} onRevealHint={() => setHints((count) => Math.min(count + 1, exercise.hints.length))} />
           </ExerciseReferencePane>
         </section>
-        <div aria-hidden className="hidden w-1 shrink-0 cursor-col-resize bg-border hover:bg-brand/40 md:block" {...dividerProps} />
+        <div aria-hidden className={`hidden w-1 shrink-0 cursor-col-resize bg-border hover:bg-brand/40 ${problemDescription.collapsed ? '' : 'md:block'}`} {...dividerProps} />
         <section className={`min-w-0 flex-1 flex-col ${mobile === 'code' ? 'flex' : 'hidden'} md:flex`}>
           <div className={selectedStudent ? "hidden" : "flex min-h-0 flex-1 flex-col"}><EditorPane code={draft.code} onCodeChange={draft.setCode} runner={runner} submission={submission} language={exercise.language}
             project={exercise.project ?? null} starterCode={exercise.starterCode} compileDiagnostics={compileDiagnostics}

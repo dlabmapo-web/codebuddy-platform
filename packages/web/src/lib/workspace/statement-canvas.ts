@@ -140,6 +140,7 @@ export function useStatementCanvas(
           // Sub-pixel: the width is copied to another screen, where a line
           // that only just fits must still fit.
           const paneWidth = pane.getBoundingClientRect().width;
+          if (paneWidth <= 0) return current;
           const contentHeight =
             canvasRef.current?.offsetHeight ?? current.contentHeight;
           if (

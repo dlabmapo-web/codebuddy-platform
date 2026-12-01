@@ -15,6 +15,64 @@ async function enter(page:Page,fixture:Fixture){
   await page.goto(provider+'/os/authorize?'+target.searchParams);
   await expect(page).toHaveURL(/\/(?:academy\/|admin(?:\/|$))/);
 }
+
+test('PDF lessons open in Fit page', async ({ page, browser, request }) => {
+  const author = await fixture(request, 'lab_head');
+  const learner = await fixture(request, 'student', author.id);
+  await enter(page, author);
+  const context = await browser.newContext({
+    baseURL: 'http://127.0.0.1:3309',
+    viewport: { width: 1440, height: 700 },
+  });
+  try {
+    await context.route('https://dlab-sso-provider.invalid/storage/v1/object/sign/**', (route) =>
+      route.fulfill({
+        path: resolve('e2e/fixtures/lecture-material.pdf'),
+        contentType: 'application/pdf',
+        headers: { 'Access-Control-Allow-Origin': '*', 'Cross-Origin-Resource-Policy': 'cross-origin' },
+      }),
+    );
+    const student = await context.newPage();
+    await enter(student, learner);
+    const seeded = await request.post(`${provider}/fixtures/${author.id}/classroom`, {
+      data: { studentFixtureId: learner.id, emptyWork: true, includePdf: true },
+    });
+    expect(seeded.ok(), await seeded.text()).toBe(true);
+    const room = await seeded.json();
+    await student.goto(routes.academyLearnMaterial(author.academy.slug, room.pdfMaterialId, 'PDF_DOCUMENT', {
+      classId: room.classes[0].id,
+    }));
+
+    const reader = student.getByTestId('pdf-reader');
+    const fitPage = reader.getByRole('button', { name: 'Fit page', exact: true });
+    const canvas = reader.locator('.react-pdf__Page__canvas');
+    const expectPageFits = async () => {
+      await expect(canvas).toBeVisible({ timeout: 60_000 });
+      await expect.poll(() => canvas.evaluate((element) => {
+        const page = element.getBoundingClientRect();
+        const viewport = element.closest('.react-pdf__Document')!.parentElement!.getBoundingClientRect();
+        return page.left >= viewport.left && page.right <= viewport.right &&
+          page.top >= viewport.top && page.bottom <= viewport.bottom;
+      })).toBe(true);
+    };
+
+    await expect(fitPage).toHaveAttribute('aria-pressed', 'true');
+    await expect(student.getByRole('complementary', { name: 'Course', exact: true })).toBeVisible();
+    await expectPageFits();
+    await student.getByRole('button', { name: 'Close the course outline' }).click();
+
+    await student.setViewportSize({ width: 390, height: 844 });
+    await expectPageFits();
+    await reader.getByRole('button', { name: 'Fit width', exact: true }).click();
+    await expect(fitPage).toHaveAttribute('aria-pressed', 'false');
+    await student.reload();
+    await expect(fitPage).toHaveAttribute('aria-pressed', 'true');
+    await expectPageFits();
+  } finally {
+    await context.close();
+  }
+});
+
 test('PDF programming, mixed materials and recovery on localhost',async({page,browser,request},testInfo)=>{
   const shots=resolve('docs/research/assets/2026-11-17-material-loading-localhost',testInfo.project.name);
   await mkdir(shots,{recursive:true});

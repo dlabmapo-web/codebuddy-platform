@@ -27,7 +27,7 @@ export default async function LiveStudentPage({
   searchParams,
 }: {
   params: Promise<{ academySlug: string; classId: string; membershipId: string }>;
-  searchParams: Promise<{ materialId?: string }>;
+  searchParams: Promise<{ materialId?: string; tutoring?: string }>;
 }) {
   const { academySlug, classId, membershipId } = await params;
   const { academyId, roles } = await requireAcademyRoute(academySlug);
@@ -64,6 +64,7 @@ export default async function LiveStudentPage({
     return <MaterialReadFailure unavailable backHref={routes.academyTeachClasses(academySlug)} />;
   }
   if (!context) notFound();
+  const { materialId, tutoring } = await searchParams;
 
   return (
     <AllMaterialMonitor
@@ -74,7 +75,8 @@ export default async function LiveStudentPage({
       context={context}
       membershipId={membershipId}
       teacherMembershipRef={context.viewerMembershipId}
-      initialMaterialId={(await searchParams).materialId ?? null}
+      initialMaterialId={materialId ?? null}
+      requireExplicitCodeEdit={tutoring === 'true'}
     />
   );
 }

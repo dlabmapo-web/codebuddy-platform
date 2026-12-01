@@ -321,7 +321,7 @@ const server = createServer(async (req, res) => {
         await db.material.update({ where: { id: short.id }, data: { position: 4 } });
         const asset = await db.pdfAsset.create({ data: {
           objectKey: 'fixture-' + randomUUID() + '.pdf', originalFilename: 'lecture-material.pdf',
-          byteSize: 880, checksumSha256: 'fixture-checksum', pageCount: 1, state: 'READY',
+          byteSize: 880, checksumSha256: 'fixture-checksum', pageCount: input.pdfPageCount ?? 1, state: 'READY',
           uploaderUserId: owner.userId, academyId: fixture.academy.id, courseId: course.id, lectureId: lecture.id,
         } });
         const document = await db.material.create({ data: { lectureId: lecture.id, title: 'Lesson reference PDF', type: 'PDF_DOCUMENT', position: 3,

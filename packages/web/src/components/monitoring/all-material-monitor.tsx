@@ -7,7 +7,7 @@ import {
 } from "@/components/student-history/monitor-history";
 import { HistoryPresentationContext } from "@/lib/monitoring/history-presentation";
 import { useQuery } from "@tanstack/react-query";
-import type { MonitoringStudentContext, MaterialType } from "@cove/shared";
+import { workspaceMaterialSequence, type MonitoringStudentContext, type MaterialType } from "@cove/shared";
 import { useMaterialPointerPublisher } from "@/lib/monitoring/use-material-awareness";
 import { useObservationWatch } from "@/lib/monitoring/use-observation-watch";
 import { orpc } from "@/lib/orpc";
@@ -22,6 +22,7 @@ import { CurriculumTrigger } from "@/components/workspace/curriculum-trigger";
 import { LiveHeader } from "@/app/(studio)/academy/[academySlug]/teach/classes/[classId]/students/[membershipId]/live/_components/live-header";
 import { ObservationPresence } from "./observation-presence";
 import { LiveWorkspace } from "@/app/(studio)/academy/[academySlug]/teach/classes/[classId]/students/[membershipId]/live/_components/live-workspace";
+import { MonitoringLessonFooter } from "./monitoring-lesson-footer";
 
 function MonitorContent(props: {
   academyId: string;
@@ -31,6 +32,7 @@ function MonitorContent(props: {
   teacherMembershipRef: string | null;
   canEditProblem?: boolean;
   initialMaterialId?: string | null;
+  requireExplicitCodeEdit?: boolean;
 }) {
   const { academyId, classId, membershipId, context } = props;
   const slug = useAcademySlug();
@@ -44,6 +46,7 @@ function MonitorContent(props: {
   const [codeAttached, setCodeAttached] = React.useState(false);
   const [initialized, setInitialized] = React.useState(false);
   const transition = React.useRef<(() => Promise<boolean>) | null>(null);
+  const navigating = React.useRef(false);
   const current = watch.snapshot;
   const currentRef = React.useRef(current);
   React.useEffect(() => {
@@ -53,20 +56,6 @@ function MonitorContent(props: {
   React.useEffect(() => {
     displayRef.current = selected ?? current?.materialId ?? null;
   }, [selected, current?.materialId]);
-  React.useEffect(() => {
-    const pop = () => {
-      const id = new URL(location.href).searchParams.get("materialId");
-      if ((id ?? currentRef.current?.materialId ?? null) === displayRef.current)
-        return;
-      void (async () => {
-        if (transition.current && !(await transition.current())) return;
-        setSelected(id ?? currentRef.current?.materialId ?? null);
-        setCodeAttached(false);
-      })();
-    };
-    window.addEventListener("popstate", pop);
-    return () => window.removeEventListener("popstate", pop);
-  }, []);
   const id = selected ?? current?.materialId ?? null;
   const historyPresentation = React.useContext(HistoryPresentationContext);
 
@@ -112,6 +101,7 @@ function MonitorContent(props: {
   });
   const navigator =
     shown?.navigator ?? (!id ? emptyCurriculum.data : undefined);
+  const materials = React.useMemo(() => workspaceMaterialSequence(navigator), [navigator]);
   const revokeHistory = historyPresentation?.revoke;
   React.useEffect(() => {
     if (watch.state === "revoked") revokeHistory?.();
@@ -129,24 +119,61 @@ function MonitorContent(props: {
     setHistoryMaterial,
   ]);
   const prepareMaterialChange = historyPresentation?.prepareMaterialChange;
+  React.useEffect(() => {
+    const monitorPath = location.pathname;
+    const pop = (event: PopStateEvent) => {
+      const url = new URL(location.href);
+      if (url.pathname !== monitorPath) return;
+      const target = url.searchParams.get("materialId") ?? currentRef.current?.materialId ?? null;
+      const previous = displayRef.current;
+      if (target === previous) return;
+      const type = event.state?.monitorMaterialType as MaterialType | undefined;
+      void (async () => {
+        const allowed = prepareMaterialChange?.() !== false && (await transition.current?.()) !== false;
+        if (location.href !== url.href) return;
+        if (!allowed) {
+          if (previous) url.searchParams.set("materialId", previous);
+          else url.searchParams.delete("materialId");
+          window.history.replaceState(null, "", url);
+          return;
+        }
+        setSelected(target);
+        setAlignment((value) => value + 1);
+        setCodeAttached(type === "PROGRAMMING_EXERCISE");
+      })();
+    };
+    window.addEventListener("popstate", pop);
+    return () => window.removeEventListener("popstate", pop);
+  }, [prepareMaterialChange]);
   const select = React.useCallback(
     async (materialId: string, type?: MaterialType) => {
-      if (prepareMaterialChange?.() === false) return;
-      if (
-        type !== "PROGRAMMING_EXERCISE" &&
-        transition.current &&
-        !(await transition.current())
-      )
-        return;
-      const url = new URL(location.href);
-      url.searchParams.set("materialId", materialId);
-      window.history.pushState(null, "", url);
-      setSelected(materialId);
-      setAlignment((value) => value + 1);
-      setCodeAttached(type === "PROGRAMMING_EXERCISE");
+      if (materialId === id || navigating.current || prepareMaterialChange?.() === false) return;
+      navigating.current = true;
+      try {
+        const startingUrl = location.href;
+        if ((await transition.current?.()) === false || location.href !== startingUrl) return;
+        const url = new URL(startingUrl);
+        // Remember the material actually on screen for Back, even when this
+        // entry started at the student's bare live URL.
+        if (id && !window.history.state?.monitorMaterialType) {
+          url.searchParams.set("materialId", id);
+          window.history.replaceState({ monitorMaterialType: codeAttached ? "PROGRAMMING_EXERCISE" : shown?.type }, "", url);
+        }
+        url.searchParams.set("materialId", materialId);
+        window.history.pushState({ monitorMaterialType: type }, "", url);
+        setSelected(materialId);
+        setAlignment((value) => value + 1);
+        setCodeAttached(type === "PROGRAMMING_EXERCISE");
+      } finally {
+        navigating.current = false;
+      }
     },
-    [prepareMaterialChange],
+    [codeAttached, id, prepareMaterialChange, shown?.type],
   );
+  const selectFromCurriculum = (materialId: string) => {
+    const material = materials.find((item) => item.materialId === materialId);
+    if (material) void select(materialId, material.type);
+  };
   const setLeaveGuard = historyPresentation?.setLeaveGuard;
   const registerTransition = React.useCallback(
     (prepare: (() => Promise<boolean>) | null) => {
@@ -198,12 +225,6 @@ function MonitorContent(props: {
       <LiveWorkspace
         {...props}
         selectedMaterialId={id ?? undefined}
-        onCodeSelected={(materialId) => {
-          const url = new URL(location.href);
-          url.searchParams.set("materialId", materialId);
-          window.history.pushState(null, "", url);
-          setSelected(materialId);
-        }}
         onSelectMaterial={select}
         onRegisterTransition={registerTransition}
         observation={current}
@@ -312,31 +333,7 @@ function MonitorContent(props: {
               href: `${routes.academy(slug)}/teach/classes/${classId}`,
               label: t("workspace.back"),
             }}
-            onSelect={(materialId) => {
-              const nav = navigator;
-              let type: MaterialType = "PROGRAMMING_EXERCISE";
-              for (const courseModule of nav?.course.modules ?? [])
-                for (const lecture of courseModule.lectures) {
-                  if (
-                    lecture.documents?.some(
-                      (item) => item.materialId === materialId,
-                    )
-                  )
-                    type = "PDF_DOCUMENT";
-                  if (
-                    lecture.videos?.some(
-                      (item) => item.materialId === materialId,
-                    )
-                  )
-                    type = "VIDEO_LESSON";
-                  if (lecture.explanations?.some(item => item.materialId === materialId)) type = 'EXPLANATION';
-                  const manual = lecture.manualMaterials?.find(
-                    (item) => item.materialId === materialId,
-                  );
-                  if (manual) type = manual.type;
-                }
-              void select(materialId, type);
-            }}
+            onSelect={selectFromCurriculum}
           />
           <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-auto">
             {!id ? (
@@ -402,6 +399,7 @@ function MonitorContent(props: {
         </MonitoringLiveContent>
         <MonitoringTutorOutlet />
       </div>
+      <MonitoringLessonFooter materials={materials} materialId={shown?.materialId ?? null} onSelect={selectFromCurriculum} />
     </main>
   );
 }

@@ -79,7 +79,7 @@ export function PdfCanvas({
     if (!classroom && !observing && !preview && !exerciseMaterialId && data) publishObservation(materialId, { pdfPage: page });
   }, [classroom, observing, preview, exerciseMaterialId, materialId, page, data, publishObservation]);
   const [zoom, setZoom] = useState(100);
-  const [fit, setFit] = useState<'width' | 'page' | null>('width');
+  const [fit, setFit] = useState<'width' | 'page' | null>('page');
   const [size, setSize] = useState({ width: 800, height: 600 });
   const [original, setOriginal] = useState({ width: 612, height: 792 });
   const [fallback, setFallback] = useState(false);

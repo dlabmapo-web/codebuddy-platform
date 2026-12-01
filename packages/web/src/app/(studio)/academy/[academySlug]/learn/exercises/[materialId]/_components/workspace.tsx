@@ -58,6 +58,7 @@ import { MonitoringIndicator } from './monitoring-indicator';
 import { RequestHelp } from '@/components/monitoring/request-help';
 import { WorkspaceHeader } from './workspace-header';
 import { LessonFooter } from '@/components/workspace/lesson-chrome';
+import { ProblemDescriptionToggle, useProblemDescription } from '@/components/workspace/problem-description-toggle';
 
 export function Workspace(props: React.ComponentProps<typeof ProgrammingWorkspace>) {
   return props.bootstrap.workspace.exercise.quiz
@@ -107,7 +108,8 @@ function ProgrammingWorkspace({
   const [sampleRunFailed, setSampleRunFailed] = React.useState(false);
   const sampleBatchRef = React.useRef(false);
   React.useEffect(() => () => { sampleBatchRef.current = false; }, []);
-  const [mobileTab, setMobileTab] = React.useState<'problem' | 'code'>('problem');
+  const problemDescription = useProblemDescription();
+  const mobileTab = problemDescription.collapsed ? 'code' : 'problem';
   // Entering on a historical attempt opens on its verdict; ordinary entry
   // still opens on the terminal.
   const [outputTab, setOutputTab] = React.useState<OutputTab>(
@@ -698,13 +700,10 @@ function ProgrammingWorkspace({
           helpRequest={<RequestHelp key={`${userId}:${academyId}:${classId}`} userId={userId} academyId={academyId} classId={classId} materialId={exercise.materialId} socket={monitoring.socket} onNavigate={handleNavigate} />}
           indicator={<MonitoringIndicator state={monitoring.indicator} />}
           curriculum={
-            <CurriculumTrigger compact
-              onToggle={togglePanel}
-              open={panelOpen}
-              panelId={panelId}
-              path={navigation.path}
-              ref={triggerRef}
-            />
+            <div className="flex items-center">
+              <CurriculumTrigger compact onToggle={togglePanel} open={panelOpen} panelId={panelId} path={navigation.path} ref={triggerRef} />
+              <ProblemDescriptionToggle {...problemDescription} className="hidden md:inline-flex" />
+            </div>
           }
           reviewing={selected ? { createdAt: selected.createdAt } : null}
           saveState={draft.saveState}
@@ -755,7 +754,8 @@ function ProgrammingWorkspace({
                 : 'text-sub hover:text-ink'
             }`}
             key={tab}
-            onClick={() => setMobileTab(tab)}
+            aria-pressed={mobileTab === tab}
+            onClick={() => problemDescription.setCollapsed(tab === 'code')}
             type="button"
           >
             {tab === 'problem' && exercise.hasReferencePdf ? tp('materials_tab') : t(`workspace.tab_${tab}`)}
@@ -784,8 +784,9 @@ function ProgrammingWorkspace({
           ref={paneContainerRef}
         >
           <section
-            className={`@container min-w-0 overflow-x-hidden overflow-y-auto bg-card md:block md:flex-none ${
-              mobileTab === 'problem' ? 'flex-1' : 'hidden'
+            id={problemDescription.panelId}
+            className={`@container min-w-0 overflow-x-hidden overflow-y-auto bg-card ${
+              problemDescription.collapsed ? 'hidden' : 'flex-1 md:flex-none'
             }`}
             // Inline deliberately: older Safari releases can discard the
             // Tailwind arbitrary-value selector that carried this custom
@@ -807,7 +808,7 @@ function ProgrammingWorkspace({
 
           <div
             aria-hidden
-            className={`hidden w-1 shrink-0 cursor-col-resize bg-border transition-colors hover:bg-brand/40 md:block ${
+            className={`hidden w-1 shrink-0 cursor-col-resize bg-border transition-colors hover:bg-brand/40 ${problemDescription.collapsed ? '' : 'md:block'} ${
               draggingStatement ? 'bg-brand/60' : ''
             }`}
             {...statementDividerProps}

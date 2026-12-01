@@ -7,6 +7,7 @@ import { useAcademySlug } from '@/components/studio/academy-route-provider';
 import {
   isCompiledLanguage,
   navigatorPathFromBreadcrumb,
+  workspaceMaterialSequence,
   type MonitoringStudentContext,
   type ObservationSnapshot,
   type ObservationAwarenessEvent,
@@ -17,6 +18,7 @@ import * as React from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { ObservationPresence } from '@/components/monitoring/observation-presence';
+import { MonitoringLessonFooter } from '@/components/monitoring/monitoring-lesson-footer';
 import { RemotePointer } from '@/components/monitoring/remote-pointer';
 import { WorkspaceCurriculumNavigator } from '@/components/workspace/curriculum-navigator';
 import { CurriculumTrigger } from '@/components/workspace/curriculum-trigger';
@@ -25,6 +27,8 @@ import { QuizFeedback } from '@/components/workspace/quiz-feedback';
 import { GradingNotice } from '@/components/pdf/grading-notice';
 import { ExerciseReferencePane } from '@/components/pdf/exercise-reference-pane';
 import { ProblemStatement } from '@/components/workspace/problem-statement';
+import { ProblemDescriptionToggle, useProblemDescription } from '@/components/workspace/problem-description-toggle';
+import { lessonAction } from '@/components/workspace/lesson-chrome';
 import { ExerciseImageProvider } from '@/components/studio/lesson-image-providers';
 import { useLayoutTranslation } from '@/i18n';
 import { orpc } from '@/lib/orpc';
@@ -83,7 +87,6 @@ export function LiveWorkspace({
   context,
   teacherMembershipRef,
   onSelectMaterial,
-  onCodeSelected,
   selectedMaterialId,
   observation,
   observationAwareness,
@@ -91,20 +94,21 @@ export function LiveWorkspace({
   onRegisterTransition,
   onReturnToObserved,
   canEditProblem,
+  requireExplicitCodeEdit = false,
 }: {
   academyId: string;
   classId: string;
   membershipId: string;
   context: MonitoringStudentContext;
   teacherMembershipRef: string | null;
-  onSelectMaterial?: (materialId: string, type?: MaterialType) => Promise<void>;
-  onCodeSelected?: (materialId: string) => void;
+  onSelectMaterial: (materialId: string, type?: MaterialType) => Promise<void>;
   selectedMaterialId?: string;
   observation?: ObservationSnapshot | null;
   observationAwareness?: ObservationAwarenessEvent | null;
   observationConnection?: React.ComponentProps<typeof LiveHeader>['connection'];
   onRegisterTransition?: (prepare: (() => Promise<boolean>) | null) => void;
   onReturnToObserved?: () => void;
+  requireExplicitCodeEdit?: boolean;
   canEditProblem?: boolean;
 }) {
   const academySlug = useAcademySlug();
@@ -117,7 +121,7 @@ export function LiveWorkspace({
     classId,
     studentMembershipId: membershipId,
     displayedMaterialId: selectedMaterialId ?? context.exercise?.exercise.materialId ?? null,
-    autoEdit: true,
+    autoEdit: !requireExplicitCodeEdit,
     availableCode: selectedCodeIsCurrent && observation.source && observation.materialId &&
       observation.state !== 'OFFLINE' && observation.state !== 'RECONNECTING'
       ? { materialId: observation.materialId, source: observation.source } : null,
@@ -126,6 +130,7 @@ export function LiveWorkspace({
   // Local runs only: the teacher's copy never claims a server verdict.
   const { runSample } = useSampleRunner(runner);
   const preferences = useEditorPreferences();
+  const problemDescription = useProblemDescription();
 
   const [gradingOpen, setGradingOpen] = React.useState(false);
   const [outputTab, setOutputTab] = React.useState<LiveOutputTab>('you');
@@ -241,10 +246,17 @@ export function LiveWorkspace({
     watchDenied: live.denied !== null,
     watchEnded: live.ended !== null,
   });
+  const { prepareStudentSwitch, cancelStudentSwitch } = live;
   React.useEffect(() => {
-    onRegisterTransition?.(live.prepareStudentSwitch);
+    onRegisterTransition?.(async () => {
+      try {
+        return await prepareStudentSwitch();
+      } finally {
+        cancelStudentSwitch();
+      }
+    });
     return () => onRegisterTransition?.(null);
-  }, [onRegisterTransition, live.prepareStudentSwitch]);
+  }, [onRegisterTransition, prepareStudentSwitch, cancelStudentSwitch]);
   const requestedPreviewRef = React.useRef<string | null>(null);
   const { displayedMaterialId: displayedForNavigation, select: selectForNavigation,
     resumeWatched: resumeWatchedForNavigation, following: followingForNavigation, previewing: previewingForNavigation } = display;
@@ -252,7 +264,8 @@ export function LiveWorkspace({
     // The watch acknowledgement announces this material in the display hook.
     // Do not race that announcement with a saved preview of the same problem.
     if (!selectedMaterialId || followingForNavigation || previewingForNavigation) return;
-    if (!live.session && (!observation || observation.type === 'PROGRAMMING_EXERCISE')) return;
+    if (!live.session && (!observation || (observation.type === 'PROGRAMMING_EXERCISE' &&
+      observation.materialId === selectedMaterialId && observation.state !== 'OFFLINE' && observation.state !== 'RECONNECTING'))) return;
     if (selectedMaterialId === live.session?.materialId) {
       requestedPreviewRef.current = null;
       if (live.canEdit && display.display?.mode === 'preview') resumeWatchedForNavigation();
@@ -282,12 +295,20 @@ export function LiveWorkspace({
     if (live.result) applyVerdict(live.result);
   }, [applyVerdict, live.result]);
 
-  const previewed =
-    display.display?.mode === 'preview' ? display.display.snapshot : null;
+  const previewed = display.display?.mode === 'preview' &&
+    (!selectedMaterialId || display.display.materialId === selectedMaterialId) ? display.display.snapshot : null;
+  const navigator = display.navigator;
+  const materials = React.useMemo(() => workspaceMaterialSequence(navigator), [navigator]);
+  const selectFromCurriculum = (id: string) => {
+    const material = materials.find((item) => item.materialId === id);
+    if (material) void onSelectMaterial(id, material.type);
+  };
   // What the statement pane renders. Preview and live share the presentation
   // exactly; what differs is where the payload came from and what may be done
   // with it.
-  const shown = previewed ?? liveExercise ?? (lastExercise?.exercise.materialId === selectedMaterialId ? lastExercise : null);
+  const candidate = previewed ?? liveExercise ?? (lastExercise?.exercise.materialId === selectedMaterialId ? lastExercise : null);
+  const loadingSelection = Boolean(selectedMaterialId && candidate?.exercise.materialId !== selectedMaterialId);
+  const shown = loadingSelection ? null : candidate;
   const pointerSourceMaterialId = live.canEdit && (!observation || (observationConnection === 'live' &&
     observation.type === 'PROGRAMMING_EXERCISE' && observation.materialId === live.session?.materialId &&
     observation.state !== 'OFFLINE' && observation.state !== 'RECONNECTING')) ? live.session?.materialId ?? null : null;
@@ -335,9 +356,8 @@ export function LiveWorkspace({
     axis: 'horizontal',
     initial: STATEMENT_PANE.initialPercent,
     min: STATEMENT_PANE.minPercent,
-    // Matches the student's floor: the canvas is only a shared coordinate
-    // space if both panes can actually render it.
-    minPx: live.collaborating ? STATEMENT_CANVAS_MIN_WIDTH : undefined,
+    // Keep the expanded mirror readable without resizing a collapsed pane.
+    minPx: !problemDescription.collapsed && live.collaborating ? STATEMENT_CANVAS_MIN_WIDTH : undefined,
     max: STATEMENT_PANE.maxPercent,
   });
   const {
@@ -412,11 +432,17 @@ export function LiveWorkspace({
             review={submissionResult.review ?? null} active={display.isLive && !historyPresentation?.covered}
             onRegisterGuard={historyPresentation?.setGradingGuard} onOpenStateChange={setGradingOpen} />}
           helpQueue={<LiveHelpQueue academyId={academyId} classId={classId} currentMembershipId={membershipId} prepare={historyPresentation?.beforeNavigate ?? live.prepareStudentSwitch} cancel={live.cancelStudentSwitch} />}
+          helpMode={requireExplicitCodeEdit && shown && display.isLive && live.canEdit && shown.breadcrumb.lecture.kind !== 'TEST' ? (
+            <button type="button" className={lessonAction} aria-pressed={live.helping}
+              onClick={() => void (live.helping ? live.disableHelp() : live.enableHelp())}>
+              {t(live.helping ? 'help.edit_on' : 'help.edit_off')}
+            </button>
+          ) : null}
           studentSwitcher={<StudentSwitcher academyId={academyId} classId={classId} membershipId={membershipId} name={context.student.displayName ?? context.student.email ?? membershipId} className={context.class.name} prepare={live.prepareStudentSwitch} cancel={live.cancelStudentSwitch} />}
           answer={<>
             {observation?.materialId && observation.materialId !== (selectedMaterialId ?? materialId) && onReturnToObserved
               ? <button type="button" className="inline-flex h-8 items-center rounded-lg border border-border bg-card px-3 text-[12.5px] font-bold text-ink" onClick={onReturnToObserved}>{t('preview.return')}</button> : null}
-            {display.isLive && live.session && liveExercise ? (
+            {display.isLive && live.session && liveExercise && !loadingSelection ? (
               <AnswerCodeModal
                 academyId={academyId}
                 classId={classId}
@@ -436,13 +462,10 @@ export function LiveWorkspace({
             : previewed || observation?.type !== 'PROGRAMMING_EXERCISE' ? observationConnection ?? live.state : live.state}
           context={context}
           curriculum={
-            <CurriculumTrigger
-              onToggle={togglePanel}
-              open={panelOpen}
-              panelId={panelId}
-              path={display.path}
-              ref={triggerRef}
-            />
+            <div className="flex items-center">
+              <CurriculumTrigger onToggle={togglePanel} open={panelOpen} panelId={panelId} path={display.path} ref={triggerRef} />
+              <ProblemDescriptionToggle {...problemDescription} />
+            </div>
           }
           exercise={shown}
           liveStatus={
@@ -511,28 +534,11 @@ export function LiveWorkspace({
         </p>
       ) : null}
 
-      {/* Below the supported editor viewport the roster still works, but two
-          people cannot usefully share one column of code — say so instead of
-          rendering an unusable editor. */}
-      <p className="border-b border-border bg-card px-4 py-3 text-[13.5px] text-sub lg:hidden">
-        <span className="font-bold">{t('workspace.narrow_title')}</span>{' '}
-        {t('workspace.narrow_body')}
-      </p>
-
       {/* The panel and the panes share one row, so opening the course takes
           width from the workspace rather than covering it. */}
       <div className={`relative ${navigatorRow}`}>
         <MonitoringLiveContent>
         <WorkspaceCurriculumNavigator
-          resourceHref={onSelectMaterial ? undefined : (id) => {
-            for (const courseModule of display.navigator?.course.modules ?? []) for (const lecture of courseModule.lectures) {
-              const type = lecture.documents?.some(item => item.materialId === id) ? 'PDF_DOCUMENT'
-                : lecture.videos?.some(item => item.materialId === id) ? 'VIDEO_LESSON'
-                : lecture.manualMaterials?.find(item => item.materialId === id)?.type;
-              if (type) return routes.academyLearnMaterial(academySlug, id, type, { classId });
-            }
-            return null;
-          }}
           busyMaterialId={display.pendingMaterialId}
           context={display.navigator}
           // A follow in progress owns the display; a second selection during
@@ -552,27 +558,19 @@ export function LiveWorkspace({
           }
           onClose={closePanel}
           onRetry={display.loadCurriculum}
-          onSelect={(id) => {
-            let type: MaterialType = 'PROGRAMMING_EXERCISE';
-            for (const courseModule of display.navigator?.course.modules ?? []) for (const lecture of courseModule.lectures) {
-              if (lecture.documents?.some(item => item.materialId === id)) type = 'PDF_DOCUMENT';
-              if (lecture.videos?.some(item => item.materialId === id)) type = 'VIDEO_LESSON';
-              const manual = lecture.manualMaterials?.find(item => item.materialId === id); if (manual) type = manual.type;
-            }
-            if (type !== 'PROGRAMMING_EXERCISE' && onSelectMaterial) { void onSelectMaterial(id, type); return; }
-            onCodeSelected?.(id); display.select(id);
-          }}
+          onSelect={selectFromCurriculum}
           open={panelOpen}
           panelId={panelId}
         />
 
         <div
-          className="hidden min-h-0 min-w-0 flex-1 overflow-hidden lg:flex"
+          className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden lg:flex-row"
           ref={paneContainerRef}
         >
           <div
-            className="@container min-w-0 shrink-0 overflow-x-hidden overflow-y-auto bg-card"
-            style={{ flexBasis: `${statementWidth}%` }}
+            id={problemDescription.panelId}
+            className={`@container max-h-[32dvh] min-w-0 shrink-0 overflow-x-hidden overflow-y-auto bg-card lg:max-h-none lg:basis-(--statement-width) ${problemDescription.collapsed ? 'hidden' : ''}`}
+            style={{ '--statement-width': `${statementWidth}%` } as React.CSSProperties}
           >
             {shown ? (
               // Every hint is already revealed here: the teacher is the one
@@ -608,13 +606,13 @@ export function LiveWorkspace({
 
           <div
             aria-hidden
-            className={`w-1 shrink-0 cursor-col-resize bg-border transition-colors hover:bg-brand/40 ${
+            className={`hidden w-1 shrink-0 cursor-col-resize bg-border transition-colors hover:bg-brand/40 ${problemDescription.collapsed ? '' : 'lg:block'} ${
               draggingStatement ? 'bg-brand/60' : ''
             }`}
             {...statementDividerProps}
           />
 
-          <section className="flex min-w-0 flex-1 flex-col">
+          <section className="flex min-h-0 min-w-0 flex-1 flex-col">
             {shown?.exercise.quiz ? (
               <div className="min-h-0 flex-1 space-y-4 overflow-auto p-5">
                 {submissionResult.result?.quiz && display.isLive ? (
@@ -642,7 +640,7 @@ export function LiveWorkspace({
                 className="flex min-h-0 flex-1 flex-col"
                 {...surfaceProps('editor')}
               >
-                {previewed ? (
+                {loadingSelection ? <p role="status" className="p-4 text-sm text-sub">{t('observation.loading')}</p> : previewed ? (
                   // The live document is never handed to a preview. Incoming
                   // updates keep arriving and keep being applied to it; what
                   // this pane shows is a string that no socket can reach.
@@ -673,7 +671,7 @@ export function LiveWorkspace({
               />
 
               <div
-                className="flex shrink-0 flex-col overflow-hidden"
+                className="flex max-h-[48%] shrink-0 flex-col overflow-hidden lg:max-h-none"
                 style={{ height: outputHeight }}
                 {...surfaceProps('terminal')}
               >
@@ -707,7 +705,7 @@ export function LiveWorkspace({
               {shown?.breadcrumb.lecture.kind === 'TEST' ? null : <div className="shrink-0" {...surfaceProps('feedback')}>
                 <FeedbackDock
                   canDraft={Boolean(shown) && live.state !== 'revoked'}
-                  canSend={live.canEdit && display.isLive}
+                  canSend={Boolean(shown) && live.canEdit && display.isLive}
                   draft={note.text}
                   feedback={feedback}
                   materialId={selectedMaterialId ?? materialId ?? null}
@@ -726,6 +724,8 @@ export function LiveWorkspace({
         </MonitoringLiveContent>
         <MonitoringTutorOutlet />
       </div>
+      <MonitoringLessonFooter materials={materials} materialId={display.displayedMaterialId}
+        onSelect={selectFromCurriculum} disabled={display.following || display.previewing} />
     </div>
   );
 }

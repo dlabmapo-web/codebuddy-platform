@@ -224,7 +224,8 @@ export const routes = {
     academySlug: string,
     classId: string,
     membershipId: string,
-  ) => `${academyRoot(academySlug)}/teach/classes/${segment(classId)}/students/${segment(membershipId)}/live`,
+    options?: { materialId: string; tutoring?: boolean },
+  ) => withQuery(`${academyRoot(academySlug)}/teach/classes/${segment(classId)}/students/${segment(membershipId)}/live`, options),
   academyTeachSubmission: (
     academySlug: string,
     classId: string,

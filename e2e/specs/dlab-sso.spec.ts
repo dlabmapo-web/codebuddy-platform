@@ -11,7 +11,7 @@ const entry = {
   MANAGER: { path: '/classes', heading: 'Class Management' },
   TEAM_LEAD: { path: '/classes', heading: 'Class Management' },
   TEACHER: { path: '/teach/classes', heading: 'Enter My Classes' },
-  STUDENT: { path: '/learn/courses', heading: 'My courses' },
+  STUDENT: { path: '/learn/classes', heading: 'My classes' },
 } as const;
 const landing = (slug: string, role: keyof typeof entry) => new RegExp('/academy/' + slug + entry[role].path + '$');
 const inAcademy = (slug: string) => new RegExp('/academy/' + slug + '/(?:classes|teach/classes|learn/classes)$');

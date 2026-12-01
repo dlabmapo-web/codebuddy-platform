@@ -220,7 +220,7 @@ function ShortAnswerItem(props: Props & { content: Extract<ExamItemContent, { ty
         <textarea value={answer} readOnly={readOnly} maxLength={10_000}
           onChange={(event) => { setAnswer(event.target.value); writeDraft(draftKey, event.target.value); }}
           placeholder={content.placeholder || t('mode.answer_placeholder')}
-          className="mt-6 h-48 w-full resize-y rounded-lg border border-border bg-surface px-4 py-3 text-[14px] outline-none focus:border-brand" />
+          className="mt-6 h-48 w-full resize-y rounded-lg border border-border bg-surface px-4 py-3 text-[14px] outline-none placeholder:text-sub focus:border-brand" />
       </div>
       <Explanation html={content.explanation} title={content.title} />
       <SubmitBar disabled={!answer.trim()} busy={busy} error={error} status={status} readOnly={readOnly}

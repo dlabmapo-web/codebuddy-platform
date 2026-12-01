@@ -11,6 +11,7 @@ import { usePrivateImageResolver } from '@/components/editor/private-image-conte
 import { privateImageIds, withPrivateImages } from '@/lib/lesson-images';
 
 import { withAnonymousImageCors } from './rich-text-html';
+import { enhanceRichTextContrast } from './rich-text-contrast';
 
 /**
  * The content with its `cove-asset:` images resolved through the page's
@@ -116,11 +117,13 @@ export function RichTextFrame({
 
     const attach = () => {
       if (cancelled) return;
-      if (codeExamples && frame.contentDocument) disposeCode.push(enhanceCodeExamples(frame.contentDocument, codeExamples));
+      const innerDocument = frame.contentDocument;
+      const body = innerDocument?.getElementById('cove-rich-text-root');
+      if (!innerDocument || !body) return;
+      if (codeExamples) disposeCode.push(enhanceCodeExamples(innerDocument, codeExamples));
+      if (theme === 'dark') enhanceRichTextContrast(frame, body);
       measure();
       bridgePointer();
-      const body = frame.contentDocument?.getElementById('cove-rich-text-root');
-      if (!body) return;
       // Late-loading images change the height after the initial measure.
       observer ??= new ResizeObserver(() => measure());
       observer.disconnect();
@@ -212,10 +215,10 @@ export function previewDocument(
   const body = content.trim().length > 0 ? withAnonymousImageCors(content) : '';
   const palette = framePalettes[theme];
   return `<!doctype html><html><head><meta charset="utf-8"><style>
-:root{color-scheme:${palette.scheme};--lesson-practice:#fc5004;--lesson-mission:#f6cc44;--warning:${palette.warning}}
+:root{color-scheme:${palette.scheme};--lesson-practice:#fc5004;--lesson-mission:#f6cc44;--on-lesson-callout:#0b1017;--warning:${palette.warning}}
 div[data-callout]{margin:1em 0;padding:6px 16px;border-radius:6px;text-align:center;font-size:1.25em;font-weight:500;line-height:1.5}
-div[data-callout="practice"]{background:var(--lesson-practice);color:white}
-div[data-callout="mission"]{background:var(--lesson-mission);color:white}
+div[data-callout="practice"]{background:var(--lesson-practice);color:var(--on-lesson-callout)}
+div[data-callout="mission"]{background:var(--lesson-mission);color:var(--on-lesson-callout)}
 div[data-callout="note"]{background:${palette.tableHeader};color:${palette.text}}
 div[data-callout="warning"]{background:color-mix(in srgb,var(--warning) 14%,transparent);color:${palette.text}}
 *{box-sizing:border-box}

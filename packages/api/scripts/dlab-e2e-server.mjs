@@ -275,9 +275,23 @@ const server = createServer(async (req, res) => {
       const course = await db.course.create({ data: { academyId: fixture.academy.id, title: 'SSO Python classroom', isVisible: true, createdByUserId: owner.userId } });
       const module = await db.courseModule.create({ data: { courseId: course.id, title: 'Python basics', externalKey: randomUUID(), position: 1, isVisible: true } });
       const lecture = await db.lecture.create({ data: { courseModuleId: module.id, title: 'Addition lesson', externalKey: randomUUID(), position: 1, isVisible: true } });
+      const importedText = input.readingContrast ? [
+        '<p style="color:#333333">Imported charcoal instruction</p>',
+        '<p style="color:#808080">Imported gray hint</p>',
+        '<p style="color:#1b64da">Imported blue emphasis</p>',
+        '<p><span style="color:white;background-color:#282828">White on a dark highlight</span></p>',
+      ].join('') : '';
+      const starterCode = input.readingContrast && input.includeExplanation
+        ? '# Add two numbers\nprint(2 + 3, flush=True)\nraise ValueError("Check the inputs")'
+        : 'a, b = map(int, input().split())\nprint(a + b)';
       const material = await db.material.create({ data: { lectureId: lecture.id, title: 'Add two numbers', type: 'PROGRAMMING_EXERCISE', position: 1, isVisible: true,
-        programmingExercise: { create: { externalKey: randomUUID(), difficulty: 'EASY', description: '<p>Read two numbers and print their sum.</p>', inputFormat: 'Two integers separated by a space.', outputFormat: 'One integer: their sum.', constraints: 'Each integer is between 0 and 100.', starterCode: 'a, b = map(int, input().split())\nprint(a + b)', solutionCode: 'print(sum(map(int, input().split())))', solutions: { create: { position: 0, title: 'Reference answer', code: 'print(sum(map(int, input().split())))' } }, testCases: { create: { position: 1, input: '2 3', expectedOutput: '5', visibility: 'SAMPLE' } } } },
+        programmingExercise: { create: { externalKey: randomUUID(), difficulty: 'EASY', description: '<p>Read two numbers and print their sum.</p>' + importedText, inputFormat: 'Two integers separated by a space.', outputFormat: 'One integer: their sum.', constraints: 'Each integer is between 0 and 100.', starterCode, solutionCode: 'print(sum(map(int, input().split())))', solutions: { create: { position: 0, title: 'Reference answer', code: 'print(sum(map(int, input().split())))' } }, testCases: { create: { position: 1, input: '2 3', expectedOutput: '5', visibility: 'SAMPLE' } } } },
       } });
+      if (input.readingContrast && input.includeExplanation) {
+        await db.exerciseHint.create({ data: {
+          exerciseMaterialId: material.id, position: 1, content: 'Use the plus operator to add both inputs.',
+        } });
+      }
       let secondProgrammingMaterialId;
       if (input.includeSecondProgramming) {
         const otherLecture = await db.lecture.create({ data: { courseModuleId: module.id, title: 'Another chapter', externalKey: randomUUID(), position: 2, isVisible: true } });
@@ -352,10 +366,42 @@ const server = createServer(async (req, res) => {
       }
       let explanationMaterialId;
       if (input.includeExplanation) {
+        const contrastExamples = input.readingContrast ? [
+          importedText,
+          '<p><a href="#result" style="color:#92bcff">Readable link</a></p>',
+          '<p style="color:#333333"><strong>Inherited emphasis</strong> <span style="background-color:#ffffb0">Charcoal on a light highlight</span></p>',
+          '<p style="color:rgb(230 233 239 / .25);background-color:rgb(255 255 255 / .15)">Translucent text on a translucent fill</p>',
+          '<p style="color:#333333;background-image:linear-gradient(90deg, #fff, #000)">Text over a gradient</p>',
+          '<table><tbody><tr><td style="color:#333333">Text in a table</td></tr></tbody></table>',
+          '<div data-callout="practice">Practice · Add two numbers</div>',
+          '<div data-callout="mission">Mission · Print the result</div>',
+          '<pre data-language="python" data-filename="main.py"><code class="language-python">total = 2 + 3\nprint(total)</code></pre>',
+        ].join('') : '';
         const explanation = await db.material.create({ data: { lectureId: lecture.id, title: 'How addition works', type: 'EXPLANATION', position: 8, isVisible: true,
-          explanationMaterial: { create: { body: '<h2>Addition lesson</h2><p>Add the two inputs and display their sum.</p>' } },
+          explanationMaterial: { create: { body: '<h2>Addition lesson</h2><p id="result">Add the two inputs and display their sum.</p>' + contrastExamples } },
         } });
         explanationMaterialId = explanation.id;
+      }
+      let contrastTestId;
+      if (input.readingContrast && input.includeExplanation) {
+        await db.academyFeatureFlag.upsert({
+          where: { academyId_feature: { academyId: fixture.academy.id, feature: 'EXAMS' } },
+          create: { academyId: fixture.academy.id, feature: 'EXAMS', isEnabled: true },
+          update: { isEnabled: true },
+        });
+        const testLecture = await db.lecture.create({ data: {
+          courseModuleId: module.id, title: 'Addition test', externalKey: randomUUID(), kind: 'TEST',
+          position: 3, isVisible: true, test: { create: { usePreparation: false } },
+          materials: { create: {
+            title: 'What does addition do?', type: 'WRITTEN_RESPONSE', position: 1, isVisible: true,
+            manualMaterial: { create: {
+              description: '<p style="color:#333333">Explain what the plus operator does.</p>',
+              includeInScore: true, files: {},
+              shortAnswer: { version: 1, question: 'What does addition do?', gradingMode: 'EXACT', expectedAnswer: 'Adds two values', pattern: '', explanationEnabled: false, explanation: '' },
+            } },
+          } },
+        } });
+        contrastTestId = testLecture.id;
       }
       const classes = [];
       for (const name of ['Assigned Python class', 'Other Python class']) {
@@ -408,7 +454,7 @@ const server = createServer(async (req, res) => {
         await db.courseModule.update({ where: { id: module.id }, data: { title: 'HTML and CSS' } });
         await db.lecture.update({ where: { id: lecture.id }, data: { title: '1주차 · HTML basics' } });
       }
-      return json(res, { imageMaterialIds, explanationMaterialId, secondProgrammingMaterialId, reviewStudentMembershipId, turtleMaterialId, pdfMaterialId, videoMaterialId, courseId: course.id, lectureId: lecture.id, materialId: material.id, writtenMaterialId: written.id, shortMaterialId: short.id, quizMaterialId: quiz.id, studentMembershipId: student.id, classes });
+      return json(res, { imageMaterialIds, explanationMaterialId, contrastTestId, secondProgrammingMaterialId, reviewStudentMembershipId, turtleMaterialId, pdfMaterialId, videoMaterialId, courseId: course.id, lectureId: lecture.id, materialId: material.id, writtenMaterialId: written.id, shortMaterialId: short.id, quizMaterialId: quiz.id, studentMembershipId: student.id, classes });
     }
     // A ready academy for a person to click through, with password accounts.
     if (aiE2e && path === '/testing/ai-playground' && req.method === 'POST') {

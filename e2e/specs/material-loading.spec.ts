@@ -1,4 +1,4 @@
-import { test, expect, type Page, type APIRequestContext } from '@playwright/test';
+import { test, expect, type Locator, type Page, type APIRequestContext } from '@playwright/test';
 import { mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { routes } from '../../packages/web/src/lib/routes';
@@ -15,6 +15,198 @@ async function enter(page:Page,fixture:Fixture){
   await page.goto(provider+'/os/authorize?'+target.searchParams);
   await expect(page).toHaveURL(/\/(?:academy\/|admin(?:\/|$))/);
 }
+
+async function renderedContrast(locator: Locator, placeholder = false) {
+  return locator.evaluate((element, usePlaceholder) => {
+    const document = element.ownerDocument;
+    const view = document.defaultView!;
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 1;
+    const paint = canvas.getContext('2d', { willReadFrequently: true })!;
+    const surfaces: string[] = [];
+    for (let layer: Element | null = element; layer;) {
+      const layerView: Window = layer.ownerDocument.defaultView!;
+      surfaces.unshift(layerView.getComputedStyle(layer).backgroundColor);
+      layer = layer.parentElement ?? layerView.frameElement;
+    }
+    paint.fillStyle = '#0e1117';
+    paint.fillRect(0, 0, 1, 1);
+    const fill = (color: string) => {
+      paint.fillStyle = color;
+      paint.fillRect(0, 0, 1, 1);
+    };
+    surfaces.forEach(fill);
+    const luminance = () => {
+      const [red, green, blue] = paint.getImageData(0, 0, 1, 1).data;
+      return [red, green, blue].reduce((sum, byte, index) => {
+        const channel = byte / 255;
+        const linear = channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+        return sum + [0.2126, 0.7152, 0.0722][index] * linear;
+      }, 0);
+    };
+    const background = luminance();
+    const foreground = view.getComputedStyle(element, usePlaceholder ? '::placeholder' : null);
+    paint.globalAlpha = Number(foreground.opacity);
+    fill(foreground.color);
+    const text = luminance();
+    return (Math.max(text, background) + 0.05) / (Math.min(text, background) + 0.05);
+  }, placeholder);
+}
+
+test('Dark Learn text reaches readable contrast', async ({ page, browser, request }, testInfo) => {
+  const author = await fixture(request, 'lab_head');
+  const learner = await fixture(request, 'student', author.id);
+  const origin = 'http://127.0.0.1:3309';
+  const teacher = await browser.newPage({ baseURL: origin });
+  try {
+    await enter(teacher, author);
+  } finally {
+    await teacher.close();
+  }
+  const setCookie = (name: string, value: string) => page.context().addCookies([{ name, value, url: origin }]);
+  await setCookie('cove-theme', 'dark');
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await enter(page, learner);
+  await page.route('https://dlab-sso-provider.invalid/storage/v1/object/sign/**', (route) =>
+    route.fulfill({
+      path: resolve('e2e/fixtures/lecture-material.pdf'),
+      contentType: 'application/pdf',
+      headers: { 'Access-Control-Allow-Origin': '*', 'Cross-Origin-Resource-Policy': 'cross-origin' },
+    }),
+  );
+  const seeded = await request.post(`${provider}/fixtures/${author.id}/classroom`, {
+    data: { studentFixtureId: learner.id, emptyWork: true, readingContrast: true, includeExplanation: true, includePdf: true, includeTurtle: true, materialLoading: true },
+  });
+  expect(seeded.ok(), await seeded.text()).toBe(true);
+  const room = await seeded.json();
+  const slug = author.academy.slug;
+  const query = { classId: room.classes[0].id };
+  const screenshot = async (name: string) => {
+    await expect(page.getByText(/Loading the course outline…|코스 목차를 불러오는 중…/).first()).toBeHidden();
+    await page.screenshot({ path: testInfo.outputPath(name), animations: 'disabled' });
+  };
+  const readable = (locator: Locator, placeholder = false) =>
+    expect.poll(() => renderedContrast(locator, placeholder)).toBeGreaterThanOrEqual(4.5);
+
+  await page.goto(routes.academyLearnCourse(slug, room.courseId, query));
+  const search = page.getByRole('searchbox');
+  await search.focus();
+  await readable(search, true);
+  await screenshot('01-course-search.png');
+  await search.fill('addition');
+  await readable(search);
+
+  await page.goto(routes.academyLearnMaterial(slug, room.materialId, 'PROGRAMMING_EXERCISE', query));
+  const pdf = page.getByTestId('pdf-reader');
+  await expect(pdf.getByRole('button', { name: 'Fit page', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(pdf.locator('.react-pdf__Page__canvas').first()).toBeVisible({ timeout: 60_000 });
+  await screenshot('02-pdf-fit-page.png');
+  await page.getByRole('tab', { name: 'Problem statement' }).click();
+  const statement = page.frameLocator('iframe[title="Problem"]');
+  for (const text of ['Imported charcoal instruction', 'Imported gray hint', 'Imported blue emphasis', 'White on a dark highlight']) {
+    await readable(statement.getByText(text, { exact: true }));
+  }
+  await readable(page.locator('.monaco-editor .line-numbers:not(.active-line-number)').first());
+  await readable(page.locator('.monaco-editor .line-numbers.active-line-number').first());
+  const terminal = page.getByTestId('terminal');
+  await readable(terminal.getByText('Run your code to see output here.'));
+  await screenshot('03-coding-statement.png');
+  await page.getByRole('button', { name: 'Hide problem description' }).click();
+  await expect(page.locator('.monaco-editor').first()).toBeVisible();
+  await screenshot('04-editor-expanded.png');
+  await page.getByRole('button', { name: 'Show problem description' }).click();
+  await page.getByTestId('open-hints').click();
+  await page.getByTestId('reveal-hint').click();
+  await readable(page.getByRole('dialog').getByText('Use the plus operator to add both inputs.', { exact: true }));
+  await screenshot('16-revealed-hint.png');
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Run', exact: true }).click({ timeout: 60_000 });
+  await readable(terminal.getByText('5', { exact: true }).first());
+  await readable(terminal.getByText(/ValueError: Check the inputs/).first());
+  await screenshot('17-terminal-error.png');
+
+  await page.goto(routes.academyLearnMaterial(slug, room.writtenMaterialId, 'WRITTEN_RESPONSE', query));
+  const answer = page.getByRole('textbox').first();
+  await readable(answer, true);
+  await screenshot('05-written-response.png');
+  await answer.focus();
+  await readable(answer, true);
+  await answer.fill('My program prints the sum.');
+  await readable(answer);
+  await screenshot('06-written-response-focused.png');
+  await page.goto(routes.academyLearnMaterial(slug, room.shortMaterialId, 'WRITTEN_RESPONSE', query));
+  await readable(answer, true);
+  await screenshot('07-short-answer.png');
+
+  await page.goto(routes.academyLearnMaterial(slug, room.explanationMaterialId, 'EXPLANATION', query));
+  const lesson = page.frameLocator('iframe').first();
+  const charcoal = lesson.getByText('Imported charcoal instruction', { exact: true });
+  for (const text of [
+    'Readable link', 'Inherited emphasis', 'Charcoal on a light highlight',
+    'Translucent text on a translucent fill', 'Text over a gradient', 'Text in a table',
+    'Practice · Add two numbers', 'Mission · Print the result',
+  ]) {
+    await readable(lesson.getByText(text, { exact: true }));
+  }
+  const link = lesson.getByRole('link', { name: 'Readable link' });
+  await expect(link).toHaveCSS('color', 'rgb(146, 188, 255)');
+  await expect(link).toHaveCSS('text-decoration-line', 'underline');
+  await expect(lesson.getByText('Charcoal on a light highlight')).toHaveCSS('color', 'rgb(51, 51, 51)');
+  await expect(lesson.getByText('Text over a gradient')).toHaveCSS('background-color', 'rgb(23, 28, 38)');
+  await readable(lesson.locator('.cove-code-numbers'));
+  await screenshot('08-explanation-callouts.png');
+
+  await setCookie('cove-theme', 'light');
+  await page.reload();
+  await expect(charcoal).toHaveCSS('color', 'rgb(51, 51, 51)');
+  await screenshot('09-explanation-light.png');
+  await setCookie('cove-theme', 'dark');
+  await page.reload();
+  await readable(charcoal);
+
+  await page.goto(routes.academyLearnMaterial(slug, room.quizMaterialId, 'MULTIPLE_CHOICE', query));
+  await page.getByRole('radio').first().check();
+  const submit = page.getByRole('button', { name: 'Submit', exact: true });
+  await readable(submit);
+  await screenshot('10-quiz-selected.png');
+  await page.getByRole('radio').last().check();
+  await submit.click();
+  await readable(page.getByRole('status').filter({ hasText: 'Incorrect · 0 / 100' }).first());
+  await screenshot('13-quiz-feedback.png');
+  await page.getByRole('radio', { name: /\+/ }).first().check();
+  await submit.click();
+  await readable(page.getByTestId('short-answer-explanation').getByText('The plus operator adds two values.', { exact: true }));
+
+  await page.goto(routes.academyLearnMaterial(slug, room.turtleMaterialId, 'TURTLE_EXERCISE', query));
+  await expect(page.getByText('Draw a red square', { exact: true }).first()).toBeVisible();
+  await expect(page.locator('.monaco-editor').first()).toBeVisible();
+  await screenshot('11-turtle.png');
+
+  await page.goto(routes.academyLearnMaterial(slug, room.videoMaterialId, 'VIDEO_LESSON', query), { waitUntil: 'domcontentloaded' });
+  const videoControls = page.getByRole('group', { name: 'Video controls' });
+  await expect(videoControls.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
+  await readable(videoControls.getByRole('button', { name: 'Playback speed' }));
+  await screenshot('14-video-controls.png');
+
+  await setCookie('i18next', 'ko');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(routes.academyLearnMaterial(slug, room.writtenMaterialId, 'WRITTEN_RESPONSE', query));
+  await page.getByRole('button', { name: '코스 목차 닫기' }).click();
+  await expect(answer).toHaveAttribute('placeholder', /[가-힣]/);
+  await readable(answer, true);
+  await answer.scrollIntoViewIfNeeded();
+  await screenshot('12-korean-mobile-answer.png');
+
+  await setCookie('i18next', 'en');
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.goto(routes.academyLearnTest(slug, room.contrastTestId, query));
+  await page.getByRole('checkbox').check();
+  await page.getByRole('button', { name: 'Start test' }).click();
+  const examAnswer = page.getByPlaceholder('Please fill in the answer.');
+  await readable(examAnswer, true);
+  await readable(page.frameLocator('iframe').first().getByText('Explain what the plus operator does.'));
+  await screenshot('15-exam-short-answer.png');
+});
 
 test('PDF lessons open in Fit page', async ({ page, browser, request }) => {
   const author = await fixture(request, 'lab_head');

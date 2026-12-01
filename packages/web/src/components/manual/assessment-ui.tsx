@@ -46,7 +46,7 @@ export function WrittenAnswerCard({ question, hint, answer, disabled, readOnly, 
     {/* Seen once, as the placeholder (QA S-05); kept for screen readers, which still need it after the student starts typing. */}
     {hint ? <p id={`${id}-hint`} className="sr-only">{hint}</p> : null}
     <textarea {...anchorProps('answer:response')} id={id} readOnly={readOnly} aria-label={answerLabel ?? t('your_answer')} aria-describedby={hint ? `${id}-hint` : undefined}
-      className="min-h-44 w-full resize-y rounded-md border border-border bg-canvas p-4 text-base leading-7 outline-none transition-shadow placeholder:text-sub/60 focus:border-brand focus:ring-2 focus:ring-brand/15 disabled:opacity-60 sm:min-h-48"
+      className="min-h-44 w-full resize-y rounded-md border border-border bg-canvas p-4 text-base leading-7 outline-none transition-shadow placeholder:text-sub focus:border-brand focus:ring-2 focus:ring-brand/15 disabled:opacity-60 sm:min-h-48"
       placeholder={hint || t('ui.answer_placeholder')} maxLength={10000} disabled={disabled} value={answer} onChange={e => onChange(e.target.value)} />
     <p className="mt-2 text-right text-xs tabular-nums text-sub">{t('ui.characters', { count: answer.length, maximum: 10000 })}</p>
   </div>;
@@ -71,7 +71,7 @@ export function ReviewGradingPanel({ score, maximum, completed, feedback, busy, 
     </label>
     <label className="grid gap-2 text-sm font-semibold">{t('feedback')}
       <textarea aria-label={t('feedback')} placeholder={t('ui.feedback_placeholder')} disabled={busy} maxLength={10000}
-        className="min-h-36 w-full resize-y rounded-xl border border-border bg-canvas/50 p-3 text-sm font-normal leading-6 outline-none focus:border-brand focus:ring-2 focus:ring-brand/15"
+        className="min-h-36 w-full resize-y rounded-xl border border-border bg-canvas/50 p-3 text-sm font-normal leading-6 outline-none placeholder:text-sub focus:border-brand focus:ring-2 focus:ring-brand/15"
         value={feedback} onChange={e => onFeedback(e.target.value)} />
     </label>
     <div className="grid gap-2 border-t border-border pt-4">

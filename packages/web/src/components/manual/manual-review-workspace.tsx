@@ -267,7 +267,7 @@ export function ManualReviewWorkspace({
       <div className="flex flex-wrap items-center gap-4 border-b border-border bg-card px-4 py-3 sm:px-8">
         <AssessmentDrawer title={mt('ui.learners')} open={rosterOpen} onOpenChange={setRosterOpen} trigger={<button type="button" className={assessmentAction}><Users aria-hidden className="size-4 text-brand" />{learner?.learnerName || mt('ui.learners')}<span className="rounded bg-brand-soft px-2 py-0.5 text-xs text-brand">{query.data.length}</span></button>}>
           <div>
-          <label className="relative mb-3 block"><Search aria-hidden className="absolute left-3 top-3 size-4 text-sub" /><input aria-label={mt('ui.search_learners')} placeholder={mt('ui.search_learners')} value={search} onChange={e => setSearch(e.target.value)} className="min-h-10 w-full rounded-lg border border-border bg-canvas py-2 pr-3 pl-9 text-sm outline-none focus:border-brand focus:ring-2 focus:ring-brand/15" /></label>
+          <label className="relative mb-3 block"><Search aria-hidden className="absolute left-3 top-3 size-4 text-sub" /><input aria-label={mt('ui.search_learners')} placeholder={mt('ui.search_learners')} value={search} onChange={e => setSearch(e.target.value)} className="min-h-10 w-full rounded-lg border border-border bg-canvas py-2 pr-3 pl-9 text-sm outline-none placeholder:text-sub focus:border-brand focus:ring-2 focus:ring-brand/15" /></label>
           <ul className="grid gap-2">
             {query.data.filter(s => s.learnerName.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase())).map((s) => (
               <li key={s.userId}>
@@ -393,7 +393,7 @@ export function ManualReviewWorkspace({
                   </div>
                   <div className="my-3 flex gap-4">
                     <button
-                      className="rounded bg-brand px-4 py-2 text-white"
+                      className="rounded bg-brand px-4 py-2 text-on-brand"
                       disabled={
                         busy ||
                         Boolean(

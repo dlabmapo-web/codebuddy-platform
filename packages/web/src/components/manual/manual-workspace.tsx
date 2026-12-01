@@ -831,7 +831,7 @@ export function ManualWorkspace({
                     }}
                   >
                     <input
-                      className="w-full border-t border-white/15 bg-transparent px-3 py-2.5 text-xs outline-none placeholder:text-white/40 focus:ring-2 focus:ring-inset focus:ring-brand disabled:cursor-not-allowed disabled:opacity-40"
+                      className="w-full border-t border-white/15 bg-transparent px-3 py-2.5 text-xs outline-none placeholder:text-white/65 focus:ring-2 focus:ring-inset focus:ring-brand disabled:cursor-not-allowed disabled:opacity-40"
                       aria-label={mt("terminal_input")}
                       placeholder={mt("terminal_input")}
                       value={input}

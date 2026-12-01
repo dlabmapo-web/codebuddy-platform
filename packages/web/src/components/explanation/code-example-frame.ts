@@ -107,7 +107,7 @@ export const codeExampleFrameStyles = `
 .cove-code-header{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px;padding:7px 16px;border-bottom:1px solid #3b3d41;background:#2a2a2a;font:12px ui-monospace,Menlo,Consolas,monospace;color:#cbd5e1}
 .cove-code-copy{display:inline-flex;align-items:center;gap:7px;flex-shrink:0;border:0;border-radius:5px;padding:5px 7px;background:transparent;color:#a8b2c1;font:11px system-ui,sans-serif;cursor:pointer;max-width:65%}
 .cove-code-copy:hover{background:#3b3d41;color:white}.cove-code-copy:focus-visible{outline:2px solid #5b93f5;outline-offset:2px}
-.cove-code-body{display:flex;min-width:0}.cove-code-numbers{flex-shrink:0;min-width:3.5em;white-space:pre;padding:16px 12px;border-right:1px solid #ffffff0d;color:#707987;text-align:right;font:14px/1.75 ui-monospace,Menlo,Consolas,monospace;user-select:none}
+.cove-code-body{display:flex;min-width:0}.cove-code-numbers{flex-shrink:0;min-width:3.5em;white-space:pre;padding:16px 12px;border-right:1px solid #ffffff0d;color:#9AA5B1;text-align:right;font:14px/1.75 ui-monospace,Menlo,Consolas,monospace;user-select:none}
 .cove-code-example .cove-code-source{flex:1;min-width:0;overflow-x:auto;margin:0;border-radius:0;background:transparent;color:inherit;padding:16px;white-space:pre;tab-size:4;font:14px/1.75 ui-monospace,Menlo,Consolas,monospace}
 .cove-code-source code{background:transparent;padding:0;color:inherit;font:inherit;white-space:pre}
 `;

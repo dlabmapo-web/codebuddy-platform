@@ -459,8 +459,8 @@ export function RichEditor({ value, onChange, onImageUpload, onImageUploadStateC
       </div>
 
       <style>{`
-        .tiptap [data-callout="practice"] { background: var(--lesson-practice); color: white; }
-        .tiptap [data-callout="mission"] { background: var(--lesson-mission); color: white; }
+        .tiptap [data-callout="practice"] { background: var(--lesson-practice); color: var(--on-lesson-callout); }
+        .tiptap [data-callout="mission"] { background: var(--lesson-mission); color: var(--on-lesson-callout); }
         .tiptap [data-callout="note"] { background: var(--canvas); color: var(--ink); }
         .tiptap [data-callout="warning"] { background: color-mix(in srgb, var(--warning) 14%, transparent); color: var(--ink); }
         /* ── editor typography ─────────────────────────── */
@@ -471,12 +471,12 @@ export function RichEditor({ value, onChange, onImageUpload, onImageUploadStateC
         .tiptap ul { padding-left: 1.4em; list-style-type: disc; }
         .tiptap ol { padding-left: 1.4em; list-style-type: decimal; }
         .tiptap li { margin: 0.2em 0; }
-        .tiptap blockquote { border-left: 3px solid #E5E8EC; padding-left: 12px; color: #5A6270; margin: 0.6em 0; }
-        .tiptap code { background: #F3F4F6; padding: 1px 5px; border-radius: 4px; font-family: monospace; font-size: 0.9em; }
+        .tiptap blockquote { border-left: 3px solid var(--border); padding-left: 12px; color: var(--sub); margin: 0.6em 0; }
+        .tiptap code { background: var(--surface); padding: 1px 5px; border-radius: 4px; font-family: monospace; font-size: 0.9em; }
         .tiptap pre { background: #1E1E1E; color: #D4D4D4; padding: 12px 16px; border-radius: 8px; overflow-x: auto; }
         .tiptap pre code { background: none; color: inherit; }
         .tiptap hr { border: none; border-top: 1px solid #E5E8EC; margin: 1em 0; }
-        .tiptap p.is-editor-empty:first-child::before { content: attr(data-placeholder); color: #BCC0C7; pointer-events: none; float: left; height: 0; }
+        .tiptap p.is-editor-empty:first-child::before { content: attr(data-placeholder); color: var(--sub); pointer-events: none; float: left; height: 0; }
 
         /* ── table ─────────────────────────────────────── */
         .tiptap table { border-collapse: collapse; width: 100%; margin: 0.8em 0; table-layout: fixed; }

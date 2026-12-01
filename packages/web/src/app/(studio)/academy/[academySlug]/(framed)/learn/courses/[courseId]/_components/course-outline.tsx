@@ -120,7 +120,7 @@ export function CourseOutline({
         <label className="relative w-full sm:w-72">
           <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-sub/60" />
           <Input
-            className="pl-9 pr-9"
+            className="pl-9 pr-9 placeholder:text-sub"
             onChange={(event) => outline.setQuery(event.target.value)}
             placeholder={outline.course.language === 'WEB' ? commonT('state.search_placeholder') : t('outline.search_placeholder')}
             type="search"

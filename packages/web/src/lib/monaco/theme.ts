@@ -40,7 +40,7 @@ export function registerPaircodeTheme(monaco: Monaco) {
       'editor.background': '#1E1E1E',
       'editor.foreground': '#D4D4D4',
       'editor.lineHighlightBackground': '#2A2D2E',
-      'editorLineNumber.foreground': '#5A5A5A',
+      'editorLineNumber.foreground': '#A0A0A0',
       'editorLineNumber.activeForeground': '#C6C6C6',
       'editor.selectionBackground': '#264F78',
       'editor.inactiveSelectionBackground': '#3A3D41',

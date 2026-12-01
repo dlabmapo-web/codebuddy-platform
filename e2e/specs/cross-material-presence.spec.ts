@@ -73,6 +73,7 @@ test('Split View keeps tutor selection and maps pointers after collapsing the de
   const learnerContext = await browser.newContext({ baseURL: studio, viewport: { width: 1440, height: 1000 } });
   const secondContext = await browser.newContext({ baseURL: studio });
   const english = { name: 'i18next', value: 'en', url: studio };
+  const dark = { name: 'cove-theme', value: 'dark', url: studio };
   let observationStarts = 0;
   let observationStops = 0;
   page.on('websocket', (socket) => {
@@ -84,7 +85,7 @@ test('Split View keeps tutor selection and maps pointers after collapsing the de
   });
   try {
     await page.context().addCookies([english]);
-    await learnerContext.addCookies([english]);
+    await learnerContext.addCookies([english, dark]);
     const servePdf = (route: Route) => route.fulfill({
       path: resolve('e2e/fixtures/lecture-material.pdf'),
       contentType: 'application/pdf',
@@ -102,7 +103,7 @@ test('Split View keeps tutor selection and maps pointers after collapsing the de
     await enter(await secondContext.newPage(), secondStudent);
     const seeded = await request.post(`${provider}/fixtures/${manager.id}/classroom`, { data: {
       studentFixtureId: student.id, teacherFixtureId: manager.id, reviewStudentFixtureId: secondStudent.id,
-      includeSecondProgramming: true, includePdf: true, pdfPageCount: 2, materialLoading: true,
+      includeSecondProgramming: true, includePdf: true, pdfPageCount: 2, materialLoading: true, readingContrast: true,
     } });
     expect(seeded.ok(), await seeded.text()).toBe(true);
     const room = await seeded.json();
@@ -182,7 +183,7 @@ test('Split View keeps tutor selection and maps pointers after collapsing the de
 
     await restore.press('Enter');
     await page.getByRole('tab', { name: /problem|instructions/i }).click();
-    await learner.getByTestId('problem-statement').getByText('Problem', { exact: true }).hover();
+    await learner.frameLocator('iframe[title="Problem"]').getByText('Imported charcoal instruction').hover();
     const statementArrow = page.locator('[data-testid="peer-pointer"][data-peer-surface="statement"]');
     await expect(statementArrow).toBeVisible();
     await page.getByRole('button', { name: 'Hide problem description' }).press('Enter');

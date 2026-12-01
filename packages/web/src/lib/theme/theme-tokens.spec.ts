@@ -95,6 +95,8 @@ const fillPairs: ReadonlyArray<readonly [string, string]> = [
   ['--on-success', '--success'],
   ['--on-danger', '--danger'],
   ['--on-warning', '--warning'],
+  ['--on-lesson-callout', '--lesson-practice'],
+  ['--on-lesson-callout', '--lesson-mission'],
   ['--canvas', '--ink'],
 ];
 

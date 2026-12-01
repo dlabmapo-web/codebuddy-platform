@@ -49,7 +49,7 @@ export function StaffTutoringDrawer(props: Props) {
         <ChoiceSelector label={t('tutoring_filter')} selectedId={filter}
           list={(['all', 'online', 'submitted', 'not-submitted'] as const).map((id) => ({ id, name: t(`tutoring_filters.${id}`) }))}
           onSelect={(item) => setFilter(item.id)} />
-        <label className="flex items-center gap-2 rounded-lg border border-border bg-canvas px-3"><Search aria-hidden className="size-5 text-sub" /><input aria-label={t('tutoring_search')} placeholder={t('tutoring_search')} value={search} onChange={(event) => setSearch(event.target.value)} className="h-11 min-w-0 flex-1 bg-transparent text-sm outline-none" /></label>
+        <label className="flex items-center gap-2 rounded-lg border border-border bg-canvas px-3"><Search aria-hidden className="size-5 text-sub" /><input aria-label={t('tutoring_search')} placeholder={t('tutoring_search')} value={search} onChange={(event) => setSearch(event.target.value)} className="h-11 min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-sub" /></label>
       </div>
       {failed ? <p role="alert" className="px-5 py-3 text-sm text-danger">{t('tutoring_switch_failed')}</p> : null}
       <div className="min-h-0 flex-1 overflow-y-auto">

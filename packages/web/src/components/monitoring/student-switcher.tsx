@@ -203,7 +203,7 @@ function Participants({
           autoFocus
           aria-label={t("roster.search_placeholder")}
           placeholder={t("roster.search_placeholder")}
-          className="min-w-0 flex-1 bg-transparent text-sm outline-none"
+          className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-sub"
           value={search}
           onChange={(event) => setSearch(event.target.value)}
         />

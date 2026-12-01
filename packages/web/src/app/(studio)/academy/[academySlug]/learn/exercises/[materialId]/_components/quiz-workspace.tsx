@@ -196,7 +196,7 @@ export function QuizWorkspace({
           ) : (
             <button
               type="button"
-              className="rounded-lg bg-brand px-5 py-2 text-white disabled:opacity-50"
+              className="rounded-lg bg-brand px-5 py-2 text-on-brand disabled:opacity-50"
               disabled={
                 submission.submitting ||
                 !choices.some((choice) => choice.id === draft.code)

@@ -2,7 +2,7 @@ import { ArgumentsHost, Body, Catch, Controller, ExceptionFilter, Logger, Option
 import type { Request, Response } from 'express';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
-import { dlabCampusSchema, dlabExternalId, dlabUserSchema, dlabDirectoryCampusResultSchema, dlabDirectoryUserResultSchema } from '@cove/shared';
+import { dlabCampusSchema, dlabExternalId, dlabInboundUserSchema, dlabDirectoryCampusResultSchema, dlabDirectoryUserResultSchema } from '@cove/shared';
 import { ConfigService } from '@nestjs/config';
 import { isTrustedBffRequest, bearerToken } from '../../orpc/context.js';
 import type { ApiEnvironment } from '../../config/env.schema.js';
@@ -96,7 +96,7 @@ export class DlabInboundController {
   @Put('users/:id')
   async user(@Req() req: Request, @Param('id') id: string, @Body() body: unknown) {
     this.authorize(req);
-    const input = dlabUserSchema.safeParse(body);
+    const input = dlabInboundUserSchema.safeParse(body);
     if (!dlabExternalId.safeParse(id).success || !input.success) throw new DlabError('invalid_user');
     if (!this.directory) throw new DlabError('directory_sync_unavailable', 503);
     return dlabDirectoryUserResultSchema.parse(await this.directory.syncUser(id, input.data, uniqueHeader(req, 'x-request-id')!));

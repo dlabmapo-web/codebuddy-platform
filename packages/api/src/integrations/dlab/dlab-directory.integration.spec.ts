@@ -1,4 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { Controller, Module } from "@nestjs/common";
+import { NestFactory } from "@nestjs/core";
 import { writeFileSync } from "node:fs";
 import { PlatformLifecycleService } from "../../platform/platform-lifecycle.service.js";
 import { PeopleRosterService } from "../../manage/people-roster.service.js";
@@ -16,6 +18,7 @@ import { dlabAcademyRoles, type DlabUser } from "@cove/shared";
 import { PrismaClient } from "../../generated/prisma/client.js";
 import type { PrismaService } from "../../database/prisma.service.js";
 import { DlabError } from "./dlab-error.js";
+import { DlabInboundController } from "./dlab.controller.js";
 import { DlabStateService } from "./dlab-state.service.js";
 import { DlabSourceService } from "./dlab-source.service.js";
 import { DlabReconcilerService } from "./dlab-reconciler.service.js";
@@ -39,6 +42,7 @@ const database =
   process.env.COVE_INTEGRATION_DATABASE_URL ??
   process.env.COVE_DLAB_TEST_DATABASE_URL;
 const redisUrl = process.env.COVE_DLAB_TEST_REDIS_URL;
+const inboundKey = "disposable-inbound-fixture";
 describe.skipIf(!database || !redisUrl)(
   "pre-login directory projection (disposable PostgreSQL/Redis)",
   { timeout: 20_000 },
@@ -70,6 +74,7 @@ describe.skipIf(!database || !redisUrl)(
         DLAB_OS_BASE_URL: "http://127.0.0.1:4199/v1",
         DLAB_REDIRECT_URI: "http://127.0.0.1:3309/sso/callback",
         DLAB_CLIENT_SECRET: "disposable-directory-fixture",
+        DLAB_INBOUND_SERVER_KEY: inboundKey,
         DLAB_DIRECTORY_SYNC_ENABLED: true,
         DLAB_SSO_ENABLED: true,
         DLAB_AUTO_PROVISION_CAMPUSES: true,
@@ -1113,6 +1118,239 @@ describe.skipIf(!database || !redisUrl)(
       return { ...f, prisma, academyId, externalUserId, userId, membership, payload, policy, oldSession,
         managerId, classIds, enrollments, liveEnrollments, remove, signIn };
     }
+
+    async function inboundServer(f: Pick<Awaited<ReturnType<typeof fixture>>, "config" | "source" | "directory">) {
+      @Controller("integrations/dlab/v1")
+      class InboundFixtureController extends DlabInboundController {
+        constructor() {
+          super(f.config as never, f.source, f.directory);
+        }
+      }
+      @Module({ controllers: [InboundFixtureController] })
+      class InboundFixtureModule {}
+      const app = await NestFactory.create(InboundFixtureModule, { logger: false });
+      await app.listen(0, "127.0.0.1");
+      const baseUrl = await app.getUrl();
+      return {
+        close: () => app.close(),
+        put: (id: string, body: unknown, key = inboundKey, requestId = randomUUID()) =>
+          fetch(`${baseUrl}/integrations/dlab/v1/users/${id}`, {
+            method: "PUT",
+            headers: { authorization: `Bearer ${key}`, "content-type": "application/json", "x-request-id": requestId },
+            body: JSON.stringify(body),
+          }),
+      };
+    }
+
+    it("acknowledges ordinary and repeated PUTs and restores once before sign-in", async () => {
+      const f = await restorationFixture(1);
+      const duplicateId = randomUUID();
+      const duplicate = await f.directory.syncUser(duplicateId, f.payload, randomUUID());
+      await f.remove([f.membership.id, duplicate.membership_ids[0]!]);
+      const endpoint = await inboundServer(f);
+      const input = { ...f.payload, restore_request_id: randomUUID() };
+      const membershipWhere = { id: f.membership.id };
+      const readUser = () => db.user.findUniqueOrThrow({ where: { id: f.userId } });
+      const auditWhere = { targetId: f.membership.id, action: "academy.membership.restored" };
+      try {
+        expect((await endpoint.put(f.externalUserId, input, "wrong-key")).status).toBe(401);
+        expect((await endpoint.put(f.externalUserId, { ...input, restore_request_id: "bad-id" })).status).toBe(400);
+
+        const ordinaryStart = queries.length;
+        const ordinary = await endpoint.put(f.externalUserId, f.payload);
+        expect(ordinary.status).toBe(200);
+        expect(await ordinary.json()).toMatchObject({ outcome: "applied_restricted" });
+        expect(queries.slice(ordinaryStart).some((query) => query.includes("dlab_student_restore_receipts"))).toBe(false);
+        expect(await readUser()).toMatchObject({ status: "DELETED" });
+        expect(await db.academyMembership.findUnique({ where: membershipWhere })).toMatchObject({ status: "LEFT" });
+
+        const firstStart = queries.length;
+        const first = await endpoint.put(f.externalUserId, input);
+        const firstStatements = queries.slice(firstStart);
+        expect(first.status).toBe(200);
+        expect(await first.json()).toMatchObject({
+          id: f.userId, membership_ids: [f.membership.id], outcome: "applied",
+          restoration: { restore_request_id: input.restore_request_id, outcome: "restored", account_status: "ACTIVE", membership_status: "ACTIVE" },
+        });
+        expect(firstStatements.filter((query) => query.includes("dlab_student_restore_receipts"))).toHaveLength(3);
+        expect(firstStatements).toHaveLength(24);
+        expect(firstStatements.some((query) => query.includes("dlab_student_saved_enrollments"))).toBe(false);
+        expect(await readUser()).toMatchObject({ status: "ACTIVE", authUserId: f.userId, lastSignInAt: null });
+        await expect(f.policy.eligible(f.userId)).resolves.toMatchObject({ academy: { id: f.academyId } });
+        const roster = new PeopleRosterService(f.prisma, {
+          requireMemberReader: async () => ({ academyId: f.academyId, canManageMembers: true }),
+        } as never, {} as never);
+        const students = await roster.listStudents({} as never, listStudentRosterInputSchema.parse({ academyId: f.academyId }));
+        expect(students.rows.map((student) => student.userId)).toEqual([f.userId]);
+        await expect(f.policy.assertSession(f.oldSession)).rejects.toThrow();
+        expect(await f.liveEnrollments()).toEqual([]);
+        expect(await db.user.findUnique({ where: { id: duplicate.id } })).toMatchObject({ status: "DELETED" });
+        expect(await db.auditLog.count({ where: auditWhere })).toBe(1);
+
+        const conflict = await endpoint.put(duplicateId, input);
+        expect(conflict.status).toBe(409);
+        expect(await conflict.json()).toMatchObject({ message: "restore_request_conflict" });
+        const otherCampus = await endpoint.put(f.externalUserId, { ...input, external_campus_id: randomUUID() });
+        expect(otherCampus.status).toBe(409);
+
+        const updated = { ...f.payload, name: "Current HQ profile", updated_at: "2026-11-14T01:00:00Z" };
+        expect((await endpoint.put(f.externalUserId, updated)).status).toBe(200);
+        await f.remove();
+        const identityWhere = { externalUserId: f.externalUserId };
+        const before = await db.dlabIdentity.findUniqueOrThrow({ where: identityWhere });
+        const replayStart = queries.length;
+        const deliveryId = randomUUID();
+        const replay = await endpoint.put(f.externalUserId, input, inboundKey, deliveryId);
+        const replayStatements = queries.slice(replayStart);
+        expect(replay.status).toBe(200);
+        expect(await replay.json()).toEqual({
+          ok: true, id: f.userId, request_id: deliveryId, provisioning_status: "READY",
+          membership_ids: [f.membership.id], outcome: "unchanged",
+          restoration: { restore_request_id: input.restore_request_id, outcome: "already_processed" },
+        });
+        expect(replayStatements).toHaveLength(1);
+        expect(replayStatements[0]).toContain("dlab_student_restore_receipts");
+        expect(await db.dlabIdentity.findUniqueOrThrow({ where: identityWhere })).toEqual(before);
+        expect(await readUser()).toMatchObject({ status: "DELETED", displayName: updated.name });
+        expect(await db.academyMembership.findUnique({ where: membershipWhere })).toMatchObject({ status: "LEFT" });
+        expect(await db.auditLog.count({ where: auditWhere })).toBe(1);
+        expect(await db.dlabStudentRestoreReceipt.count({ where: { userId: f.userId } })).toBe(1);
+        expect((await endpoint.put(f.externalUserId, { ...updated, restore_request_id: randomUUID() })).status).toBe(200);
+        expect(await readUser()).toMatchObject({ status: "ACTIVE" });
+      } finally {
+        await endpoint.close();
+      }
+    });
+
+    it("restores Active + Left and keeps class recovery available for fresh SSO", async () => {
+      const f = await restorationFixture(1);
+      await f.remove();
+      await db.user.update({ where: { id: f.userId }, data: { status: "ACTIVE" } });
+      const endpoint = await inboundServer(f);
+      try {
+        const ordinary = await endpoint.put(f.externalUserId, f.payload);
+        expect(ordinary.status).toBe(200);
+        expect(await ordinary.json()).toMatchObject({ outcome: "applied_restricted" });
+      } finally {
+        await endpoint.close();
+      }
+      const member = () => db.academyMembership.findUnique({ where: { id: f.membership.id } });
+      expect(await member()).toMatchObject({ status: "LEFT" });
+      f.provider.clear();
+      f.auth.createDlabUser.mockClear();
+      const restored = await f.directory.syncUser(f.externalUserId, { ...f.payload, restore_request_id: randomUUID() }, randomUUID());
+      expect(restored.restoration).toMatchObject({ outcome: "restored" });
+      expect(await member()).toMatchObject({ status: "ACTIVE" });
+      expect(await f.liveEnrollments()).toEqual([]);
+      expect(f.auth.createDlabUser).not.toHaveBeenCalled();
+      expect(f.auth.dlabTokenHash).not.toHaveBeenCalled();
+      await f.signIn();
+      expect(f.provider.has(f.userId)).toBe(true);
+      expect(await f.liveEnrollments()).toEqual(f.enrollments);
+    });
+
+    it("consumes an already-active UUID and serializes competing claims for the same UUID", async () => {
+      const f = await restorationFixture(0);
+      const otherId = randomUUID();
+      const other = await f.directory.syncUser(otherId, f.payload, randomUUID());
+      const input = { ...f.payload, restore_request_id: randomUUID() };
+      const results = await Promise.allSettled([
+        f.directory.syncUser(f.externalUserId, input, randomUUID()),
+        f.directory.syncUser(otherId, input, randomUUID()),
+      ]);
+      const winner = results.find((result) => result.status === "fulfilled");
+      expect(winner?.value.restoration).toMatchObject({ outcome: "already_active" });
+      expect(results.find((result) => result.status === "rejected")?.reason).toMatchObject({ reason: "restore_request_conflict" });
+      const claimedByFixture = winner?.value.id === f.userId;
+      await f.remove(claimedByFixture ? [f.membership.id] : other.membership_ids);
+      const replay = await f.directory.syncUser(claimedByFixture ? f.externalUserId : otherId, input, randomUUID());
+      expect(replay.restoration).toMatchObject({ outcome: "already_processed" });
+      expect(await db.user.findUnique({ where: { id: replay.id } })).toMatchObject({ status: "DELETED" });
+      expect(await db.auditLog.count({ where: { targetId: replay.membership_ids[0], action: "academy.membership.restored" } })).toBe(0);
+
+      const retryTarget = claimedByFixture ? f.externalUserId : otherId;
+      const fresh = { ...input, restore_request_id: randomUUID() };
+      const deliveries = await Promise.allSettled([1, 2].map(() =>
+        f.directory.syncUser(retryTarget, fresh, randomUUID()),
+      ));
+      const successful = deliveries.filter((delivery) => delivery.status === "fulfilled");
+      expect(successful.map((delivery) => delivery.value.restoration?.outcome).filter((outcome) => outcome === "restored")).toHaveLength(1);
+      for (const delivery of deliveries) {
+        if (delivery.status === "rejected") expect(delivery.reason).toMatchObject({ reason: "provisioning_busy" });
+      }
+      await expect(f.directory.syncUser(retryTarget, fresh, randomUUID())).resolves.toMatchObject({
+        restoration: { outcome: "already_processed" },
+      });
+      expect(await db.auditLog.count({ where: { targetId: replay.membership_ids[0], action: "academy.membership.restored" } })).toBe(1);
+    });
+
+    it("leaves a failed restore unconsumed and rolls back restored access", async () => {
+      const f = await restorationFixture(0);
+      await f.remove();
+      const failingDb = db.$extends({ query: { dlabStudentRestoreReceipt: {
+        async create() { throw new Error("receipt write failed"); },
+      } } });
+      const failing = new DlabDirectoryService(f.config as never, failingDb as unknown as PrismaService,
+        f.state, f.source, f.auth as never, f.reconciler);
+      const input = { ...f.payload, restore_request_id: randomUUID(), name: "New profile", updated_at: "2026-11-14T01:00:00Z" };
+      await expect(failing.syncUser(f.externalUserId, input, randomUUID())).rejects.toThrow("receipt write failed");
+      expect(await db.user.findUnique({ where: { id: f.userId } })).toMatchObject({ status: "DELETED", displayName: f.payload.name });
+      expect(await db.academyMembership.findUnique({ where: { id: f.membership.id } })).toMatchObject({ status: "LEFT" });
+      expect(await db.auditLog.count({ where: { targetId: f.membership.id, action: "academy.membership.restored" } })).toBe(0);
+      expect(await db.dlabStudentRestoreReceipt.findUnique({ where: { restoreRequestId: input.restore_request_id } })).toBeNull();
+      await expect(f.directory.syncUser(f.externalUserId, input, randomUUID())).resolves.toMatchObject({ restoration: { outcome: "restored" } });
+    });
+
+    it("accepts legacy deletion evidence and preserves an independent Cove suspension", async () => {
+      const f = await restorationFixture(0);
+      const suspended = await restorationFixture(0);
+      const ambiguous = await restorationFixture(0);
+      await db.academyMembership.update({ where: { id: suspended.membership.id }, data: { status: "SUSPENDED" } });
+      await suspended.remove();
+      await f.remove();
+      await ambiguous.remove();
+      // Simulate legacy receipts with a proven transaction timestamp. The
+      // normal Prisma-created receipt uses a separate application timestamp.
+      await db.$executeRaw`
+        UPDATE people_bulk_operations p SET created_at = r.deleted_at
+        FROM dlab_student_removals r WHERE p.id = r.deletion_operation_id
+          AND r.user_id = ANY(${[f.userId, suspended.userId]}::uuid[])
+      `;
+      await db.dlabStudentRemoval.deleteMany({ where: { userId: { in: [f.userId, suspended.userId, ambiguous.userId] } } });
+      const attempt = (student: typeof f) => student.directory.syncUser(student.externalUserId,
+        { ...student.payload, restore_request_id: randomUUID() }, randomUUID());
+      await expect(attempt(suspended)).rejects.toMatchObject({ reason: "student_restore_restricted" });
+      await expect(attempt(ambiguous)).rejects.toMatchObject({ reason: "student_restore_restricted" });
+      await expect(attempt(f)).resolves.toMatchObject({ restoration: { outcome: "restored" } });
+    });
+
+    it("recovers a source-suspended membership only with a fresh active OS update", async () => {
+      const f = await restorationFixture(0);
+      const inactive = { ...f.payload, account_status: "inactive" as const, updated_at: "2026-11-14T01:00:00Z" };
+      await f.directory.syncUser(f.externalUserId, inactive, randomUUID());
+      expect(await db.academyMembership.findUnique({ where: { id: f.membership.id } })).toMatchObject({ status: "SUSPENDED" });
+      const input = { ...f.payload, updated_at: "2026-11-15T01:00:00Z", restore_request_id: randomUUID() };
+      await expect(f.directory.syncUser(f.externalUserId, input, randomUUID())).resolves.toMatchObject({
+        restoration: { outcome: "restored", membership_status: "ACTIVE" },
+      });
+      await expect(f.policy.eligible(f.userId)).resolves.toMatchObject({ academy: { id: f.academyId } });
+    });
+
+    it("rejects stale, inactive and mismatched first restore requests", async () => {
+      const f = await restorationFixture(0);
+      await f.remove();
+      const other = await fixture();
+      const input = { ...f.payload, restore_request_id: randomUUID() };
+      const send = (body: typeof input) => f.directory.syncUser(f.externalUserId, body, randomUUID());
+      await expect(send({ ...input, updated_at: "2026-11-12T01:00:00Z" })).rejects.toMatchObject({ reason: "stale_source_version" });
+      await expect(send({ ...input, account_status: "inactive" })).rejects.toMatchObject({ reason: "student_restore_ineligible" });
+      const campus = other.campusIds[0]!;
+      await expect(send({ ...input, external_campus_id: campus, external_campus_ids: [campus] })).rejects.toMatchObject({ reason: "student_restore_target_mismatch" });
+      expect(await db.user.findUnique({ where: { id: f.userId } })).toMatchObject({ status: "DELETED" });
+      await db.user.update({ where: { id: f.userId }, data: { status: "SUSPENDED" } });
+      await expect(send(input)).rejects.toMatchObject({ reason: "student_restore_restricted" });
+      expect(await db.dlabStudentRestoreReceipt.findUnique({ where: { restoreRequestId: input.restore_request_id } })).toBeNull();
+    });
 
     it("restores the same roster and learning data only through fresh SSO", async () => {
       const f = await restorationFixture(2);

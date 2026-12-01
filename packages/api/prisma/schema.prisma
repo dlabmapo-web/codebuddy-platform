@@ -3808,6 +3808,19 @@ model DlabStudentRemoval {
   @@map("dlab_student_removals")
 }
 
+/// Acknowledgements remain replayable after a subsequent removal or purge.
+model DlabStudentRestoreReceipt {
+  restoreRequestId String   @id @map("restore_request_id") @db.Uuid
+  externalUserId   String   @map("external_user_id") @db.VarChar(64)
+  externalCampusId String   @map("external_campus_id") @db.VarChar(64)
+  userId           String   @map("user_id") @db.Uuid
+  membershipId     String   @map("membership_id") @db.Uuid
+  outcome          String
+  completedAt      DateTime @default(now()) @map("completed_at") @db.Timestamptz(6)
+
+  @@map("dlab_student_restore_receipts")
+}
+
 model DlabStudentSavedEnrollment {
   removalId          String    @map("removal_id") @db.Uuid
   classId            String    @map("class_id") @db.Uuid

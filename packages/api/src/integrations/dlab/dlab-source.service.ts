@@ -3,7 +3,7 @@ import { Injectable, Logger, Optional } from '@nestjs/common';
 import { canonicalDlabScope, type DlabUser, type DlabSsoUser, type dlabCampusSchema } from '@cove/shared';
 import type { z } from 'zod';
 import { PrismaService } from '../../database/prisma.service.js';
-import type { DlabIdentity } from '../../generated/prisma/client.js';
+import type { DlabIdentity, Prisma } from '../../generated/prisma/client.js';
 import { MonitoringRevocationService } from '../../monitoring/monitoring-revocation.service.js';
 import { DlabStateService, digest, dlabRecheckMessage } from './dlab-state.service.js';
 import { DlabReconcilerService } from './dlab-reconciler.service.js';
@@ -30,6 +30,7 @@ export function requireCurrentSource(previous: Date | null, incoming: Date | nul
 function sourcePayload(record: Pick<DlabIdentity, 'name' | 'grade' | 'userRole' | 'accountStatus' | 'externalCampusId' | 'externalCampusIds'>) {
   return { name: record.name, grade: record.grade, userRole: record.userRole, accountStatus: record.accountStatus, externalCampusId: record.externalCampusId, externalCampusIds: canonicalDlabScope(record.externalCampusId, record.externalCampusIds) };
 }
+type UserSourceOptions = { strict?: boolean; deferReconcile?: boolean; loginStartedAt?: number; requestId?: string };
 @Injectable()
 export class DlabSourceService {
   private readonly logger = new Logger(DlabSourceService.name);
@@ -75,29 +76,68 @@ export class DlabSourceService {
     return { ...outcome.record, directoryOutcome: outcome.directoryOutcome };
   }
   async user(id: string, input: DlabUser | DlabSsoUser, loginStartedAt?: number, requestId?: string, options: { strict?: boolean; deferReconcile?: boolean } = {}) {
-    const timestamp = 'updated_at' in input && input.updated_at ? new Date(input.updated_at) : null;
-    const payload = sourcePayload({ name: input.name, grade: input.grade ?? null, userRole: input.user_role, accountStatus: input.account_status, externalCampusId: input.external_campus_id, externalCampusIds: input.external_campus_ids ?? [input.external_campus_id] });
-    const hash = digest(JSON.stringify(payload));
-    const outcome = await dlabTransaction(this.prisma, async tx => {
-      await sourceWrite(tx);
-      const previous = await tx.dlabIdentity.findUnique({ where: { externalUserId: id } });
-      if (previous && options.strict && loginStartedAt === undefined) requireCurrentSource(previous.sourceUpdatedAt, timestamp);
-      if (loginStartedAt !== undefined && previous) {
-        if (+previous.receivedAt > loginStartedAt) throw new DlabError('identity_changed_during_login', 409);
-        if (previous.accountStatus !== 'active' && input.account_status === 'active') throw new DlabError('reactivation_update_required', 403);
-      }
-      // Recompute from canonical stored fields, including rows predating this migration.
-      const previousHash = previous ? digest(JSON.stringify(sourcePayload(previous))) : '';
-      if (previous && loginStartedAt === undefined && sourceOrder(previous.sourceUpdatedAt, timestamp, previousHash, hash) === 'noop') return { record: previous, changed: [] as string[], recheck: [] as string[] };
-      const changesAccess = previous && (previous.accountStatus !== payload.accountStatus || previous.userRole !== payload.userRole || previous.externalCampusId !== payload.externalCampusId || JSON.stringify(canonicalDlabScope(previous.externalCampusId, previous.externalCampusIds)) !== JSON.stringify(payload.externalCampusIds));
-      const record = await tx.dlabIdentity.upsert({ where: { externalUserId: id }, create: { ...payload, externalUserId: id, reservedUserId: randomUUID(), payloadHash: hash, sourceUpdatedAt: timestamp }, update: { ...payload, payloadHash: hash, ...(options.deferReconcile && loginStartedAt === undefined ? { provisioningStatus: 'PENDING' as const } : {}), ...(timestamp ? { sourceUpdatedAt: timestamp } : {}), revision: { increment: 1 }, ...(changesAccess ? { generation: { increment: 1 } } : {}), receivedAt: new Date() } });
-      const user = record.userId && !options.deferReconcile ? await tx.user.update({ where: { id: record.userId }, data: { displayName: record.name }, select: { authUserId: true } }) : null;
-      const changed = options.deferReconcile ? [] : await this.reconciler.reconcile(tx, record);
-      await tx.dlabIntegrationEvent.create({ data: { externalUserId: id, requestId, action: loginStartedAt === undefined ? 'user.updated' : 'user.login', revision: record.revision, details: { beforeRole: previous?.userRole ?? null, role: record.userRole, scope: record.externalCampusIds, status: record.accountStatus } } });
-      // Only this account's facts changed; a no-op replay changed nobody's.
-      return { record, changed, recheck: user?.authUserId ? [user.authUserId] : options.deferReconcile && changesAccess && record.userId ? [record.reservedUserId] : [] };
-    });
+    const outcome = await dlabTransaction(this.prisma, tx =>
+      this.writeUser(tx, id, input, { ...options, loginStartedAt, requestId }),
+    );
     await this.changed(outcome.changed, outcome.recheck);
     return outcome.record;
+  }
+
+  /** Apply incoming source data under the caller's D.LAB write transaction. */
+  async writeUser(tx: Prisma.TransactionClient, id: string, input: DlabUser | DlabSsoUser, options: UserSourceOptions) {
+    const { loginStartedAt, requestId } = options;
+    const timestamp = 'updated_at' in input && input.updated_at ? new Date(input.updated_at) : null;
+    const payload = sourcePayload({
+      name: input.name,
+      grade: input.grade ?? null,
+      userRole: input.user_role,
+      accountStatus: input.account_status,
+      externalCampusId: input.external_campus_id,
+      externalCampusIds: input.external_campus_ids ?? [input.external_campus_id],
+    });
+    const hash = digest(JSON.stringify(payload));
+    await sourceWrite(tx);
+    const previous = await tx.dlabIdentity.findUnique({ where: { externalUserId: id } });
+    if (previous && options.strict && loginStartedAt === undefined) requireCurrentSource(previous.sourceUpdatedAt, timestamp);
+    if (loginStartedAt !== undefined && previous) {
+      if (+previous.receivedAt > loginStartedAt) throw new DlabError('identity_changed_during_login', 409);
+      if (previous.accountStatus !== 'active' && input.account_status === 'active') throw new DlabError('reactivation_update_required', 403);
+    }
+    // Recompute from canonical stored fields, including rows predating this migration.
+    const previousHash = previous ? digest(JSON.stringify(sourcePayload(previous))) : '';
+    if (previous && loginStartedAt === undefined && sourceOrder(previous.sourceUpdatedAt, timestamp, previousHash, hash) === 'noop') {
+      return { record: previous, changed: [] as string[], recheck: [] as string[] };
+    }
+    const changesAccess = previous && (
+      previous.accountStatus !== payload.accountStatus || previous.userRole !== payload.userRole ||
+      previous.externalCampusId !== payload.externalCampusId ||
+      JSON.stringify(canonicalDlabScope(previous.externalCampusId, previous.externalCampusIds)) !== JSON.stringify(payload.externalCampusIds)
+    );
+    const record = await tx.dlabIdentity.upsert({
+      where: { externalUserId: id },
+      create: { ...payload, externalUserId: id, reservedUserId: randomUUID(), payloadHash: hash, sourceUpdatedAt: timestamp },
+      update: {
+        ...payload,
+        payloadHash: hash,
+        ...(options.deferReconcile && loginStartedAt === undefined ? { provisioningStatus: 'PENDING' as const } : {}),
+        ...(timestamp ? { sourceUpdatedAt: timestamp } : {}),
+        revision: { increment: 1 },
+        ...(changesAccess ? { generation: { increment: 1 } } : {}),
+        receivedAt: new Date(),
+      },
+    });
+    const user = record.userId && !options.deferReconcile
+      ? await tx.user.update({ where: { id: record.userId }, data: { displayName: record.name }, select: { authUserId: true } })
+      : null;
+    const changed = options.deferReconcile ? [] : await this.reconciler.reconcile(tx, record);
+    await tx.dlabIntegrationEvent.create({ data: {
+      externalUserId: id,
+      requestId,
+      action: loginStartedAt === undefined ? 'user.updated' : 'user.login',
+      revision: record.revision,
+      details: { beforeRole: previous?.userRole ?? null, role: record.userRole, scope: record.externalCampusIds, status: record.accountStatus },
+    } });
+    // Only this account's facts changed; a no-op replay changed nobody's.
+    return { record, changed, recheck: user?.authUserId ? [user.authUserId] : options.deferReconcile && changesAccess && record.userId ? [record.reservedUserId] : [] };
   }
 }

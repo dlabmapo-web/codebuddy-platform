@@ -7,10 +7,16 @@ import type { Prisma } from '../../generated/prisma/client.js';
 export async function restoreDlabMembership(tx: Prisma.TransactionClient, membershipId: string) {
   const binding = await tx.dlabMembershipBinding?.findUnique({ where: { membershipId } });
   if (!binding) return false;
-  await tx.$queryRaw`SELECT set_config('cove.dlab_restore', 'on', true)`;
-  await tx.academyMembership.update({ where: { id: membershipId }, data: { status: 'ACTIVE', suspendedAt: null } });
-  await tx.$queryRaw`SELECT set_config('cove.dlab_restore', 'off', true)`;
+  await restoreBoundDlabMembership(tx, membershipId);
   return true;
+}
+
+/** The caller has already verified the binding in the same transaction. */
+export async function restoreBoundDlabMembership(tx: Prisma.TransactionClient, membershipId: string) {
+  await tx.$queryRaw`SELECT set_config('cove.dlab_restore', 'on', true)`;
+  const member = await tx.academyMembership.update({ where: { id: membershipId }, data: { status: 'ACTIVE', suspendedAt: null }, select: { status: true } });
+  await tx.$queryRaw`SELECT set_config('cove.dlab_restore', 'off', true)`;
+  return member;
 }
 
 /** Presentation and API validation complement the database guard. */

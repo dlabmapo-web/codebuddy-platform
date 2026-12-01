@@ -3,7 +3,8 @@ import { ConfigService } from "@nestjs/config";
 import {
   buildPlaceholderEmail,
   dlabEffectiveScope,
-  type DlabUser,
+  type DlabDirectoryUserResult,
+  type DlabInboundUser,
 } from "@cove/shared";
 import type { ApiEnvironment } from "../../config/env.schema.js";
 import { PrismaService } from "../../database/prisma.service.js";
@@ -19,15 +20,10 @@ import {
 } from "./dlab-directory-read.js";
 import { directoryCampusAllowed } from "./dlab-directory-reconciler.js";
 import { DlabError } from "./dlab-error.js";
+import { acknowledgeStudentRestore, readStudentRestoreReceipt, restoreHqStudent } from "./dlab-hq-student-restore.js";
 import { lockAcademyRosters, type StudentRestorationNotice } from "./dlab-student-restoration.js";
 
-export type DirectoryResult = {
-  ok: true;
-  id: string;
-  request_id?: string;
-  provisioning_status: "READY";
-  outcome: "applied" | "unchanged" | "applied_restricted";
-  membership_ids: string[];
+export type DirectoryResult = DlabDirectoryUserResult & {
   studentRestorationNotices?: Record<string, StudentRestorationNotice>;
 };
 
@@ -54,8 +50,22 @@ export class DlabDirectoryService {
     if (this.config.get("DLAB_SSO_ROLLOUT_MODE", { infer: true }) !== "campus")
       throw new DlabError("directory_campus_mode_required", 403);
   }
-  async syncUser(id: string, input: DlabUser, requestId: string) {
+  async syncUser(id: string, input: DlabInboundUser, requestId: string) {
     this.requireEnabled();
+    const restoreRequestId = input.restore_request_id;
+    if (restoreRequestId) {
+      const request = { externalUserId: id, input, requestId, restoreRequestId };
+      const receipt = await readStudentRestoreReceipt(this.prisma, restoreRequestId);
+      if (receipt) return acknowledgeStudentRestore(request, receipt, true);
+      return this.state.lock(id, async (assertOwned) => {
+        await assertOwned();
+        const result = await dlabTransaction(this.prisma, (tx) =>
+          restoreHqStudent(tx, request, this.config, this.source, this.reconciler),
+        );
+        if (result.recheck.length) await this.source.changed([], result.recheck);
+        return result.response;
+      });
+    }
     if (
       !dlabEffectiveScope(
         input.user_role,
@@ -81,8 +91,7 @@ export class DlabDirectoryService {
     /**
      * The person is signing in from D-LAB OS now. Someone a manager deleted
      * comes back: the account is reactivated and so is each membership the
-     * delete closed. A directory sync never does this, or deleting would last
-     * only until the next OS update.
+     * delete closed. Ordinary directory sync preserves a local deletion.
      */
     options: { revive?: boolean } = {},
   ): Promise<DirectoryResult> {
@@ -105,8 +114,7 @@ export class DlabDirectoryService {
         throw new DlabError("identity_conflict", 409);
       const authUserId = saved.reservedUserId;
       const email = buildPlaceholderEmail(saved.reservedUserId);
-      // A locally deleted tombstone regains provider credentials only by
-      // signing in from OS, never via sync.
+      // Ordinary sync does not provision credentials for a deleted account.
       const revivesAccount =
         options.revive === true && before.user?.status === "DELETED";
       if (before.user?.status !== "DELETED" || revivesAccount) {

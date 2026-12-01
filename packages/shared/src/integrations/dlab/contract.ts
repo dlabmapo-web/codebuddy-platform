@@ -18,11 +18,15 @@ export const dlabUserSchema = z.object({
   account_status: status,
   updated_at: timestamp,
 });
+export const dlabInboundUserSchema = dlabUserSchema.extend({
+  restore_request_id: z.uuid().optional(),
+});
 export const dlabSsoUserSchema = dlabUserSchema.omit({ updated_at: true }).extend({
   external_user_id: dlabExternalId,
   issued_at: timestamp,
 });
 export type DlabUser = z.infer<typeof dlabUserSchema>;
+export type DlabInboundUser = z.infer<typeof dlabInboundUserSchema>;
 export type DlabSsoUser = z.infer<typeof dlabSsoUserSchema>;
 
 /** Restrict post-login destinations before and after checking academy ownership. */
@@ -37,7 +41,15 @@ export const dlabDirectoryUserResultSchema = z.object({
   ok: z.literal(true), id: z.uuid(), request_id: z.uuid().optional(),
   outcome: z.enum(['applied','unchanged','applied_restricted']),
   provisioning_status: z.literal('READY'), membership_ids: z.array(z.uuid()),
+  restoration: z.discriminatedUnion('outcome', [
+    z.object({ restore_request_id: z.uuid(), outcome: z.literal('already_processed') }),
+    z.object({
+      restore_request_id: z.uuid(), outcome: z.enum(['restored', 'already_active']),
+      account_status: z.literal('ACTIVE'), membership_status: z.literal('ACTIVE'),
+    }),
+  ]).optional(),
 });
+export type DlabDirectoryUserResult = z.infer<typeof dlabDirectoryUserResultSchema>;
 export const dlabDirectoryCampusResultSchema = z.discriminatedUnion('provisioning_status',[
   z.object({ ok:z.literal(true),id:z.uuid(),request_id:z.uuid(),outcome:z.enum(['applied','unchanged','applied_restricted']),provisioning_status:z.literal('READY') }),
   z.object({ ok:z.literal(true),request_id:z.uuid(),outcome:z.literal('source_only_inactive'),provisioning_status:z.literal('SOURCE_ONLY_INACTIVE') }),

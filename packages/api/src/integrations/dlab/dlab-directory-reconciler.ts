@@ -125,6 +125,7 @@ export class DlabReconcilerService {
       revive?: boolean;
       requestId?: string;
       studentNotices?: Map<string, StudentRestorationNotice>;
+      changedAcademyIds?: readonly string[];
     } = {},
   ) {
     const revivedIds: string[] = [];
@@ -147,7 +148,7 @@ export class DlabReconcilerService {
     }> = [];
     const admins: string[] = [],
       ordinary: string[] = [],
-      academies = new Set<string>(),
+      academies = new Set(options.changedAcademyIds),
       changed = new Set<string>(),
       managerLoss = new Set<string>();
     const events: Prisma.DlabIntegrationEventCreateManyInput[] = [],

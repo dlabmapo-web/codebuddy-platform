@@ -39,10 +39,11 @@ export function CourseAssignmentDialog({
       open={manager.assignOpen}
     >
       <ModalContent
+        className="max-h-[90dvh]"
         description={t('assign_dialog.body')}
         title={t('assign_dialog.heading')}
       >
-        <div className="space-y-3 px-6 py-5">
+        <div className="flex min-h-0 flex-col gap-3 px-6 py-5">
           {manager.coursesLoading ? (
             <p className="text-[14px] text-sub">{t('common:state.loading')}</p>
           ) : list.length === 0 ? (
@@ -52,11 +53,9 @@ export function CourseAssignmentDialog({
           ) : (
             <>
               <ResponsiveMultiSelector
-                drawerTitle={t('assign_dialog.heading')}
                 emptyLabel={t('assign_dialog.empty')}
                 label={t('assign_dialog.trigger_label')}
                 list={list}
-                listClassName="max-h-72"
                 onSelect={(items) =>
                   manager.setSelectedCourseIds(items.map((item) => item.id))
                 }
@@ -72,11 +71,11 @@ export function CourseAssignmentDialog({
                 )}
                 selectedIds={selectedIds}
               />
-              <p className="text-[13.5px] font-semibold text-sub">
+              <p className="shrink-0 text-[13.5px] font-semibold text-sub">
                 {t('assign_dialog.selected', { count: selectedIds.length })}
               </p>
               {anyHiddenSelected ? (
-                <p className="flex items-start gap-2 rounded-lg bg-draft-soft px-3.5 py-3 text-[13.5px] leading-5 text-draft">
+                <p className="flex shrink-0 items-start gap-2 rounded-lg bg-draft-soft px-3.5 py-3 text-[13.5px] leading-5 text-draft">
                   <Info className="mt-0.5 size-4 shrink-0" />
                   {t('assign_dialog.hidden_hint')}
                 </p>
@@ -91,7 +90,7 @@ export function CourseAssignmentDialog({
           ) : null}
         </div>
 
-        <div className="flex justify-end gap-2 border-t border-border bg-canvas px-6 py-4">
+        <div className="flex shrink-0 justify-end gap-2 border-t border-border bg-canvas px-6 py-4">
           <button
             className="h-11 rounded-lg border border-border bg-card px-4 text-[14.5px] font-bold text-ink transition-colors hover:bg-canvas"
             onClick={manager.closeAssign}

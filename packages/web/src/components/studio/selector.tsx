@@ -41,8 +41,6 @@ export type MultiTriggerComponent<T> = React.ForwardRefExoticComponent<
 
 type BaseProps<TItem extends SelectorItem> = {
   list: TItem[];
-  /** Title shown above the list in the mobile drawer. */
-  drawerTitle?: string;
   /** Text shown when the list has no match. */
   emptyLabel?: string;
   placeholder?: string;
@@ -59,6 +57,8 @@ export type ResponsiveSelectorProps<TItem extends SelectorItem> =
     selectedId: string | null;
     onSelect: (item: TItem) => void;
     TriggerComp?: TriggerComponent<TItem>;
+    /** Title shown above the list in the mobile drawer. */
+    drawerTitle?: string;
     /** Trigger label used by the built-in trigger when nothing is selected. */
     label?: string;
     disabled?: boolean;
@@ -139,6 +139,7 @@ function SelectorCommand<TItem extends SelectorItem>({
   placeholder,
   emptyLabel,
   renderItem,
+  className,
   listClassName,
   itemClassName,
 }: {
@@ -148,11 +149,13 @@ function SelectorCommand<TItem extends SelectorItem>({
   placeholder: string;
   emptyLabel: string;
   renderItem?: (item: TItem) => React.ReactNode;
+  className?: string;
   listClassName?: string;
   itemClassName?: string;
 }) {
   return (
     <Command
+      className={className}
       filter={(value, search) =>
         value.toLowerCase().includes(search.toLowerCase()) ? 1 : 0
       }
@@ -267,14 +270,13 @@ export function ResponsiveSelector<TItem extends SelectorItem>({
 
 /* --------------------------------------------------------- multi selector */
 
-/** Same interaction as {@link ResponsiveSelector}, but the list stays open. */
+/** Multi-choice picker for class dialogs, with an inline search on mobile. */
 export function ResponsiveMultiSelector<TItem extends SelectorItem>({
   list,
   selectedIds,
   onSelect,
   TriggerComp,
   label,
-  drawerTitle,
   emptyLabel,
   placeholder,
   renderItem,
@@ -306,10 +308,11 @@ export function ResponsiveMultiSelector<TItem extends SelectorItem>({
 
   const body = (
     <SelectorCommand
+      className={cn('min-h-0', isMobile && 'rounded-lg border border-border')}
       emptyLabel={emptyText}
       itemClassName={itemClassName}
       list={list}
-      listClassName={listClassName}
+      listClassName={cn('min-h-0 max-h-72 overscroll-y-contain', listClassName)}
       onPick={toggle}
       placeholder={searchText}
       renderItem={renderItem}
@@ -317,23 +320,19 @@ export function ResponsiveMultiSelector<TItem extends SelectorItem>({
     />
   );
 
-  if (isMobile) {
-    return (
-      <Drawer onOpenChange={setIsOpen} open={isOpen}>
-        <DrawerTrigger asChild>{trigger}</DrawerTrigger>
-        <DrawerContent title={drawerTitle ?? label ?? t('action.select')}>
-          <div className="overflow-hidden pb-4">{body}</div>
-        </DrawerContent>
-      </Drawer>
-    );
-  }
+  if (isMobile) return body;
 
   return (
-    <Popover onOpenChange={setIsOpen} open={isOpen}>
+    // The picker is portaled outside its parent dialog's scroll lock.
+    <Popover modal onOpenChange={setIsOpen} open={isOpen}>
       <PopoverTrigger asChild>{trigger}</PopoverTrigger>
       <PopoverContent
         align={align}
-        className={cn('w-(--radix-popover-trigger-width) min-w-56 p-0', popoverClassName)}
+        aria-label={label ?? searchText}
+        className={cn(
+          'flex max-h-(--radix-popover-content-available-height) w-(--radix-popover-trigger-width) min-w-56 flex-col p-0',
+          popoverClassName,
+        )}
         side={side}
       >
         {body}

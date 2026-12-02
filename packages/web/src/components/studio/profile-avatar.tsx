@@ -108,12 +108,11 @@ function PlaceholderPerson() {
   return (
     <svg
       aria-hidden
-      className="absolute inset-0 h-full w-full fill-sub opacity-40"
+      className="absolute inset-0 size-full fill-sub opacity-40"
       viewBox="0 0 40 40"
-
     >
-      <circle cx="20" cy="13.2" r="7.2" />
-      <path d="M20 22.6c-6.7 0-12.1 4.7-12.1 10.4 0 1.2 1 2.2 2.2 2.2h19.8c1.2 0 2.2-1 2.2-2.2 0-5.7-5.4-10.4-12.1-10.4Z" />
+      <circle cx="20" cy="12.6" r="7.2" />
+      <path d="M20 22c-6.7 0-12.1 4.7-12.1 10.4 0 1.2 1 2.2 2.2 2.2h19.8c1.2 0 2.2-1 2.2-2.2 0-5.7-5.4-10.4-12.1-10.4Z" />
     </svg>
   );
 }

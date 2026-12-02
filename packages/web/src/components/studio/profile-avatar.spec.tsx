@@ -30,7 +30,8 @@ describe('ProfileAvatar sizing', () => {
     // serves the 32px roster disc and the 96px profile header alike.
     expect(html).toContain('data-avatar="placeholder"');
     expect(html).toContain('<svg');
-    expect(html).toContain('absolute inset-0 h-full w-full');
+    // Command items treat SVGs without an explicit size utility as small icons.
+    expect(html).toContain('absolute inset-0 size-full');
   });
 
   it('hides the placeholder from assistive technology', () => {

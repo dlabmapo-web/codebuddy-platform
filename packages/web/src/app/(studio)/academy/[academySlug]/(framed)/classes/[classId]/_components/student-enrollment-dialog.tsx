@@ -43,10 +43,11 @@ export function StudentEnrollmentDialog({
       open={manager.enrollOpen}
     >
       <ModalContent
+        className="max-h-[90dvh]"
         description={t('enroll_dialog.body')}
         title={t('enroll_dialog.heading')}
       >
-        <div className="space-y-3 px-6 py-5">
+        <div className="flex min-h-0 flex-col gap-3 px-6 py-5">
           {manager.eligibleLoading ? (
             <p className="text-[14px] text-sub">{t('common:state.loading')}</p>
           ) : list.length === 0 ? (
@@ -56,11 +57,9 @@ export function StudentEnrollmentDialog({
           ) : (
             <>
               <ResponsiveMultiSelector
-                drawerTitle={t('enroll_dialog.heading')}
                 emptyLabel={t('enroll_dialog.empty')}
                 label={t('enroll_dialog.trigger_label')}
                 list={list}
-                listClassName="max-h-72"
                 onSelect={(items) =>
                   manager.setSelectedMembershipIds(items.map((item) => item.id))
                 }
@@ -92,7 +91,7 @@ export function StudentEnrollmentDialog({
                 )}
                 selectedIds={selectedIds}
               />
-              <p className="text-[13.5px] font-semibold text-sub">
+              <p className="shrink-0 text-[13.5px] font-semibold text-sub">
                 {t('enroll_dialog.selected', { count: selectedIds.length })}
               </p>
             </>
@@ -105,7 +104,7 @@ export function StudentEnrollmentDialog({
           ) : null}
         </div>
 
-        <div className="flex justify-end gap-2 border-t border-border bg-canvas px-6 py-4">
+        <div className="flex shrink-0 justify-end gap-2 border-t border-border bg-canvas px-6 py-4">
           <button
             className="h-11 rounded-lg border border-border bg-card px-4 text-[14.5px] font-bold text-ink transition-colors hover:bg-canvas"
             onClick={manager.closeEnroll}

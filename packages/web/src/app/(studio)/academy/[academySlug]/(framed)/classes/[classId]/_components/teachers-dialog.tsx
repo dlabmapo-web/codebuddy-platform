@@ -54,10 +54,11 @@ export function TeachersDialog({
       open={manager.teachersOpen}
     >
       <ModalContent
+        className="max-h-[90dvh]"
         description={t('teachers_dialog.body')}
         title={t('teachers_dialog.heading')}
       >
-        <div className="space-y-3 px-6 py-5">
+        <div className="flex min-h-0 flex-col gap-3 px-6 py-5">
           {manager.eligibleTeachersError ? (
             <div className="rounded-lg bg-danger/5 px-3.5 py-3 text-[14px] text-danger">
               <p className="font-semibold">{t('teachers_dialog.load_failed')}</p>
@@ -78,11 +79,9 @@ export function TeachersDialog({
           ) : (
             <>
               <ResponsiveMultiSelector
-                drawerTitle={t('teachers_dialog.heading')}
                 emptyLabel={t('teachers_dialog.empty')}
                 label={t('teachers_dialog.trigger_label')}
                 list={list}
-                listClassName="max-h-72"
                 onSelect={(items) =>
                   manager.setSelectedTeacherIds(items.map((item) => item.id))
                 }
@@ -116,7 +115,7 @@ export function TeachersDialog({
                 selectedIds={selectedIds}
               />
 
-              <p className="text-[13.5px] font-semibold text-sub">
+              <p className="shrink-0 text-[13.5px] font-semibold text-sub">
                 {t('teachers_dialog.selected', { count: selectedIds.length })}
               </p>
             </>
@@ -129,7 +128,7 @@ export function TeachersDialog({
           ) : null}
         </div>
 
-        <div className="flex justify-end gap-2 border-t border-border bg-canvas px-6 py-4">
+        <div className="flex shrink-0 justify-end gap-2 border-t border-border bg-canvas px-6 py-4">
           <button
             className="h-11 rounded-lg border border-border bg-card px-4 text-[14.5px] font-bold text-ink transition-colors hover:bg-canvas"
             onClick={manager.closeTeachers}

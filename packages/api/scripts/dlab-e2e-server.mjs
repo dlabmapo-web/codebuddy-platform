@@ -266,6 +266,31 @@ const server = createServer(async (req, res) => {
       } });
       return json(res, { courseId: course.id });
     }
+    if (/^\/fixtures\/[^/]+\/class-pickers$/.test(path) && req.method === 'POST') {
+      const fixtureId = path.split('/')[2], fixture = fixtures.get(fixtureId);
+      if (!fixture) return json(res, { error: 'unknown_fixture' }, 404);
+      const owner = await db.dlabIdentity.findUniqueOrThrow({ where: { externalUserId: fixtureId } });
+      const academyId = fixture.academy.id, createdByUserId = owner.userId;
+      const numbers = Array.from({ length: 40 }, (_, index) => String(index + 1).padStart(2, '0'));
+      const people = ['TEACHER', 'STUDENT'].flatMap(role => numbers.map(number => ({
+        id: randomUUID(),
+        role,
+        displayName: `${role === 'TEACHER' ? 'Teacher' : 'Student'} ${number}`,
+      })));
+      const classroom = await db.$transaction(async tx => {
+        await tx.user.createMany({ data: people.map(({ id, displayName }) => ({
+          id, displayName, email: `${id.slice(0, 8)}@example.test`, status: 'ACTIVE',
+        })) });
+        await tx.academyMembership.createMany({ data: people.map(({ id: userId, role }) => ({
+          userId, role, academyId, status: 'ACTIVE', joinedAt: new Date(),
+        })) });
+        await tx.course.createMany({ data: numbers.map(number => ({
+          title: `Python course ${number}`, academyId, createdByUserId, isVisible: true,
+        })) });
+        return tx.class.create({ data: { name: 'Python practice class', academyId, createdByUserId } });
+      });
+      return json(res, { classId: classroom.id });
+    }
     if (/^\/fixtures\/[^/]+\/classroom$/.test(path) && req.method === 'POST') {
       const id = path.split('/')[2], fixture = fixtures.get(id), input = await body(req);
       if (!fixture) return json(res, { error: 'unknown_fixture' }, 404);

@@ -57,7 +57,7 @@ test('course, teacher and student pickers scroll and save with long lists', asyn
   const target = new URL(login.headers().location!);
   target.searchParams.set('fixture', id);
   await page.goto(provider + '/os/authorize?' + target.searchParams);
-  await expect(page).toHaveURL(new RegExp(`/academy/${academy.slug}/classes$`));
+  await expect(page).toHaveURL(new URL(routes.academyClasses(academy.slug), studio).href);
   const fixture = await request.post(`${provider}/fixtures/${id}/class-pickers`);
   expect(fixture.ok(), await fixture.text()).toBe(true);
   const { classId } = await fixture.json() as { classId: string };

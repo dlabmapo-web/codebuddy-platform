@@ -4,7 +4,9 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/common.sh"
 
 timeout_seconds="${HEALTH_TIMEOUT_SECONDS:-300}"
 deadline=$((SECONDS + timeout_seconds))
-services=(redis api judge-sandbox judge-worker home studio mvp caddy prometheus alertmanager grafana node-exporter cadvisor)
+# A collector replay failure must not trigger an application rollback. The
+# monitoring-only cutover verifies its readiness independently.
+services=(redis api judge-sandbox judge-worker home studio mvp caddy alertmanager grafana node-exporter cadvisor)
 if native_enabled; then
   services+=(native-grader)
 fi
@@ -44,7 +46,10 @@ while (( SECONDS < deadline )); do
     exit 1
   fi
   if (( ${#pending[@]} == 0 )); then
-    printf 'All production services are running and healthy.\n'
+    printf 'Application release health checks passed.\n'
+    if ! compose exec -T prometheus wget -q -T 3 -O /dev/null http://127.0.0.1:9090/-/ready; then
+      printf 'Warning: Prometheus is not ready. Check monitoring separately.\n' >&2
+    fi
     exit 0
   fi
 

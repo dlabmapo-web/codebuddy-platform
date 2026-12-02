@@ -49,6 +49,25 @@ PY
 COVE_DEPLOY_ROOT="$validation_root" "$validation_root/scripts/render-monitoring-config.sh"
 validation_compose config --quiet
 validation_compose --profile gui --profile video config --quiet
+validation_compose config --format json > "$validation_root/compose.resolved.json"
+python3 - "$validation_root/compose.resolved.json" "$validation_project" "$validation_root/compose.production.yml" <<'PY'
+import json, sys
+from pathlib import Path
+config = json.loads(Path(sys.argv[1]).read_text())
+project = sys.argv[2]
+prom = config['services']['prometheus']
+assert prom['image'] == 'prom/prometheus:v3.5.0'
+assert prom['read_only'] and not prom.get('ports') and set(prom['networks']) == {'monitoring'}
+assert config['networks']['monitoring']['internal']
+assert int(prom['mem_limit']) == 384 * 1024**2 and float(prom['cpus']) == .35
+assert {'--storage.tsdb.retention.time=15d', '--storage.tsdb.retention.size=2GB'} <= set(prom['command'])
+assert prom['healthcheck']['test'][-1] == 'http://127.0.0.1:9090/-/ready'
+assert [v['source'] for v in prom['volumes'] if v['target'] == '/prometheus'] == ['prometheus_recovery_v1']
+assert config['volumes']['prometheus_recovery_v1']['name'] == f'{project}_prometheus_recovery_v1', 'Never share a production volume with validation'
+# Compose may omit unused volumes from its normalized output.
+assert '  prometheus_data:' in Path(sys.argv[3]).read_text().splitlines()
+print('Prometheus: project-scoped recovery volume, original volume preserved, unchanged quotas and private readiness')
+PY
 judge_json="$(JUDGE_METRICS_CREDENTIAL_FILE="$validation_root/secrets/judge-metrics-token" validation_compose -f "$validation_root/compose.judge-monitoring.yml" config --format json)"
 python3 - "$judge_json" <<'PY'
 import json, sys

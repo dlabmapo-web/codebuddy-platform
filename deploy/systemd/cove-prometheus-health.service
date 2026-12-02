@@ -1,0 +1,17 @@
+[Unit]
+Description=Check Cove Prometheus readiness without relying on Prometheus
+After=docker.service
+
+[Service]
+Type=oneshot
+User=__COVE_DEPLOY_USER__
+Group=__COVE_DEPLOY_USER__
+ExecStart=/usr/bin/python3 /opt/cove/scripts/probe-prometheus-health.py
+StateDirectory=cove-prometheus-health
+StateDirectoryMode=0700
+TimeoutStartSec=25s
+UMask=0077
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+NoNewPrivileges=true

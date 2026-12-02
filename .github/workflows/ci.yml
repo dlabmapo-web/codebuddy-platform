@@ -91,6 +91,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: Validate deployment configuration
         run: bash deploy/scripts/validate-local.sh
+      - name: Verify Prometheus watchdog and release isolation
+        run: python3 deploy/scripts/probe-prometheus-health.test.py
       - name: Verify the Studio proxy rides out a brief outage
         run: python3 deploy/scripts/caddy-studio-retry.test.py
       - name: Verify scanner install rejects corrupt downloads

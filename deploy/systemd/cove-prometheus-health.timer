@@ -1,0 +1,11 @@
+[Unit]
+Description=Check Cove Prometheus every minute
+
+[Timer]
+OnActiveSec=60s
+OnUnitActiveSec=60s
+AccuracySec=1s
+Unit=cove-prometheus-health.service
+
+[Install]
+WantedBy=timers.target

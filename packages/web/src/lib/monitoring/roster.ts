@@ -17,7 +17,7 @@ import {
  * which is what stops a stale delta from resurrecting a removed student.
  */
 
-export type RosterFilter = 'all' | 'online' | 'solving' | 'idle' | 'offline';
+export type RosterFilter = 'all' | 'online' | 'solving' | 'offline';
 
 export type RosterRow = MonitoringRosterStudent & {
   state: MonitoringLiveState;
@@ -84,9 +84,8 @@ export function studentSearchText(row: RosterRow): string {
 }
 
 /**
- * `online` means "any live connection", which includes solving and idle. A
- * teacher scanning for who is around should not have to select three filters
- * to see everybody who is there.
+ * `online` includes solving students and legacy IDLE rows, so quiet students
+ * stay visible without a separate filter.
  */
 export function matchesFilter(row: RosterRow, filter: RosterFilter): boolean {
   switch (filter) {
@@ -96,8 +95,6 @@ export function matchesFilter(row: RosterRow, filter: RosterFilter): boolean {
       return row.state !== 'OFFLINE';
     case 'solving':
       return row.state === 'SOLVING';
-    case 'idle':
-      return row.state === 'IDLE';
     case 'offline':
       return row.state === 'OFFLINE';
   }

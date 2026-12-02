@@ -29,7 +29,7 @@ import { ClassPointsBoard } from '../../../../_components/class-points/class-poi
 import { RosterTable } from './roster-table';
 import { ClassCourses } from './class-courses';
 
-const filters: RosterFilter[] = ['all', 'online', 'solving', 'idle', 'offline'];
+const filters: RosterFilter[] = ['all', 'online', 'solving', 'offline'];
 
 /**
  * One class's students, live.

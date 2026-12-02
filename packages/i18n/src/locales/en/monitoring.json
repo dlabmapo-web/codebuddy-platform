@@ -37,7 +37,6 @@
     "filter_all": "All",
     "filter_online": "Online",
     "filter_solving": "Solving",
-    "filter_idle": "Idle",
     "filter_offline": "Offline",
     "column_student": "Student",
     "column_state": "State",

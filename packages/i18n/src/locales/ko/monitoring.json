@@ -34,7 +34,6 @@
     "filter_all": "전체",
     "filter_online": "접속",
     "filter_solving": "풀이 중",
-    "filter_idle": "대기",
     "filter_offline": "오프라인",
     "column_student": "학생",
     "column_state": "상태",

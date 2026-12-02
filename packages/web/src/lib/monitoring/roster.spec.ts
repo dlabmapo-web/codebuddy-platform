@@ -180,8 +180,9 @@ describe('matchesFilter', () => {
     return rows.filter((row) => matchesFilter(row, filter)).length;
   }
 
-  it('counts every live connection as online, not only solving', () => {
-    expect(count('online')).toBe(2);
+  it('includes a legacy idle row under both All and Online', () => {
+    expect(rows.filter((row) => matchesFilter(row, 'online')).map(row => row.membershipId)).toEqual(['a', 'b']);
+    expect(rows.filter((row) => matchesFilter(row, 'all')).map(row => row.membershipId)).toEqual(['a', 'b', 'c']);
   });
 
   /**
@@ -217,7 +218,6 @@ describe('matchesFilter', () => {
 
   it.each([
     ['solving', 1],
-    ['idle', 1],
     ['offline', 1],
     ['all', 3],
   ] as Array<[RosterFilter, number]>)('filters %s', (filter, expected) => {

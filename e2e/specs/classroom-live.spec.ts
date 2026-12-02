@@ -3,6 +3,58 @@ import { routes } from '../../packages/web/src/lib/routes';
 
 import { enter, fixture, provider, visibleCode } from '../support/classroom-live';
 
+test('teacher roster filters keep a quiet student visible and watchable', async ({ page, browser, request }, info) => {
+  const owner = await fixture(request, 'lab_head');
+  const [teacher, reader, signedIn] = await Promise.all([
+    fixture(request, 'tutor', owner.id),
+    fixture(request, 'student', owner.id, 'Quiet Reader'),
+    fixture(request, 'student', owner.id, 'Signed In Student'),
+  ]);
+  const contexts = await Promise.all([owner, reader, signedIn].map(() => browser.newContext({ baseURL: 'http://127.0.0.1:3309' })));
+  try {
+    await enter(await contexts[0]!.newPage(), owner);
+    await enter(page, teacher);
+    const readerPage = await contexts[1]!.newPage();
+    await enter(readerPage, reader);
+    await enter(await contexts[2]!.newPage(), signedIn);
+    const setup = await request.post(`${provider}/fixtures/${owner.id}/classroom`, {
+      data: { studentFixtureId: reader.id, reviewStudentFixtureId: signedIn.id, teacherFixtureId: teacher.id },
+    });
+    expect(setup.ok(), await setup.text()).toBe(true);
+    const { classes, materialId } = await setup.json() as { classes: { id: string }[]; materialId: string };
+    const classId = classes[0]!.id;
+    const slug = teacher.academy.slug;
+    await readerPage.goto(routes.academyLearnExercise(slug, materialId, { classId }));
+    await page.goto(routes.academyTeachClass(slug, classId));
+
+    const filters = page.getByRole('group', { name: 'All', exact: true });
+    await expect(filters.getByRole('button')).toHaveText(['All', 'Online', 'Solving', 'Offline']);
+    const quiet = page.getByRole('row', { name: /Quiet Reader/ });
+    const online = page.getByRole('row', { name: /Signed In Student/ });
+    await expect(quiet.getByText('Solving', { exact: true })).toBeVisible();
+    await expect(quiet.getByRole('link', { name: 'Open live', exact: true })).toBeVisible();
+    await expect(online.getByText('Online', { exact: true })).toBeVisible();
+    await page.screenshot({ path: info.outputPath('teacher-roster-without-idle.png'), fullPage: true, caret: 'initial' });
+
+    await filters.getByRole('button', { name: 'Online', exact: true }).click();
+    await expect(quiet).toBeVisible();
+    await expect(online).toBeVisible();
+    await filters.getByRole('button', { name: 'Solving', exact: true }).click();
+    await expect(quiet.getByRole('link', { name: 'Open live', exact: true })).toBeVisible();
+    await expect(online).toHaveCount(0);
+    await contexts[2]!.close();
+    await filters.getByRole('button', { name: 'Offline', exact: true }).click();
+    await expect(online.getByText('Offline', { exact: true })).toBeVisible({ timeout: 45_000 });
+    await expect(quiet).toHaveCount(0);
+
+    await filters.getByRole('button', { name: 'Solving', exact: true }).click();
+    await expect.poll(() => visibleCode(readerPage)).toBeTruthy();
+    await quiet.getByRole('link', { name: 'Open live', exact: true }).click();
+    await expect(page.getByTestId('observation-connection')).toHaveText('Live');
+    await expect.poll(() => visibleCode(page)).toBe(await visibleCode(readerPage));
+  } finally { await Promise.all(contexts.map(context => context.close())); }
+});
+
 for (const role of ['lab_head', 'instructor', 'tutor'] as const) {
   test(`${role}: classroom keeps live counts and transports while switching students`, async ({ page, browser, request }, info) => {
     test.setTimeout(600_000);

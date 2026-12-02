@@ -38,6 +38,11 @@
     "native:build": "bash deploy/native/build-image.sh",
     "native:qualify": "bash deploy/native/qualify-linux.sh"
   },
+  "pnpm": {
+    "overrides": {
+      "cross-spawn": "7.1.0"
+    }
+  },
   "devDependencies": {
     "@playwright/test": "^1.62.1",
     "@types/node": "^22.20.1",

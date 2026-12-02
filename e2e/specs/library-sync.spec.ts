@@ -1,7 +1,10 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { routes } from "../../packages/web/src/lib/routes";
+
+// Playwright's default screenshot mode adds inline caret styles, which can race hydration.
+const capture = (page: Page, file: string) => page.screenshot({ path: `test-results/library-sync/${file}.png`, fullPage: true, caret: 'initial' });
 
 test("publishes a correction, preserves academy text and solved progress, and resolves the conflict", async ({
   browser,
@@ -23,7 +26,7 @@ test("publishes a correction, preserves academy text and solved progress, and re
   await editor.getByRole('button', { name: 'Add option', exact: true }).click();
   await editor.getByRole('textbox', { name: 'Option 4', exact: true }).fill('32');
   await editor.getByRole('radio', { name: 'Correct option 4', exact: true }).check();
-  await page.screenshot({ path: 'test-results/library-sync/06-library-quiz-added-option.png', fullPage: true });
+  await capture(page, '06-library-quiz-added-option');
   await editor.getByRole('button', { name: 'Save activity', exact: true }).click();
   await expect(editor).toHaveCount(0);
   await quiz.click();
@@ -41,7 +44,7 @@ test("publishes a correction, preserves academy text and solved progress, and re
   await expect(page.getByText('Academy copies', { exact: true })).toHaveCount(0);
   await expect(page.getByText('Existing academy copies', { exact: true })).toHaveCount(0);
   await expect(page.getByLabel('Release note, shown to academies')).toHaveCount(0);
-  await page.screenshot({ path: 'test-results/library-sync/00-admin-publish-updates.png', fullPage: true });
+  await capture(page, '00-admin-publish-updates');
   const context = await browser.newContext({
     baseURL: "http://127.0.0.1:3342",
     storageState: f.auth.manager,
@@ -54,15 +57,15 @@ test("publishes a correction, preserves academy text and solved progress, and re
   await manager.goto(routes.academyLearnCourse(f.slug, f.copyId));
   await manager.getByRole('button', { name: 'Notifications', exact: true }).click();
   await expect(manager.getByText('Admin changes need your review', { exact: true })).toBeVisible();
-  await manager.screenshot({ path: 'test-results/library-sync/00-academy-notification.png', fullPage: true });
+  await capture(manager, '00-academy-notification');
   await manager.getByRole('button', { name: 'View course', exact: true }).click();
   const review = manager.getByRole('link').filter({ hasText: 'Admin changes to review' }).filter({ hasText: 'Main explanation' });
   await expect(review).toBeVisible();
-  await manager.screenshot({path:'test-results/library-sync/01-course-review-row.png',fullPage:true});
+  await capture(manager, '01-course-review-row');
   await review.click();
   await expect(manager.getByText('Your academy’s current version', { exact: true })).toBeVisible();
   await expect(manager.getByText('Admin’s latest version', { exact: true })).toBeVisible();
-  await manager.screenshot({path:'test-results/library-sync/02-material-comparison.png',fullPage:true});
+  await capture(manager, '02-material-comparison');
   await expect(
     manager.getByRole("button", { name: "Keep academy version", exact: true }),
   ).toBeVisible();
@@ -70,18 +73,18 @@ test("publishes a correction, preserves academy text and solved progress, and re
     .getByRole("button", { name: "Keep academy version", exact: true })
     .click();
   await expect(manager).toHaveURL(routes.academyLearnCourse(f.slug, f.copyId));
-  await manager.screenshot({path:'test-results/library-sync/03-returned-to-course.png',fullPage:true});
+  await capture(manager, '03-returned-to-course');
   const testCaseReview = manager.getByRole('link').filter({hasText:'Admin changes to review'}).filter({hasText:'Test case'});
   await expect(testCaseReview).toBeVisible();
   await testCaseReview.click();
   const comparison = manager.locator('section[aria-label="Test case"]');
-  await expect(comparison.locator('pre[aria-label="Input"]:visible')).toHaveText(['4','6']);
-  await expect(comparison.locator('pre[aria-label="Expected output"]:visible')).toHaveText(['8','12']);
+  await expect(comparison.getByRole('button', {name:'Changes only',exact:true})).toHaveAttribute('aria-pressed', 'true');
+  await expect(comparison.locator('mark')).toHaveText(['4','6','8','12']);
   await expect(comparison.getByRole('table')).toHaveCount(0);
-  await manager.screenshot({path:'test-results/library-sync/04-test-case-input-output.png',fullPage:true});
+  await capture(manager, '04-test-case-input-output');
   await manager.getByRole('button',{name:'Use admin version',exact:true}).click();
   await expect(manager).toHaveURL(routes.academyLearnCourse(f.slug, f.copyId));
-  await manager.screenshot({path:'test-results/library-sync/05-all-reviewed-course.png',fullPage:true});
+  await capture(manager, '05-all-reviewed-course');
   // A refreshed server render confirms the saved decision, not just client state.
   await manager.reload();
   await expect(
@@ -110,13 +113,13 @@ test("publishes a correction, preserves academy text and solved progress, and re
   await expect(manager.getByText('Admin changes need your review', { exact: true })).toBeVisible();
   await manager.getByRole('button', { name: 'View course', exact: true }).click();
   await expect(review).toBeVisible();
-  await manager.screenshot({ path: 'test-results/library-sync/07-same-course-notification-review.png', fullPage: true });
+  await capture(manager, '07-same-course-notification-review');
   await review.click();
   await expect(manager.frameLocator('iframe').nth(1).locator('body')).toContainText('Another published correction');
   await manager.getByRole('button', { name: 'Use admin version', exact: true }).click();
   await expect(manager).toHaveURL(routes.academyLearnCourse(f.slug, f.copyId));
   await expect(review).toHaveCount(0);
-  await manager.screenshot({ path: 'test-results/library-sync/08-same-course-accepted.png', fullPage: true });
+  await capture(manager, '08-same-course-accepted');
   expect(hydrationErrors).toEqual([]);
   const studentContext = await browser.newContext({
     baseURL: "http://127.0.0.1:3342",

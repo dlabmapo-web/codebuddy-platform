@@ -7,7 +7,8 @@ export default defineConfig({
   testMatch:
     scenario === "legacy-setup" ? "legacy-library-setup.spec.ts" : scenario === "academy-copy"
       ? "academy-library-copy.spec.ts"
-      : scenario === "ten-problems" ? "library-sync-ten-problems.spec.ts" : "library-sync.spec.ts",
+      : scenario === "ten-problems" ? "library-sync-ten-problems.spec.ts"
+      : scenario === "test-case-review" ? "library-sync-test-case-review.spec.ts" : "library-sync.spec.ts",
   workers: 1,
   fullyParallel: false,
   timeout: scenario === "ten-problems" ? 600_000 : scenario === "academy-copy" ? 360_000 : 180_000,
@@ -25,7 +26,7 @@ export default defineConfig({
   outputDir:
     process.env.COVE_LIBRARY_SYNC_SCENARIO === "ten-problems"
       ? "../test-results/library-sync-ten-problems/run"
-      : "../test-results/library-sync",
+      : scenario === "test-case-review" ? "../test-results/library-sync-test-case-review/run" : "../test-results/library-sync",
   webServer: [
     {
       cwd: resolve(__dirname, ".."),

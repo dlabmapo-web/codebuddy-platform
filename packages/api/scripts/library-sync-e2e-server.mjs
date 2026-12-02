@@ -13,6 +13,20 @@ const directory = process.env.COVE_LIBRARY_SYNC_BUILD_DIR;
 const academyCopy = process.env.COVE_LIBRARY_SYNC_SCENARIO === "academy-copy";
 const legacySetup = process.env.COVE_LIBRARY_SYNC_SCENARIO === "legacy-setup";
 const tenProblems = process.env.COVE_LIBRARY_SYNC_SCENARIO === "ten-problems";
+const caseReview = process.env.COVE_LIBRARY_SYNC_SCENARIO === "test-case-review";
+const fixtureCases = [
+  { label: "Small numbers", input: "1", expectedOutput: "2", visibility: "SAMPLE" },
+  { label: "Long batch input", ...batchValues(36), visibility: "HIDDEN" },
+  { label: "Negative balance", input: "-5", expectedOutput: "-10", visibility: "SAMPLE" },
+  { label: "Range boundary", input: "100 100", expectedOutput: "200", visibility: "HIDDEN" },
+];
+function batchValues(dayTen) {
+  const days = Array.from({ length: 24 }, (_, index) => index + 1);
+  return {
+    input: [24, ...days.map(day => `${day} ${day === 10 || day % 2 ? 101 : 202} ${day === 10 ? dayTen : 8 + day * 4}`)].join("\n"),
+    expectedOutput: days.map(day => `day ${String(day).padStart(2, "0")} total ${day === 10 ? dayTen * 2 : day * 12}`).join("\n"),
+  };
+}
 const database = new URL(process.env.DATABASE_URL ?? "http://invalid");
 if (
   !directory ||
@@ -148,7 +162,7 @@ NestFactory.create = async (...args) => {
       {
         academyId: ids.academy,
         userId: ids.manager,
-        role: academyCopy ? "MANAGER" : "TEAM_LEAD",
+        role: academyCopy || caseReview ? "MANAGER" : "TEAM_LEAD",
         status: "ACTIVE",
       },
       {
@@ -283,7 +297,7 @@ NestFactory.create = async (...args) => {
       id: ids.exercise,
       lectureId: ids.lecture,
       type: "PROGRAMMING_EXERCISE",
-      title: "Solved problem",
+      title: caseReview ? "Calculate batch totals" : "Solved problem",
       position: 2,
       isVisible: true,
       programmingExercise: {
@@ -291,8 +305,12 @@ NestFactory.create = async (...args) => {
           externalKey: "p",
           difficulty: "EASY",
           description: "<p>Add</p>",
+          ...(caseReview ? {
+            gradingMode: "ELICE_STDIO", inputPromptPolicy: "INCLUDE", gradingSemanticVersion: "elice-v1",
+            totalTimeLimitMs: 10000, comparatorTimeLimitMs: 1000, materialMaximumHundredths: 10000, materialScorePolicy: "PROPORTIONAL",
+          } : {}),
           testCases: {
-            create: [
+            create: caseReview ? fixtureCases.map((item, index) => ({ ...item, position: index + 1 })) : [
               {
                 position: 1,
                 input: "1",
@@ -370,7 +388,15 @@ NestFactory.create = async (...args) => {
     explanationId = links.find((l) => l.nodeKey === ids.explanation).localId;
     exerciseId = links.find((l) => l.nodeKey === ids.exercise).localId;
   }
-  if (!legacySetup)
+  if (caseReview) {
+    const update = (label, data) => db.exerciseTestCase.updateMany({ where: { exerciseMaterialId: exerciseId, label }, data });
+    await Promise.all([
+      update("Small numbers", { input: "4", expectedOutput: "8" }),
+      update("Long batch input", batchValues(42)),
+      update("Negative balance", { weight: 2, timeLimitMsOverride: 1200 }),
+      update("Range boundary", { input: "100 101", expectedOutput: "201" }),
+    ]);
+  } else if (!legacySetup)
     await db.exerciseTestCase.updateMany({
       where: { exerciseMaterialId: exerciseId },
       data: { input: "4", expectedOutput: "8" },
@@ -448,10 +474,20 @@ NestFactory.create = async (...args) => {
         revision: { increment: 1 },
       },
     });
-    await db.exerciseTestCase.updateMany({
-      where: { exerciseMaterialId: ids.exercise },
-      data: { input: "6", expectedOutput: "12" },
-    });
+    if (caseReview) {
+      const update = (label, data) => db.exerciseTestCase.updateMany({ where: { exerciseMaterialId: ids.exercise, label }, data });
+      await Promise.all([
+        update("Small numbers", { input: "6", expectedOutput: "12" }),
+        update("Long batch input", batchValues(48)),
+        update("Negative balance", { weight: 3, visibility: "HIDDEN", timeLimitMsOverride: 1500, softTimeLimitMs: 900, softPenalty: 1 }),
+        db.exerciseTestCase.deleteMany({ where: { exerciseMaterialId: ids.exercise, label: "Range boundary" } }),
+      ]);
+    } else {
+      await db.exerciseTestCase.updateMany({
+        where: { exerciseMaterialId: ids.exercise },
+        data: { input: "6", expectedOutput: "12" },
+      });
+    }
   }
   await db.course.update({
     where: { id: ids.master },

@@ -5,6 +5,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { LibraryUpdates, Version, changedLines } from './library-updates';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { LibrarySyncConflict, LibrarySyncConflictDetail } from '@cove/shared';
+import { TestCaseReview } from '@/components/studio/test-case-comparison';
 const api = vi.hoisted(() => ({ updates: vi.fn(), conflict: vi.fn(), resolve: vi.fn(), refresh: vi.fn(), replace: vi.fn() }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: api.refresh, replace: api.replace }) }));
 vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
@@ -79,6 +80,44 @@ it('keeps test-case field order stable and opens settings when a grading setting
   expect(host.textContent).toContain('compare.case.settings_changed');
   expect(host.textContent).toContain('compare.case.comparator_STDOUT');
   expect(host.textContent).not.toContain('null');
+});
+
+it('starts with changes, separates the previous version, and can expand the unchanged context', async () => {
+  const host = document.createElement('div');
+  document.body.append(host);
+  const root = createRoot(host);
+  roots.push(root);
+  await act(() => root.render(<TestCaseReview
+    ours={{kind: 'json', value: {input: 'header\n42\nfooter', expectedOutput: '84'}}}
+    theirs={{kind: 'json', value: {input: 'header\n48\nfooter', expectedOutput: '96'}}}
+    base={{kind: 'json', value: {input: 'header\n36\nfooter', expectedOutput: '72'}}}
+  />));
+  const button = (label: string) => [...host.querySelectorAll('button')].find(node => node.textContent === label)!;
+  expect(button('compare.case.changes_only').getAttribute('aria-pressed')).toBe('true');
+  expect([...host.querySelectorAll('mark')].map(node => node.textContent)).toEqual(['42', '48', '84', '96']);
+  expect(host.textContent).not.toContain('header');
+  await act(() => button('compare.case.full').click());
+  expect(host.textContent).toContain('header');
+  expect([...host.querySelectorAll('mark')].map(node => node.textContent)).toEqual(['42', '48', '84', '96']);
+  await act(() => button('compare.case.show_previous').click());
+  expect(host.querySelector('pre')?.textContent).toBe('header\n36\nfooter');
+});
+
+it('preserves access to both raw values when they exceed the inline diff budget', async () => {
+  const host = document.createElement('div');
+  document.body.append(host);
+  const root = createRoot(host);
+  roots.push(root);
+  const input = '0'.repeat(131_073);
+  await act(() => root.render(<TestCaseReview
+    ours={{kind: 'json', value: {input, expectedOutput: ''}}}
+    theirs={{kind: 'json', value: {input: '1', expectedOutput: ''}}}
+    base={{kind: 'unknown', value: null}}
+  />));
+  expect(host.textContent).toContain('compare.case.large_diff');
+  expect(host.querySelector('pre')).toBeNull();
+  await act(() => [...host.querySelectorAll('button')].find(node => node.textContent === 'compare.case.full')!.click());
+  expect([...host.querySelectorAll('pre')].map(node => node.textContent)).toEqual([input, '1']);
 });
 it('distinguishes a missing item from an unknown historical base', async () => {
   expect(

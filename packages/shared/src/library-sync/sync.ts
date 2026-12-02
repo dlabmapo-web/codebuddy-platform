@@ -179,6 +179,8 @@ export const librarySyncConflictSchema = z.object({
   /** "Module › Lecture › Material", from the copy's own titles. */
   path: z.array(z.string()),
   materialType: z.string().nullable(),
+  /** The recorded test case label, without loading its input or output into the list. */
+  testCaseLabel: z.string().nullable().optional(),
   releaseNumber: z.number().int().positive(),
   message: z.string().nullable(),
   /**

@@ -65,6 +65,7 @@ type UpdatesStateRow = {
     nodeKey: string;
     unitKey: string;
     kind: LibrarySyncConflict["kind"];
+    testCaseLabel: string | null;
     detail: { message?: string; reason?: "REFERENCED_PDF" } | null;
     createdAt: string;
     releaseNumber: number;
@@ -252,8 +253,11 @@ export class AcademyLibrarySyncService {
           coalesce((
             SELECT jsonb_agg(jsonb_build_object(
               'id', x.id, 'groupId', x.group_id, 'nodeKey', x.node_key, 'unitKey', x.unit_key, 'kind', x.kind,
-              'detail', x.detail, 'createdAt', x.created_at, 'releaseNumber', r.number) ORDER BY x.created_at, x.id)
+              'detail', x.detail, 'createdAt', x.created_at, 'releaseNumber', r.number,
+              'testCaseLabel', coalesce(nullif(btrim(ours.value->>'label'), ''), nullif(btrim(theirs.value->>'label'), ''))) ORDER BY x.created_at, x.id)
             FROM library_sync_conflicts x JOIN library_releases r ON r.id = x.theirs_release_id
+            LEFT JOIN library_sync_values ours ON x.unit_key LIKE 'exercise.testCase:%' AND ours.hash = x.ours_hash
+            LEFT JOIN library_sync_values theirs ON x.unit_key LIKE 'exercise.testCase:%' AND theirs.hash = x.theirs_hash
             WHERE x.copy_course_id = s.course_id AND x.status = 'OPEN'), '[]'::jsonb) AS conflicts
         FROM course_sync_states s
         JOIN courses c ON c.id = s.course_id AND c.academy_id = ${input.academyId}::uuid
@@ -291,6 +295,7 @@ export class AcademyLibrarySyncService {
       kind: row.kind,
       path: paths.get(row.nodeKey)?.path ?? [],
       materialType: paths.get(row.nodeKey)?.materialType ?? null,
+      ...(row.testCaseLabel ? { testCaseLabel: row.testCaseLabel } : {}),
       releaseNumber: row.releaseNumber,
       message: (row.detail ?? {}).message ?? null,
       reason: (row.detail ?? {}).reason ?? null,

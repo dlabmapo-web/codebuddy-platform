@@ -6,7 +6,7 @@ import { StaffStudentPane } from './staff-student-pane';
 import { AcademyRouteProvider } from '@/components/studio/academy-route-provider';
 import { routes } from '@/lib/routes';
 const mocks = vi.hoisted(() => ({ live: false, helping: false, materialId: 'problem', editor: vi.fn(), setMode: vi.fn() }));
-vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
+vi.mock('react-i18next', () => ({ useTranslation: () => ({ i18n: { language: 'en' }, t: (key: string) => key }) }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }));
 vi.mock('@/lib/orpc', () => ({ orpc: {} }));
 vi.mock('next/dynamic', () => ({ default: () => (props: { value: string; options: { readOnly: boolean } }) => <pre data-readonly={props.options.readOnly}>{props.value}</pre> }));
@@ -22,7 +22,7 @@ vi.mock('@/app/(studio)/academy/[academySlug]/teach/classes/[classId]/students/[
 vi.mock('@tanstack/react-query', () => ({ useQuery: ({ queryKey }: { queryKey: string[] }) => ({ isError: false, data: queryKey[0] === 'staff-selected-student'
   ? { viewerMembershipId: 'teacher', exercise: { draftCode: 'saved student code' } }
   : queryKey[0] === 'tutoring-last-attempt' ? { attempts: [{ score: 80, createdAt: '2026-10-20T00:00:00Z' }] } : { feedback: [] }, refetch: vi.fn() }) }));
-const props = { academyId: 'academy', materialId: 'problem', userId: 'teacher', starterCode: 'starter', student: { classId: 'class', membershipId: 'student', displayName: 'Student name', identifier: 'student@example.test' }, beforeChangeRef: { current: null }, close: vi.fn(async () => true) };
+const props = { academyId: 'academy', materialId: 'problem', userId: 'teacher', starterCode: 'starter', student: { classId: 'class', membershipId: 'student', displayName: 'Student name', identifier: 'student@example.test' }, problemDescription: { collapsed: false, panelId: 'problem-description', setCollapsed: vi.fn() }, beforeChangeRef: { current: null }, close: vi.fn(async () => true) };
 function renderPane() { return renderToStaticMarkup(<AcademyRouteProvider academySlug="test-academy"><StaffStudentPane {...props} /></AcademyRouteProvider>); }
 beforeEach(() => { vi.clearAllMocks(); mocks.live = false; mocks.helping = false; mocks.materialId = 'problem'; });
 describe('in-place student pane', () => {
@@ -30,6 +30,11 @@ describe('in-place student pane', () => {
     const html = renderPane();
     expect(html).toContain('saved student code'); expect(html).toContain('data-readonly="true"'); expect(html).toContain('80/100');
     expect(html).toContain(routes.academyTeachProgress('test-academy', 'class') + '?view=students&amp;student=student'); expect(mocks.setMode).not.toHaveBeenCalled();
+  });
+  it('keeps the problem description control in the tutoring editor toolbar', () => {
+    const header = renderPane().match(/<header data-testid="exercise-editor-toolbar"[^>]*>(.*?)<\/header>/)?.[1];
+    expect(header).toContain('aria-label="hide_problem_description"');
+    expect(header).toContain('aria-controls="problem-description"');
   });
   it('keeps the live editor read-only until the server grants helping mode', () => {
     mocks.live = true;

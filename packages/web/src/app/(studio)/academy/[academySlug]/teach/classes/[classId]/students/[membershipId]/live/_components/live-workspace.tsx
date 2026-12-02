@@ -462,10 +462,7 @@ export function LiveWorkspace({
             : previewed || observation?.type !== 'PROGRAMMING_EXERCISE' ? observationConnection ?? live.state : live.state}
           context={context}
           curriculum={
-            <div className="flex items-center">
-              <CurriculumTrigger onToggle={togglePanel} open={panelOpen} panelId={panelId} path={display.path} ref={triggerRef} />
-              <ProblemDescriptionToggle {...problemDescription} />
-            </div>
+            <CurriculumTrigger onToggle={togglePanel} open={panelOpen} panelId={panelId} path={display.path} ref={triggerRef} />
           }
           exercise={shown}
           liveStatus={
@@ -613,7 +610,10 @@ export function LiveWorkspace({
           />
 
           <section className="flex min-h-0 min-w-0 flex-1 flex-col">
-            {shown?.exercise.quiz ? (
+            {shown?.exercise.quiz ? (<>
+              <div className="shrink-0 border-b border-border bg-card px-3 py-1.5">
+                <ProblemDescriptionToggle {...problemDescription} />
+              </div>
               <div className="min-h-0 flex-1 space-y-4 overflow-auto p-5">
                 {submissionResult.result?.quiz && display.isLive ? (
                   <QuizFeedback quiz={submissionResult.result.quiz} />
@@ -627,9 +627,10 @@ export function LiveWorkspace({
                   </ol>
                 )}
               </div>
-            ) : <div className="flex min-h-0 flex-1 flex-col" ref={editorContainerRef}>
+            </>) : <div className="flex min-h-0 flex-1 flex-col" ref={editorContainerRef}>
               {/* theme-lint-ignore — editor chrome, dark in both themes */}
-              <header className="flex shrink-0 items-center gap-2 border-b border-white/10 bg-[#2d2d2d] px-3 py-1.5">
+              <header data-testid="exercise-editor-toolbar" className="flex shrink-0 items-center gap-2 border-b border-white/10 bg-[#2d2d2d] px-3 py-1.5">
+                <ProblemDescriptionToggle {...problemDescription} editorChrome />
                 <LanguageTag language={shownLanguage ?? 'PYTHON'} label={tl(`workspace.${languageLabelKey(shownLanguage)}`)} />
                 <div className="ml-auto">
                   <FontSizeControls {...preferences} />

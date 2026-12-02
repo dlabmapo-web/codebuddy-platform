@@ -13,6 +13,7 @@ import { TerminalPanel } from '@/components/workspace/terminal-panel';
 import { ResetConfirmDialog } from '@/components/workspace/reset-confirm-dialog';
 import { languageLabelKey, monacoLanguageFor } from '@/lib/workspace/exercise-language';
 import { LanguageTag } from '@/components/workspace/language-tag';
+import { ProblemDescriptionToggle, type useProblemDescription } from '@/components/workspace/problem-description-toggle';
 import { surfaceProps } from '@/lib/monitoring/awareness/surfaces';
 import { useEditorPreferences } from '@/lib/workspace/use-editor-preferences';
 import { revealInRegion, revealRegionAttribute } from '@/lib/workspace/reveal-in-region';
@@ -53,6 +54,7 @@ export function EditorPane({
   onRun,
   onRunSample,
   tab,
+  problemDescription,
   onEditorMount,
   onFocusLine,
   serverCheck,
@@ -91,6 +93,7 @@ export function EditorPane({
   onRun: () => void;
   onRunSample: (index: number) => void;
   tab: OutputTab;
+  problemDescription: ReturnType<typeof useProblemDescription>;
   /** Puts the editor caret on the line the coach is pointing at. */
   onFocusLine?: (line: number, column: number) => void;
   /** A sample check judged on the server, which Stop must reach too. */
@@ -160,7 +163,8 @@ export function EditorPane({
       className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
       ref={containerRef}
     >
-      <header className="flex shrink-0 items-center gap-2 border-b border-white/10 bg-[#2d2d2d] px-3 py-1.5">
+      <header data-testid="exercise-editor-toolbar" className="flex shrink-0 items-center gap-2 border-b border-white/10 bg-[#2d2d2d] px-3 py-1.5">
+        <ProblemDescriptionToggle {...problemDescription} editorChrome className="hidden md:inline-flex" />
         <LanguageTag language={language} label={t(`workspace.${languageLabelKey(language)}`)} />
         <div className="ml-auto">
           <FontSizeControls {...preferences} />

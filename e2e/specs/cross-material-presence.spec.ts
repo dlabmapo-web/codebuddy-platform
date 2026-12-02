@@ -5,8 +5,8 @@ import { monitoringClientEvents, monitoringServerEvents } from '../../packages/s
 import { observationEvents } from '../../packages/shared/src/monitoring/observation';
 import { routes } from '../../packages/web/src/lib/routes';
 
-const provider = 'http://127.0.0.1:4320';
-const studio = 'http://127.0.0.1:3309';
+const provider = `http://127.0.0.1:${Number(process.env.COVE_DLAB_TEST_PROVIDER_PORT ?? 4320)}`;
+const studio = `http://127.0.0.1:${Number(process.env.COVE_DLAB_TEST_WEB_PORT ?? 3309)}`;
 type Fixture = { id: string; academy: { id: string; slug: string } };
 async function fixture(request: APIRequestContext, role: string, parentFixtureId?: string, name = role === 'student' ? 'Cove Student' : undefined): Promise<Fixture> {
   const response = await request.post(provider + '/fixtures', { data: { role, parentFixtureId, name } });
@@ -68,6 +68,84 @@ async function expectCodePointerAtPrint(from: Page, to: Page) {
     return bounds ? Math.hypot(bounds.x + 3.75 - target.x, bounds.y + 2 - target.y) : Infinity;
   }).toBeLessThan(5);
 }
+
+test('Problem description toggle stays with the editor, separate from the course outline', async ({ page, browser, request }, info) => {
+  const learnerContext = await browser.newContext({ baseURL: studio, viewport: { width: 1440, height: 1000 } });
+  const english = { name: 'i18next', value: 'en', url: studio };
+  const toolbar = (target: Page) => target.getByTestId('exercise-editor-toolbar');
+  const hide = { name: 'Hide problem description' };
+  const show = { name: 'Show problem description' };
+  const screenshot = (target: Page, name: string) => target.screenshot({ path: info.outputPath(name), animations: 'disabled' });
+  try {
+    await page.context().addCookies([english]);
+    await learnerContext.addCookies([english]);
+    const manager = await fixture(request, 'lab_head');
+    const student = await fixture(request, 'student', manager.id);
+    const learner = await learnerContext.newPage();
+    await enter(page, manager);
+    await enter(learner, student);
+    const seeded = await request.post(`${provider}/fixtures/${manager.id}/classroom`, { data: { studentFixtureId: student.id, teacherFixtureId: manager.id } });
+    expect(seeded.ok(), await seeded.text()).toBe(true);
+    const room = await seeded.json();
+    const slug = manager.academy.slug;
+    const classId = room.classes[0].id;
+
+    await learner.goto(routes.academyLearnExercise(slug, room.materialId, { classId }));
+    await expect(learner.locator('.monaco-editor')).toBeVisible();
+    const outline = learner.getByRole('button', { name: 'Show or hide the course outline' });
+    const outlineExpanded = await outline.getAttribute('aria-expanded');
+    const collapse = toolbar(learner).getByRole('button', hide);
+    const expand = toolbar(learner).getByRole('button', show);
+    await expect(learner.getByRole('button', hide)).toHaveCount(1);
+    await expect(collapse).toHaveAttribute('aria-expanded', 'true');
+    const description = learner.locator(`[id="${await collapse.getAttribute('aria-controls')}"]`);
+    await expect(description).toBeVisible();
+    await screenshot(learner, '01-student-editor-toggle.png');
+    await collapse.press('Enter');
+    await expect(description).toBeHidden();
+    await expect(expand).toBeFocused();
+    await expect(outline).toHaveAttribute('aria-expanded', outlineExpanded!);
+    await screenshot(learner, '02-student-description-collapsed.png');
+    await expand.press('Enter');
+    await expect(description).toBeVisible();
+
+    if (outlineExpanded === 'true') await outline.click();
+    await learner.setViewportSize({ width: 695, height: 900 });
+    await expect(collapse).toBeHidden();
+    await learner.getByRole('button', { name: 'Code', exact: true }).click();
+    await expect(learner.locator('.monaco-editor')).toBeVisible();
+    await expect(expand).toBeHidden();
+    await learner.getByRole('button', { name: 'Problem', exact: true }).click();
+    await expect(description).toBeVisible();
+    await learner.setViewportSize({ width: 1440, height: 1000 });
+
+    await page.goto(routes.academyLearnExercise(slug, room.materialId));
+    await expect(toolbar(page).getByRole('button', hide)).toBeVisible();
+    await page.getByRole('button', { name: 'Tutoring', exact: true }).click();
+    await page.getByRole('dialog').getByLabel('Assigned Python class').getByRole('button', { name: /Cove Student/ }).click();
+    await expect.poll(() => code(page)).toBeTruthy();
+    await expect(page.getByRole('button', hide)).toHaveCount(1);
+    await toolbar(page).getByRole('button', hide).click();
+    await expect(toolbar(page).getByRole('button', show)).toBeVisible();
+    await toolbar(page).getByRole('button', show).click();
+    await screenshot(page, '03-staff-tutoring-editor-toggle.png');
+
+    await page.setViewportSize({ width: 695, height: 900 });
+    await page.goto(routes.academyTeachStudentLive(slug, classId, room.studentMembershipId, { materialId: room.materialId }));
+    await expect(page.locator('.monaco-editor:visible')).toBeVisible();
+    // At split widths the open course outline overlays the editor controls.
+    await page.getByRole('button', { name: 'Close the course outline' }).click();
+    await expect(page.getByRole('button', hide)).toHaveCount(1);
+    await expect(toolbar(page).getByRole('button', hide)).toBeVisible();
+    await screenshot(page, '04-live-split-view-toggle.png');
+    await toolbar(page).getByRole('button', hide).click();
+    await expect(toolbar(page).getByRole('button', show)).toBeVisible();
+    await expect(toolbar(learner).getByRole('button', hide)).toBeVisible();
+    await screenshot(page, '05-live-split-view-collapsed.png');
+  } finally {
+    await learnerContext.close();
+  }
+});
 
 test('Split View keeps tutor selection and maps pointers after collapsing the description', async ({ page, browser, request }) => {
   const learnerContext = await browser.newContext({ baseURL: studio, viewport: { width: 1440, height: 1000 } });

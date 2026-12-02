@@ -24,13 +24,15 @@ export function useProblemDescription() {
   return { collapsed: isCollapsed, panelId: useId(), setCollapsed };
 }
 
-export function ProblemDescriptionToggle({ collapsed, panelId, setCollapsed, className = 'inline-flex' }: ReturnType<typeof useProblemDescription> & { className?: string }) {
+export function ProblemDescriptionToggle({ collapsed, panelId, setCollapsed, className = 'inline-flex', editorChrome = false }: ReturnType<typeof useProblemDescription> & { className?: string; editorChrome?: boolean }) {
   const { t } = usePracticeTranslation();
   const label = t(collapsed ? 'show_problem_description' : 'hide_problem_description');
   const Icon = collapsed ? PanelLeftOpen : PanelLeftClose;
   return <button type="button" aria-label={label} title={label} aria-controls={panelId} aria-expanded={!collapsed}
     onClick={() => setCollapsed(!collapsed)}
-    className={`${className} size-8 shrink-0 items-center justify-center rounded-lg text-sub hover:bg-canvas hover:text-ink focus-visible:outline-2 focus-visible:outline-brand`}>
+    className={`${className} size-8 shrink-0 items-center justify-center rounded-lg focus-visible:outline-2 ${editorChrome
+      ? 'text-white/80 hover:bg-white/10 hover:text-white focus-visible:outline-white/80'
+      : 'text-sub hover:bg-canvas hover:text-ink focus-visible:outline-brand'}`}>
     <Icon aria-hidden className="size-4" />
   </button>;
 }

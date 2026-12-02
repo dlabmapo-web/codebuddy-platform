@@ -58,7 +58,7 @@ import { MonitoringIndicator } from './monitoring-indicator';
 import { RequestHelp } from '@/components/monitoring/request-help';
 import { WorkspaceHeader } from './workspace-header';
 import { LessonFooter } from '@/components/workspace/lesson-chrome';
-import { ProblemDescriptionToggle, useProblemDescription } from '@/components/workspace/problem-description-toggle';
+import { useProblemDescription } from '@/components/workspace/problem-description-toggle';
 
 export function Workspace(props: React.ComponentProps<typeof ProgrammingWorkspace>) {
   return props.bootstrap.workspace.exercise.quiz
@@ -700,10 +700,7 @@ function ProgrammingWorkspace({
           helpRequest={<RequestHelp key={`${userId}:${academyId}:${classId}`} userId={userId} academyId={academyId} classId={classId} materialId={exercise.materialId} socket={monitoring.socket} onNavigate={handleNavigate} />}
           indicator={<MonitoringIndicator state={monitoring.indicator} />}
           curriculum={
-            <div className="flex items-center">
-              <CurriculumTrigger compact onToggle={togglePanel} open={panelOpen} panelId={panelId} path={navigation.path} ref={triggerRef} />
-              <ProblemDescriptionToggle {...problemDescription} className="hidden md:inline-flex" />
-            </div>
+            <CurriculumTrigger compact onToggle={togglePanel} open={panelOpen} panelId={panelId} path={navigation.path} ref={triggerRef} />
           }
           reviewing={selected ? { createdAt: selected.createdAt } : null}
           saveState={draft.saveState}
@@ -823,6 +820,7 @@ function ProgrammingWorkspace({
               <p className="px-4 py-2 text-sm text-sub" role="note">{tsample('input_prompts_notice')}</p>
             )}
             <EditorPane
+              problemDescription={problemDescription}
               onReset={() => {
                 // Confirmed in the editor pane's dialog. The output always
                 // clears; the code goes back to the starter when it changed.

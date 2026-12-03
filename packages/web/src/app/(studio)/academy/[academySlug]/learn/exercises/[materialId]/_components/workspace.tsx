@@ -58,7 +58,7 @@ import { MonitoringIndicator } from './monitoring-indicator';
 import { RequestHelp } from '@/components/monitoring/request-help';
 import { WorkspaceHeader } from './workspace-header';
 import { LessonFooter } from '@/components/workspace/lesson-chrome';
-import { useProblemDescription } from '@/components/workspace/problem-description-toggle';
+import { ProblemDescriptionDivider, useProblemDescription } from '@/components/workspace/problem-description-toggle';
 
 export function Workspace(props: React.ComponentProps<typeof ProgrammingWorkspace>) {
   return props.bootstrap.workspace.exercise.quiz
@@ -803,12 +803,10 @@ function ProgrammingWorkspace({
             </ExerciseReferencePane>
           </section>
 
-          <div
-            aria-hidden
-            className={`hidden w-1 shrink-0 cursor-col-resize bg-border transition-colors hover:bg-brand/40 ${problemDescription.collapsed ? '' : 'md:block'} ${
-              draggingStatement ? 'bg-brand/60' : ''
-            }`}
-            {...statementDividerProps}
+          <ProblemDescriptionDivider
+            {...problemDescription}
+            dragging={draggingStatement}
+            dragProps={statementDividerProps}
           />
 
           <section
@@ -820,7 +818,6 @@ function ProgrammingWorkspace({
               <p className="px-4 py-2 text-sm text-sub" role="note">{tsample('input_prompts_notice')}</p>
             )}
             <EditorPane
-              problemDescription={problemDescription}
               onReset={() => {
                 // Confirmed in the editor pane's dialog. The output always
                 // clears; the code goes back to the starter when it changed.

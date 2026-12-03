@@ -131,6 +131,7 @@
     "font_larger": "에디터 글꼴 크기 늘리기",
     "copy_input": "복사",
     "copied": "복사됨",
+    "copy_failed": "복사하지 못했습니다",
     "reset": "초기화",
     "reset_confirm": "코드를 시작 코드로 바꾸시겠습니까? 현재 코드는 다른 곳에 저장되지 않습니다.",
     "save_state": {

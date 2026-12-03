@@ -144,6 +144,7 @@
     "font_larger": "Increase editor font size",
     "copy_input": "Copy",
     "copied": "Copied",
+    "copy_failed": "Could not copy",
     "reset": "Reset",
     "reset_confirm": "Replace your code with the starting code? Your current code is not saved anywhere else.",
     "save_state": {

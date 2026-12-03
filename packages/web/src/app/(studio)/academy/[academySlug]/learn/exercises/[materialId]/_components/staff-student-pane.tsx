@@ -15,7 +15,6 @@ import { useLiveWorkspace } from '@/lib/monitoring/use-live-workspace';
 import { usePythonRunner } from '@/lib/workspace/use-python-runner';
 import { monacoLanguageFor, sourceFileName } from '@/lib/workspace/exercise-language';
 import { TerminalPanel } from '@/components/workspace/terminal-panel';
-import { ProblemDescriptionToggle, type useProblemDescription } from '@/components/workspace/problem-description-toggle';
 import { EDITOR_FONT_FAMILY, registerPaircodeTheme } from '@/lib/monaco/theme';
 import { LiveEditor } from '@/app/(studio)/academy/[academySlug]/teach/classes/[classId]/students/[membershipId]/live/_components/live-editor';
 import { FeedbackDock } from '@/app/(studio)/academy/[academySlug]/teach/classes/[classId]/students/[membershipId]/live/_components/live-feedback';
@@ -27,11 +26,10 @@ import { intlLocale } from '@cove/i18n/format';
 import { useLocale } from '@/i18n';
 const MonacoEditor = dynamic(() => import('@/lib/monaco/editor'), { ssr: false });
 export type TutoringTransitionGuard = { current: (() => Promise<boolean>) | null };
-type Props = { academyId: string; materialId: string; userId: string; starterCode: string; student: TutoringStudent; problemDescription: ReturnType<typeof useProblemDescription>; beforeChangeRef: TutoringTransitionGuard; close: () => Promise<boolean> };
+type Props = { academyId: string; materialId: string; userId: string; starterCode: string; student: TutoringStudent; beforeChangeRef: TutoringTransitionGuard; close: () => Promise<boolean> };
 
-function StudentEditorToolbar({ problemDescription, children }: Pick<Props, 'problemDescription'> & { children: React.ReactNode }) {
+function StudentEditorToolbar({ children }: { children: React.ReactNode }) {
   return <header data-testid="exercise-editor-toolbar" className="flex shrink-0 items-center gap-2 border-b border-border bg-canvas px-3 py-1.5">
-    <ProblemDescriptionToggle {...problemDescription} className="hidden md:inline-flex" />
     {children}
   </header>;
 }
@@ -41,13 +39,13 @@ export function StaffStudentPane(props: Props) {
   const { academyId, materialId, student } = props;
   const context = useQuery({ queryKey: ['staff-selected-student', academyId, props.userId, student.classId, student.membershipId, materialId], queryFn: () => orpc.monitoring.getStudentContext({ academyId, classId: student.classId, membershipId: student.membershipId, materialId, includeDraftCode: true }), refetchInterval: 15_000, retry: false, gcTime: 0 });
   if (context.isError) return <div className="flex h-full flex-col bg-card">
-    <StudentEditorToolbar problemDescription={props.problemDescription}><p role="alert" className="text-sm text-sub">{t('tutoring_student_unavailable')}</p></StudentEditorToolbar>
+    <StudentEditorToolbar><p role="alert" className="text-sm text-sub">{t('tutoring_student_unavailable')}</p></StudentEditorToolbar>
     <button type="button" onClick={() => void props.close()} className="m-4 self-start font-bold text-brand">{t('tutoring_own_code')}</button>
   </div>;
-  if (!context.data) return <StudentEditorToolbar problemDescription={props.problemDescription}><p role="status" className="text-sm text-sub">{t('dialog_loading')}</p></StudentEditorToolbar>;
+  if (!context.data) return <StudentEditorToolbar><p role="status" className="text-sm text-sub">{t('dialog_loading')}</p></StudentEditorToolbar>;
   return <StudentSession {...props} context={context.data} />;
 }
-function StudentSession({ academyId, materialId, userId, student, context, starterCode, problemDescription, beforeChangeRef, close }: Props & { context: MonitoringStudentContext }) {
+function StudentSession({ academyId, materialId, userId, student, context, starterCode, beforeChangeRef, close }: Props & { context: MonitoringStudentContext }) {
   const { t } = useTranslation('practice');
   const { t: tm } = useTranslation('monitoring');
   const { t: th } = useTranslation('teach');
@@ -95,7 +93,7 @@ function StudentSession({ academyId, materialId, userId, student, context, start
         <button type="button" onClick={() => setFeedbackOpen(!feedbackOpen)} aria-expanded={feedbackOpen} className="inline-flex items-center gap-1.5 rounded-lg border border-brand/20 bg-brand-soft px-3 py-2 text-xs font-bold text-brand"><MessageSquare aria-hidden className="size-3.5" />{t('tutoring_feedback')}</button>
       </div>
     </div>
-    <StudentEditorToolbar problemDescription={problemDescription}>
+    <StudentEditorToolbar>
       <p className="flex items-center gap-2 text-xs text-sub">{synchronized && live.helping ? <Pencil aria-hidden className="size-3.5 text-brand" /> : <LockKeyhole aria-hidden className="size-3.5" />}{t(synchronized && live.helping ? 'tutoring_editing' : 'tutoring_readonly')}</p>
     </StudentEditorToolbar>
     {live.pendingRecovery ? <div role="status" className="flex shrink-0 gap-3 border-b border-warning/30 bg-warning/10 px-4 py-2 text-xs"><span>{tm('workspace.pending_blocked')}</span><button type="button" onClick={live.follow}>{t('dialog_retry')}</button><button type="button" onClick={() => {

@@ -71,3 +71,21 @@ it('displays the file label beside its language without adding the label to copi
   document.querySelector('button')!.click();
   await vi.waitFor(() => expect(write).toHaveBeenCalledWith('<h1>Hello</h1>'));
 });
+
+it('adds a corner copy button without changing the authored code block or adding a header', async () => {
+  document.body.innerHTML =
+    '<pre class="language-python"><code><span>if ready:</span>\n    print(100)\n</code></pre>';
+  const pre = document.querySelector('pre')!;
+  const write = vi.fn().mockResolvedValue(undefined);
+  const dispose = enhanceCodeExamples(document, { ...labels, copy: 'Copy', corner: true }, write);
+  const wrapper = document.querySelector('.cove-code-example--corner');
+  expect(wrapper?.firstElementChild).toBe(pre);
+  expect(pre.className).toBe('language-python');
+  expect(pre.querySelector('span')?.textContent).toBe('if ready:');
+  expect(wrapper?.querySelector('.cove-code-header, .cove-code-numbers')).toBeNull();
+  (wrapper?.querySelector('button') as HTMLButtonElement).click();
+  await vi.waitFor(() => expect(write).toHaveBeenCalledExactlyOnceWith('if ready:\n    print(100)\n'));
+  dispose();
+  expect(document.body.firstElementChild).toBe(pre);
+  expect(document.querySelector('button')).toBeNull();
+});

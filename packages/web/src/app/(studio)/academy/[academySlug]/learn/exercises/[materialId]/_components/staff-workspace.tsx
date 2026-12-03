@@ -17,7 +17,7 @@ import { ExerciseReferencePane } from '@/components/pdf/exercise-reference-pane'
 import { WorkspaceCurriculumNavigator } from '@/components/workspace/curriculum-navigator';
 import { CurriculumTrigger } from '@/components/workspace/curriculum-trigger';
 import { ProblemStatement } from '@/components/workspace/problem-statement';
-import { useProblemDescription } from '@/components/workspace/problem-description-toggle';
+import { ProblemDescriptionDivider, useProblemDescription } from '@/components/workspace/problem-description-toggle';
 import { usePythonRunner } from '@/lib/workspace/use-python-runner';
 import { runCommandFor, sourceFileName } from '@/lib/workspace/exercise-language';
 import { useSampleRunner, type SampleRun } from '@/lib/workspace/use-sample-runner';
@@ -75,7 +75,7 @@ export function StaffWorkspace({ academyId, bootstrap, userId }: {
     practice: { preview },
   } : undefined;
   const { open: panelOpen, toggle: togglePanel, close: closePanel, panelId, triggerRef } = useNavigatorPanel('staff-practice-curriculum');
-  const { size, containerRef, dividerProps } = useSplitPane({
+  const { size, containerRef, dividerProps, dragging } = useSplitPane({
     axis: 'horizontal', initial: classroom ? STATEMENT_PANE.initialPercent : exercise.hasReferencePdf ? 45 : 40,
     min: classroom ? STATEMENT_PANE.minPercent : 25, max: classroom ? STATEMENT_PANE.maxPercent : 65,
   });
@@ -219,9 +219,9 @@ export function StaffWorkspace({ academyId, bootstrap, userId }: {
             <ProblemStatement collaborating={Boolean(classroom)} exercise={exercise} revealedHints={hints} onRevealHint={() => setHints((count) => Math.min(count + 1, exercise.hints.length))} />
           </ExerciseReferencePane>
         </section>
-        <div aria-hidden className={`hidden w-1 shrink-0 cursor-col-resize bg-border hover:bg-brand/40 ${problemDescription.collapsed ? '' : 'md:block'}`} {...dividerProps} />
+        <ProblemDescriptionDivider {...problemDescription} dragging={dragging} dragProps={dividerProps} />
         <section className={`min-w-0 flex-1 flex-col ${mobile === 'code' ? 'flex' : 'hidden'} md:flex`}>
-          <div className={selectedStudent ? "hidden" : "flex min-h-0 flex-1 flex-col"}><EditorPane problemDescription={problemDescription} code={draft.code} onCodeChange={draft.setCode} runner={runner} submission={submission} language={exercise.language}
+          <div className={selectedStudent ? "hidden" : "flex min-h-0 flex-1 flex-col"}><EditorPane code={draft.code} onCodeChange={draft.setCode} runner={runner} submission={submission} language={exercise.language}
             project={exercise.project ?? null} starterCode={exercise.starterCode} compileDiagnostics={compileDiagnostics}
             sampleTestCases={exercise.sampleTestCases} activeSample={activeSample} testingSamples={testing} sampleResults={samples} sampleRunFailed={false}
             onReset={() => {
@@ -235,7 +235,7 @@ export function StaffWorkspace({ academyId, bootstrap, userId }: {
             onRunSample={(index) => { void runSample(index); }} onRunAll={() => { void runAll(); }}
             onStop={() => { runningBatch.current = false; if (sampleRunner.serverCheck.active) sampleRunner.serverCheck.stop(); else runner.stop(); }} tab={tab}
             serverCheck={{ ...sampleRunner.serverCheck, active: sampleRunner.serverCheck.active || runner.serverInputWaiting }} /></div>
-          {selectedStudent ? <StaffStudentPane key={`${selectedStudent.classId}:${selectedStudent.membershipId}`} academyId={academyId} materialId={exercise.materialId} userId={userId} starterCode={exercise.starterCode} student={selectedStudent} problemDescription={problemDescription} beforeChangeRef={beforeStudentChange} close={() => selectStudent(null)} /> : null}
+          {selectedStudent ? <StaffStudentPane key={`${selectedStudent.classId}:${selectedStudent.membershipId}`} academyId={academyId} materialId={exercise.materialId} userId={userId} starterCode={exercise.starterCode} student={selectedStudent} beforeChangeRef={beforeStudentChange} close={() => selectStudent(null)} /> : null}
         </section>
       </div>}
     </div>

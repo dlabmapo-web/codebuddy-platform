@@ -1,7 +1,8 @@
 'use client';
 
-import { useId, useSyncExternalStore } from 'react';
-import { PanelLeftClose, PanelLeftOpen } from 'lucide-react';
+import { useId, useSyncExternalStore, type ComponentProps } from 'react';
+import { ChevronsLeft, ChevronsRight } from 'lucide-react';
+import { cn } from '@/lib/utils';
 import { usePracticeTranslation } from './use-practice-translation';
 
 // The browser document owns this preference, including across route changes.
@@ -24,15 +25,59 @@ export function useProblemDescription() {
   return { collapsed: isCollapsed, panelId: useId(), setCollapsed };
 }
 
-export function ProblemDescriptionToggle({ collapsed, panelId, setCollapsed, className = 'inline-flex', editorChrome = false }: ReturnType<typeof useProblemDescription> & { className?: string; editorChrome?: boolean }) {
+/** The chevron and the resize target are siblings so a click never starts a drag. */
+export function ProblemDescriptionDivider({
+  collapsed, panelId, setCollapsed, dragging = false, dragProps, stackedOnNarrow = false,
+}: ReturnType<typeof useProblemDescription> & {
+  dragging?: boolean;
+  dragProps: Pick<ComponentProps<'div'>, 'onPointerDown' | 'onPointerUp' | 'onPointerMove' | 'onPointerCancel' | 'onLostPointerCapture'>;
+  stackedOnNarrow?: boolean;
+}) {
   const { t } = usePracticeTranslation();
   const label = t(collapsed ? 'show_problem_description' : 'hide_problem_description');
-  const Icon = collapsed ? PanelLeftOpen : PanelLeftClose;
-  return <button type="button" aria-label={label} title={label} aria-controls={panelId} aria-expanded={!collapsed}
-    onClick={() => setCollapsed(!collapsed)}
-    className={`${className} size-8 shrink-0 items-center justify-center rounded-lg focus-visible:outline-2 ${editorChrome
-      ? 'text-white/80 hover:bg-white/10 hover:text-white focus-visible:outline-white/80'
-      : 'text-sub hover:bg-canvas hover:text-ink focus-visible:outline-brand'}`}>
-    <Icon aria-hidden className="size-4" />
-  </button>;
+  const Icon = collapsed ? ChevronsRight : ChevronsLeft;
+  return (
+    <div
+      data-testid="problem-description-divider"
+      data-collapsed={collapsed}
+      className={cn(
+        'group/description-divider relative z-10 shrink-0',
+        stackedOnNarrow ? 'w-full lg:w-auto' : 'hidden md:block',
+        collapsed
+          ? cn('bg-[#2d2d2d]', stackedOnNarrow ? 'h-6 lg:h-auto lg:w-6' : 'w-6')
+          : cn('bg-border group-hover/description-divider:bg-brand/60', stackedOnNarrow ? 'h-1 lg:h-auto lg:w-1' : 'w-1', dragging && 'bg-brand'),
+      )}
+    >
+      {!collapsed && (
+        <div
+          aria-hidden
+          data-testid="problem-description-resize"
+          className={cn('absolute inset-0 cursor-col-resize touch-none', stackedOnNarrow && 'hidden lg:block')}
+          {...dragProps}
+        />
+      )}
+      <button
+        type="button"
+        aria-label={label}
+        title={label}
+        aria-controls={panelId}
+        aria-expanded={!collapsed}
+        onClick={() => setCollapsed(!collapsed)}
+        className={cn(
+          'absolute grid place-items-center focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-brand',
+          stackedOnNarrow
+            ? 'left-1/2 top-0 -translate-x-1/2 lg:left-0 lg:top-1/2 lg:translate-x-0 lg:-translate-y-1/2'
+            : 'left-0 top-1/2 -translate-y-1/2',
+          collapsed
+            ? cn('text-white/90 hover:bg-white/15', stackedOnNarrow ? 'h-6 w-9 rounded-sm lg:h-9 lg:w-6' : 'h-9 w-6 rounded-sm')
+            : cn(
+              'bg-white text-slate-800 opacity-0 shadow-sm transition-opacity hover:opacity-100 focus-visible:opacity-100 group-hover/description-divider:opacity-100 [@media(pointer:coarse)]:opacity-100',
+              stackedOnNarrow ? 'h-5 w-9 rounded-b-full lg:h-9 lg:w-5 lg:rounded-[0_999px_999px_0]' : 'h-9 w-5 rounded-r-full',
+            ),
+        )}
+      >
+        <Icon aria-hidden className={cn('size-4', stackedOnNarrow && 'rotate-90 lg:rotate-0')} />
+      </button>
+    </div>
+  );
 }

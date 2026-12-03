@@ -63,7 +63,14 @@ export function ProblemStatement({
    */
   onRevealHint?: () => void;
 }) {
-  const { t } = useLayoutTranslation(['learn']);
+  const { t } = useLayoutTranslation(['learn', 'common']);
+  const copyCode = t('common:action.copy');
+  const copied = t('learn:workspace.copied');
+  const copyFailed = t('learn:workspace.copy_failed');
+  const codeExamples = React.useMemo(
+    () => ({ corner: true as const, copy: copyCode, copied, copyFailed }),
+    [copyCode, copied, copyFailed],
+  );
 
   const constraintLines = exercise.constraints
     .split('\n')
@@ -92,6 +99,7 @@ export function ProblemStatement({
                 the workspace around it. */}
             <RichTextFrame
               content={exercise.description}
+              codeExamples={codeExamples}
               fallbackHeight={120}
               minHeight={24}
               padding={0}

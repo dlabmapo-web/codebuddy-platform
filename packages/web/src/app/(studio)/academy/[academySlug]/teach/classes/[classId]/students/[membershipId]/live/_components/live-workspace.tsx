@@ -27,7 +27,7 @@ import { QuizFeedback } from '@/components/workspace/quiz-feedback';
 import { GradingNotice } from '@/components/pdf/grading-notice';
 import { ExerciseReferencePane } from '@/components/pdf/exercise-reference-pane';
 import { ProblemStatement } from '@/components/workspace/problem-statement';
-import { ProblemDescriptionToggle, useProblemDescription } from '@/components/workspace/problem-description-toggle';
+import { ProblemDescriptionDivider, useProblemDescription } from '@/components/workspace/problem-description-toggle';
 import { lessonAction } from '@/components/workspace/lesson-chrome';
 import { ExerciseImageProvider } from '@/components/studio/lesson-image-providers';
 import { useLayoutTranslation } from '@/i18n';
@@ -601,19 +601,15 @@ export function LiveWorkspace({
             )}
           </div>
 
-          <div
-            aria-hidden
-            className={`hidden w-1 shrink-0 cursor-col-resize bg-border transition-colors hover:bg-brand/40 ${problemDescription.collapsed ? '' : 'lg:block'} ${
-              draggingStatement ? 'bg-brand/60' : ''
-            }`}
-            {...statementDividerProps}
+          <ProblemDescriptionDivider
+            {...problemDescription}
+            dragging={draggingStatement}
+            dragProps={statementDividerProps}
+            stackedOnNarrow
           />
 
           <section className="flex min-h-0 min-w-0 flex-1 flex-col">
-            {shown?.exercise.quiz ? (<>
-              <div className="shrink-0 border-b border-border bg-card px-3 py-1.5">
-                <ProblemDescriptionToggle {...problemDescription} />
-              </div>
+            {shown?.exercise.quiz ? (
               <div className="min-h-0 flex-1 space-y-4 overflow-auto p-5">
                 {submissionResult.result?.quiz && display.isLive ? (
                   <QuizFeedback quiz={submissionResult.result.quiz} />
@@ -627,10 +623,9 @@ export function LiveWorkspace({
                   </ol>
                 )}
               </div>
-            </>) : <div className="flex min-h-0 flex-1 flex-col" ref={editorContainerRef}>
+            ) : <div className="flex min-h-0 flex-1 flex-col" ref={editorContainerRef}>
               {/* theme-lint-ignore — editor chrome, dark in both themes */}
               <header data-testid="exercise-editor-toolbar" className="flex shrink-0 items-center gap-2 border-b border-white/10 bg-[#2d2d2d] px-3 py-1.5">
-                <ProblemDescriptionToggle {...problemDescription} editorChrome />
                 <LanguageTag language={shownLanguage ?? 'PYTHON'} label={tl(`workspace.${languageLabelKey(shownLanguage)}`)} />
                 <div className="ml-auto">
                   <FontSizeControls {...preferences} />

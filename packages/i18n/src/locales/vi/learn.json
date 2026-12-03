@@ -130,7 +130,8 @@
   "font_smaller":"Giảm kích thước font editor",
   "font_larger":"Tăng kích thước font editor",
   "copy_input":"Sao chép",
-  "copied":"sao chép",
+  "copied":"Đã sao chép",
+  "copy_failed":"Không thể sao chép",
   "reset":"Đặt lại",
   "reset_confirm":"Thay mã của bạn bằng mã ban đầu? Mã hiện tại không được lưu ở nơi khác.",
   "save_state":{

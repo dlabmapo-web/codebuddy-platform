@@ -69,10 +69,11 @@ async function expectCodePointerAtPrint(from: Page, to: Page) {
   }).toBeLessThan(5);
 }
 
-test('Problem description toggle stays with the editor, separate from the course outline', async ({ page, browser, request }, info) => {
+test('Problem description divider resizes, collapses and reopens independently of the outline', async ({ page, browser, request }, info) => {
   const learnerContext = await browser.newContext({ baseURL: studio, viewport: { width: 1440, height: 1000 } });
   const english = { name: 'i18next', value: 'en', url: studio };
   const toolbar = (target: Page) => target.getByTestId('exercise-editor-toolbar');
+  const divider = (target: Page) => target.getByTestId('problem-description-divider');
   const hide = { name: 'Hide problem description' };
   const show = { name: 'Show problem description' };
   const screenshot = (target: Page, name: string) => target.screenshot({ path: info.outputPath(name), animations: 'disabled' });
@@ -84,7 +85,9 @@ test('Problem description toggle stays with the editor, separate from the course
     const learner = await learnerContext.newPage();
     await enter(page, manager);
     await enter(learner, student);
-    const seeded = await request.post(`${provider}/fixtures/${manager.id}/classroom`, { data: { studentFixtureId: student.id, teacherFixtureId: manager.id } });
+    const seeded = await request.post(`${provider}/fixtures/${manager.id}/classroom`, {
+      data: { studentFixtureId: student.id, teacherFixtureId: manager.id, includeProblemCodeExample: true },
+    });
     expect(seeded.ok(), await seeded.text()).toBe(true);
     const room = await seeded.json();
     const slug = manager.academy.slug;
@@ -94,20 +97,52 @@ test('Problem description toggle stays with the editor, separate from the course
     await expect(learner.locator('.monaco-editor')).toBeVisible();
     const outline = learner.getByRole('button', { name: 'Show or hide the course outline' });
     const outlineExpanded = await outline.getAttribute('aria-expanded');
-    const collapse = toolbar(learner).getByRole('button', hide);
-    const expand = toolbar(learner).getByRole('button', show);
+    const collapse = divider(learner).getByRole('button', hide);
+    const expand = divider(learner).getByRole('button', show);
     await expect(learner.getByRole('button', hide)).toHaveCount(1);
+    await expect(toolbar(learner).getByRole('button', hide)).toHaveCount(0);
     await expect(collapse).toHaveAttribute('aria-expanded', 'true');
     const description = learner.locator(`[id="${await collapse.getAttribute('aria-controls')}"]`);
     await expect(description).toBeVisible();
-    await screenshot(learner, '01-student-editor-toggle.png');
+
+    const block = learner.frameLocator('iframe[title="Problem"]').locator('.cove-code-example--corner');
+    const copy = block.getByRole('button', { name: 'Copy', exact: true });
+    await expect(copy).toBeVisible();
+    const blockBox = (await block.boundingBox())!;
+    const copyBox = (await copy.boundingBox())!;
+    expect(copyBox.y - blockBox.y).toBeLessThan(10);
+    expect(blockBox.x + blockBox.width - copyBox.x - copyBox.width).toBeLessThan(10);
+    await learnerContext.grantPermissions(['clipboard-read', 'clipboard-write']);
+    await copy.click();
+    await expect.poll(() => learner.evaluate(() => navigator.clipboard.readText())).toBe('print(100)\nprint(15)\nprint(828)');
+    await learner.mouse.move(blockBox.x + blockBox.width + 10, blockBox.y);
+    await expect(copy).toHaveText('Copy');
+    await block.screenshot({ path: info.outputPath('00-problem-code-copy.png'), animations: 'disabled' });
+
+    const startWidth = (await description.boundingBox())!.width;
+    const dragHandle = learner.getByTestId('problem-description-resize');
+    const drag = (await dragHandle.boundingBox())!;
+    await learner.mouse.move(drag.x + drag.width / 2, drag.y + 65);
+    await learner.mouse.down();
+    await learner.mouse.move(drag.x + drag.width / 2 - 65, drag.y + 65, { steps: 6 });
+    await learner.mouse.up();
+    await expect.poll(async () => (await description.boundingBox())!.width).toBeLessThan(startWidth - 20);
+    const resizedWidth = (await description.boundingBox())!.width;
+    const editor = learner.locator('.monaco-editor');
+    const openEditorWidth = (await editor.boundingBox())!.width;
+
+    await collapse.hover();
+    await expect(collapse).toHaveCSS('opacity', '1');
+    await screenshot(learner, '01-student-description-divider.png');
     await collapse.press('Enter');
     await expect(description).toBeHidden();
     await expect(expand).toBeFocused();
     await expect(outline).toHaveAttribute('aria-expanded', outlineExpanded!);
+    await expect.poll(async () => (await editor.boundingBox())!.width).toBeGreaterThan(openEditorWidth + 100);
     await screenshot(learner, '02-student-description-collapsed.png');
     await expand.press('Enter');
     await expect(description).toBeVisible();
+    expect((await description.boundingBox())!.width).toBeCloseTo(resizedWidth, 0);
 
     if (outlineExpanded === 'true') await outline.click();
     await learner.setViewportSize({ width: 695, height: 900 });
@@ -120,15 +155,15 @@ test('Problem description toggle stays with the editor, separate from the course
     await learner.setViewportSize({ width: 1440, height: 1000 });
 
     await page.goto(routes.academyLearnExercise(slug, room.materialId));
-    await expect(toolbar(page).getByRole('button', hide)).toBeVisible();
+    await expect(divider(page).getByRole('button', hide)).toBeVisible();
     await page.getByRole('button', { name: 'Tutoring', exact: true }).click();
     await page.getByRole('dialog').getByLabel('Assigned Python class').getByRole('button', { name: /Cove Student/ }).click();
     await expect.poll(() => code(page)).toBeTruthy();
     await expect(page.getByRole('button', hide)).toHaveCount(1);
-    await toolbar(page).getByRole('button', hide).click();
-    await expect(toolbar(page).getByRole('button', show)).toBeVisible();
-    await toolbar(page).getByRole('button', show).click();
-    await screenshot(page, '03-staff-tutoring-editor-toggle.png');
+    await divider(page).getByRole('button', hide).click();
+    await expect(divider(page).getByRole('button', show)).toBeVisible();
+    await divider(page).getByRole('button', show).click();
+    await screenshot(page, '03-staff-tutoring-divider.png');
 
     await page.setViewportSize({ width: 695, height: 900 });
     await page.goto(routes.academyTeachStudentLive(slug, classId, room.studentMembershipId, { materialId: room.materialId }));
@@ -136,11 +171,11 @@ test('Problem description toggle stays with the editor, separate from the course
     // At split widths the open course outline overlays the editor controls.
     await page.getByRole('button', { name: 'Close the course outline' }).click();
     await expect(page.getByRole('button', hide)).toHaveCount(1);
-    await expect(toolbar(page).getByRole('button', hide)).toBeVisible();
+    await expect(divider(page).getByRole('button', hide)).toBeVisible();
     await screenshot(page, '04-live-split-view-toggle.png');
-    await toolbar(page).getByRole('button', hide).click();
-    await expect(toolbar(page).getByRole('button', show)).toBeVisible();
-    await expect(toolbar(learner).getByRole('button', hide)).toBeVisible();
+    await divider(page).getByRole('button', hide).click();
+    await expect(divider(page).getByRole('button', show)).toBeVisible();
+    await expect(divider(learner).getByRole('button', hide)).toBeVisible();
     await screenshot(page, '05-live-split-view-collapsed.png');
   } finally {
     await learnerContext.close();
@@ -269,6 +304,14 @@ test('Split View keeps tutor selection and maps pointers after collapsing the de
     await expect(page.getByTestId('peer-pointer-elsewhere')).toBeVisible();
     await restore.press('Enter');
     await expect(statementArrow).toBeVisible();
+
+    // The learner can change layout mid-watch without resizing the teacher's
+    // statement or invalidating the active live editor on either side.
+    await learner.getByRole('button', { name: 'Hide problem description' }).click();
+    await expect(page.getByRole('button', { name: 'Hide problem description' })).toBeVisible();
+    await expectCodePointerAtPrint(page, learner);
+    await expectCodePointerAtPrint(learner, page);
+    await learner.getByRole('button', { name: 'Show problem description' }).click();
     expect({ observationStarts, observationStops }).toEqual({ observationStarts: 1, observationStops: 0 });
   } finally {
     await learnerContext.close();

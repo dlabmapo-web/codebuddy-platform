@@ -307,11 +307,14 @@ const server = createServer(async (req, res) => {
         '<p style="color:#1b64da">Imported blue emphasis</p>',
         '<p><span style="color:white;background-color:#282828">White on a dark highlight</span></p>',
       ].join('') : '';
+      const codeExample = input.includeProblemCodeExample
+        ? '<pre><code>print(100)\nprint(15)\nprint(828)</code></pre>'
+        : '';
       const starterCode = input.readingContrast && input.includeExplanation
         ? '# Add two numbers\nprint(2 + 3, flush=True)\nraise ValueError("Check the inputs")'
         : 'a, b = map(int, input().split())\nprint(a + b)';
       const material = await db.material.create({ data: { lectureId: lecture.id, title: 'Add two numbers', type: 'PROGRAMMING_EXERCISE', position: 1, isVisible: true,
-        programmingExercise: { create: { externalKey: randomUUID(), difficulty: 'EASY', description: '<p>Read two numbers and print their sum.</p>' + importedText, inputFormat: 'Two integers separated by a space.', outputFormat: 'One integer: their sum.', constraints: 'Each integer is between 0 and 100.', starterCode, solutionCode: 'print(sum(map(int, input().split())))', solutions: { create: { position: 0, title: 'Reference answer', code: 'print(sum(map(int, input().split())))' } }, testCases: { create: { position: 1, input: '2 3', expectedOutput: '5', visibility: 'SAMPLE' } } } },
+        programmingExercise: { create: { externalKey: randomUUID(), difficulty: 'EASY', description: '<p>Read two numbers and print their sum.</p>' + importedText + codeExample, inputFormat: 'Two integers separated by a space.', outputFormat: 'One integer: their sum.', constraints: 'Each integer is between 0 and 100.', starterCode, solutionCode: 'print(sum(map(int, input().split())))', solutions: { create: { position: 0, title: 'Reference answer', code: 'print(sum(map(int, input().split())))' } }, testCases: { create: { position: 1, input: '2 3', expectedOutput: '5', visibility: 'SAMPLE' } } } },
       } });
       if (input.readingContrast && input.includeExplanation) {
         await db.exerciseHint.create({ data: {

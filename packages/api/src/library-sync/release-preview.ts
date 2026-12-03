@@ -119,9 +119,10 @@ export async function readLibraryCoursePreview(
         'shortAnswer', coalesce((SELECT (v.value->>'present')::boolean FROM library_sync_values v WHERE v.hash=n.unit_hashes->>'sa.rule'),false),
         'pdf', (SELECT json_build_object('placement', p.value #>> '{}', 'revision',1,'originalFilename',a.original_filename,'byteSize',a.byte_size,'pageCount',a.page_count)
           FROM library_sync_values f JOIN pdf_assets a ON a.id=(f.value->>'assetId')::uuid JOIN library_sync_values p ON p.hash=n.unit_hashes->>'pdf.placement' WHERE f.hash=n.unit_hashes->>'pdf.file'),
-        'video', (SELECT json_build_object('assetId',a.id,'revision',1,'placement',p.value #>> '{}','includeInScore',(s.value->>'includeInScore')::boolean,'maximumHundredths',(s.value->>'maximumHundredths')::int,
-          'state',a.state,'durationMs',a.duration_ms,'filename',a.filename,'byteSize',a.byte_size::text)
-          FROM library_sync_values f JOIN video_assets a ON a.id=(f.value->>'assetId')::uuid JOIN library_sync_values p ON p.hash=n.unit_hashes->>'video.placement'
+        'video', (SELECT CASE WHEN f.value->>'youtubeVideoId' IS NOT NULL THEN json_build_object('source','YOUTUBE','revision',1,'placement',p.value #>> '{}','includeInScore',false)
+          WHEN a.id IS NOT NULL THEN json_build_object('assetId',a.id,'revision',1,'placement',p.value #>> '{}','includeInScore',(s.value->>'includeInScore')::boolean,'maximumHundredths',(s.value->>'maximumHundredths')::int,
+          'state',a.state,'durationMs',a.duration_ms,'filename',a.filename,'byteSize',a.byte_size::text) END
+          FROM library_sync_values f LEFT JOIN video_assets a ON a.id=(f.value->>'assetId')::uuid JOIN library_sync_values p ON p.hash=n.unit_hashes->>'video.placement'
           JOIN library_sync_values s ON s.hash=n.unit_hashes->>'video.scoring' WHERE f.hash=n.unit_hashes->>'video.media')
         ) ORDER BY n.ordinal,n.node_key) FROM library_release_nodes n WHERE n.release_id=c."releaseId" AND n.kind <> 'COURSE'), '[]'::json)
     ELSE COALESCE((SELECT json_agg(node.payload ORDER BY node.position, node.id) FROM (
@@ -151,7 +152,8 @@ export async function readLibraryCoursePreview(
           'placement', pd.placement, 'revision', 1, 'originalFilename', pa.original_filename,
           'byteSize', pa.byte_size, 'pageCount', pa.page_count
         ) END,
-        'video', CASE WHEN va.id IS NOT NULL THEN json_build_object(
+        'video', CASE WHEN vl.youtube_video_id IS NOT NULL THEN json_build_object('source','YOUTUBE','revision',1,'placement',vl.placement,'includeInScore',false)
+        WHEN va.id IS NOT NULL THEN json_build_object(
           'assetId', va.id, 'revision', 1, 'placement', vl.placement, 'includeInScore', vl.include_in_score,
           'maximumHundredths', vl.maximum_hundredths, 'state', va.state, 'durationMs', va.duration_ms,
           'filename', va.filename, 'byteSize', va.byte_size::text

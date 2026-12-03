@@ -35,6 +35,10 @@
       "title": "단답형 문제",
       "description": "짧고 명확한 답을 입력합니다."
     },
+    "youtube": {
+      "title": "YouTube 동영상",
+      "description": "YouTube 링크를 붙여넣어 수업에서 바로 재생하세요."
+    },
     "video": {
       "title": "동영상 수업",
       "description": "영상이나 녹화 자료로 학습합니다."

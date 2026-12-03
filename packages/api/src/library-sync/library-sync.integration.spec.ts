@@ -1102,6 +1102,32 @@ describe.skipIf(!databaseUrl)("library course sync (PostgreSQL)", () => {
     expect(updated.starterCode).not.toContain("library_secret");
   });
 
+  it("adopts and syncs a YouTube lesson without creating an uploaded asset", async () => {
+    const master = randomUUID(), moduleId = randomUUID(), lectureId = randomUUID(), videoId = randomUUID();
+    await client.course.create({ data: { id: master, academyId: ids.library, title: `Video ${master.slice(0, 8)}`, isVisible: true, createdByUserId: ids.admin } });
+    await client.courseModule.create({ data: { id: moduleId, courseId: master, externalKey: "m1", title: "Embed", position: 1, isVisible: true } });
+    await client.lecture.create({ data: { id: lectureId, courseModuleId: moduleId, externalKey: "l1", title: "Embed", position: 1, isVisible: true } });
+    await client.material.create({ data: { id: videoId, lectureId, type: "VIDEO_LESSON", title: "YouTube fixture", position: 1, isRequired: false, isVisible: true,
+      videoLesson: { create: { youtubeVideoId: "M7lc1UVf-VE", requestKey: randomUUID(), placement: "MAIN" } },
+    } });
+    const release = (note: string, requireChanges = true) => client.$transaction(async (tx) => {
+      await lockCourseRow(tx, master);
+      return publishRelease(tx, audit, { libraryCourseId: master, note, actorUserId: ids.admin, requireChanges });
+    });
+    await release("First", false);
+    const library = new AcademyLibraryService(db, new AcademyAccessService(db, new SupportGrantResolver(db)), audit);
+    const copy = (await library.adopt(identity, { academyId: ids.academy, libraryCourseId: master, title: "YouTube copy" })).id;
+    const localId = (await client.librarySyncLink.findFirstOrThrow({ where: { copyCourseId: copy, nodeKey: videoId } })).localId!;
+    const readCopy = () => client.videoLesson.findUniqueOrThrow({ where: { materialId: localId }, select: { assetId: true, youtubeVideoId: true, placement: true, includeInScore: true } });
+    expect(await readCopy()).toEqual({ assetId: null, youtubeVideoId: "M7lc1UVf-VE", placement: "MAIN", includeInScore: false });
+    await client.videoLesson.update({ where: { materialId: videoId }, data: { youtubeVideoId: "jNQXAC9IVRw", placement: "BOTH" } });
+    await client.course.update({ where: { id: master }, data: { contentRevision: { increment: 1 } } });
+    await release("Replacement");
+    expect(await jobs.drain()).toBeGreaterThanOrEqual(1);
+    expect(await readCopy()).toEqual({ assetId: null, youtubeVideoId: "jNQXAC9IVRw", placement: "BOTH", includeInScore: false });
+    expect(await client.videoAsset.count({ where: { courseId: copy } })).toBe(0);
+  });
+
   it("carries a test lecture, its settings and its points through copy, adoption and sync", async () => {
     const master = randomUUID(), moduleId = randomUUID(), lectureId = randomUUID(), problem = randomUUID();
     await client.course.create({ data: { id: master, academyId: ids.library, title: `Test course ${master.slice(0, 8)}`, description: "", isVisible: true, createdByUserId: ids.admin } });

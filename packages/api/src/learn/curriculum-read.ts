@@ -9,7 +9,7 @@ type Material = Lecture["materials"][number];
 type Timestamps<T> = Omit<T, "createdAt" | "updatedAt"> & { createdAt: string; updatedAt: string };
 type MaterialJson = Timestamps<Omit<Material, "videoLesson">> & {
   videoLesson: (Omit<NonNullable<Material["videoLesson"]>, "asset"> & {
-    asset: Omit<NonNullable<Material["videoLesson"]>["asset"], "byteSize"> & { byteSize: string };
+    asset: (Omit<NonNullable<NonNullable<Material["videoLesson"]>["asset"]>, "byteSize"> & { byteSize: string }) | null;
   }) | null;
 };
 type ModuleJson = Timestamps<Omit<Module, "lectures">> & {
@@ -58,9 +58,9 @@ export async function readCurricula(
                 -- byte_size is a BIGINT; text keeps values past 2^53 exact.
                 'videoLesson', (SELECT json_build_object('assetId', vl.asset_id, 'revision', vl.revision,
                     'placement', vl.placement, 'includeInScore', vl.include_in_score, 'maximumHundredths', vl.maximum_hundredths,
-                    'asset', json_build_object('state', va.state, 'durationMs', va.duration_ms,
-                      'filename', va.filename, 'byteSize', va.byte_size::text))
-                  FROM video_lessons vl JOIN video_assets va ON va.id = vl.asset_id WHERE vl.material_id = mt.id),
+                    'asset', CASE WHEN va.id IS NOT NULL THEN json_build_object('state', va.state, 'durationMs', va.duration_ms,
+                      'filename', va.filename, 'byteSize', va.byte_size::text) END)
+                  FROM video_lessons vl LEFT JOIN video_assets va ON va.id = vl.asset_id WHERE vl.material_id = mt.id),
                 'pdfDocument', (SELECT json_build_object('placement', pd.placement, 'revision', pd.revision,
                     'asset', json_build_object('state', pa.state, 'originalFilename', pa.original_filename,
                       'byteSize', pa.byte_size, 'pageCount', pa.page_count))
@@ -117,7 +117,7 @@ function toMaterial(row: MaterialJson): Material {
     createdAt: new Date(row.createdAt), updatedAt: new Date(row.updatedAt),
     programmingExercise: row.programmingExercise,
     manualMaterial: row.manualMaterial,
-    videoLesson: video && { ...video, asset: { ...video.asset, byteSize: BigInt(video.asset.byteSize) } },
+    videoLesson: video && { ...video, asset: video.asset && { ...video.asset, byteSize: BigInt(video.asset.byteSize) } },
     pdfDocument: row.pdfDocument,
   };
 }
@@ -153,7 +153,7 @@ export function readClassHistoryMaterials(db: Pick<PrismaService, "$queryRaw">, 
       AND (pe.material_id IS NOT NULL OR mm.material_id IS NOT NULL
         OR EXISTS (SELECT 1 FROM explanation_materials e WHERE e.material_id=m.id)
         OR EXISTS (SELECT 1 FROM pdf_documents p WHERE p.material_id=m.id)
-        OR EXISTS (SELECT 1 FROM video_lessons v WHERE v.material_id=m.id))
+        OR EXISTS (SELECT 1 FROM video_lessons v WHERE v.material_id=m.id AND v.asset_id IS NOT NULL))
     ORDER BY cm.course_id,cm.position,l.position,m.position,m.id
   `;
 }
@@ -174,7 +174,7 @@ export async function readClassroomCurricula(
         ) ORDER BY m.position, m.id) FROM materials m
           WHERE m.lecture_id=l.id AND m.is_visible
             AND (m.type <> 'PDF_DOCUMENT' OR EXISTS (SELECT 1 FROM pdf_documents p JOIN pdf_assets a ON a.id=p.asset_id WHERE p.material_id=m.id AND p.placement <> 'SUPPLEMENTARY' AND a.state='READY'))
-            AND (m.type <> 'VIDEO_LESSON' OR EXISTS (SELECT 1 FROM video_lessons v JOIN video_assets a ON a.id=v.asset_id WHERE v.material_id=m.id AND v.placement <> 'SUPPLEMENTARY' AND a.state='READY'))), '[]'::json)
+            AND (m.type <> 'VIDEO_LESSON' OR EXISTS (SELECT 1 FROM video_lessons v LEFT JOIN video_assets a ON a.id=v.asset_id WHERE v.material_id=m.id AND v.placement <> 'SUPPLEMENTARY' AND (v.youtube_video_id IS NOT NULL OR a.state='READY')))), '[]'::json)
       ) ORDER BY l.position, l.id) FROM lectures l
         WHERE l.course_module_id=cm.id AND l.is_visible), '[]'::json)
     ) ORDER BY cm.position, cm.id) FROM course_modules cm

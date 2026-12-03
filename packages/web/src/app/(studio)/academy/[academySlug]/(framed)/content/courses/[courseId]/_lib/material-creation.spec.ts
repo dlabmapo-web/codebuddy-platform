@@ -4,6 +4,10 @@ import { availableMaterialKinds, unavailableMaterialKinds } from './material-cre
 const options = { editable: false, exerciseEditable: false, guiEnabled: false, multipleChoiceEnabled: false, shortAnswerEnabled: false, videoEnabled: false };
 
 describe('material creation permissions', () => {
+  it('offers YouTube independently of upload processing to curriculum authors only', () => {
+    expect(availableMaterialKinds({ ...options, youtubeVideoEnabled: true })).not.toContain('youtube');
+    expect(availableMaterialKinds({ ...options, editable: true, youtubeVideoEnabled: true })).toEqual(['explanation', 'pdfPractice', 'pdf', 'written', 'youtube']);
+  });
   it('offers no creation actions to read-only staff', () => {
     expect(availableMaterialKinds(options)).toEqual([]);
   });

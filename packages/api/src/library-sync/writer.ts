@@ -354,9 +354,10 @@ export async function applyPlan(
     }
     if (type === "VIDEO_LESSON") {
       const row = composeVideo(merged);
-      videoAssets.add(row.assetId);
+      if (row.assetId) videoAssets.add(row.assetId);
       const data = {
         assetId: row.assetId,
+        youtubeVideoId: row.youtubeVideoId,
         description: row.description,
         placement: row.placement,
         includeInScore: row.includeInScore,
@@ -376,6 +377,7 @@ export async function applyPlan(
         videoRows.push({
           material_id: id,
           asset_id: row.assetId,
+          youtube_video_id: row.youtubeVideoId,
           description: row.description,
           placement: row.placement,
           include_in_score: row.includeInScore,
@@ -804,6 +806,7 @@ export async function applyPlan(
       key: ["material_id", "uuid"],
       columns: [
         ["asset_id", "uuid"],
+        ["youtube_video_id", "text"],
         ["description", "text"],
         ["placement", "text"],
         ["include_in_score", "boolean"],

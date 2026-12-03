@@ -9,7 +9,7 @@ import {
   Volume2,
   VolumeX,
 } from "lucide-react";
-import type { VideoReadResult } from "@cove/shared";
+import type { UploadedVideoReadResult } from "@cove/shared";
 import { ChoiceSelector } from "@/components/studio/choice-selector";
 import { useVideoTranslation } from "./use-video-translation";
 
@@ -61,8 +61,8 @@ export function VideoPlayerControls({
   usingFallback: boolean;
   caption: string;
   fullscreen: boolean;
-  renditions: VideoReadResult["asset"]["renditions"];
-  captions: VideoReadResult["config"]["captions"];
+  renditions: UploadedVideoReadResult["asset"]["renditions"];
+  captions: UploadedVideoReadResult["config"]["captions"];
   onToggle: () => void;
   onSeek: (position: number) => void;
   onMute: () => void;

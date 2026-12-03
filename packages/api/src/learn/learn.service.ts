@@ -1,3 +1,4 @@
+import { videoIsMain } from "../videos/video-metadata.js";
 import { readSubmissionAdmission } from "./submission-admission-read.js";
 import { learnerProjectView } from "../content/exercise-project.js";
 import { manualProgrammingResult } from "./programming-assessment.js";
@@ -454,7 +455,7 @@ export class LearnService {
           id: lecture.id,
           position: lecture.position,
           exercises: lecture.materials.flatMap((item) =>
-            (item.type === "EXPLANATION" || item.programmingExercise || item.manualMaterial || (item.videoLesson?.asset.state === "READY" && item.videoLesson.placement !== "SUPPLEMENTARY") || (item.pdfDocument?.asset.state === "READY" && item.pdfDocument.placement !== "SUPPLEMENTARY"))
+            (item.type === "EXPLANATION" || item.programmingExercise || item.manualMaterial || videoIsMain(item.videoLesson) || (item.pdfDocument?.asset.state === "READY" && item.pdfDocument.placement !== "SUPPLEMENTARY"))
               ? [{ materialId: item.id, title: item.title, position: item.position }]
               : []
           ),

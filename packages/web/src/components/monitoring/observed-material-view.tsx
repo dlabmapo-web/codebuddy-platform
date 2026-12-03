@@ -5,6 +5,7 @@ import { useQuery } from '@tanstack/react-query';
 import type { ObservedMaterial, ObservationWork } from '@cove/shared';
 import { PdfReader } from '@/components/pdf/pdf-reader';
 import { VideoPlayer } from '@/components/video/video-player';
+import { YouTubePlayer } from '@/components/video/youtube-player';
 import { videoApi } from '@/lib/video-api';
 import { BookOpen, ListChecks, FileCode2, Play, Square, Terminal, Turtle, Expand } from 'lucide-react';
 import { RichTextFrame } from '@/components/studio/rich-text-frame';
@@ -51,6 +52,9 @@ function ObservedVideo({ academyId, classId, materialId, work, alignRevision, la
   // Only explicit Return to live changes the staff player's position.
   const [alignment, setAlignment] = useState<{ position: number; revision: number }>();
   if (!lastSeen && work && alignRevision && alignment?.revision !== alignRevision) setAlignment({ position: work?.videoPosition ?? 0, revision: alignRevision });
+  if (query.data?.source === 'YOUTUBE') return <section className="mx-auto w-full max-w-6xl p-5">
+    <YouTubePlayer key={query.data.config.youtubeVideoId} videoId={query.data.config.youtubeVideoId} title={query.data.title} />
+  </section>;
   return <section className="mx-auto w-full max-w-6xl space-y-4 p-5">
     <p role="status" data-testid="student-video-state">{lastSeen ? <span className="mr-2 text-sub">{t('observation.last_response')} ·</span> : null}{t('observation.video_state', { position: Math.round(work?.videoPosition ?? 0), state: work?.videoState ? t(`observation.${work.videoState}`) : '—' })}</p>
     {query.data ? <VideoPlayer data={query.data} academyId={academyId} classId={classId} observing alignTo={alignment} /> : <p role={query.isError ? 'alert' : 'status'}>{t(query.isError ? 'observation.load_failed' : 'observation.loading')}</p>}

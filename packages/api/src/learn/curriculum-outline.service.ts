@@ -1,6 +1,6 @@
 import { readAssessmentRevisions, readManualOutlineResults, readVideoOutlineResults } from "./manual-assessment-read.js";
 import { programmingAssessment } from "./programming-assessment.js";
-import {videoMetadata} from "../videos/video-metadata.js";
+import {videoIsMain, videoMetadata} from "../videos/video-metadata.js";
 import { pdfMetadata } from "../documents/pdf-metadata.js";
 import { Injectable } from "@nestjs/common";
 import {
@@ -162,7 +162,7 @@ export class CurriculumOutlineService {
               },
             ];
           }),
-          videos:lecture.materials.flatMap(material=>material.videoLesson?.asset.state==="READY"&&material.videoLesson.placement!=="SUPPLEMENTARY"?[{materialId:material.id,title:material.title,position:material.position,video:videoMetadata(material.videoLesson),status:statuses.get(material.id)?.status??"NOT_STARTED"}]:[]),
+          videos:lecture.materials.flatMap(material=>material.videoLesson && videoIsMain(material.videoLesson)?[{materialId:material.id,title:material.title,position:material.position,video:videoMetadata(material.videoLesson),status:statuses.get(material.id)?.status??"NOT_STARTED"}]:[]),
           explanations: lecture.materials.filter(m => m.type === "EXPLANATION").map(m => ({ materialId: m.id, title: m.title, position: m.position, status: statuses.get(m.id)?.status === "SOLVED" ? "SOLVED" as const : "NOT_STARTED" as const })),
           documents: lecture.materials.flatMap((material) =>
             material.pdfDocument?.asset.state === "READY"
@@ -376,7 +376,7 @@ export function nonemptyModules(
           material.type === "EXPLANATION" ||
           material.programmingExercise != null ||
           material.manualMaterial != null ||
-          material.pdfDocument?.asset.state === "READY" || material.videoLesson?.asset.state === "READY",
+          material.pdfDocument?.asset.state === "READY" || material.videoLesson?.asset?.state === "READY" || videoIsMain(material.videoLesson),
       ),
     );
     return lectures.length > 0 ? [{ ...courseModule, lectures }] : [];
@@ -389,7 +389,7 @@ export function exerciseMaterialIds(
   return course.modules.flatMap((courseModule) =>
     courseModule.lectures.flatMap((lecture) =>
       lecture.materials.flatMap((material) =>
-        (material.type === 'PROGRAMMING_EXERCISE' && material.programmingExercise) || material.manualMaterial?.includeInScore || (material.videoLesson?.includeInScore && material.videoLesson.asset.state==="READY" && material.videoLesson.placement!=="SUPPLEMENTARY")
+        (material.type === 'PROGRAMMING_EXERCISE' && material.programmingExercise) || material.manualMaterial?.includeInScore || (material.videoLesson?.includeInScore && material.videoLesson.asset?.state==="READY" && material.videoLesson.placement!=="SUPPLEMENTARY")
           ? [material.id]
           : [],
       ),
@@ -402,10 +402,14 @@ export function readingMaterialIds(course: Pick<VisibleCourse, "modules">): stri
   return course.modules.flatMap(m => m.lectures.flatMap(l => l.materials.filter(row => row.type === "EXPLANATION" || (row.pdfDocument?.asset.state === "READY" && row.pdfDocument.placement !== "SUPPLEMENTARY")).map(row => row.id)));
 }
 export function navigableMaterialIds(course: Pick<VisibleCourse, "modules">): string[] {
-  return course.modules.flatMap(m => m.lectures.flatMap(l => l.materials.filter(row => row.type === "EXPLANATION" || row.programmingExercise || row.manualMaterial || (row.pdfDocument?.asset.state === "READY" && row.pdfDocument.placement !== "SUPPLEMENTARY") || (row.videoLesson?.asset.state === "READY" && row.videoLesson.placement !== "SUPPLEMENTARY")).map(row => row.id)));
+  return course.modules.flatMap(m => m.lectures.flatMap(l => l.materials.filter(row => row.type === "EXPLANATION" || row.programmingExercise || row.manualMaterial || (row.pdfDocument?.asset.state === "READY" && row.pdfDocument.placement !== "SUPPLEMENTARY") || videoIsMain(row.videoLesson)).map(row => row.id)));
 }
 function gradedMaterialIds(course: Pick<VisibleCourse, "modules"> & { language?: CourseLanguage }): string[] {
-  if (course.language === "WEB") return navigableMaterialIds(course);
+  if (course.language === "WEB") {
+    const youtubeIds = new Set(course.modules.flatMap(module => module.lectures.flatMap(lecture =>
+      lecture.materials.filter(material => material.videoLesson?.assetId === null).map(material => material.id))));
+    return navigableMaterialIds(course).filter(id => !youtubeIds.has(id));
+  }
   const practice = new Set(course.modules.flatMap(m => m.lectures.flatMap(l => l.materials.filter(row => row.type === 'PROGRAMMING_EXERCISE' && (row.programmingExercise?.submissionPolicy === "PRACTICE_ONLY" || (row.programmingExercise?.submissionPolicy === "MANUAL_REVIEW" && !row.programmingExercise.manualIncludeInScore))).map(row => row.id))));
   return exerciseMaterialIds(course).filter(id => !practice.has(id));
 }
@@ -437,7 +441,7 @@ export function manualGradeSummaryFor(
       for (const material of lecture.materials) {
         const pe = material.programmingExercise;
         const scored = pe?.submissionPolicy === "MANUAL_REVIEW" ? {includeInScore: pe.manualIncludeInScore, maximumHundredths: pe.manualMaximumHundredths} : material.manualMaterial ?? material.videoLesson;
-        if (!scored?.includeInScore || (material.videoLesson && (material.videoLesson.placement==="SUPPLEMENTARY" || material.videoLesson.asset.state!=="READY"))) continue;
+        if (!scored?.includeInScore || (material.videoLesson && (material.videoLesson.placement==="SUPPLEMENTARY" || material.videoLesson.asset?.state!=="READY"))) continue;
         const status = statuses.get(material.id);
         maximumHundredths +=
           status?.maximumHundredths ??

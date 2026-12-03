@@ -145,10 +145,11 @@ export async function copyCourseTree(
             captions,
             assets,
           } = values?.video ?? material.videoLesson;
-          media.push({ id: material.id, title: material.title, field: "video", assetId });
+          if (assetId) media.push({ id: material.id, title: material.title, field: "video", assetId });
           videos.push({
             materialId,
             assetId,
+            youtubeVideoId: material.videoLesson.youtubeVideoId,
             description,
             placement,
             includeInScore,

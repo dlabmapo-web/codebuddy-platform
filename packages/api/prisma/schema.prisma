@@ -2767,7 +2767,8 @@ model VideoAsset {
 model VideoLesson {
   assets Json @default("[]")
   materialId           String     @id @map("material_id") @db.Uuid
-  assetId              String     @map("asset_id") @db.Uuid
+  assetId              String?    @map("asset_id") @db.Uuid
+  youtubeVideoId       String?    @map("youtube_video_id") @db.VarChar(11)
   requestKey           String     @unique @map("request_key") @db.Uuid
   revision             Int        @default(1)
   description          String     @default("")
@@ -2777,7 +2778,7 @@ model VideoLesson {
   thresholdBasisPoints Int        @default(9000) @map("threshold_basis_points")
   captions             Json       @default("[]")
   material             Material   @relation(fields: [materialId], references: [id], onDelete: Cascade)
-  asset                VideoAsset @relation(fields: [assetId], references: [id], onDelete: Restrict)
+  asset                VideoAsset? @relation(fields: [assetId], references: [id], onDelete: Restrict)
 
   @@index([assetId])
   @@map("video_lessons")

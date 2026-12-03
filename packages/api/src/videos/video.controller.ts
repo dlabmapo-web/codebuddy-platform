@@ -18,6 +18,7 @@ import { z } from "zod";
 import {
   reserveVideoSchema,
   saveVideoSchema,
+  saveYouTubeVideoSchema,
   videoTargetSchema,
   videoReadSchema,
   videoCheckpointSchema,
@@ -140,10 +141,10 @@ export class VideoController {
     @Body() body: unknown,
     @Headers("authorization") auth?: string,
   ) {
-    return this.videos.save(
-      await this.identify(auth),
-      parse(saveVideoSchema, body),
-    );
+    const identity = await this.identify(auth);
+    return body && typeof body === "object" && "source" in body && body.source === "YOUTUBE"
+      ? this.videos.saveYouTube(identity, parse(saveYouTubeVideoSchema, body))
+      : this.videos.save(identity, parse(saveVideoSchema, body));
   }
   @Post("visibility") async visibility(
     @Body() body: unknown,

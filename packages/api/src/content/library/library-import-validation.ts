@@ -9,6 +9,7 @@ import {
   quizDefinitionSchema,
   saveManualSchema,
   saveVideoSchema,
+  youtubeVideoConfigSchema,
   starterBundleFor,
   type ExerciseSolutionEntry,
   type LibraryImportBlocker,
@@ -151,7 +152,7 @@ export async function validateLibraryImport(
   const assetIds = new Set<string>();
   const captionIds = new Set<string>();
   const assetChecks: Array<{ id: string; asset?: Asset; image: boolean; check: Report; field: LibraryImportField }> = [];
-  const captionChecks: Array<{ video: NonNullable<Material["videoLesson"]>; captions: SaveVideo["captions"]; check: Report }> = [];
+  const captionChecks: Array<{ asset: { id: string; academyId: string }; captions: SaveVideo["captions"]; check: Report }> = [];
 
   for (const { material, visible } of entries) {
     const context = { materialId: material.id, materialTitle: material.title };
@@ -300,7 +301,10 @@ export async function validateLibraryImport(
       const issue = importMediaIssue(material, "pdf", pdfDocument.asset.state);
       if (issue) report(issue.reason, "pdf", issue.mediaState);
     }
-    if (videoLesson) {
+    if (videoLesson?.youtubeVideoId) {
+      if (!youtubeVideoConfigSchema.safeParse(videoLesson).success || videoLesson.assetId || videoLesson.includeInScore)
+        report("INVALID_DEFINITION", "video");
+    } else if (videoLesson?.asset) {
       const issue = importMediaIssue(material, "video", videoLesson.asset.state);
       if (issue) report(issue.reason, "video", issue.mediaState);
       const parsed = saveVideoSchema.safeParse({
@@ -319,7 +323,7 @@ export async function validateLibraryImport(
         addManifest(config.assets, "public_assets");
         addImages(config.description, "instructions", config.assets);
         for (const caption of config.captions) captionIds.add(caption.id);
-        captionChecks.push({ video: videoLesson, captions: config.captions, check: report });
+        captionChecks.push({ asset: videoLesson.asset, captions: config.captions, check: report });
       }
     }
   }
@@ -343,12 +347,12 @@ export async function validateLibraryImport(
     else if (image && !stored.mimeType.startsWith("image/"))
       check("ASSET_INCOMPATIBLE", field);
   }
-  for (const { video, captions, check } of captionChecks) {
+  for (const { asset, captions, check } of captionChecks) {
     const invalid = captions.some((caption) => {
       const stored = captionsById.get(caption.id);
-      return !stored || stored.assetId !== video.assetId || stored.language !== caption.language
+      return !stored || stored.assetId !== asset.id || stored.language !== caption.language
         || stored.label !== caption.label
-        || stored.objectKey !== `${video.asset.academyId}/${video.asset.id}/${caption.path}`;
+        || stored.objectKey !== `${asset.academyId}/${asset.id}/${caption.path}`;
     });
     if (invalid) check("CAPTION_INVALID", "captions");
   }

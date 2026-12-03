@@ -7,7 +7,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { LoaderCircle } from "lucide-react";
 import { VideoPlayerControls } from "./video-player-controls";
 import { useVideoTranslation } from "./use-video-translation";
-import type { VideoReadResult } from "@cove/shared";
+import type { UploadedVideoReadResult } from "@cove/shared";
 import { videoMediaBase } from "@/lib/video-api";
 import { useVideoProgress } from "./use-video-progress";
 import { VideoViewingProgress } from "./video-viewing-progress";
@@ -23,7 +23,7 @@ export function VideoPlayer({
   observing = false,
   alignTo,
 }: {
-  data: VideoReadResult;
+  data: UploadedVideoReadResult;
   academyId: string;
   classId?: string;
   preview?: boolean;

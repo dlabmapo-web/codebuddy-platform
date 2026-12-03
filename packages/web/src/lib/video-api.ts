@@ -8,6 +8,7 @@ import type {
   VideoProgress,
   VideoReadResult,
   SaveVideo,
+  SaveYouTubeVideo,
 } from "@cove/shared";
 import { publicConfig } from "./config";
 import { createClient } from "./supabase/client";
@@ -103,7 +104,7 @@ export const videoApi = {
       content: string;
     },
   ) => videoRequest<SaveVideo["captions"][number]>("/caption", "POST", data),
-  save: (data: SaveVideo) =>
+  save: (data: SaveVideo | SaveYouTubeVideo) =>
     videoRequest<{ materialId: string }>("", "POST", data),
   mutate: (data: VideoTarget & { materialId: string; isVisible?: boolean }) =>
     videoRequest(

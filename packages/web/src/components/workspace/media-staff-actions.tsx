@@ -15,13 +15,14 @@ import { lessonAction } from './lesson-chrome';
 
 const PdfAuthorDialog = dynamic(() => import('@/components/pdf/pdf-author-dialog').then(mod => mod.PdfAuthorDialog));
 const VideoAuthorDialog = dynamic(() => import('@/components/video/video-author-dialog').then(mod => mod.VideoAuthorDialog));
+const YouTubeAuthorDialog = dynamic(() => import('@/components/video/youtube-author-dialog').then(mod => mod.YouTubeAuthorDialog));
 
 export type MediaStaffPermissions = { canAuthor: boolean; canTutor: boolean };
 
 /** Passive lessons expose class tutoring and their own editor, never fabricated answers or submissions. */
 export function MediaStaffActions({ academyId, type, data, permissions }: {
   academyId: string; type: 'PDF_DOCUMENT' | 'VIDEO_LESSON'; permissions?: MediaStaffPermissions;
-  data: { materialId: string; title: string; course: { id: string; title: string }; lecture: { id: string }; pdf?: PdfMetadata };
+  data: { materialId: string; title: string; course: { id: string; title: string }; lecture: { id: string }; pdf?: PdfMetadata; source?: 'UPLOAD' | 'YOUTUBE' };
 }) {
   const slug = useAcademySlug();
   const { t } = usePracticeTranslation();
@@ -36,7 +37,7 @@ export function MediaStaffActions({ academyId, type, data, permissions }: {
   const target = { academyId, courseId: data.course.id, lectureId: data.lecture.id };
   const saved = async () => { await cache.invalidateQueries({ queryKey: [type === 'PDF_DOCUMENT' ? 'pdf' : 'video'] }); };
   return <>
-    {permissions?.canTutor ? <AssessmentDrawer title={t('tutoring')} open={tutoring} onOpenChange={setTutoring}
+    {permissions?.canTutor && data.source !== 'YOUTUBE' ? <AssessmentDrawer title={t('tutoring')} open={tutoring} onOpenChange={setTutoring}
       trigger={<button type="button" className={lessonAction}><Users aria-hidden className="size-3.5" />{t('tutoring')}</button>}>
       <p className="mb-4 text-sm leading-6 text-sub">{t(type === 'PDF_DOCUMENT' ? 'pdf_tutoring_help' : 'video_tutoring_help')}</p>
       {classes.isPending ? <p role="status">{t('dialog_loading')}</p> : classes.isError ? <div role="alert"><p>{t('tutoring_switch_failed')}</p><button className={lessonAction} onClick={() => void classes.refetch()}>{t('retry')}</button></div>
@@ -47,6 +48,8 @@ export function MediaStaffActions({ academyId, type, data, permissions }: {
     </AssessmentDrawer> : null}
     {permissions?.canAuthor ? <button type="button" className={lessonAction} onClick={() => setEditing(true)}><Pencil aria-hidden className="size-3.5" />{t('edit')}</button> : null}
     {editing && type === 'PDF_DOCUMENT' ? <PdfAuthorDialog target={target} material={{ id: data.materialId, title: data.title, pdfDocument: data.pdf }} editable onClose={() => setEditing(false)} onSaved={saved} /> : null}
-    {editing && type === 'VIDEO_LESSON' ? <VideoAuthorDialog target={target} material={{ id: data.materialId, title: data.title }} onClose={() => setEditing(false)} onSaved={saved} /> : null}
+    {editing && type === 'VIDEO_LESSON' && (data.source === 'YOUTUBE'
+      ? <YouTubeAuthorDialog target={target} material={{ id: data.materialId, title: data.title }} onClose={() => setEditing(false)} onSaved={saved} />
+      : <VideoAuthorDialog target={target} material={{ id: data.materialId, title: data.title }} onClose={() => setEditing(false)} onSaved={saved} />)}
   </>;
 }

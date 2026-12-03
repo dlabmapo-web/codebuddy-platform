@@ -35,6 +35,10 @@
       "title": "Short answer",
       "description": "Ask for a brief, specific answer."
     },
+    "youtube": {
+      "title": "YouTube video",
+      "description": "Paste a YouTube link and play it inside the lesson."
+    },
     "video": {
       "title": "Video lesson",
       "description": "Teach with a video or recording."

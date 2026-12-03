@@ -2,7 +2,7 @@
 
 Date: 2026-12-03
 
-Status: design draft for review. No application or course changes.
+Status: implemented on `feat/v2-features-and-fixes`. Production activation is separate.
 
 ## What Elice does
 
@@ -52,3 +52,7 @@ This release covers in-lesson playback, not YouTube viewing reports or grading. 
 - **Authoring.** Paste regular, share, and embed URLs for the same public fixture. Each resolves to the same video and previews in place. Save, reopen, replace the URL, and publish. Verify validation for unsupported hosts, malformed IDs, raw HTML, and playlist-only URLs. Verify cancel, retry, and stale revisions do not replace the stored source or create duplicates.
 - **Learner experience.** As an enrolled student, open the material by its direct URL and through the curriculum on desktop Chrome and mobile WebKit. Verify the native thumbnail, Play, in-place playback, normal navigation, and placement. Confirm no autoplay, watch checkpoints, score, or completion credit. Verify keyboard operation and a safe fallback on provider failure. Also verify that hidden materials and wrong-academy access never expose the source.
 - **Regression and performance.** Verify an existing uploaded video still plays, resumes, reports, and copies as before. Verify copying and syncing a YouTube lesson retains its source and placement without media rows. Use a deterministic player stub in automated browser tests, then smoke-test a real public embed such as YouTube's IFrame API sample. Use Prisma query events against disposable Docker PostgreSQL through `COVE_INTEGRATION_DATABASE_URL` to count lesson and outline reads for both sources and varied curriculum sizes. Assert flat statement counts, no extra outline statement for YouTube, and no watch-progress read for its lesson. Record before and after counts in the implementation commit if changed. [YouTube IFrame API sample](https://developers.google.com/youtube/iframe_api_reference#Getting_Started)
+
+### Browser compatibility discovered during implementation
+
+The native player embeds inline in browsers with credentialless iframe support. YouTube does not opt into the enforced frame isolation required by Cove's coding runtime. On other browsers, a link opens the native player in an authenticated, script-free Cove tab. That separate document does not change the coding or lesson pages' isolation policy. [Credentialless iframe guide](https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/IFrame_credentialless)

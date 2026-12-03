@@ -1,5 +1,19 @@
 # Recorded video lessons
 
+## YouTube video lessons
+
+YouTube lessons use the regular video lesson route but stream directly from YouTube. They do not use Cove's media bucket, encoding worker, or watch-history writes. New material is hidden until an author shows it to students. URL-linked text and uploaded videos keep their existing behavior.
+
+Apply migration `20261203120000_youtube_video_lessons` and deploy source-aware API and Studio versions before creating YouTube lessons. To enable authoring, set `YOUTUBE_VIDEO_LESSONS_ENABLED=true` in the API environment and `NEXT_PUBLIC_YOUTUBE_VIDEO_LESSONS_ENABLED=true` at Studio build time. Keep these off until rollout is ready. Turning authoring off does not unpublish existing YouTube lessons. Do not roll the API back to a version that assumes every video lesson has an uploaded asset while YouTube lesson rows exist.
+
+The inline player loads `www.youtube.com/iframe_api` and frames `www.youtube-nocookie.com` in a credentialless iframe. This preserves the cross-origin isolation used by Cove's coding runtime. Browsers without credentialless frame support offer **Open in Cove’s video player**, which opens a restricted, script-free Cove document with the native player. Never change the isolation headers on the normal lesson and editor routes to make an embed work. If a deployment applies a Content Security Policy, allow the named origins for the corresponding script and frame only. Keep the cross-site referrer at origin level so YouTube can identify the embed without receiving the lesson path. Follow YouTube's child-oriented embed guidance where applicable. [Credentialless iframe guide](https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/IFrame_credentialless), [YouTube embed guidance](https://support.google.com/youtube/answer/171780)
+
+Run the browser tests against a disposable local database with `pnpm test:material-loading:local youtube-video-lessons.spec.ts`. Add `COVE_E2E_REAL_YOUTUBE=1` to check the public YouTube player rather than the deterministic test fixture.
+
+The PostgreSQL fixture measures five statements for an enrolled student's YouTube lesson and six for an uploaded lesson, down from twelve for the original uploaded lesson read. The course outline stays at seven statements before and after adding YouTube materials. The count is unchanged when the fixture adds 52 YouTube materials.
+
+## Uploaded video lessons
+
 Video lessons are implemented on `feat/lecture-pdf-materials`. Production enablement is separate from merging the code. No production settings were changed during implementation.
 
 ## Storage and deployment

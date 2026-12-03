@@ -50,7 +50,7 @@ export function composeExplanation(merged: Merged) {
 }
 
 export function composeVideo(merged: Merged) {
-  const media = object<{ assetId: string; captions: unknown[] }>(
+  const media = object<{ assetId?: string | null; youtubeVideoId?: string | null; captions?: unknown[] }>(
     merged["video.media"],
   );
   const instructions = object<{ description: Big; assets: unknown[] }>(
@@ -62,7 +62,8 @@ export function composeVideo(merged: Merged) {
     thresholdBasisPoints: number;
   }>(merged["video.scoring"]);
   return {
-    assetId: media.assetId,
+    assetId: media.assetId ?? null,
+    youtubeVideoId: media.youtubeVideoId ?? null,
     captions: media.captions ?? [],
     description: text(instructions.description as CanonicalValue),
     assets: instructions.assets ?? [],

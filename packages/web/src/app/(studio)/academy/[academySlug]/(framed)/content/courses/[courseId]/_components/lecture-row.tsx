@@ -1,10 +1,11 @@
+import { YouTubeAuthorDialog } from "@/components/video/youtube-author-dialog";
 import { reviewFieldKey } from '@/components/studio/library-review-label';
 import {VideoAuthorDialog} from "@/components/video/video-author-dialog";
 import { publicConfig } from '@/lib/config';
 import { ManualAuthorDialog } from '@/components/manual/manual-author-dialog';
 import { PdfAuthorDialog } from '@/components/pdf/pdf-author-dialog';
 import * as Collapsible from '@radix-ui/react-collapsible';
-import { BookOpen, Braces, ChevronRight, FileCode2, FileText, ListChecks, PenLine, Sparkles, Turtle, Video } from 'lucide-react';
+import { BookOpen, Braces, ChevronRight, FileCode2, FileText, ListChecks, PenLine, Sparkles, Turtle, Video, SquarePlay } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -186,13 +187,13 @@ function ExerciseRow({
   const effectivelyVisible = parentEffectivelyVisible && material.isVisible;
   const materialKind: MaterialCreationKind = material.type === 'EXPLANATION' ? 'explanation'
     : material.type === 'PDF_DOCUMENT' ? 'pdf'
-    : material.type === 'VIDEO_LESSON' ? 'video'
+    : material.type === 'VIDEO_LESSON' ? (material.videoLesson?.source === 'YOUTUBE' ? 'youtube' : 'video')
     : material.type === 'TURTLE_EXERCISE' ? 'turtle'
     : material.type === 'MULTIPLE_CHOICE' ? 'multipleChoice'
     : material.type === 'WRITTEN_RESPONSE' ? 'written'
     : exercise?.referencePdfMaterialId ? 'pdfPractice' : 'python';
   const MaterialIcon = {
-    explanation: BookOpen, pdf: FileText, video: Video, turtle: Turtle, multipleChoice: ListChecks,
+    explanation: BookOpen, pdf: FileText, video: Video, youtube: SquarePlay, turtle: Turtle, multipleChoice: ListChecks,
     written: PenLine, shortAnswer: PenLine, pdfPractice: FileCode2, python: Braces,
   }[materialKind];
   const titleClass = `block max-w-full truncate rounded text-left text-[14px] font-semibold text-ink hover:text-brand focus-visible:outline-2 focus-visible:outline-brand ${effectivelyVisible ? '' : 'opacity-55'}`;
@@ -207,7 +208,7 @@ function ExerciseRow({
       <DropIndicator edge={dropEdge} />
       <DragHandle className="-ml-1.5 -mr-1" handle={handle} />
       <OutlineNumber>{outlineNumber}</OutlineNumber>
-      <span className={`grid size-9 shrink-0 place-items-center rounded-lg ${material.type === 'PDF_DOCUMENT' ? 'bg-warning/10 text-warning' : material.type === 'VIDEO_LESSON' ? 'bg-success/10 text-success' : 'bg-brand-soft text-brand'}`}>
+      <span className={`grid size-9 shrink-0 place-items-center rounded-lg ${material.type === 'PDF_DOCUMENT' ? 'bg-warning/10 text-warning' : materialKind === 'youtube' ? 'bg-[#ff0033]/10 text-[#ff0033]' : material.type === 'VIDEO_LESSON' ? 'bg-success/10 text-success' : 'bg-brand-soft text-brand'}`}>
         <MaterialIcon aria-hidden className="size-4.5" strokeWidth={1.7} />
       </span>
       <div className="min-w-0 flex-1">
@@ -326,7 +327,7 @@ function ExerciseRow({
         open={deleting}
       />
       {manualOpen ? <ManualAuthorDialog target={{...builder.target,lectureId}} material={material} onClose={()=>setManualOpen(false)} onSaved={builder.refresh}/> : null}
-      {videoOpen?<VideoAuthorDialog target={{...builder.target,lectureId}} material={material} editable={rowEditable} onClose={()=>setVideoOpen(false)} onSaved={builder.refresh}/>:null}
+      {videoOpen && material.videoLesson?.source === 'YOUTUBE' ? <YouTubeAuthorDialog target={{...builder.target,lectureId}} material={material} editable={rowEditable} onClose={()=>setVideoOpen(false)} onSaved={builder.refresh}/> : videoOpen?<VideoAuthorDialog target={{...builder.target,lectureId}} material={material} editable={rowEditable} onClose={()=>setVideoOpen(false)} onSaved={builder.refresh}/>:null}
       {pdfMode ? (
         <PdfAuthorDialog
           target={{ ...builder.target, lectureId }}
@@ -383,11 +384,13 @@ export function LectureRow({
       case 'multipleChoice': setChoiceAdding(true); break;
       case 'shortAnswer': setShortAdding(true); break;
       case 'video': setVideoAdding(true); break;
+      case 'youtube': setYouTubeAdding(true); break;
     }
   }
   const [manualAdding,setManualAdding]=useState(false);
   const [choiceAdding,setChoiceAdding] = useState(false);
   const [videoAdding,setVideoAdding]=useState(false);
+  const [youtubeAdding, setYouTubeAdding] = useState(false);
   const [shortAdding,setShortAdding]=useState(false);
   const [writtenAdding,setWrittenAdding]=useState(false);
   const [renaming, setRenaming] = useState(false);
@@ -533,6 +536,7 @@ export function LectureRow({
           ) : null}
         </Collapsible.Content>
 
+        {youtubeAdding ? <YouTubeAuthorDialog target={{...builder.target,lectureId:lecture.id}} onClose={()=>setYouTubeAdding(false)} onSaved={builder.refresh}/> : null}
         {videoAdding?<VideoAuthorDialog target={{...builder.target,lectureId:lecture.id}} onClose={()=>setVideoAdding(false)} onSaved={builder.refresh}/>:null}
         {choiceAdding ? <ManualAuthorDialog type="MULTIPLE_CHOICE" target={{...builder.target,lectureId:lecture.id}} onClose={()=>setChoiceAdding(false)} onSaved={builder.refresh}/> : null}
         {shortAdding ? <ManualAuthorDialog shortAnswer type="WRITTEN_RESPONSE" target={{...builder.target,lectureId:lecture.id}} onClose={()=>setShortAdding(false)} onSaved={builder.refresh}/> : null}

@@ -23,9 +23,11 @@ import { useAcademySlug } from "@/components/studio/academy-route-provider";
 import { routes } from "@/lib/routes";
 import { ChoiceRich } from "@/components/manual/choice-options";
 import { VideoPlayer } from "./video-player";
+import { YouTubePlayer } from "./youtube-player";
 import { VideoWatchHistory } from "./video-watch-history";
 import { VideoResource } from "./video-resource";
 import { retryVideoRead, videoReadRetryDelay } from "./video-read-recovery";
+import { toApiError } from "@/lib/api-errors";
 export function VideoLesson({
   academyId,
   materialId,
@@ -44,7 +46,7 @@ export function VideoLesson({
   const { t } = useVideoTranslation(),
     slug = useAcademySlug(),
     router = useRouter();
-  const [chosen, setChosen] = useState(classId),
+  const [chosen, setChosen] = useState(classId ?? (initial?.data.classes.length === 1 ? initial.data.classes[0].classId : undefined)),
     [showHistory, setShowHistory] = useState(false),
     [countdown, setCountdown] = useState<number | null>(null);
   const classroom = useClassroom();
@@ -63,7 +65,8 @@ export function VideoLesson({
     : query.data;
   useMaterialObservation({ materialId, classId: chosen, courseId: data?.course.id, enabled: !preview && Boolean(data?.canTrack) });
   const navigation = useMaterialNavigation({ academyId, materialId, classId: chosen, preview, courseId: data?.course.id, materials: data?.materials });
-  const { open: panelOpen, panelId, triggerRef, toggle: togglePanel, close: closePanel } = useNavigatorPanel('material-course-outline');
+  // A fresh YouTube lesson starts with the player unobstructed on narrow screens.
+  const { open: panelOpen, panelId, triggerRef, toggle: togglePanel, close: closePanel } = useNavigatorPanel('material-course-outline', data?.source !== "YOUTUBE", Boolean(data));
   useEffect(() => {
     if (!classroom && !chosen && data?.classes.length === 1)
       // A single-class learner has nothing to choose; adopt it once the read arrives.
@@ -93,7 +96,7 @@ export function VideoLesson({
     return () => clearTimeout(timer);
   }, [countdown, next, path, router, classroom]);
   if (!data) return query.isError
-    ? <MaterialReadFailure error={query.error} retry={() => void query.refetch()} retrying={query.isFetching} backHref={navigation.courseHref} />
+    ? <MaterialReadFailure error={query.error} unavailable={toApiError(query.error).status === 404} retry={() => void query.refetch()} retrying={query.isFetching} backHref={navigation.courseHref} />
     : <main role="status" className="p-6">{t("loading")}</main>;
 
   return (
@@ -131,7 +134,11 @@ export function VideoLesson({
         <div className="min-h-0 min-w-0 flex-1 overflow-y-auto">
       <div className="mx-auto grid w-full max-w-7xl gap-6 p-4">
         <section className="min-w-0 self-center">
-          {data.asset.state === "READY" ? (
+          {data.source === "YOUTUBE" ? (
+            <div className="mx-auto w-full" style={{ maxWidth: "min(100%, max(200px, calc(177.78dvh - 17rem)))" }}>
+              <YouTubePlayer key={data.config.youtubeVideoId} videoId={data.config.youtubeVideoId} title={data.title} />
+            </div>
+          ) : data.asset.state === "READY" ? (
             <VideoPlayer
               key={`${materialId}:${data.asset.id}:${chosen}`}
               data={data}
@@ -181,7 +188,7 @@ export function VideoLesson({
               ) : null}
             </div>
           ) : null}
-          {data.config.description ? (
+          {data.source !== "YOUTUBE" && data.config.description ? (
             <div className="mt-4">
               <PrivateImageContext.Provider
                 value={async (src) =>
@@ -210,6 +217,7 @@ export function VideoLesson({
                     materialId={r.materialId}
                     classId={chosen}
                     title={r.title}
+                    preview={preview}
                   />
                 ) : (
                   <Link

@@ -1,7 +1,21 @@
 import { videoMetadataSchema } from "@cove/shared";
 import type { Prisma } from "../generated/prisma/client.js";
+type VideoAvailability = { assetId: string | null; placement: string; asset: { state: string } | null };
+
+export function videoIsReady(lesson: VideoAvailability | null | undefined) {
+  return !!lesson && (lesson.assetId === null || lesson.asset?.state === "READY");
+}
+
+export function videoIsMain(lesson: VideoAvailability | null | undefined) {
+  return !!lesson && lesson.placement !== "SUPPLEMENTARY" && videoIsReady(lesson);
+}
+
+export function videoIsResource(lesson: VideoAvailability | null | undefined) {
+  return !!lesson && lesson.placement !== "MAIN" && videoIsReady(lesson);
+}
+
 export function videoMetadata(lesson: {
-  assetId: string;
+  assetId: string | null;
   revision: number;
   placement: string;
   includeInScore: boolean;
@@ -11,8 +25,11 @@ export function videoMetadata(lesson: {
     durationMs: number;
     filename: string;
     byteSize: bigint;
-  };
+  } | null;
 }) {
+  if (!lesson.asset) return videoMetadataSchema.parse({
+    source: "YOUTUBE", revision: lesson.revision, placement: lesson.placement, includeInScore: false,
+  });
   return videoMetadataSchema.parse({
     assetId: lesson.assetId,
     revision: lesson.revision,

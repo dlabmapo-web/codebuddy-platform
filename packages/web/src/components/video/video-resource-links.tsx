@@ -27,6 +27,7 @@ export function VideoResourceLinks({
           academyId={academyId}
           materialId={r.id}
           classId={classId}
+          preview={preview}
           title={r.title}
         />
       ))}

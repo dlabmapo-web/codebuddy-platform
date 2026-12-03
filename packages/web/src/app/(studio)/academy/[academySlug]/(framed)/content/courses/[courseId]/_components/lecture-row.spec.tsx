@@ -14,6 +14,7 @@ vi.mock('@/lib/config', () => ({ publicConfig: { guiEnabled: false } }));
 vi.mock('@/components/studio/content-base-path-provider', () => ({ useContentBasePath: () => ({ explanation: (course: string, lecture: string, material: string) => `/academy/test-academy/content/courses/${course}/lectures/${lecture}/explanations/${material}` }), useContentSurface: () => 'academy', useContentAcademySlug: () => 'test-academy' }));
 vi.mock('@/components/manual/manual-author-dialog', () => ({ ManualAuthorDialog: () => null }));
 vi.mock('@/components/video/video-author-dialog', () => ({ VideoAuthorDialog: () => null }));
+vi.mock('@/components/video/youtube-author-dialog', () => ({ YouTubeAuthorDialog: () => null }));
 vi.mock('@/components/pdf/pdf-author-dialog', () => ({ PdfAuthorDialog: ({ initialPreview, editable, onClose }: { initialPreview: boolean; editable: boolean; onClose: () => void }) => <section data-pdf-mode={initialPreview ? 'preview' : 'edit'} data-editable={String(editable)}><button onClick={onClose}>{'close PDF'}</button></section> }));
 vi.mock('./builder-dnd', () => ({ DragHandle: () => null, DropIndicator: () => null, useOutlineRowDnd: (config: unknown) => { dragConfigs(config); return { setNodeRef: () => undefined, handle: {}, isDragging: false }; } }));
 vi.mock('./builder-controls', () => ({ RowVisibility: ({ editable }: { editable: boolean }) => <span data-visibility-editable={String(editable)} />, ArchivedBadge: () => <span data-archived-badge /> }));

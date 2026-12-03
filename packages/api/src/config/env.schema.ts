@@ -45,6 +45,7 @@ export const apiEnvironmentSchema = z.object({
   DLAB_INBOUND_SERVER_KEY: z.string().min(32).optional(),
   DLAB_REDIRECT_URI: httpUrlSchema.optional(),
   VIDEO_LESSONS_ENABLED:z.preprocess(v=>v === "true" || v === true,z.boolean()).default(false),
+  YOUTUBE_VIDEO_LESSONS_ENABLED:z.preprocess(v=>v === "true" || v === true,z.boolean()).default(false),
   VIDEO_MAX_UPLOAD_BYTES:z.coerce.number().int().min(1).max(5000000000).default(5000000000),
   VIDEO_COURSE_QUOTA_BYTES:z.coerce.number().int().min(1).max(Number.MAX_SAFE_INTEGER).default(100000000000),
   MULTIPLE_CHOICE_ENABLED: z.preprocess(v => v === "true" || v === true, z.boolean()).default(false),

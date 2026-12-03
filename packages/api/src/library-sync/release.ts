@@ -90,8 +90,10 @@ export async function releaseBlockers(
       bytes += valueByteSize(value);
       if (unitKey === "pdf.file")
         pdfAssets.add((value as { assetId: string }).assetId);
-      if (unitKey === "video.media")
-        videoAssets.add((value as { assetId: string }).assetId);
+      if (unitKey === "video.media") {
+        const assetId = (value as { assetId?: string } | null)?.assetId;
+        if (typeof assetId === "string") videoAssets.add(assetId);
+      }
       if (unitKey === "exercise.referencePdf" && value !== null) {
         const target = materials.get(value as string);
         if (!target || target.materialType !== "PDF_DOCUMENT")

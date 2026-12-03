@@ -249,7 +249,7 @@ export function materialUnits(
 
 function videoUnits(video: ProjectedVideo): Record<string, CanonicalValue> {
   return {
-    "video.media": {
+    "video.media": video.youtubeVideoId ? { youtubeVideoId: video.youtubeVideoId } : {
       assetId: video.assetId,
       captions: video.captions as CanonicalValue,
     },

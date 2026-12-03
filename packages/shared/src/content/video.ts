@@ -1,4 +1,30 @@
 import { z } from "zod";
+export const youtubeVideoIdSchema = z.string().regex(/^[A-Za-z0-9_-]{11}$/);
+export const videoPlacementSchema = z.enum(["MAIN", "SUPPLEMENTARY", "BOTH"]);
+
+export function parseYouTubeVideoId(input: string): string | null {
+  const raw = input.trim();
+  if (raw.length > 2048 || !/^https:\/\/[^/]+\//i.test(raw) || /[\\\s\u0000-\u001f\u007f]/.test(raw)) return null;
+  // Reject explicit ports and userinfo before URL normalizes away a default port.
+  const authority = raw.slice(8).split("/")[0];
+  if (!/^(?:(?:www\.|m\.)?youtube\.com|youtu\.be|(?:www\.)?youtube-nocookie\.com)$/i.test(authority)) return null;
+  let url: URL;
+  try { url = new URL(raw); } catch { return null; }
+  const path = raw.slice(8 + authority.length).split(/[?#]/, 1)[0];
+  const params = url.searchParams.getAll("v");
+  if (params.length > 1) return null;
+  let id: string | undefined;
+  if (url.hostname === "youtu.be") {
+    if (!params.length) id = /^\/([^/]+)$/.exec(path)?.[1];
+  } else if (url.hostname.endsWith("youtube-nocookie.com")) {
+    if (!params.length) id = /^\/embed\/([^/]+)$/.exec(path)?.[1];
+  } else if (path === "/watch") {
+    id = params[0];
+  } else if (!params.length) {
+    id = /^\/(?:embed|shorts|live)\/([^/]+)$/.exec(path)?.[1];
+  }
+  return id && youtubeVideoIdSchema.safeParse(id).success ? id : null;
+}
 export const videoMaxBytes = 5_000_000_000;
 export const videoMaxDurationMs = 21_600_000;
 export const videoExtensions = [
@@ -50,7 +76,7 @@ export const videoConfigSchema = z.object({
   assetId: z.uuid(),
   revision: z.number().int().positive().default(1),
   description: z.string().max(100000).default(""),
-  placement: z.enum(["MAIN", "SUPPLEMENTARY", "BOTH"]).default("MAIN"),
+    placement: videoPlacementSchema.default("MAIN"),
   includeInScore: z.boolean().default(false),
   maximumHundredths: z.number().int().min(100).max(1000000).default(10000),
   thresholdBasisPoints: z.number().int().min(100).max(10000).default(9000),
@@ -89,6 +115,21 @@ export const saveVideoSchema = videoTargetSchema
       });
   });
 export type SaveVideo = z.infer<typeof saveVideoSchema>;
+export const saveYouTubeVideoSchema = videoTargetSchema.extend({
+  source: z.literal("YOUTUBE"),
+  materialId: z.uuid().optional(),
+  title: z.string().trim().min(1).max(128),
+  requestKey: z.uuid(),
+  revision: z.number().int().positive().default(1),
+  placement: videoPlacementSchema.default("MAIN"),
+  url: z.string().max(2048).refine((value) => parseYouTubeVideoId(value) !== null, "Enter a supported YouTube video URL"),
+}).strict();
+export type SaveYouTubeVideo = z.infer<typeof saveYouTubeVideoSchema>;
+export const youtubeVideoConfigSchema = z.object({
+  youtubeVideoId: youtubeVideoIdSchema,
+  placement: videoPlacementSchema,
+  revision: z.number().int().positive(),
+});
 export const reserveVideoSchema = videoTargetSchema.extend({
   filename: z.string().min(1).max(255),
   byteSize: z
@@ -240,7 +281,8 @@ export type VideoClassReport = {
     updatedAt: string | null;
   }>;
 };
-export const videoMetadataSchema = z.object({
+const uploadedVideoMetadataSchema = z.object({
+  source: z.literal("UPLOAD").optional(),
   assetId: z.uuid(),
   revision: z.number().int().positive(),
   placement: z.enum(["MAIN", "SUPPLEMENTARY", "BOTH"]),
@@ -251,6 +293,12 @@ export const videoMetadataSchema = z.object({
   filename: z.string(),
   byteSize: z.string(),
 });
+export const videoMetadataSchema = z.union([z.object({
+  source: z.literal("YOUTUBE"),
+  revision: z.number().int().positive(),
+  placement: videoPlacementSchema,
+  includeInScore: z.literal(false),
+}), uploadedVideoMetadataSchema]);
 export type VideoAssetSummary = {
   id: string;
   state: string;
@@ -263,11 +311,9 @@ export type VideoAssetSummary = {
   posterPath: string;
   renditions: Array<{ height: number; path: string }>;
 };
-export type VideoReadResult = {
+type VideoReadBase = {
   materialId: string;
   title: string;
-  config: z.infer<typeof videoConfigSchema>;
-  asset: VideoAssetSummary;
   classes: Array<{ classId: string; name: string }>;
   progress: VideoProgress | null;
   trackingAvailable: boolean;
@@ -283,3 +329,17 @@ export type VideoReadResult = {
   }>;
   resources: Array<{ materialId: string; title: string; type: string }>;
 };
+export type UploadedVideoReadResult = VideoReadBase & {
+  source?: "UPLOAD";
+  config: z.infer<typeof videoConfigSchema>;
+  asset: VideoAssetSummary;
+};
+export type VideoReadResult = UploadedVideoReadResult | (VideoReadBase & {
+  source: "YOUTUBE";
+  config: z.infer<typeof youtubeVideoConfigSchema>;
+  asset: null;
+  canTrack: false;
+  trackingAvailable: false;
+  canReview: false;
+  progress: null;
+});

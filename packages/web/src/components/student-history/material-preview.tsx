@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { ArrowLeft } from "lucide-react";
 import { PdfReader } from "@/components/pdf/pdf-reader";
 import { VideoPlayer } from "@/components/video/video-player";
+import { YouTubePlayer } from "@/components/video/youtube-player";
 import { videoApi } from "@/lib/video-api";
 import { orpc } from "@/lib/orpc";
 import { RichTextFrame } from "@/components/studio/rich-text-frame";
@@ -103,6 +104,8 @@ export function HistoryMaterialPreview({
           )
         ) : video.isError ? (
           <HistoryError retry={() => void video.refetch()} />
+        ) : video.data?.source === "YOUTUBE" ? (
+          <YouTubePlayer videoId={video.data.config.youtubeVideoId} title={video.data.title} />
         ) : video.data ? (
           <VideoPlayer
             data={video.data}

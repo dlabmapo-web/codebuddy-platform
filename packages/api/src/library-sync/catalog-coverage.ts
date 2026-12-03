@@ -84,6 +84,7 @@ export const MODEL_COVERAGE: Record<string, Record<string, Claim>> = {
   VideoLesson: {
     materialId: ID,
     assetId: unit("video.media"),
+    youtubeVideoId: unit("video.media"),
     captions: unit("video.media"),
     description: unit("video.instructions"),
     assets: unit("video.instructions"),

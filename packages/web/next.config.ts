@@ -57,6 +57,12 @@ const nextConfig: NextConfig = {
         source: "/:path*",
         headers: crossOriginIsolationHeaders,
       },
+      {
+        // A top-level, script-free video surface for engines that cannot use a
+        // credentialless iframe. No editor or SPA navigation is served here.
+        source: "/academy/:academySlug/youtube-player/:videoId",
+        headers: [{ key: "Cross-Origin-Embedder-Policy", value: "unsafe-none" }],
+      },
       // The recovery confirmation carries a one-time token in its query string,
       // and the reset page is reached with a live recovery session in cookies.
       // A referrer carrying that query to any resource the page loads is the

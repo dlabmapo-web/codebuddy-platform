@@ -609,7 +609,7 @@ function settler(unavailable: StudentOverviewSection[], logger: Logger) {
 function webReadingMaterials(courses: StudentOverviewScopeInternal["courses"]): StudentExercise[] {
   return courses.filter(c => c.language === "WEB").flatMap(course => {
     const ids = new Set(navigableMaterialIds(course));
-    return course.modules.flatMap(module => module.lectures.flatMap(lecture => lecture.materials.filter(m => ids.has(m.id)).map(m => ({
+    return course.modules.flatMap(module => module.lectures.flatMap(lecture => lecture.materials.filter(m => ids.has(m.id) && m.videoLesson?.assetId !== null).map(m => ({
       materialId: m.id, materialType: m.type, title: m.title, courseId: course.id, courseTitle: course.title,
       moduleTitle: module.title, lectureId: lecture.id, lectureTitle: lecture.title, outlineNumber: `${module.position}-${lecture.position}-${m.position}`,
     }))));

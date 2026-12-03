@@ -4,6 +4,8 @@ import {
   saveManualSchema,
   savePdfSchema,
   saveVideoSchema,
+  saveYouTubeVideoSchema,
+  youtubeVideoIdSchema,
   updateProgrammingExerciseSchema,
 } from "@cove/shared";
 import type { ZodType } from "zod";
@@ -230,6 +232,14 @@ function schemaIssues(type: string, merged: Merged): Issue[] {
   }
   if (type === "VIDEO_LESSON") {
     const row = composeVideo(merged);
+    if (row.youtubeVideoId !== null) {
+      if (!youtubeVideoIdSchema.safeParse(row.youtubeVideoId).success || row.assetId !== null || row.includeInScore !== false || row.captions.length || row.assets.length || row.description || merged["material.required"] === true)
+        return [rule("Invalid YouTube video definition")];
+      return parse(saveYouTubeVideoSchema, {
+        ...placeholders, title, placement: row.placement, source: "YOUTUBE", requestKey: PLACEHOLDER,
+        url: `https://www.youtube.com/watch?v=${row.youtubeVideoId}`,
+      });
+    }
     return parse(saveVideoSchema, {
       ...placeholders,
       ...row,

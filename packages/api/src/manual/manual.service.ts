@@ -1,3 +1,4 @@
+import { videoIsMain } from "../videos/video-metadata.js";
 import { assertNotArchived } from "../content/archived-content.js";
 import { deleteStudentWork } from "../content/student-work.js";
 import { AppException } from "../common/app-exception.js";
@@ -484,7 +485,7 @@ export class ManualService {
           if (
             item.programmingExercise ||
             item.manualMaterial ||
-            (item.videoLesson?.asset.state === "READY" && item.videoLesson.placement !== "SUPPLEMENTARY") ||
+            videoIsMain(item.videoLesson) ||
             (item.pdfDocument?.asset.state === "READY" &&
               item.pdfDocument.placement !== "SUPPLEMENTARY")
           )

@@ -102,7 +102,8 @@ export type ProjectedManual = {
 };
 
 export type ProjectedVideo = {
-  assetId: string;
+  assetId: string | null;
+  youtubeVideoId?: string | null;
   description: Big;
   placement: string;
   includeInScore: boolean;
@@ -267,7 +268,7 @@ export async function readCourseProjection(
                 'assetId', v.asset_id, 'description', ${bigColumn(mode, Prisma.sql`v.description`)},
                 'placement', v.placement, 'includeInScore', v.include_in_score,
                 'maximumHundredths', v.maximum_hundredths, 'thresholdBasisPoints', v.threshold_basis_points,
-                'captions', v.captions, 'assets', v.assets, 'revision', v.revision)
+                'captions', v.captions, 'assets', v.assets, 'revision', v.revision, 'youtubeVideoId', v.youtube_video_id)
               FROM video_lessons v WHERE v.material_id = mt.id),
             'pdf', (SELECT json_build_object('assetId', d.asset_id, 'placement', d.placement, 'revision', d.revision)
               FROM pdf_documents d WHERE d.material_id = mt.id),

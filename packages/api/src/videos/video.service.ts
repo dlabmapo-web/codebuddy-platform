@@ -12,12 +12,15 @@ import { ConfigService } from "@nestjs/config";
 import { randomUUID } from "node:crypto";
 import {
   videoConfigSchema,
+  youtubeVideoConfigSchema,
+  parseYouTubeVideoId,
   videoExtensions,
   videoMaxBytes,
   videoCaptionSchema,
   creditVideoCheckpoint,
   watchedMilliseconds,
   type SaveVideo,
+  type SaveYouTubeVideo,
   type VideoReadResult,
   type VideoCheckpoint,
   type WatchedInterval,
@@ -54,11 +57,8 @@ type Read = {
   preview?: boolean;
   resource?: boolean;
 };
-const include = {
-  videoLesson: { include: { asset: true } },
-  lecture: { include: { courseModule: { include: { course: true } } } },
-} as const;
-import { videoAssetSummary } from "./video-metadata.js";
+import { videoAssetSummary, videoIsMain, videoIsResource } from "./video-metadata.js";
+import { readVideoDetail } from "./video-detail-read.js";
 import { withCurriculum } from "../learn/curriculum-read.js";
 const progressDTO = (p: {
   positionMs: number;
@@ -85,6 +85,10 @@ export class VideoService {
   enabled() {
     const flag = this.config.get("VIDEO_LESSONS_ENABLED");
     return flag === true || flag === "true";
+  }
+  private assertYouTubeEnabled() {
+    const flag = this.config.get("YOUTUBE_VIDEO_LESSONS_ENABLED");
+    if (flag !== true && flag !== "true") throw new ServiceUnavailableException("YouTube video changes are currently unavailable");
   }
   assertEnabled() {
     if (!this.enabled())
@@ -394,6 +398,7 @@ export class VideoService {
           return { materialId: replay.materialId };
         }
         const old = existing?.videoLesson;
+        if (old?.youtubeVideoId) throw new ConflictException("Video source cannot be changed");
         await tx.$queryRaw`SELECT id FROM video_assets WHERE id=${input.assetId}::uuid FOR UPDATE`;
         const asset = await tx.videoAsset.findUnique({
           where: { id: input.assetId },
@@ -427,10 +432,14 @@ export class VideoService {
           throw new ConflictException(
             "Watching has begun; score and completion policy are locked",
           );
+        const [storedCaptions, storedImages] = await Promise.all([
+          input.captions.length ? tx.videoCaption.findMany({ where: { id: { in: input.captions.map((item) => item.id) } } }) : [],
+          input.assets.length ? tx.manualAsset.findMany({ where: { id: { in: input.assets.map((item) => item.assetId) } } }) : [],
+        ]);
+        const captionsById = new Map(storedCaptions.map((item) => [item.id, item]));
+        const imagesById = new Map(storedImages.map((item) => [item.id, item]));
         for (const caption of input.captions) {
-          const stored = await tx.videoCaption.findUnique({
-            where: { id: caption.id },
-          });
+          const stored = captionsById.get(caption.id);
           if (
             !stored ||
             stored.assetId !== input.assetId ||
@@ -444,9 +453,7 @@ export class VideoService {
         const description = sanitizeChoiceHtml(input.description);
         const previousAssets = old ? videoConfigSchema.parse(old).assets : [];
         for (const image of input.assets) {
-          const stored = await tx.manualAsset.findUnique({
-            where: { id: image.assetId },
-          });
+          const stored = imagesById.get(image.assetId);
           if (
             !stored?.mimeType.startsWith("image/") ||
             stored.name !== image.name ||
@@ -520,13 +527,52 @@ export class VideoService {
       { timeout: 30000 },
     );
   }
+  async saveYouTube(identity: SupabaseIdentity, input: SaveYouTubeVideo) {
+    this.assertYouTubeEnabled();
+    const youtubeVideoId = parseYouTubeVideoId(input.url);
+    if (!youtubeVideoId) throw new BadRequestException("Enter a supported YouTube video URL");
+    const actor = await this.author(identity, input);
+    return this.db.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM courses WHERE id=${input.courseId}::uuid FOR UPDATE`;
+      const materialId = input.materialId ?? randomUUID();
+      const definition = { youtubeVideoId, placement: input.placement };
+      const revision = input.materialId ? input.revision + 1 : 1;
+      if (input.materialId) {
+        const updated = await tx.videoLesson.updateMany({
+          where: { materialId, assetId: null, revision: input.revision, material: { lectureId: input.lectureId, type: "VIDEO_LESSON" } },
+          data: { ...definition, revision },
+        });
+        if (!updated.count) throw new ConflictException("Video changed; reload before saving");
+        await tx.material.update({ where: { id: materialId }, data: { title: input.title } });
+      } else {
+        const replay = await tx.videoLesson.findUnique({
+          where: { requestKey: input.requestKey },
+          select: { materialId: true, youtubeVideoId: true, placement: true, material: { select: { lectureId: true, title: true } } },
+        });
+        if (replay) {
+          if (replay.material.lectureId !== input.lectureId || replay.material.title !== input.title || replay.youtubeVideoId !== youtubeVideoId || replay.placement !== input.placement) throw new ConflictException("Video request key already used");
+          return { materialId: replay.materialId };
+        }
+        await tx.material.create({ data: {
+          id: materialId, title: input.title, type: "VIDEO_LESSON", lectureId: input.lectureId,
+          position: await nextMaterialPosition(tx, input.lectureId), isRequired: false, isVisible: false,
+          videoLesson: { create: { ...definition, requestKey: input.requestKey } },
+        } });
+      }
+      await bumpContentRevision(tx, input.courseId);
+      await this.audit.write(tx, {
+        actorUserId: actor.userId, academyId: input.academyId, action: "content.video.saved", targetType: "Material",
+        targetId: materialId, after: { source: "YOUTUBE", revision },
+      });
+      return { materialId };
+    });
+  }
   async mutate(
     identity: SupabaseIdentity,
     input: Target & { materialId: string },
     visible?: boolean,
   ) {
     const actor = await this.author(identity, input);
-    this.assertEnabled();
     await this.db.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM courses WHERE id=${input.courseId}::uuid FOR UPDATE`;
       const row = await tx.material.findFirst({
@@ -535,10 +581,12 @@ export class VideoService {
           lectureId: input.lectureId,
           type: "VIDEO_LESSON",
         },
-        include,
+        include: { videoLesson: { select: { youtubeVideoId: true, asset: { select: { state: true } } } } },
       });
       if (!row?.videoLesson) throw new NotFoundException();
-      if (visible === true && row.videoLesson.asset.state !== "READY")
+      if (row.videoLesson.youtubeVideoId) { if (visible === true) this.assertYouTubeEnabled(); }
+      else this.assertEnabled();
+      if (visible === true && !row.videoLesson.youtubeVideoId && row.videoLesson.asset?.state !== "READY")
         throw new ConflictException("Video is not ready");
       if (visible === true) await assertNotArchived(tx, input.courseId, { materialIds: [row.id] });
       if (visible === undefined) {
@@ -561,14 +609,14 @@ export class VideoService {
     });
     return { ok: true };
   }
-  async accessible(identity: SupabaseIdentity, input: Read) {
+  async accessible(identity: SupabaseIdentity, input: Read, listStudentClasses = false) {
     const actor = await this.access.requirePermission(
       identity.authUserId,
       input.academyId,
       input.preview ? "curriculum.review" : "curriculum.read",
     );
     const scope = learningScopeFor(input.academyId, actor);
-    const row = await this.db.material.findFirst({
+    const material = await this.db.material.findFirst({
       where: {
         id: input.materialId,
         type: "VIDEO_LESSON",
@@ -596,31 +644,30 @@ export class VideoService {
               ]),
         ],
       },
-      include,
+      select: { id: true, title: true, lectureId: true },
     });
+    const detail = material && await readVideoDetail(this.db, material, input.academyId, Boolean(input.preview));
     if (
-      !row?.videoLesson ||
-      (!input.preview && row.videoLesson.asset.state !== "READY")
+      !material || !detail ||
+      (!input.preview && !detail.lesson.youtubeVideoId && detail.lesson.asset?.state !== "READY")
     )
       throw new NotFoundException();
-    if (
-      input.classId &&
-      !(await this.db.class.findFirst({
-        where: {
-          id: input.classId,
-          ...(actor.role === "STUDENT"
-            ? enrolledClassWhere(input.academyId, actor.userId)
-            : actor.role === "TEACHER"
-              ? taughtClassWhere(input.academyId, actor.userId)
-              : { academyId: input.academyId, status: "ACTIVE" }),
-          courseAssignments: {
-            some: { courseId: row.lecture.courseModule.course.id },
-          },
-        },
-      }))
-    )
-      throw new NotFoundException();
-    return { actor, row, lesson: row.videoLesson };
+    const row = { ...material, lecture: detail.lecture };
+    const classes: Prisma.ClassWhereInput = {
+      ...(actor.role === "STUDENT" ? enrolledClassWhere(input.academyId, actor.userId)
+        : actor.role === "TEACHER" ? taughtClassWhere(input.academyId, actor.userId)
+          : { academyId: input.academyId, status: "ACTIVE" }),
+      courseAssignments: { some: { courseId: detail.lecture.courseModule.course.id } },
+    };
+    const select = { id: true, name: true } as const;
+    const studentClasses = listStudentClasses && actor.role === "STUDENT"
+      ? await this.db.class.findMany({ where: classes, select }) : null;
+    if (input.classId) {
+      const assigned = studentClasses ? studentClasses.some((entry) => entry.id === input.classId)
+        : await this.db.class.findFirst({ where: { ...classes, id: input.classId }, select });
+      if (!assigned) throw new NotFoundException();
+    }
+    return { actor, row, lesson: detail.lesson, studentClasses };
   }
   async resources(identity: SupabaseIdentity, input: Read) {
     const actor = await this.access.requirePermission(
@@ -664,7 +711,7 @@ export class VideoService {
         isVisible: true,
         videoLesson: {
           placement: { in: ["BOTH", "SUPPLEMENTARY"] },
-          asset: { state: "READY" },
+          OR: [{ youtubeVideoId: { not: null } }, { asset: { state: "READY" } }],
         },
       },
       select: { id: true, title: true },
@@ -675,47 +722,36 @@ export class VideoService {
     identity: SupabaseIdentity,
     input: Read,
   ): Promise<VideoReadResult> {
-    const { actor, row, lesson } = await this.accessible(identity, input);
+    const { actor, row, lesson, studentClasses } = await this.accessible(identity, input, true);
     if (
       lesson.placement === "SUPPLEMENTARY" &&
       !input.resource &&
       !input.preview
     )
       throw new NotFoundException();
-    const classes =
-      actor.role === "STUDENT"
-        ? await this.db.class.findMany({
-            where: {
-              ...enrolledClassWhere(input.academyId, actor.userId),
-              courseAssignments: {
-                some: { courseId: row.lecture.courseModule.course.id },
-              },
-            },
-            select: { id: true, name: true },
-          })
-        : [];
+    const context = row.lecture.courseModule.course;
+    const classes = studentClasses ?? [];
     const classId =
       input.classId ?? (classes.length === 1 ? classes[0].id : undefined);
-    const progress =
-      classId && !input.preview
-        ? await this.db.videoWatchProgress.findUnique({
+    const assetId = lesson.assetId;
+    const [course, progress] = await Promise.all([
+      withCurriculum(this.db, context),
+      assetId && classId && !input.preview
+        ? this.db.videoWatchProgress.findUnique({
             where: {
               materialId_assetId_userId_classId: {
                 materialId: row.id,
-                assetId: lesson.assetId,
+                assetId,
                 userId: actor.userId,
                 classId,
               },
             },
           })
-        : null;
-    const found = await this.db.course.findUnique({
-      where: { id: row.lecture.courseModule.course.id },
-    });
-    const course = found && await withCurriculum(this.db, found);
+        : null,
+    ]);
     const materials: VideoReadResult["materials"] = [],
       resources: VideoReadResult["resources"] = [];
-    for (const module of course?.modules ?? [])
+    for (const module of course.modules)
       for (const lecture of module.lectures)
         for (const material of lecture.materials) {
           const video = material.videoLesson;
@@ -725,8 +761,7 @@ export class VideoService {
             material.type === "EXPLANATION" || material.manualMaterial ||
             (pdf?.asset.state === "READY" &&
               pdf.placement !== "SUPPLEMENTARY") ||
-            (video?.asset.state === "READY" &&
-              video.placement !== "SUPPLEMENTARY")
+            videoIsMain(video)
           )
             materials.push({
               materialId: material.id,
@@ -737,7 +772,7 @@ export class VideoService {
           if (
             lecture.id === row.lectureId &&
             ((pdf?.asset.state === "READY" && pdf.placement !== "MAIN") ||
-              (video?.asset.state === "READY" && video.placement !== "MAIN"))
+              videoIsResource(video))
           )
             resources.push({
               materialId: material.id,
@@ -745,23 +780,24 @@ export class VideoService {
               type: material.type,
             });
         }
-    return {
+    const base = {
       materialId: row.id,
       title: row.title,
-      config: videoConfigSchema.parse(lesson),
-      asset: videoAssetSummary(lesson.asset),
       classes: classes.map((c) => ({ classId: c.id, name: c.name })),
-      progress: progress ? progressDTO(progress) : null,
-      trackingAvailable: this.enabled(),
-      canTrack: actor.role === "STUDENT",
-      canReview: actor.role !== "STUDENT",
-      course: {
-        id: row.lecture.courseModule.course.id,
-        title: row.lecture.courseModule.course.title,
-      },
+      course: context,
       lecture: { id: row.lectureId, title: row.lecture.title },
       materials,
       resources,
+    };
+    if (lesson.youtubeVideoId) return {
+      ...base, source: "YOUTUBE", config: youtubeVideoConfigSchema.parse(lesson), asset: null,
+      progress: null, trackingAvailable: false, canTrack: false, canReview: false,
+    };
+    if (!lesson.asset) throw new NotFoundException();
+    return {
+      ...base, config: videoConfigSchema.parse(lesson), asset: videoAssetSummary(lesson.asset),
+      progress: progress ? progressDTO(progress) : null, trackingAvailable: this.enabled(),
+      canTrack: actor.role === "STUDENT", canReview: actor.role !== "STUDENT",
     };
   }
   async mediaKey(
@@ -769,7 +805,7 @@ export class VideoService {
     input: Read & { assetId: string; path: string },
   ) {
     const { lesson } = await this.accessible(identity, input);
-    if (lesson.assetId !== input.assetId || lesson.asset.state !== "READY")
+    if (lesson.assetId !== input.assetId || lesson.asset?.state !== "READY")
       throw new NotFoundException();
     if (
       !/^[a-z0-9_./-]+$/.test(input.path) ||
@@ -806,6 +842,8 @@ export class VideoService {
       ...input,
       resource: true,
     });
+    const assetId = lesson.assetId;
+    if (!assetId) throw new NotFoundException();
     if (actor.role !== "STUDENT" || input.preview)
       throw new ForbiddenException();
     return this.db.$transaction(async (tx) => {
@@ -813,7 +851,7 @@ export class VideoService {
       const where = {
         materialId_assetId_userId_classId: {
           materialId: row.id,
-          assetId: lesson.assetId,
+          assetId,
           userId: actor.userId,
           classId: input.classId,
         },
@@ -845,6 +883,8 @@ export class VideoService {
       ...input,
       resource: true,
     });
+    const asset = lesson.asset;
+    if (!asset) throw new NotFoundException();
     if (actor.role !== "STUDENT" || lesson.assetId !== input.assetId)
       throw new ConflictException("Video changed; reload before tracking");
     return this.db.$transaction(async (tx) => {
@@ -880,7 +920,7 @@ export class VideoService {
         rate: input.rate,
         playing: p.previousPlaying,
         seeking: input.seeking,
-        durationMs: lesson.asset.durationMs,
+        durationMs: asset.durationMs,
         creditEnabled: true,
       });
       if (next.intervals.length > 4096)
@@ -888,7 +928,7 @@ export class VideoService {
       const watchedMs = watchedMilliseconds(next.intervals);
       const completed =
         p.completed ||
-        watchedMs * 10000 >= lesson.asset.durationMs * p.thresholdBasisPoints;
+        watchedMs * 10000 >= asset.durationMs * p.thresholdBasisPoints;
       const updated = await tx.videoWatchProgress.update({
         where,
         data: {
@@ -906,6 +946,7 @@ export class VideoService {
   }
   async report(identity: SupabaseIdentity, input: VideoReportQuery): Promise<VideoClassReport> {
     const { actor, row, lesson } = await this.accessible(identity, { ...input, preview: false, resource: true });
+    if (!lesson.assetId || !lesson.asset) throw new NotFoundException();
     if (!["TEACHER", "MANAGER", "TEAM_LEAD"].includes(actor.role)) throw new ForbiddenException();
     const classroom = await this.db.class.findFirst({
       where: {
@@ -930,11 +971,12 @@ export class VideoService {
     identity: SupabaseIdentity,
     input: Read & { classId: string; userId?: string },
   ) {
-    const { actor, row } = await this.accessible(identity, {
+    const { actor, row, lesson } = await this.accessible(identity, {
       ...input,
       preview: false,
       resource: true,
     });
+    if (!lesson.assetId) throw new NotFoundException();
     if (actor.role !== "STUDENT") {
       if (
         !(await this.db.class.findFirst({

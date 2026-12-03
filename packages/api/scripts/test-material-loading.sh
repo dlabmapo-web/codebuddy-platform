@@ -44,7 +44,8 @@ SQL
 pnpm --filter @cove/shared --filter @cove/i18n --filter @cove/grading-runtime build
 pnpm --filter @cove/api db:generate
 pnpm --filter @cove/api db:migrate:deploy
-pnpm --filter @cove/api exec vitest run src/learn/material-loading.integration.spec.ts src/learn/learn.service.spec.ts src/documents/pdf-reference.spec.ts --maxWorkers=1 --testTimeout=30000
+pnpm --filter @cove/api exec vitest run src/learn/material-loading.integration.spec.ts src/learn/curriculum-read.integration.spec.ts src/learn/learn.service.spec.ts src/videos/youtube-video.integration.spec.ts src/documents/pdf-reference.spec.ts --maxWorkers=1 --testTimeout=30000
+pnpm --filter @cove/api exec vitest run src/library-sync/library-sync.integration.spec.ts -t 'YouTube lesson' --maxWorkers=1 --testTimeout=30000
 ffmpeg -hide_banner -loglevel error -f lavfi -i color=c=0x1b64da:s=640x360:r=24 -vf "drawbox=x=60:y=70:w=520:h=220:color=white:t=fill,drawbox=x=90:y=110:w=300:h=30:color=0xfc5004:t=fill" -t 10 -c:v libx264 -pix_fmt yuv420p -movflags +faststart -y "$web_media/video.mp4"
 ffmpeg -hide_banner -loglevel error -i "$web_media/video.mp4" -c copy -hls_time 2 -hls_list_size 0 -hls_segment_filename "$web_media/segment-%03d.ts" -y "$web_media/master.m3u8"
 ffmpeg -hide_banner -loglevel error -i "$web_media/video.mp4" -frames:v 1 -y "$web_media/poster.jpg"
@@ -54,6 +55,7 @@ if [[ "${COVE_WEB_COURSES_PRODUCTION:-0}" == "1" ]]; then
   export NEXT_PUBLIC_SITE_URL=http://127.0.0.1:3309 NEXT_PUBLIC_API_URL=http://127.0.0.1:4319/api/rpc
   export NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:4320 NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=local-e2e-publishable-key NEXT_PUBLIC_TURNSTILE_SITE_KEY=''
   export NEXT_PUBLIC_MULTIPLE_CHOICE_ENABLED=true NEXT_PUBLIC_VIDEO_LESSONS_ENABLED=true
+  export NEXT_PUBLIC_YOUTUBE_VIDEO_LESSONS_ENABLED=true
   pnpm --filter @cove/web build
 fi
 pnpm exec playwright test --config e2e/material-loading.playwright.config.ts "$@"

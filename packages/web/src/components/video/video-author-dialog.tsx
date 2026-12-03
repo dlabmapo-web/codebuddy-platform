@@ -89,7 +89,7 @@ export function VideoAuthorDialog({
     retry: false,
   });
   useEffect(() => {
-    if (query.data) {
+    if (query.data && query.data.source !== "YOUTUBE") {
       const data = query.data;
       // Seeds the editable form from the saved lesson when it loads.
       // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -428,7 +428,7 @@ export function VideoAuthorDialog({
               }
             />
             {material &&
-            query.data?.asset.state === "READY" &&
+            query.data?.source !== "YOUTUBE" && query.data?.asset.state === "READY" &&
             asset?.id === query.data.asset.id ? (
               <div className="space-y-3">
                 <button

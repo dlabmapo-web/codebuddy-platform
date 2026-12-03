@@ -4,6 +4,7 @@ function requiredPublicEnvironment(name: string, value: string | undefined): str
 }
 
 export const publicConfig = {
+  youtubeVideoEnabled: process.env.NEXT_PUBLIC_YOUTUBE_VIDEO_LESSONS_ENABLED === "true",
   videoEnabled:process.env.NEXT_PUBLIC_VIDEO_LESSONS_ENABLED === "true",
   multipleChoiceEnabled: process.env.NEXT_PUBLIC_MULTIPLE_CHOICE_ENABLED === 'true',
   shortAnswerEnabled:process.env.NEXT_PUBLIC_SHORT_ANSWER_ENABLED === 'true',

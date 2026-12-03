@@ -9,6 +9,12 @@ vi.mock("../learn/curriculum-read.js", () => ({
   withCurriculum: async (_db: unknown, course: unknown) => course,
   withCurricula: async (_db: unknown, courses: unknown) => courses,
 }));
+vi.mock("./video-detail-read.js", () => ({
+  readVideoDetail: async (db: { material: { findFirst: ReturnType<typeof vi.fn> } }) => {
+    const row = await db.material.findFirst.mock.results.at(-1)?.value;
+    return row ? { lesson: row.videoLesson, lecture: row.lecture } : null;
+  },
+}));
 const id = "00000000-0000-4000-8000-000000000001",
   assetId = "00000000-0000-4000-8000-000000000002",
   classId = "00000000-0000-4000-8000-000000000003";
@@ -51,7 +57,7 @@ function fixture(enabled = true) {
       videoLesson: lesson,
       lecture: {
         title: "Lecture",
-        courseModule: { course: { id, title: "Course" } },
+        courseModule: { course: { id, title: "Course", modules: [] } },
       },
     };
   const db = {
@@ -89,6 +95,7 @@ describe("video access and immutable progress boundaries", () => {
       materialId: id,
       classId,
     });
+    if (read.source === "YOUTUBE") throw new Error("Expected upload");
     expect(read.asset.byteSize).toBe("300");
     expect(JSON.stringify(read)).not.toMatch(
       /PRIVATE_ORIGINAL|PRIVATE_CHECKSUM|objectKey/,
@@ -104,10 +111,10 @@ describe("video access and immutable progress boundaries", () => {
     expect(JSON.stringify(db.material.findFirst.mock.calls[0])).toContain(
       "enrollments",
     );
-    expect(JSON.stringify(db.class.findFirst.mock.calls[0])).toContain(
+    expect(JSON.stringify(db.class.findMany.mock.calls[0])).toContain(
       "courseAssignments",
     );
-    db.class.findFirst.mockResolvedValue(null as never);
+    db.class.findMany.mockResolvedValue([]);
     await expect(
       service.read(identity, { academyId: id, materialId: id, classId }),
     ).rejects.toThrow();

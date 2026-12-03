@@ -73,10 +73,10 @@ export function lectureProgress(lecture: {
   explanations?: ReadonlyArray<{ status?: string }>;
   documents?: ReadonlyArray<{ status?: string; pdf: { placement: string } }>;
   exercises: ReadonlyArray<{ status: string; submissionPolicy?: string; manualAssessment?: {includeInScore: boolean} }>;
-  videos?:ReadonlyArray<{status:string;video:{includeInScore:boolean}}>;
+  videos?:ReadonlyArray<{status:string;video:{includeInScore:boolean;source?:"YOUTUBE"|"UPLOAD"}}>;
   manualMaterials?:ReadonlyArray<{status:string;includeInScore:boolean}>;
 }, language?: string): { total: number; solved: number; percent: number | null } {
-  const assessed = language === "WEB" ? [...(lecture.explanations ?? []), ...(lecture.documents ?? []).filter(d => d.pdf.placement !== "SUPPLEMENTARY"), ...(lecture.videos ?? []), ...(lecture.manualMaterials ?? [])] : [...lecture.exercises.filter(exercise => exercise.submissionPolicy !== 'PRACTICE_ONLY' && (exercise.submissionPolicy !== 'MANUAL_REVIEW' || exercise.manualAssessment?.includeInScore)),...(lecture.videos??[]).filter(v=>v.video.includeInScore),...(lecture.manualMaterials??[]).filter(m=>m.includeInScore)];
+  const assessed = language === "WEB" ? [...(lecture.explanations ?? []), ...(lecture.documents ?? []).filter(d => d.pdf.placement !== "SUPPLEMENTARY"), ...(lecture.videos ?? []).filter(v => v.video.source !== "YOUTUBE"), ...(lecture.manualMaterials ?? [])] : [...lecture.exercises.filter(exercise => exercise.submissionPolicy !== 'PRACTICE_ONLY' && (exercise.submissionPolicy !== 'MANUAL_REVIEW' || exercise.manualAssessment?.includeInScore)),...(lecture.videos??[]).filter(v=>v.video.includeInScore),...(lecture.manualMaterials??[]).filter(m=>m.includeInScore)];
   const total = assessed.length;
   const solved = assessed.filter(
     (exercise) => exercise.status === 'SOLVED',

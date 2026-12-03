@@ -1,0 +1,147 @@
+{
+  "brand": {
+    "name": "Cove Studio",
+    "campus": "Cơ sở Mapo",
+    "wordmark_alt": "Cove Studio — Học viện lập trình DLAB",
+    "copyright": "© 2026 CoveEdu AI. Bảo lưu mọi quyền.",
+    "footer": "© Cove Studio · DLAB Mapo Campus"
+  },
+  "action": {
+    "cancel": "Hủy",
+    "copy": "Sao chép",
+    "delete": "Xóa",
+    "keep": "Giữ",
+    "save": "Lưu",
+    "search": "Tìm kiếm",
+    "select": "Chọn",
+    "sign_out": "Đăng xuất",
+    "try_again": "Thử lại",
+    "close": "Đóng"
+  },
+  "sign_out_confirm": {
+    "title": "Đăng xuất?",
+    "description": "Bạn cần đăng nhập lại để tiếp tục.",
+    "body": "Tiến độ được tự động lưu. Bạn có thể đăng nhập lại bất cứ lúc nào để học tiếp.",
+    "confirm": "Đăng xuất",
+    "confirming": "Đang đăng xuất…"
+  },
+  "state": {
+    "loading": "Đang tải…",
+    "empty": "Chưa có nội dung.",
+    "no_results": "Không tìm thấy kết quả phù hợp.",
+    "no_actions": "Không có thao tác nào",
+    "search_placeholder": "Tìm kiếm…"
+  },
+  "boundary": {
+    "error_title": "Không thể tải xong trang",
+    "error_body": "Đã xảy ra lỗi khi tải trang. Hãy thử lại và báo cho quản trị viên nếu lỗi tiếp diễn.",
+    "not_found_title": "Không tìm thấy trang",
+    "not_found_body": "Trang này không tồn tại hoặc bạn không có quyền truy cập.",
+    "not_found_home": "Về Cove Studio",
+    "page_unavailable_title": "Không thể mở trang này",
+    "page_unavailable_body": "Trang có thể đã bị xóa hoặc vai trò của bạn không có quyền truy cập. Hãy chọn trang khác trong menu.",
+    "academy_not_found_title": "Không thể mở học viện này",
+    "academy_not_found_body": "Học viện có thể đã đổi tên hoặc bạn không còn là thành viên. Hãy kiểm tra liên kết hoặc hỏi quản lý học viện."
+  },
+  "pagination": {
+    "label": "Trang {{current}} / {{total}}",
+    "previous": "Trước",
+    "next": "Tiếp theo",
+    "first": "Trang đầu",
+    "last": "Trang cuối",
+    "rows_other": "{{count}} dòng",
+    "page_size": "Số dòng mỗi trang",
+    "per_page": "mỗi trang"
+  },
+  "language": {
+    "label": "Ngôn ngữ",
+    "ko": "한국어",
+    "en": "English"
+  },
+  "theme": {
+    "label": "Giao diện",
+    "light": "Sáng",
+    "dark": "Tối"
+  },
+  "role": {
+    "STUDENT": "Học viên",
+    "TEACHER": "Giáo viên",
+    "TEAM_LEAD": "Trưởng nhóm",
+    "MANAGER": "Quản lý"
+  },
+  "membership_status": {
+    "INVITED": "Đã mời",
+    "ACTIVE": "Đang hoạt động",
+    "SUSPENDED": "Tạm đình chỉ",
+    "LEFT": "Đã rời"
+  },
+  "invitation_status": {
+    "PENDING": "Đang chờ",
+    "ACCEPTED": "Đã chấp nhận",
+    "REVOKED": "Đã thu hồi",
+    "EXPIRED": "Đã hết hạn"
+  },
+  "join_request_status": {
+    "PENDING": "Chờ duyệt",
+    "APPROVED": "Đã duyệt",
+    "REJECTED": "Đã từ chối",
+    "CANCELLED": "Đã hủy"
+  },
+  "join_request_kind": {
+    "STUDENT": "Học viên",
+    "STAFF": "Nhân viên"
+  },
+  "legal": {
+    "terms": "Điều khoản",
+    "privacy": "Quyền riêng tư"
+  },
+  "fallback": {
+    "user": "Người dùng Cove"
+  },
+  "sort": {
+    "asc": "Tăng dần",
+    "desc": "Giảm dần",
+    "clear": "Bỏ sắp xếp",
+    "hide": "Ẩn cột"
+  },
+  "columns": {
+    "label": "Cột",
+    "heading": "Cột đang hiển thị"
+  },
+  "filter": {
+    "selected": "Đã chọn {{count}}",
+    "clear": "Bỏ bộ lọc",
+    "reset": "Đặt lại",
+    "no_results": "Không tìm thấy kết quả."
+  },
+  "sign_out_failed": "Không thể đăng xuất. Hãy thử lại.",
+  "material_load": {
+    "unavailable_title": "Hoạt động này không khả dụng",
+    "unavailable_body": "Hoạt động có thể bị ẩn hoặc không còn được giao cho lớp của bạn. Hãy quay về lớp học hoặc hỏi giáo viên.",
+    "failed_title": "Không thể tải hoạt động",
+    "failed_body": "Đã xảy ra lỗi khi tải. Hãy thử lại. Bài làm đã lưu không thay đổi.",
+    "back": "Quay lại học"
+  },
+  "source_files": {
+    "files": "Tệp",
+    "show_files": "Hiện danh sách tệp",
+    "hide_files": "Ẩn danh sách tệp",
+    "new_file": "Tệp mới",
+    "create": "Tạo",
+    "rename": "Đổi tên",
+    "delete": "Xóa",
+    "delete_confirm": "Xóa {{path}}?",
+    "close_tab": "Đóng {{path}}",
+    "read_only": "Tệp này chỉ đọc.",
+    "not_compiled": "Không được biên dịch",
+    "not_compiled_hint": "Tệp này không thuộc bản dựng. Chỉ các tệp của đề bài mới được biên dịch.",
+    "reset_file": "Đặt lại tệp",
+    "reset_file_confirm": "Bỏ các thay đổi đối với {{path}}?",
+    "error_invalid": "Dùng chữ cái, chữ số, _ - . và một phần mở rộng trong danh sách: {{extensions}}",
+    "error_duplicate": "Tên này đã được sử dụng.",
+    "has_errors": "Có lỗi",
+    "upload": "Tải tệp lên",
+    "upload_skipped": "Không thêm: {{names}}",
+    "peer_here": "Có con trỏ trực tiếp trong tệp"
+  }
+}

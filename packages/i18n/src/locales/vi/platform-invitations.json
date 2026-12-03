@@ -1,0 +1,63 @@
+{
+  "title": "mời",
+  "subtitle": "Mỗi lời mời vào năm Cove Studio, và liệu nó đã đến.",
+  "summary": {
+    "label": "Lời mời tổng hợp",
+    "scope_other": "trên {{count}} trường đại học",
+    "total": "mời",
+    "total_hint_other": "{{count}} được chấp nhận",
+    "pending": "Đang chờ",
+    "expiring_hint_zero": "Không có kết thúc trong tuần này",
+    "expiring_hint_other": "{{count}} kết thúc trong tuần này",
+    "bounced": "Bounced Đánh giá",
+    "bounced_hint_other": "{{count}} trong các trường đại học không có quản lý",
+    "bounced_clear": "Mỗi người đều có một người quản lý có thể trả lại"
+  },
+  "table": {
+    "email": "mời",
+    "academy": "Học viện",
+    "role": "Vai trò",
+    "status": "Trạng thái",
+    "delivery": "giao hàng",
+    "expires": "trôi qua",
+    "actions": "Hoạt động mời",
+    "resend": "Gửi email",
+    "revoke": "Phản hồi lời mời",
+    "open_academy": "Học viện mở",
+    "no_manager": "Không quản lý",
+    "sent_by": "Đã đăng bởi {{name}}",
+    "sent_by_us": "Được gửi bởi {{name}} (Cove)",
+    "search": "Tìm kiếm qua địa chỉ email",
+    "loading": "Đặt hàng mời…",
+    "empty": "Hiện chưa có ai được mời.",
+    "empty_filtered": "Không có lời mời phù hợp với các bộ lọc này.",
+    "action_failed": "Không thể làm được điều đó. tải lại trang và thử lại."
+  },
+  "facet": {
+    "academy": "Học viện",
+    "status": "Trạng thái",
+    "delivery": "giao hàng",
+    "needs_you": "cần anh",
+    "needs_you_on": "Không có quản lý để hành động"
+  },
+  "composer": {
+    "open": "mời ai đó",
+    "heading": "mời ai đó đến một trường học",
+    "body": "Chọn học viện trước tiên: một vai trò có nghĩa là một cái gì đó khác nhau trong mỗi.",
+    "notice": "Họ nhận được một liên kết chỉ hoạt động cho địa chỉ này, trong 7 ngày.",
+    "submit": "Gửi mời",
+    "sending": "Gửi…",
+    "sent": "Lời mời gửi đến {{email}}.",
+    "failed": "Không thể gửi lời mời. kiểm tra địa chỉ và thử lại."
+  },
+  "revoke": {
+    "heading": "Đưa ra lời mời đến {{email}}?",
+    "body": "Link sẽ ngừng hoạt động ngay lập tức.",
+    "detail": "Bất cứ ai giữ nó - bao gồm {{academy}} - sẽ tìm thấy một trang chết. bạn có thể mời cùng địa chỉ một lần nữa sau đó.",
+    "confirm": "Phản hồi lời mời"
+  },
+  "unavailable": {
+    "title": "Các lời mời không sẵn dùng",
+    "body": "Tải lại trang, và nếu nó vẫn thất bại, API không trả lời."
+  }
+}

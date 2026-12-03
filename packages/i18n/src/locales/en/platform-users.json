@@ -33,6 +33,7 @@
     "unaffiliated": "No academy"
   },
   "export": {
+    "language": "The spreadsheet is downloaded in English.",
     "label": "Download as a spreadsheet",
     "download": "Download",
     "working": "Preparing…",

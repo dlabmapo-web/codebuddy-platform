@@ -1,3 +1,4 @@
+import { generatedContentLocale } from '@/i18n/studio-locales';
 import type { ContentImportPreview } from '@cove/shared';
 import { CONTENT_IMPORT_MAX_UPLOAD_BYTES } from '@cove/shared';
 
@@ -66,7 +67,7 @@ export async function downloadCourseWorkbook(input: {
   url.searchParams.set('academyId', input.academyId);
   url.searchParams.set('courseId', input.courseId);
   url.searchParams.set('kind', input.kind);
-  url.searchParams.set('locale', input.locale.startsWith('ko') ? 'ko' : 'en');
+  url.searchParams.set('locale', generatedContentLocale(input.locale));
   for (const moduleId of input.moduleIds ?? []) {
     url.searchParams.append('moduleIds', moduleId);
   }

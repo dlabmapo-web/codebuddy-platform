@@ -1,0 +1,193 @@
+{
+  "title": "Người dùng",
+  "back": "Trở lại người dùng",
+  "subtitle": "Mỗi tài khoản vào năm Cove Studio, trên tất cả các học viện.",
+  "table": {
+    "person": "Người dùng",
+    "role": "Vai trò",
+    "affiliation": "Học viện",
+    "status": "Tài khoản",
+    "joined": "tham gia",
+    "search": "Tìm kiếm bằng tên, email hoặc số",
+    "empty": "Không có tài khoản tương ứng với các bộ lọc này.",
+    "loading": "tải người",
+    "no_academy": "Không học viện",
+    "more_other": "+{{count}} nhiều hơn",
+    "operator": "Nhà điều hành"
+  },
+  "facet": {
+    "academy": "Học viện",
+    "no_academy": "Không học viện",
+    "role": "Vai trò",
+    "account_status": "Tài khoản",
+    "membership_status": "Thành viên"
+  },
+  "composition": {
+    "label": "Những tài khoản này là ai",
+    "accounts_other": "Tài khoản",
+    "academies_other": "trên {{count}} trường đại học",
+    "operators": "Nhà khai thác",
+    "unaffiliated": "Không học viện"
+  },
+  "export": {
+    "language": "Bảng tính được tải xuống bằng tiếng Anh.",
+    "label": "Tải xuống như một spreadsheet",
+    "download": "Tải xuống",
+    "working": "Chuẩn bị…",
+    "choose": "Chọn những gì để tải xuống",
+    "everything": "Tất cả trong quan điểm này"
+  },
+  "role": {
+    "STUDENT": "Học viên",
+    "TEACHER": "Giáo viên",
+    "TEAM_LEAD": "Lãnh đạo Team Lead",
+    "MANAGER": "Quản lý"
+  },
+  "account_status": {
+    "ACTIVE": "hoạt động",
+    "PENDING_PROFILE": "Kết thúc signup",
+    "SUSPENDED": "hủy",
+    "DELETED": "xóa"
+  },
+  "membership_status": {
+    "INVITED": "mời",
+    "ACTIVE": "hoạt động",
+    "SUSPENDED": "hủy",
+    "LEFT": "bên trái"
+  },
+  "invitation_status": {
+    "PENDING": "Đang chờ",
+    "ACCEPTED": "Đạt",
+    "REVOKED": "Phản hồi",
+    "EXPIRED": "kết thúc"
+  },
+  "join_request_status": {
+    "PENDING": "Đang chờ",
+    "APPROVED": "chấp thuận",
+    "REJECTED": "từ chối",
+    "CANCELLED": "hủy"
+  },
+  "delivery": {
+    "QUEUED": "Đang chờ",
+    "SENT": "gửi",
+    "DELIVERED": "Giao hàng",
+    "BOUNCED": "Bounced Đánh giá",
+    "FAILED": "Không thể gửi"
+  },
+  "action": {
+    "menu": "Hành động tài khoản",
+    "manage": "quản lý",
+    "open": "Tài khoản mở",
+    "change_role": "Thay đổi vai trò",
+    "make_operator": "Tạo nền tảng operator",
+    "remove_operator": "Xóa truy cập Platform",
+    "suspend": "Tạm ngừng tài khoản",
+    "restore": "khôi phục tài khoản",
+    "delete": "xóa tài khoản",
+    "reason_label": "Lý do",
+    "reason_hint": "Ghi lại trên đường kiểm toán. viết những gì một đồng nghiệp sẽ cần phải hiểu điều này sau này."
+  },
+  "role_change": {
+    "title_single": "Thay đổi vai trò thành {{role}}?",
+    "body": "Các vai trò mới có hiệu lực ngay lập tức; họ được ký từ bất cứ điều gì vai trò cũ đã ban cho họ, và công việc của họ được giữ lại.",
+    "cancel": "Hủy",
+    "confirm": "Lưu thay đổi",
+    "working": "Đang lưu…",
+    "body_multi_other": "Tài khoản này thuộc về nhiều hơn một học viện, vì vậy chọn vai trò cho mỗi.",
+    "title_academies_other": "Thay đổi vai trò của {{name}}",
+    "open_for": "thay đổi vai trò, hiện tại {{role}}",
+    "which_academy": "Học viện nào"
+  },
+  "operator": {
+    "confirm_grant_title": "{{name}} trở thành một nhà điều hành nền tảng?",
+    "confirm_grant_body": "Họ nhận được mỗi giấy phép trên Cove Studio: mỗi học viện, mỗi tài khoản, và khả năng dừng lại và xóa.",
+    "confirm_revoke_title": "Xóa truy cập nền tảng {{name}}?",
+    "confirm_revoke_body": "Họ mất console cùng một lúc. thành viên học viện và vai trò của họ không bị chạm.",
+    "grant": "- Hỗ trợ Operator Access",
+    "revoke": "Tải về Access Operator"
+  },
+  "delete": {
+    "title": "Tải về {{name}}?",
+    "body": "Họ được đăng ký ở khắp mọi nơi và không thể đăng ký lại cho đến khi một nhà điều hành khôi phục tài khoản.",
+    "stakes": "Nó không xóa người: thành viên, đăng ký và lịch sử đều được giữ lại, và một nhà điều hành có thể khôi phục lại nó.",
+    "confirm_label": "Số {{handle}} để xác nhận",
+    "confirm": "xóa tài khoản",
+    "working": "xóa…"
+  },
+  "detail": {
+    "subtitle": "Người này là ai, nơi họ thuộc về, và những gì họ làm ở đó.",
+    "operator": "Nhà điều hành",
+    "username": "Tên đăng nhập",
+    "joined": "tham gia",
+    "last_sign_in": "Cuối cùng ký vào",
+    "never": "Không bao giờ",
+    "academies": "Học viện",
+    "no_email": "Không có địa chỉ email",
+    "memberships": "Học viện",
+    "memberships_empty": "Không có học viện",
+    "memberships_empty_body": "Tài khoản này vẫn chưa tham gia một học viện.",
+    "invitations": "mời",
+    "invitations_empty": "Không mời",
+    "invitations_empty_body": "Không có gì được gửi đến địa chỉ này.",
+    "join_requests": "Ứng dụng",
+    "join_requests_empty": "Không có ứng dụng",
+    "join_requests_empty_body": "Tài khoản này không áp dụng cho một học viện.",
+    "confirm_suspend_title": "Đánh giá {{name}}?",
+    "confirm_suspend_body": "Họ được đăng ký ở khắp mọi nơi và không thể đăng ký cho đến khi bạn khôi phục tài khoản. công việc và thành viên của họ được duy trì.",
+    "confirm_restore_title": "Đánh giá {{name}}?",
+    "confirm_restore_body": "Họ có thể đăng ký lại ngay lập tức, với các học viện và vai trò họ có.",
+    "working": "làm việc…",
+    "confirm": "xác nhận"
+  },
+  "participation": {
+    "loading": "tải những gì người này làm ở đây",
+    "forbidden": "Đọc những gì ai đó đang làm trong một trường học cần giấy phép tham gia. hỏi một nhà điều hành có nó, hoặc mở một khoản trợ cấp hỗ trợ.",
+    "retry": "Thử lại",
+    "open_academy": "Mở trường này trên console",
+    "solved": "Giải quyết",
+    "of_total": "Số {{total}}",
+    "no_exercises": "Không có bài tập được công bố",
+    "active_time": "Thời gian hoạt động",
+    "active_days_other": "hơn {{count}} ngày",
+    "streak": "Streak",
+    "days_other": "{{count}} ngày",
+    "last_active": "Tiếp theo hoạt động {{date}}",
+    "never_active": "Không bao giờ hoạt động",
+    "points": "Điểm thưởng",
+    "attempts_other": "{{count}} cố gắng",
+    "classes": "Lớp học",
+    "no_class": "Không còn trong một lớp",
+    "no_class_body": "Nhập chúng từ trang lớp học của học viện - cho đến khi đó họ không có gì để mở.",
+    "courses": "Khóa học",
+    "students": "Học viên",
+    "classes_taught": "Các lớp họ chạy",
+    "no_taught": "Không chạy một lớp",
+    "no_taught_body": "Không một lớp nào trong trường học này có họ như giáo viên của nó.",
+    "student_count_other": "{{count}} học viên",
+    "curriculum": "Lời bài hát They Write",
+    "no_courses": "Không còn khóa học",
+    "no_courses_body": "Tài khoản này không tạo ra một khóa học trong học viện này.",
+    "taught_by_classes_other": "{{count}} lớp học",
+    "visible": "Đang hiển thị",
+    "hidden": "Đang ẩn",
+    "members": "Thành viên",
+    "suspended_members_other": "{{count}} bị đình chỉ",
+    "archived_classes_other": "{{count}} lưu trữ",
+    "no_teacher": "Không có giáo viên được bổ nhiệm",
+    "since": "Từ năm {{date}}",
+    "no_course": "Không được quy định khóa học"
+  },
+  "activity": {
+    "title": "hoạt động",
+    "open_trail": "Trail kiểm toán đầy đủ",
+    "loading": "tải các hoạt động gần đây",
+    "forbidden": "Đọc đường kiểm toán cần giấy phép kiểm toán.",
+    "failed": "Đường kiểm toán không thể đạt được. thử lại một lần nữa trong một thời gian ngắn.",
+    "empty": "Không có gì ghi lại",
+    "empty_body": "Không có hành động bởi hoặc trên tài khoản này đã được viết trên đường đi."
+  },
+  "unavailable": {
+    "title": "Người dân không sẵn dùng",
+    "body": "Các nền tảng không thể đạt được. cố gắng một lần nữa trong một thời gian ngắn."
+  }
+}

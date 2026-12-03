@@ -1,0 +1,160 @@
+{
+  "page_title": "nhập từ Excel",
+  "page_description": "Thêm hoặc cập nhật các mô-đun, bài giảng, và các vấn đề từ một sổ làm việc.",
+  "back_to_course": "Trở lại {{course}}",
+  "stage": {
+    "prepare": "Chuẩn bị",
+    "upload": "Tải lên",
+    "review": "Đánh giá",
+    "result": "Kết quả"
+  },
+  "prepare": {
+    "workbook_language": "Tệp Excel được tải xuống bằng tiếng Anh.",
+    "title": "Bắt đầu từ một sổ làm việc",
+    "description": "Tải về khóa học như một bảng điều khiển, chỉnh sửa nó, và tải nó trở lại. chìa khóa trong tệp quyết định những gì được cập nhật.",
+    "recommended": "khuyến cáo",
+    "current_label": "Download khóa học này",
+    "current_description": "Mỗi mô-đun, bài giảng, vấn đề, thử nghiệm, và dấu hiệu hiện có, với chìa khóa của nó.",
+    "blank_label": "Tải về template trắng",
+    "blank_description": "Cùng bốn lá với ví dụ hàng. Sử dụng điều này để xem định dạng trước khi bạn chỉnh sửa khóa học của bạn.",
+    "too_large": "Khóa học này có {{total}} vấn đề, nhiều hơn {{limit}} một người nhập khẩu có thể mang lại.",
+    "rule_keys": "Giữ chìa khóa hàng để cập nhật nó.Give a new key to create something.",
+    "rule_no_delete": "Xóa một hàng không thay đổi gì. xóa nội dung trong trình xây dựng.",
+    "rule_hidden": "Các mô-đun mới, bài giảng và các vấn đề trở nên rõ ràng đối với học viên.",
+    "rule_collections": "Một vấn đề thử nghiệm và các dòng gợi ý thay thế toàn bộ bộ của nó."
+  },
+  "upload": {
+    "title": "Tải sổ làm việc của bạn tại đây",
+    "description": "Một tệp .xlsx lên đến {{size}} MB, hoặc bấm để chọn một.",
+    "safe_note": "Tải về không thay đổi gì cả. bạn sẽ thấy điều gì nó sẽ làm đầu tiên.",
+    "working": "Đọc sách công việc của bạn",
+    "reason": {
+      "not_xlsx": "Lưu tệp như .xlsx và thử lại. CSV không thể giữ được bốn lá liên quan cần định dạng này.",
+      "file_too_large": "Tệp này lớn hơn {{size}} MB."
+    }
+  },
+  "review": {
+    "summary_title": "Sách làm việc này sẽ làm gì",
+    "summary_total_other": "{{count}} sản phẩm",
+    "upload_again": "tải file khác nhau",
+    "search_placeholder": "Tìm kiếm bằng khóa hoặc tiêu đề",
+    "filter": {
+      "all": "Tất cả",
+      "create": "Tạo",
+      "update": "Cập nhật",
+      "unchanged": "Không thay đổi",
+      "warnings": "cảnh báo",
+      "conflicts": "xung đột"
+    },
+    "action": {
+      "CREATE": {
+        "module": "Module mới",
+        "lecture": "Bài giảng mới",
+        "problem": "mới"
+      },
+      "UPDATE": {
+        "module": "Cập nhật module",
+        "lecture": "Update bài giảng",
+        "problem": "Cập nhật"
+      },
+      "UNCHANGED": {
+        "module": "Không thay đổi",
+        "lecture": "Không thay đổi",
+        "problem": "Không thay đổi"
+      }
+    },
+    "child_counts": "{{tests}} kiểm tra · {{hints}} dấu hiệu",
+    "changed_fields": "Thay đổi",
+    "visible": "Học viên có thể thấy điều này",
+    "visible_hint": "Import thay đổi nội dung này trong khi học viên có thể nhìn thấy nó. khả năng hiển thị của nó sẽ không thay đổi.",
+    "issue_location": "{{sheet}} · hàng {{row}} · {{column}}",
+    "issue_received": "Đã nhận: {{value}}",
+    "empty_title": "Không có trận đấu",
+    "empty_body": "Tắt tìm kiếm hoặc chọn một bộ lọc khác.",
+    "confirm_title": "Trước khi xác nhận",
+    "promise_no_delete": "Không có module, bài giảng, hoặc vấn đề sẽ bị xóa.",
+    "promise_hidden": "Nội dung mới đến hiển thị cho học viên.",
+    "promise_visibility": "Nội dung hiện có giữ lại khả năng hiển thị mà nó hiện có.",
+    "promise_atomic": "Việc nhập khẩu sẽ hoàn thành hoàn toàn hoặc không thay đổi gì cả.",
+    "blocked_title_other": "{{count}} xung đột để giải quyết",
+    "blocked_body": "Cài đặt các hàng này trong sổ làm việc của bạn và tải lên nó một lần nữa. Không có gì sẽ được nhập vào cho đến khi mọi xung đột đã biến mất.",
+    "acknowledge_title_other": "Tôi đã đọc các lời cảnh báo {{count}}",
+    "acknowledge_body": "Cảnh báo không chặn nhập khẩu, nhưng chúng mô tả những thay đổi đạt đến học viên hoặc thay thế công việc.",
+    "confirm_action_other": "Đánh giá {{count}} thay đổi",
+    "download_issues_other": "Download {{count}} câu hỏi",
+    "solutions_summary": "Giải pháp: {{added}} thêm, {{changed}} thay đổi, {{removed}} xóa",
+    "solutions_reordered": "Quy định thay đổi"
+  },
+  "result": {
+    "title": "nhập khẩu hoàn thành",
+    "description": "Nội dung mới được ẩn khỏi học viên.Mở nhà xây dựng khóa học để xem xét nó và làm cho nó có thể nhìn thấy.",
+    "created": "tạo ra",
+    "updated": "Cập nhật",
+    "unchanged": "Không thay đổi",
+    "failed": "Thất bại",
+    "return_to_course": "Trở về đường",
+    "import_another": "nhập một cuốn sách khác",
+    "problems_title_other": "{{count}} vấn đề để xem xét",
+    "action": {
+      "CREATE": "mới",
+      "UPDATE": "Cập nhật",
+      "UNCHANGED": "Không thay đổi"
+    }
+  },
+  "unavailable": {
+    "denied_title": "nhập khẩu không có sẵn cho bạn",
+    "denied_body": "Bạn không được phép nhập nội dung vào khóa học này.",
+    "load_failed_title": "Khóa học này không thể được tải",
+    "load_failed_body": "Có điều gì đó sai ở bên chúng tôi, hãy thử một lần nữa.",
+    "back": "Trở về đường"
+  },
+  "issue": {
+    "sheet_missing": "Bảng này bị mất hoặc trống rỗng.",
+    "column_missing": "Một cột cần thiết đang thiếu.",
+    "column_duplicated": "Cột này xuất hiện hai lần.",
+    "row_blank": "dòng này trống rỗng.",
+    "key_missing": "Lỗi này cần một chìa khóa.",
+    "key_invalid": "Một chìa khóa có thể sử dụng các chữ cái, số, và - _. chỉ, lên đến 80 ký tự.",
+    "title_missing": "Lớp này cần một tiêu đề.",
+    "title_too_long": "Các tiêu đề được giới hạn đến 200 ký tự.",
+    "text_too_long": "Nơi này giới hạn với 10.000 ký tự.",
+    "code_too_long": "Mã được giới hạn với 100.000 ký tự. giá trị thử nghiệm được giới hạn với 8.388.608 ký tự; kết quả dự kiến cũng phải phù hợp trong vòng 8 MiB.",
+    "test_data_too_large": "Kết hợp đầu vào thử nghiệm và kết quả dự kiến cho một vấn đề vượt quá giới hạn 16 Mi.",
+    "difficulty_missing": "Đặt khó khăn lên EASY, MEDIUM, hoặc HARD.",
+    "difficulty_invalid": "Khó khăn phải là EASY, MEDIUM, hoặc HARD.",
+    "description_missing": "Mỗi vấn đề cần một mô tả.",
+    "solution_code_missing": "Thêm ít nhất một chương trình đầy đủ Python vào bảng giải pháp. giải pháp hiện có không thể được giải quyết tất cả.",
+    "description_format_invalid": "description_format phải là PLAIN_TEXT hoặc RICH_TEXT_HTML.",
+    "boolean_invalid": "Sử dụng TRUE hoặc FALSE.",
+    "order_missing": "Số lệnh này cần một số lệnh.",
+    "order_invalid": "Một đơn đặt hàng phải là một số toàn bộ 1 hoặc nhiều hơn.",
+    "visibility_missing": "Đặt độ xem lên SAMPLE hoặc HIDDEN.",
+    "visibility_invalid": "Độ hiển thị phải là SAMPLE hoặc HIDDEN.",
+    "expected_output_missing": "Mỗi bài kiểm tra cần có kết quả dự kiến.",
+    "hint_content_missing": "Mỗi dấu hiệu đều cần nội dung.",
+    "formula_cell": "Xóa công thức từ ô này và nhập giá trị thay vào đó.",
+    "too_many_problems": "Một nhập khẩu mang lại hơn 200 vấn đề.",
+    "too_many_tests": "Một vấn đề có thể có ở tối đa 50 bài kiểm tra.",
+    "too_many_hints": "Một vấn đề có thể có tối đa 20 dấu hiệu.",
+    "tests_missing": "Vấn đề này không có xét nghiệm. thêm ít nhất một.",
+    "sample_test_missing": "Vấn đề này cần ít nhất một bài kiểm tra SAMPLE.",
+    "weighted_tests_not_importable": "Vấn đề này sử dụng trọng điểm, mà một sổ làm việc không thể thể diễn tả. chỉnh sửa các bài kiểm tra của nó trong biên tập vấn đề thay vào đó.",
+    "duplicate_key_in_workbook": "Hai hàng sử dụng chìa khóa này. chìa khóa phải độc đáo trong quá trình.",
+    "parent_conflict": "Điều này đã tồn tại ở nơi khác trong quá trình. nhập khẩu không thể di chuyển nó.",
+    "title_conflict": "Một mục khác đã có tiêu đề này dưới một khóa khác.",
+    "order_conflict": "Có hai điều kiện khẳng định vị trí này.",
+    "orphan_lecture_reference": "Không có bài giảng trong cuốn sách hoặc khóa học này có chìa khóa đó.",
+    "orphan_problem_reference": "Không có vấn đề trong sổ làm việc này có chìa khóa đó.",
+    "structure_contradiction": "Rows cho cùng một module không đồng ý về chi tiết của nó.",
+    "duplicate_order_in_workbook": "Hai hàng đòi hỏi cùng một lệnh cho vấn đề này.",
+    "updates_visible_content": "Học viên có thể nhìn thấy điều này ngay bây giờ, và nó đang được thay đổi.",
+    "replaces_test_cases": "Các thử nghiệm về vấn đề này đang được thay thế.",
+    "clears_hints": "Các dấu hiệu của vấn đề này đang được loại bỏ, bởi vì sổ làm việc không có gì cho nó.",
+    "grading_revision_advances": "Thay đổi cấp độ, vì vậy các bài đăng trước được đo lường so với các bài kiểm tra mới.",
+    "unknown_sheet_ignored": "Trang này không phải là một phần của định dạng và bị bỏ qua.",
+    "unknown_column_ignored": "Các cột này không phải là một phần của định dạng và bị bỏ qua.",
+    "solution_invalid": "Mã giải pháp không hợp lệ, tên, lệnh hoặc số.",
+    "submission_policy_invalid": "Sử dụng PRACTICE_ONLY hoặc AUTOMATIC.",
+    "pdf_reference_not_importable": "PDF liên kết được giữ trên các bài tập hiện có. tải lên hoặc thay đổi liên kết PDF trong trình biên tập khóa học."
+  }
+}

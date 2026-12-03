@@ -2,7 +2,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
-import { fallbackLocale, layoutNamespaces, locales } from "./settings.js";
+import { fallbackLocale, layoutNamespaces, locales, type Locale } from "./settings.js";
 
 const localesDir = join(import.meta.dirname, "locales");
 
@@ -54,6 +54,25 @@ function read(locale: string, file: string): Json {
   return JSON.parse(readFileSync(join(localesDir, locale, file), "utf8")) as Json;
 }
 
+const marketing = new Set(["marketing.json", "product.json"]);
+function shipsNamespace(locale: Locale, file: string): boolean {
+  return locale !== "vi" || !marketing.has(file);
+}
+
+function flatten(value: unknown, path = ""): Map<string, unknown> {
+  if (value === null || typeof value !== "object") return new Map([[path, value]]);
+  return new Map(Object.entries(value).flatMap(([key, child]) =>
+    [...flatten(child, path ? `${path}.${key}` : key)]));
+}
+
+function interpolation(value: string): string[] {
+  return (value.match(/\{\{[^{}]+\}\}/g) ?? []).sort();
+}
+
+function richTags(value: string): string[] {
+  return value.match(/<\/?(?:[a-zA-Z][\w-]*|\d+)(?:\s[^<>]*)?\s*\/?>/g) ?? [];
+}
+
 /**
  * Korean has no grammatical plural, so i18next gives `ko` only an `_other`
  * form while English needs `_one` and `_other`. Collapsing the suffix is what
@@ -76,16 +95,18 @@ function logicalKeys(value: Json, prefix = ""): Set<string> {
 describe("locale files", () => {
   const reference = namespaceFiles(fallbackLocale);
 
-  it("defines the same namespaces in every locale", () => {
+  it("ships all Studio namespaces and keeps marketing en/ko only", () => {
     for (const locale of locales) {
-      expect(namespaceFiles(locale), `namespaces in ${locale}`).toEqual(reference);
+      expect(namespaceFiles(locale), `namespaces in ${locale}`).toEqual(
+        reference.filter((file) => shipsNamespace(locale, file)),
+      );
     }
   });
 
   describe.each(reference)("%s", (file) => {
     const referenceKeys = logicalKeys(read(fallbackLocale, file));
 
-    it.each(locales.filter((locale) => locale !== fallbackLocale))(
+    it.each(locales.filter((locale) => locale !== fallbackLocale && shipsNamespace(locale, file)))(
       `has every key translated in %s`,
       (locale) => {
         const keys = logicalKeys(read(locale, file));
@@ -96,11 +117,35 @@ describe("locale files", () => {
     );
 
     it("has no empty values", () => {
-      for (const locale of locales) {
+      for (const locale of locales.filter((locale) => shipsNamespace(locale, file))) {
         const flat = JSON.stringify(read(locale, file));
         expect(flat, `${locale}/${file}`).not.toMatch(/:\s*""/);
       }
     });
+
+    if (shipsNamespace("vi", file)) {
+      it("preserves Vietnamese plural forms, interpolation, and rich text tags", () => {
+        const english = flatten(read(fallbackLocale, file));
+        // Vietnamese has only the CLDR 'other' category. Keep explicit _zero
+        // messages, which i18next uses as overrides rather than plural rules.
+        const expected = [...english.keys()].filter((key) =>
+          !(key.endsWith("_one") && english.has(`${key.slice(0, -4)}_other`)));
+        const vietnamese = flatten(read("vi", file));
+        expect([...vietnamese.keys()].sort()).toEqual(expected.sort());
+        for (const key of expected) {
+          const src = english.get(key);
+          const tgt = vietnamese.get(key);
+          if (typeof src !== "string") {
+            expect(tgt, key).toEqual(src);
+            continue;
+          }
+          expect(typeof tgt, key).toBe("string");
+          expect(tgt as string, key).not.toMatch(/▁|\uFFFD/);
+          expect(interpolation(tgt as string), key).toEqual(interpolation(src));
+          expect(richTags(tgt as string), key).toEqual(richTags(src));
+        }
+      });
+    }
   });
 
   it("stays inside the layout payload budget", () => {

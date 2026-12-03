@@ -1,3 +1,4 @@
+import { generatedContentLocale } from '@/i18n/studio-locales';
 import type { AcademyRole, ResolvedListPlatformUsersInput } from '@cove/shared';
 import { serializePlatformUsersQuery } from '@cove/shared';
 
@@ -44,7 +45,7 @@ export async function downloadUserExport(input: {
       page: 1,
     }),
   );
-  search.set('locale', input.locale.startsWith('ko') ? 'ko' : 'en');
+  search.set('locale', generatedContentLocale(input.locale));
   // The browser's own zone, so the dates in the file are the dates the
   // operator just read on the page rather than UTC's version of them.
   search.set('tz', resolvedTimeZone());

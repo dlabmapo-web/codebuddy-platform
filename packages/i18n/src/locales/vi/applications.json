@@ -1,0 +1,29 @@
+{
+  "title": "Ứng dụng thành viên",
+  "loading": "Ứng dụng tải…",
+  "forbidden": "Bạn không thể xem các ứng dụng của trường này.",
+  "empty": "Không có ứng dụng",
+  "reason_placeholder": "Thông báo chấp thuận tùy chọn; cần thiết để từ chối",
+  "approve": "chấp thuận",
+  "reject": "từ chối",
+  "review_failed": "Ứng dụng không thể được xem xét.",
+  "column": {
+    "applicant": "Ứng viên",
+    "requested": "Ứng dụng như",
+    "message": "Thông điệp",
+    "status": "Trạng thái",
+    "applied": "Ứng dụng",
+    "actions": "Thao tác",
+    "username": "Tên đăng nhập"
+  },
+  "search_placeholder": "Tìm kiếm bằng tên hoặc email",
+  "no_message": "Không tin nhắn",
+  "review": "chấp thuận",
+  "requested_label": "Họ áp dụng như",
+  "requested_note_staff": "{{name}} được yêu cầu tham gia làm nhân viên. học viên không phải là vai trò nhân viên — chọn một người họ nên có.",
+  "requested_note_student": "{{name}} được yêu cầu tham gia như một học viên. bạn sắp cấp một vai trò nhân viên.",
+  "role_label": "Vai trò của grant",
+  "reason_label": "Ghi chú",
+  "reason_hint": "(Điều cần phải từ chối)",
+  "reject_needs_reason": "Enter là lý do để từ chối."
+}

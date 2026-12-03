@@ -40,6 +40,7 @@
     }
   },
   "ai": {
+    "reply_language": "AI replies are currently in English.",
     "label": "AI teacher",
     "invite": "Want the AI teacher to look at your code?",
     "analyze": "Analyze my code",

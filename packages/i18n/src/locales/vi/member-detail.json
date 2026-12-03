@@ -1,0 +1,83 @@
+{
+  "not_set": "—",
+  "back_to_students": "Học viên",
+  "back_to_my_students": "Học viên của tôi",
+  "back_to_staff": "Giáo viên",
+  "edit_profile": "Edit hồ sơ",
+  "student": {
+    "title": "Học viên",
+    "id": "ID",
+    "joined": "tham gia",
+    "not_joined": "chưa tham gia",
+    "section": {
+      "classes": "Lớp học",
+      "work": "Học kỷ lục",
+      "guardian": "Cảnh sát và liên hệ khẩn cấp"
+    },
+    "classes": {
+      "teacher": "Giáo viên",
+      "no_teacher": "Không có giáo viên được bổ nhiệm",
+      "empty": "Chưa có trong bất kỳ lớp nào",
+      "view_progress": "Xem tiến bộ",
+      "students": "Học viên",
+      "courses": "Khóa học"
+    },
+    "work": {
+      "solved": "Vấn đề giải quyết",
+      "submissions": "Ưu đãi",
+      "active_time": "Thời gian hoạt động",
+      "last_active": "Lần hoạt động cuối cùng",
+      "never": "chưa hoạt động"
+    },
+    "standing": {
+      "points": "Điểm thưởng",
+      "position": "Class Rank Đánh giá",
+      "unranked": "Không xếp hạng",
+      "in_class": "{{className}}",
+      "ledger": "Xem điểm Ledger"
+    },
+    "guardian": {
+      "name": "Bảo vệ",
+      "relationship": "Mối quan hệ",
+      "phone": "Điện thoại Guardian",
+      "emergency_name": "Liên hệ khẩn cấp",
+      "emergency_phone": "Điện thoại khẩn cấp"
+    },
+    "eyebrow": "Học viên",
+    "section_standing": "đứng",
+    "standing_none": "Không đứng nữa.",
+    "unranked_hint": "Không đặt",
+    "section_courses": "Khóa học",
+    "courses_none": "Hiện chưa có khóa học được quy định.",
+    "courses_time": "Thời gian hoạt động",
+    "courses_taught_in_other": "Giáo dục năm {{count}} của các lớp học của họ"
+  },
+  "staff": {
+    "title": "Nhân viên",
+    "id": "ID",
+    "joined": "tham gia",
+    "not_joined": "chưa tham gia",
+    "section": {
+      "classes": "Lớp học",
+      "contact": "Liên hệ"
+    },
+    "classes": {
+      "homeroom": "Homerô",
+      "assistant": "Giúp đỡ",
+      "empty": "Không chạy bất kỳ lớp nào"
+    },
+    "contact": {
+      "email": "Email",
+      "phone": "Điện thoại",
+      "employee_number": "Số nhân viên"
+    },
+    "section_teaching": "Giáo dục",
+    "teaching_none": "Chưa chạy lớp nào nữa.",
+    "class_count_other": "{{count}} lớp học",
+    "class_students": "Học viên",
+    "class_courses": "Khóa học"
+  },
+  "rename_student": "Tên học viên",
+  "save_name": "Save tên",
+  "rename_failed": "Tôi không thể lưu tên, xin vui lòng thử lại."
+}

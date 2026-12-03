@@ -1,0 +1,65 @@
+{
+  "lens": {
+    "label": "Nội dung nào",
+    "courses": "Khóa học",
+    "classes": "Lớp học"
+  },
+  "lens_description": {
+    "courses": "Mỗi khóa học vào năm Cove Studio, trên tất cả các học viện.",
+    "classes": "Mỗi lớp, ai dạy nó và ai ở trong nó."
+  },
+  "summary": {
+    "heading": "Chương trình giảng dạy trên nền tảng",
+    "label": "Nội dung summary",
+    "scope_other": "trên {{count}} trường đại học",
+    "published": "{{count}} xuất bản",
+    "draft": "Chương {{count}}",
+    "running": "{{count}} chạy",
+    "no_teacher": "{{count}} Không có giáo viên",
+    "no_tests": "{{count}} không thể đánh giá",
+    "problems": "Bài tập"
+  },
+  "table": {
+    "course": "Khóa học",
+    "class": "Lớp học",
+    "academy": "Học viện",
+    "teacher": "Giáo viên",
+    "students": "Học viên",
+    "updated": "Cập nhật",
+    "actions": "Thao tác",
+    "open": "Mở",
+    "classes": "Lớp học",
+    "published": "Đã xuất bản",
+    "draft": "Bản nháp",
+    "no_teacher": "Không giáo viên",
+    "search_courses": "Tìm kiếm khóa học theo tiêu đề",
+    "search_classes": "Tìm kiếm lớp học theo tên",
+    "empty": "Không có gì phù hợp với các bộ lọc này.",
+    "loading": "Loading nội dung",
+    "class_status": {
+      "ACTIVE": "chạy",
+      "ARCHIVED": "Archive"
+    },
+    "visibility": "Hiển thị",
+    "status": "Trạng thái",
+    "assigned_courses": "Các khóa học được quy định",
+    "assigned_teacher": "Giáo viên được bổ nhiệm",
+    "last_change": "Thay đổi cuối cùng",
+    "visible": "Đang hiển thị",
+    "hidden": "Đang ẩn",
+    "modules": "Học phần",
+    "lectures": "Bài học",
+    "problems": "Bài tập",
+    "no_description": "chưa có mô tả",
+    "no_courses": "Không có khóa học được quy định",
+    "courses_more": "+{{count}}",
+    "courses_aria": "{{count}} được quy định: {{titles}}",
+    "teacher_role": "Giáo viên",
+    "rename": "Đổi tên",
+    "cannot_grade": "Không thử nghiệm"
+  },
+  "unavailable": {
+    "title": "Nội dung không sẵn dùng",
+    "body": "Các nền tảng không thể đạt được. cố gắng một lần nữa trong một thời gian ngắn."
+  }
+}

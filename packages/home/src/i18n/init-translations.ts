@@ -1,6 +1,6 @@
 import { createInstance, type i18n, type Resource } from "i18next";
 import resourcesToBackend from "i18next-resources-to-backend";
-import { defaultLocale, fallbackLocale, locales } from "@cove/i18n/settings";
+import { defaultLocale, fallbackLocale, siteLocales, type SiteLocale } from "@cove/i18n/settings";
 
 /**
  * Builds an isolated i18next instance — never the global singleton, since the
@@ -19,7 +19,7 @@ import { defaultLocale, fallbackLocale, locales } from "@cove/i18n/settings";
  *   `'use client'` module — not back in here.
  */
 export async function initTranslations(
-  locale: string,
+  locale: SiteLocale,
   namespaces: readonly string[],
   i18nInstance?: i18n,
   resources?: Resource,
@@ -42,7 +42,7 @@ export async function initTranslations(
     lng: locale,
     resources,
     fallbackLng: fallbackLocale,
-    supportedLngs: [...locales],
+    supportedLngs: [...siteLocales],
     defaultNS: namespaces[0] ?? defaultLocale,
     fallbackNS: namespaces[0],
     ns: [...namespaces],

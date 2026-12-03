@@ -20,7 +20,7 @@ import { cn } from '@/lib/utils';
  *
  * ## What is simplified
  *
- * Both flags are drawn for a 12-pixel box, and both give up detail that cannot
+ * Flags are drawn for a 12-pixel box, and give up detail that cannot
  * survive it.
  *
  * The Korean flag's four trigrams are solid three-bar groups rather than the
@@ -68,6 +68,15 @@ export function LocaleFlag({
           <Trigram angle={57} x={5.2} y={12.4} />
           <Trigram angle={-57} x={18.8} y={12.4} />
         </g>
+      </svg>
+    );
+  }
+
+  if (locale === 'vi') {
+    return (
+      <svg aria-hidden className={box} viewBox="0 0 24 16">
+        <rect fill="#DA251D" height="16" width="24" />
+        <path fill="#FF0" d="M12 2.8l1.22 3.74h3.93l-3.18 2.31 1.21 3.75L12 10.29l-3.18 2.31 1.21-3.75-3.18-2.31h3.93z" />
       </svg>
     );
   }

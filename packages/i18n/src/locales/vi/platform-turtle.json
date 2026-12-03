@@ -1,0 +1,45 @@
+{
+  "title": "Turtle công khai",
+  "subtitle": "Các trường đại học nào sử dụng Turtle công cộng, khi nào, và bao nhiêu.",
+  "active_now": "Hiện tại hoạt động",
+  "active_now_hint": "thấy trong 5 phút qua",
+  "devices": "thiết bị",
+  "devices_hint": "Các trình duyệt khác nhau, không phải người",
+  "entries": "nhập khẩu",
+  "entries_hint": "Khi một mã được nhập",
+  "runs": "chạy",
+  "runs_hint": "Thời gian code chạy",
+  "period": {
+    "label": "Thời gian",
+    "today": "Hôm nay",
+    "yesterday": "hôm qua",
+    "7d": "7 ngày",
+    "30d": "30 ngày",
+    "90d": "90 ngày",
+    "from": "Từ",
+    "to": "để"
+  },
+  "show_all": "Hiển thị tất cả các trường đại học",
+  "updated": "Đã cập nhật {{time}}",
+  "refresh_failed": "Không thể làm mới. hiển thị các số liệu trước.",
+  "chart": {
+    "title_hour": "Sử dụng mỗi giờ",
+    "title_day": "Sử dụng mỗi ngày",
+    "time": "Thời gian",
+    "table": "Hiển thị các con số",
+    "empty": "Không sử dụng Turtle công cộng trong thời gian này."
+  },
+  "table": {
+    "academy": "Học viện",
+    "last_used": "Sử dụng cuối cùng",
+    "never": "Không sử dụng ghi",
+    "unknown": "Học viện chưa biết",
+    "search": "Tìm kiếm một học viện",
+    "empty": "Không tìm thấy trường học"
+  },
+  "note": "Public Turtle không có đăng nhập, vì vậy nó đếm các trình duyệt. một máy tính được chia sẻ đếm như một thiết bị, và một học viên sử dụng hai trình duyệt đếm như hai. thời gian là Seoul thời gian.",
+  "unavailable": {
+    "title": "Sử dụng Turtle công cộng không sẵn dùng",
+    "body": "Các nền tảng không thể đạt được. cố gắng một lần nữa trong một thời gian ngắn."
+  }
+}

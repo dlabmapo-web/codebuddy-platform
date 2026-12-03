@@ -1,0 +1,7 @@
+{
+  "credentials_invalid": "Enter tên người dùng và mật khẩu của bạn.",
+  "signup_invalid": "Sử dụng email, tên và mật khẩu hợp lệ với 8+ ký tự.",
+  "username_invalid": "Sử dụng 5–30 ký tự: chữ cái, số, điểm, dash, hoặc underscore.",
+  "social_request_invalid": "Chọn một học viện và nhà cung cấp xã hội hợp lệ.",
+  "password_mismatch": "Hai mật khẩu khác nhau. Enter chúng lại."
+}

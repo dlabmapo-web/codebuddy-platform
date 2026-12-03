@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import type { Locale } from "@cove/i18n/settings";
+import type { SiteLocale } from "@cove/i18n/settings";
 
 import { Logo } from "@/components/brand/logo";
 import { buttonVariants } from "@/components/ui/button";
@@ -47,7 +47,7 @@ export function Header({
 }: {
   links: NavLink[];
   copy: HeaderCopy;
-  locale: Locale;
+  locale: SiteLocale;
   heroTone?: "light" | "deep";
   /** `#contact` on the landing page; `/#contact` from anywhere else. */
   contactHref?: string;

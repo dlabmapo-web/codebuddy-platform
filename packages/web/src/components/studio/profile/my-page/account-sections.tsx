@@ -3,11 +3,10 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useErrorText } from '@/i18n/client/use-error-text';
 import { Info, KeyRound, Mail } from 'lucide-react';
-import { locales, type Locale } from '@cove/i18n/settings';
+import { localeNames } from '@cove/i18n/settings';
 import { formatDateTime } from '@cove/i18n/format';
 import {
   formatPhoneForDisplay,
-  profileLocales,
   requestEmailChangeSchema,
   type MyProfileResponse,
   type ProfileLocale,
@@ -18,6 +17,7 @@ import { Input } from '@/components/studio/primitives';
 import { useLocale } from '@/i18n';
 import { useTranslation } from 'react-i18next';
 import { setBrowserLocale } from '@/i18n/client/set-locale';
+import { isStudioLocale, studioLocales } from '@/i18n/studio-locales';
 import { orpc } from '@/lib/orpc';
 import { createClient } from '@/lib/supabase/client';
 import { themes, type Theme } from '@/lib/theme/settings';
@@ -235,8 +235,8 @@ function PreferencesSection({
         // The stored preference and the browser's cookie are two different
         // things; saving one without the other would leave the reader on a
         // language they just changed away from.
-        if (draft.preferredLocale !== activeLocale) {
-          setBrowserLocale(draft.preferredLocale as Locale);
+        if (isStudioLocale(draft.preferredLocale)) {
+          setBrowserLocale(draft.preferredLocale, draft.preferredLocale !== activeLocale);
         }
         onSaved(response);
       },
@@ -266,13 +266,16 @@ function PreferencesSection({
               })}
             value={section.draft.preferredLocale}
           >
-            {profileLocales
-              .filter((locale) => (locales as readonly string[]).includes(locale))
-              .map((locale) => (
-                <option key={locale} value={locale}>
-                  {t(`locale.${locale}`)}
-                </option>
-              ))}
+            {!isStudioLocale(section.draft.preferredLocale) ? (
+              <option disabled lang={section.draft.preferredLocale} value={section.draft.preferredLocale}>
+                {localeNames[section.draft.preferredLocale]}
+              </option>
+            ) : null}
+            {studioLocales.map((locale) => (
+              <option key={locale} lang={locale} value={locale}>
+                {localeNames[locale]}
+              </option>
+            ))}
           </select>
         </Field>
         <Field htmlFor="profile-theme" label={t('field.theme')} help={t('field.theme_help')}>

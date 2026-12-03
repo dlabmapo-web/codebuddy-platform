@@ -1,0 +1,57 @@
+{
+  "title": "Tài liệu mới",
+  "description": "Chọn nội dung để thêm vào “{{lecture}}”.",
+  "choose": "Chọn loại tài liệu",
+  "close": "Đóng trình chọn tài liệu",
+  "cancel": "Hủy",
+  "next": "Tiếp theo",
+  "unavailable_web": "Không có trong khóa học web",
+  "types": {
+    "python": {
+      "title": "Thực hành lập trình",
+      "description": "Viết và chạy mã Python."
+    },
+    "pdfPractice": {
+      "title": "PDF và thực hành lập trình",
+      "description": "Đọc tài liệu tham khảo bên cạnh trình soạn mã."
+    },
+    "pdf": {
+      "title": "Tài liệu PDF",
+      "description": "Chia sẻ bài học hoặc tệp tham khảo."
+    },
+    "written": {
+      "title": "Câu hỏi tự luận",
+      "description": "Yêu cầu giải thích bằng văn bản."
+    },
+    "turtle": {
+      "title": "Bài tập Turtle",
+      "description": "Vẽ bằng mã và giải thích bài làm."
+    },
+    "multipleChoice": {
+      "title": "Trắc nghiệm",
+      "description": "Kiểm tra mức độ hiểu bài bằng câu hỏi trắc nghiệm."
+    },
+    "shortAnswer": {
+      "title": "Trả lời ngắn",
+      "description": "Yêu cầu câu trả lời ngắn, cụ thể."
+    },
+    "youtube": {
+      "title": "Video YouTube",
+      "description": "Dán liên kết YouTube để phát ngay trong bài học."
+    },
+    "video": {
+      "title": "Bài học video",
+      "description": "Dạy bằng video hoặc bản ghi."
+    },
+    "explanation": {
+      "title": "Bài giảng",
+      "description": "Giảng một chủ đề bằng văn bản, hình ảnh và ví dụ."
+    }
+  },
+  "explanation": {
+    "badge": "Bài giảng",
+    "count_other": "{{count}} bài giảng",
+    "delete_title": "Xóa bài giảng?",
+    "delete_confirm": "Xóa bài giảng"
+  }
+}

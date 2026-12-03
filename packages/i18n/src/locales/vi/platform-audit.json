@@ -1,0 +1,311 @@
+{
+  "title": "Kiểm tra Trail",
+  "subtitle": "Tất cả những gì đã xảy ra vào năm Cove, mới nhất lần đầu tiên.",
+  "back": "Trở lại đường hầm kiểm toán",
+  "empty": "Không có gì ghi lại",
+  "empty_body": "Các hành động xuất hiện ở đây khi mọi người sử dụng nền tảng.",
+  "support_marker": "Hỗ trợ Access",
+  "platform_wide": "nền tảng rộng",
+  "actor_unknown": "Tài khoản bị xóa",
+  "field": {
+    "actor": "Ai là",
+    "academy": "Học viện",
+    "target": "Những gì đã thay đổi",
+    "request": "yêu cầu",
+    "support": "Cơ quan",
+    "before": "Trước khi",
+    "after": "Sau khi"
+  },
+  "pager": {
+    "label": "Trang kiểm toán",
+    "position": "Trang {{page}} của {{total}}",
+    "previous": "mới",
+    "next": "già",
+    "entries_other": "{{count}} lượt xem"
+  },
+  "unavailable": {
+    "title": "Đường kiểm toán không có sẵn",
+    "body": "Các nền tảng không thể đạt được. cố gắng một lần nữa trong một thời gian ngắn."
+  },
+  "day_count_other": "{{count}} lượt xem",
+  "action": {
+    "academy": {
+      "feature": {
+        "updated": "Chức năng thay đổi"
+      },
+      "invitation": {
+        "accepted": "Lời mời được chấp nhận",
+        "created": "Lời mời gửi",
+        "resent": "Lời mời hào hứng",
+        "revoked": "Lời mời hủy"
+      },
+      "member": {
+        "password": {
+          "issued": "Student Password phát hành",
+          "revealed": "Student Password được tiết lộ"
+        }
+      },
+      "membership": {
+        "restored": "Thành viên khôi phục",
+        "suspended": "Thành viên bị đình chỉ",
+        "role_changed": "vai trò thay đổi",
+        "role_granted": "Chức năng bổ sung được cấp",
+        "role_revoked": "Chức năng bổ sung bị hủy"
+      },
+      "people": {
+        "imported": "Người nhập khẩu",
+        "bulk": {
+          "enroll": "Các thành viên đăng ký trong bulk",
+          "restore": "Thành viên được khôi phục trong đám đông",
+          "role_change": "Các vai trò của thành viên thay đổi trong khối lượng",
+          "suspend": "Các thành viên bị đình chỉ trong đám đông",
+          "delete": "Những người bị xóa trong bulk"
+        }
+      },
+      "profile": {
+        "update": "Profile Học viện cập nhật",
+        "media_removed": "Học viện ảnh xóa"
+      },
+      "join_request": {
+        "approved": "Tham gia yêu cầu đã được phê duyệt",
+        "rejected": "Tham gia yêu cầu bị từ chối"
+      },
+      "member_profile": {
+        "image_removed": "Tag: ảnh bị xóa",
+        "image_replaced": "Hình ảnh người thay thế",
+        "updated": "Hồ sơ thành viên cập nhật"
+      },
+      "point_policy": {
+        "reset": "Chính sách điểm trở lại default",
+        "updated": "Chính sách điểm thay đổi"
+      },
+      "student": {
+        "recovery_recorded": "Đã ghi lại các lớp học cũ để phục hồi",
+        "renamed": "Học viên thay đổi tên",
+        "restored_from_os": "Khôi phục các lớp sau khi D.LAB OS đăng nhập"
+      },
+      "manager_required": "Học viện cần một nhà quản lý tích cực"
+    },
+    "class": {
+      "assistants": {
+        "updated": "Thay đổi lớp học"
+      },
+      "courses": {
+        "updated": "Các lớp học thay đổi"
+      },
+      "created": "Lớp tạo ra",
+      "deleted": "lớp bị xóa",
+      "schedule": {
+        "updated": "Lịch học thay đổi"
+      },
+      "student": {
+        "removed": "Học viên bị loại khỏi lớp"
+      },
+      "students": {
+        "enrolled": "Học viên đăng ký"
+      },
+      "teacher": {
+        "assigned": "Giáo viên được trao",
+        "removed": "Giáo viên bị loại bỏ",
+        "replaced": "Giáo viên thay thế"
+      },
+      "updated": "lớp cập nhật",
+      "archived": "Category Archives",
+      "restored": "Khóa học mở lại",
+      "teachers": {
+        "updated": "Giáo viên thay đổi"
+      }
+    },
+    "content": {
+      "course": {
+        "created": "Khóa học tạo ra",
+        "deleted": "Khóa khóa",
+        "updated": "Khóa cập nhật",
+        "adopted_from_library": "Khóa học được thông qua từ thư viện",
+        "content_visibility_changed": "Nội dung khóa học hiển thị hoặc ẩn",
+        "visibility_changed": "Khóa học hiển thị hoặc ẩn"
+      },
+      "lecture": {
+        "created": "Bài viết được tạo ra",
+        "deleted": "Đọc bị xóa",
+        "moved": "Đọc chuyển động",
+        "reordered": "Đọc lại được đặt lại",
+        "updated": "Đọc cập nhật",
+        "visibility_changed": "Đọc được hiển thị hoặc ẩn"
+      },
+      "course_module": {
+        "created": "Module tạo",
+        "deleted": "Module bị xóa",
+        "reordered": "Module Đã Đã Đổi",
+        "updated": "Module cập nhật",
+        "visibility_changed": "Module hiển thị hoặc ẩn"
+      },
+      "curriculum_import": {
+        "committed": "Hướng dẫn nhập khẩu"
+      },
+      "programming_exercise": {
+        "created": "Vấn đề tạo ra",
+        "deleted": "Vấn đề xóa",
+        "moved": "Vấn đề di chuyển",
+        "reordered": "Vấn đề tái định",
+        "updated": "Vấn đề cập nhật",
+        "visibility_changed": "Vấn đề hiển thị hoặc ẩn"
+      },
+      "pdf": {
+        "created": "PDF thành lập",
+        "updated": "PDF cập nhật",
+        "deleted": "PDF xóa",
+        "moved": "PDF chuyển đổi",
+        "visibility": "PDF hiển thị hoặc ẩn"
+      },
+      "manual": {
+        "created": "Câu hỏi hoặc hoạt động thỏ tạo ra",
+        "updated": "Câu hỏi hoặc hoạt động thỏ cập nhật",
+        "visibility": "Câu hỏi hoặc hoạt động thỏ hiển thị hoặc ẩn"
+      },
+      "video": {
+        "saved": "Video bài học được tiết kiệm",
+        "visibility": "Video bài học hiển thị hoặc ẩn"
+      },
+      "explanation": {
+        "created": "Giải thích tạo ra",
+        "updated": "Giải thích cập nhật",
+        "deleted": "Giải thích xóa",
+        "moved": "giải thích chuyển",
+        "visibility": "Giải thích hiển thị hoặc ẩn"
+      },
+      "library_release": {
+        "published": "Bản cập nhật thư viện được công bố"
+      },
+      "library_sync": {
+        "applied": "Bản cập nhật thư viện áp dụng cho một bản sao",
+        "conflict_resolved": "Quyết định cập nhật thư viện",
+        "paused": "Thư viện Sync Pause",
+        "resumed": "Thư viện Sync tái phát",
+        "legacy_linked": "Khóa học hiện có liên quan đến bản cập nhật thư viện",
+        "link_resolved": "Thư viện tài liệu xác định"
+      },
+      "test": {
+        "created": "Thử nghiệm thêm",
+        "converted": "Đọc trở thành một bài kiểm tra",
+        "updated": "Kiểm tra Edited"
+      }
+    },
+    "platform": {
+      "academy": {
+        "archived": "Học viện Archive",
+        "created": "Học viện tạo ra",
+        "deleted": "Học viện xóa",
+        "restored": "Học viện mở lại",
+        "suspended": "Học viện bị đình chỉ",
+        "updated": "Học viện cập nhật",
+        "first_manager_invitation_resent": "Lời mời đầu tiên của người quản lý",
+        "first_manager_invited": "Người quản lý đầu tiên được mời"
+      },
+      "admin": {
+        "granted": "Quảng cáo admin"
+      },
+      "library": {
+        "course": {
+          "created": "Thư viện khóa học được tạo ra",
+          "restored": "Thư viện khóa học phục hồi",
+          "retired": "Thư viện nghỉ hưu",
+          "imported_from_academy": "Khóa học được sao chép vào thư viện"
+        },
+        "created": "Thư viện tạo ra"
+      },
+      "organization": {
+        "created": "Tổ chức tạo ra"
+      },
+      "support": {
+        "granted": "Hỗ trợ phiên mở",
+        "revoked": "Cuộc họp hỗ trợ kết thúc"
+      },
+      "user": {
+        "participation": {
+          "read": "Lịch sử tài khoản đọc"
+        },
+        "deleted": "Tài khoản bị xóa",
+        "operator_granted": "Người vận hành được cấp quyền truy cập",
+        "operator_revoked": "Người vận hành truy cập bị hủy",
+        "restored": "Tài khoản khôi phục",
+        "suspended": "Tài khoản bị đình chỉ"
+      },
+      "users": {
+        "exported": "Danh sách người dùng xuất khẩu"
+      },
+      "regrade": {
+        "planned": "Sửa đổi kế hoạch",
+        "started": "Khởi nghiệp lại bắt đầu",
+        "completed": "Tái cấp xong"
+      }
+    },
+    "ai": {
+      "library": {
+        "regenerated": "AI thư viện viết lại yêu cầu"
+      },
+      "library_item": {
+        "updated": "AI lời khuyên hoặc phản hồi thay đổi"
+      }
+    },
+    "monitoring": {
+      "exercise_solution": {
+        "viewed": "Giải pháp mô hình được xem xét"
+      }
+    },
+    "profile": {
+      "email": {
+        "change_requested": "Email thay đổi yêu cầu",
+        "change_sent": "Email thay đổi xác nhận gửi"
+      },
+      "identity": {
+        "unlink_requested": "Tài khoản xã hội bị tắt yêu cầu",
+        "unlinked": "Tài khoản xã hội bị tắt"
+      }
+    },
+    "manual": {
+      "draft": {
+        "teacher_edited": "Dự án học viên được biên tập bởi một giáo viên"
+      },
+      "review": {
+        "published": "Đánh giá giáo viên công bố"
+      }
+    },
+    "academy_roles": {
+      "reconciled": "OS vai trò học tập đồng bộ"
+    },
+    "campus": {
+      "projected": "OS Thông tin trường đồng bộ"
+    },
+    "directory": {
+      "catchup": {
+        "completed": "Directory catch-up item hoàn thành"
+      }
+    },
+    "dlab": {
+      "directory": {
+        "catchup": "DLAB directory catch-up ghi lại"
+      }
+    },
+    "platform_role": {
+      "reconciled": "OS nền tảng vai trò đồng bộ hóa"
+    },
+    "user": {
+      "provision_failed": "OS tài khoản đồng bộ hóa thất bại",
+      "provisioned": "OS tài khoản đồng bộ hóa"
+    },
+    "exam": {
+      "attempt": {
+        "started": "thử bắt đầu",
+        "ended": "thử kết thúc",
+        "ended_by_staff": "Thử nghiệm kết thúc bởi nhân viên"
+      },
+      "retake": {
+        "granted": "Test Retake được phép"
+      },
+      "schedule": {
+        "updated": "Thời gian thử nghiệm hoặc kết quả thay đổi"
+      }
+    }
+  }
+}

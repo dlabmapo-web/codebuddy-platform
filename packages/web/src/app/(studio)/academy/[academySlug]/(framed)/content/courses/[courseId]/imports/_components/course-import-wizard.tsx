@@ -32,6 +32,7 @@ import * as React from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { useErrorText } from '@/i18n/client/use-error-text';
+import { useLocale } from '@/i18n';
 import { orpc } from '@/lib/orpc';
 import { cn } from '@/lib/utils';
 
@@ -256,6 +257,7 @@ function PrepareStage({
   uploading: boolean;
 }) {
   const { t } = useTranslation('content-import');
+  const locale = useLocale();
   const [dragging, setDragging] = React.useState(false);
   const inputRef = React.useRef<HTMLInputElement>(null);
   const oversized = problemCount > CONTENT_IMPORT_MAX_PROBLEMS;
@@ -269,6 +271,9 @@ function PrepareStage({
         <p className="mt-1.5 text-[14px] leading-[1.6] text-sub">
           {t('prepare.description')}
         </p>
+        {locale === 'vi' ? (
+          <p className="mt-2 text-[13px] text-sub">{t('prepare.workbook_language')}</p>
+        ) : null}
 
         <div className="mt-5 space-y-3">
           <WorkbookOption

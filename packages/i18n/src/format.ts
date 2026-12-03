@@ -10,8 +10,14 @@ import { displayTimeZone, type Locale } from "./settings.js";
 const dateCache = new Map<string, Intl.DateTimeFormat>();
 const numberCache = new Map<string, Intl.NumberFormat>();
 
-function intlLocale(locale: Locale): string {
-  return locale === "ko" ? "ko-KR" : "en-US";
+const intlLocales: Record<Locale, string> = {
+  en: "en-US",
+  ko: "ko-KR",
+  vi: "vi-VN",
+};
+
+export function intlLocale(locale: Locale): string {
+  return intlLocales[locale];
 }
 
 function dateFormatter(
@@ -71,7 +77,7 @@ export function formatTime(value: Date | string, locale: Locale, seconds = false
   // ICU 78 changed ko-KR's day-period text from 오전/오후 to AM/PM. Node and
   // browsers do not necessarily ship the same ICU release, so relying on that
   // localized token can also create a React hydration mismatch. Read only the
-  // academy-local clock fields from Intl and render our two supported locale
+  // academy-local clock fields from Intl and render our supported locale
   // conventions explicitly.
   const parts = dateFormatter(
     "en",
@@ -86,6 +92,7 @@ export function formatTime(value: Date | string, locale: Locale, seconds = false
   }
 
   const secondSuffix = seconds ? `:${String(new Date(value).getUTCSeconds()).padStart(2, "0")}` : "";
+  if (locale === "vi") return `${String(hour24).padStart(2, "0")}:${minute}${secondSuffix}`;
   const hour12 = hour24 % 12 || 12;
   const isAfternoon = hour24 >= 12;
   return locale === "ko"
@@ -93,7 +100,7 @@ export function formatTime(value: Date | string, locale: Locale, seconds = false
     : `${hour12}:${minute}${secondSuffix} ${isAfternoon ? "PM" : "AM"}`;
 }
 
-/** 1,204 in both locales, but via Intl so a third language stays correct. */
+/** 1,204 · 1.204 in Vietnamese. */
 export function formatNumber(value: number, locale: Locale): string {
   let formatter = numberCache.get(locale);
   if (!formatter) {
@@ -103,7 +110,7 @@ export function formatNumber(value: number, locale: Locale): string {
   return formatter.format(value);
 }
 
-/** 24% in both launch locales, with correct rules for future locales. */
+/** Localized percentages from fractional values. */
 export function formatPercent(value: number, locale: Locale): string {
   const key = `${locale}:percent`;
   let formatter = numberCache.get(key);

@@ -1,11 +1,13 @@
 'use client';
 
+import { studioLocales } from '@/i18n/studio-locales';
+
 /**
  * The root layout itself failed.
  *
  * This replaces the whole document, which means nothing above it exists — no
  * theme class, no i18next instance, no guarantee the stylesheet loaded. So it
- * carries its own colours inline and its own copy in both languages rather
+ * carries its own colours inline and its own copy in the available languages rather
  * than calling `t`, which would throw a second time inside the handler for the
  * first. Korean leads because the app's default locale is Korean.
  *
@@ -41,9 +43,14 @@ export default function GlobalError({
           <p style={{ color: '#5A6270', lineHeight: 1.65, marginTop: '10px' }}>
             잠시 후 다시 시도하세요. 계속 발생하면 관리자에게 알려주세요.
           </p>
-          <p style={{ color: '#5A6270', lineHeight: 1.65, marginTop: '4px' }}>
+          <p lang="en" style={{ color: '#5A6270', lineHeight: 1.65, marginTop: '4px' }}>
             This page could not be loaded. Try again in a moment.
           </p>
+          {studioLocales.includes('vi') ? (
+            <p lang="vi" style={{ color: '#5A6270', lineHeight: 1.65, marginTop: '4px' }}>
+              Không thể tải trang này. Hãy thử lại sau ít phút.
+            </p>
+          ) : null}
           <button
             onClick={reset}
             style={{
@@ -59,7 +66,8 @@ export default function GlobalError({
             }}
             type="button"
           >
-            다시 시도 · Try again
+            다시 시도 · <span lang="en">Try again</span>
+            {studioLocales.includes('vi') ? <> · <span lang="vi">Thử lại</span></> : null}
           </button>
         </div>
       </body>

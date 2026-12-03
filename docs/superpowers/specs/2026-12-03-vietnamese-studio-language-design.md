@@ -2,7 +2,7 @@
 
 Date — 2026-12-03
 
-Status — proposed. This document does not implement or enable a new locale.
+Status — implemented for local development and opt-in previews. The [rollout notes](../../operations/vietnamese-studio.md) cover production enablement and the remaining language review.
 
 ## Goal
 

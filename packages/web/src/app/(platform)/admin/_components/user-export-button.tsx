@@ -134,6 +134,9 @@ export function UserExportButton({
         </DropdownMenu>
       </div>
 
+      {i18n.language === 'vi' ? (
+        <p className="max-w-xs text-right text-xs text-sub">{t('export.language')}</p>
+      ) : null}
       {error ? (
         <p className="max-w-xs text-right text-[12px] text-danger" role="alert">
           {errorText(error)}

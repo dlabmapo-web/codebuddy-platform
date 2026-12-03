@@ -1,0 +1,34 @@
+{
+  "course": {
+    "delete": "xóa khóa",
+    "delete_title": "Tải về {{name}}?",
+    "delete_body": "Điều này loại bỏ khóa học và mỗi mô-đun, bài giảng và vấn đề trong đó, cùng với các bài đăng và điểm của học viên. để ngừng dạy nó mà không mất công việc, giấu nó thay vào đó.",
+    "delete_confirm_label": "Số {{name}} để xác nhận",
+    "delete_confirm": "xóa vĩnh viễn",
+    "delete_working": "xóa…",
+    "cancel": "Hủy"
+  },
+  "class": {
+    "delete": "Xóa lớp",
+    "delete_title": "Tải về {{name}}?",
+    "delete_body": "Điều này loại bỏ lớp học với các liên kết trượt, lịch trình và khóa học của nó. để giữ lịch sử của nó, lưu trữ nó thay vào đó.",
+    "impact": {
+      "heading_other": "Công việc của {{count}} học viên trong lớp này",
+      "test_attempts_other": "{{count}} thử nghiệm bị xóa, với câu trả lời và điểm số của họ.",
+      "answers_other": "{{count}} câu hỏi và câu trả lời ngắn được xóa, với điểm số và phản hồi của họ.",
+      "kept_other": "{{count}} bản đăng ký mã ở lại trên hồ sơ của học viên, mà không có lớp này.",
+      "check_failed": "Không thể kiểm tra công việc của học viên. xóa vẫn xóa các câu trả lời và thử nghiệm trong lớp này."
+    },
+    "delete_confirm_label": "Số {{name}} để xác nhận",
+    "delete_confirm": "xóa vĩnh viễn",
+    "delete_working": "xóa…",
+    "cancel": "Hủy"
+  },
+  "student_work": {
+    "heading": "Công việc học viên cũng sẽ bị xóa",
+    "count_other": "{{count}} bài đăng {{from}}, với điểm số và phản hồi",
+    "students_other": "từ {{count}} học viên",
+    "checking": "Kiểm tra cho các bài đăng học viên…",
+    "check_failed": "Không thể kiểm tra cho các bài đăng học viên. xóa vẫn xóa bất kỳ có."
+  }
+}

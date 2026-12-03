@@ -1,0 +1,118 @@
+{
+  "title": "Về kết quả của bạn",
+  "case": "Đánh giá {{number}}",
+  "rule": {
+    "no_output": {
+      "what": "Chương trình của bạn đã kết thúc mà không cần in bất cứ thứ gì.",
+      "next": "Trong mã của bạn, câu trả lời nên được in ở đâu?"
+    },
+    "letter_case": {
+      "what": "Kết quả của bạn có các chữ cái đúng, nhưng một đầu tư hoặc chữ cái nhỏ là khác nhau.",
+      "next": "Bài viết nào khác với ví dụ?"
+    },
+    "spacing": {
+      "what": "Kết quả của bạn gần như giống nhau. chỉ có các không gian là khác nhau.",
+      "next": "Ví dụ này có một không gian ở đâu, và nó không ở đâu?"
+    },
+    "line_breaks": {
+      "what": "Bạn đã in các giá trị đúng, nhưng các dòng bị phá vỡ ở những nơi khác nhau.",
+      "next": "Những giá trị nào nằm trên cùng một dòng trong ví dụ?"
+    },
+    "number_format": {
+      "what": "Số của bạn có giá trị đúng, nhưng nó được viết theo cách khác.",
+      "next": "Ví dụ này có một điểm thập kỷ không?"
+    },
+    "punctuation": {
+      "what": "Các từ của bạn đúng, nhưng một dấu hiệu như một comma hoặc một dấu hiệu khai thác là khác nhau.",
+      "next": "Những dấu hiệu nào trong ví dụ này?"
+    },
+    "missing_lines": {
+      "what": "Các dòng bạn in là đúng, nhưng một số dòng ở cuối là thiếu.",
+      "next": "Khi nào chương trình của bạn ngừng in?"
+    },
+    "extra_lines": {
+      "what": "Các dòng đầu tiên là đúng, nhưng chương trình của bạn in nhiều dòng hơn mong đợi.",
+      "next": "Đường nào nên là đường cuối cùng?"
+    },
+    "extra_text": {
+      "what": "Câu trả lời đúng là ở đó, nhưng chương trình của bạn đã in một cái gì đó khác với nó.",
+      "next": "Điều gì được in ngoài câu trả lời trong ví dụ?"
+    }
+  },
+  "ai": {
+    "reply_language": "Hiện câu trả lời của AI được viết bằng tiếng Anh.",
+    "label": "AI Giáo viên",
+    "invite": "Bạn có muốn giáo viên AI xem mã của bạn không?",
+    "analyze": "Phân tích code của tôi",
+    "simpler_heading": "đơn giản hơn",
+    "section": {
+      "result": "Kết quả",
+      "where": "nơi đâu",
+      "why": "Tại sao",
+      "think": "Nghĩ",
+      "try_it": "Cố gắng",
+      "also_check": "cũng kiểm tra"
+    },
+    "line": "Dòng {{number}}",
+    "show_line": "Hiển thị trong Editor",
+    "simpler": "Giải thích đơn giản hơn",
+    "left_other": "{{count}} phân tích để lại cho vấn đề này hôm nay",
+    "note": "Được viết bởi AI. nó có thể sai.",
+    "report": "Báo cáo",
+    "reported": "báo cáo, cảm ơn",
+    "report_failed": "Tôi không thể báo cáo, hãy thử lại.",
+    "failed": "Không thể nhận được phân tích. kiểm tra kết nối của bạn và thử lại.",
+    "retry": "Thử lại",
+    "state": {
+      "LIMIT_PROBLEM": "Bạn đã sử dụng các phân tích AI hôm nay cho vấn đề này. thử ý tưởng của bạn, hoặc hỏi giáo viên của bạn.",
+      "LIMIT_DAY": "Bạn đã sử dụng các phân tích AI hôm nay. họ sẽ trở lại ngày mai.",
+      "EXAM_OPEN": "Phân tích AI bị tắt trong khi bạn có một bài kiểm tra mở.",
+      "STALE": "Vấn đề này đã thay đổi sau khi bạn gửi. gửi lại để có được phân tích.",
+      "OFF": "AI phân tích không có sẵn ngay bây giờ."
+    },
+    "fallback": {
+      "trace_public": "Theo mã của bạn bằng tay với ví dụ thất bại đầu tiên. nó nên in gì?",
+      "try_small": "Hãy thử một bản ghi nhỏ mà bạn có thể làm việc bằng tay. chương trình của bạn nên in là gì?",
+      "time_limit": "Chương trình của bạn chạy quá lâu. giá trị nào nên thay đổi để vòng tròn có thể dừng lại?",
+      "busy": "Chương AI: Lời bài hát: Please try again."
+    },
+    "button": "AI giúp đỡ",
+    "button_off": "AI giúp đỡ quay lại khi có điều gì đó sai.",
+    "button_own_input": "Sử dụng nhập ví dụ, hoặc nhấn thử nghiệm chạy.",
+    "examples_passed": "Tất cả các ví dụ đi qua. Press Submit để kiểm tra phần còn lại.",
+    "run_example": "Đây là Ví dụ {{number}}. mong đợi {{expected}}, bạn đã in {{actual}}.",
+    "from": {
+      "RUN": "Sau khi chạy",
+      "TEST_RUN": "Sau khi thử nghiệm chạy",
+      "SUBMIT": "Sau khi gửi"
+    },
+    "invite_toolbar": "Cần thêm sự giúp đỡ? ↓ AI giúp đỡ trên kết quả.",
+    "thinking": {
+      "title": "AI Giáo viên đang suy nghĩ",
+      "seconds_other": "{{count}} s",
+      "run": "chạy mã của bạn trên các ví dụ",
+      "read": "Đọc kết quả của bạn và mỗi bài kiểm tra",
+      "find": "Tìm nơi nó đi sai",
+      "write": "Viết một giải thích cho bạn",
+      "simpler": "Lại nói, đơn giản hơn"
+    },
+    "thread_other": "{{count}} câu trả lời"
+  },
+  "teacher": {
+    "title": "AI giáo viên trong nỗ lực này",
+    "body": "Những gì giáo viên AI nói với học viên. nó có thể sai.",
+    "reported": "báo cáo bởi học viên",
+    "analysis": "phân tích",
+    "simpler": "Giải thích đơn giản hơn",
+    "code_title": "AI giúp sau khi chạy và thử chạy trên vấn đề này",
+    "code_body": "Chỉ có những ví dụ đã chạy cho những câu trả lời này. mới nhất đầu tiên.",
+    "checked_code": "Mã đã kiểm tra",
+    "tab": "AI Giáo viên",
+    "this_attempt": "Sự nộp đơn",
+    "run_test": "Sau khi chạy thử chạy",
+    "show_line": "Hiển thị trong code",
+    "has_simpler": "+ đơn giản hơn",
+    "none_attempt": "Học viên không hỏi AI giáo viên về bài giảng này.",
+    "none_code": "Số AI giúp sau khi chạy hoặc thử nghiệm chạy trên vấn đề này."
+  }
+}

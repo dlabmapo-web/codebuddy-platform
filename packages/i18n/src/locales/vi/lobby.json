@@ -1,0 +1,66 @@
+{
+  "status": {
+    "heading": "dưới đánh giá",
+    "body": "Một người quản lý tại {{academy}} đang đọc yêu cầu của bạn. nhìn xung quanh trong khi bạn chờ đợi — các trang này điền vào lúc bạn được phê duyệt.",
+    "applied": "Ứng dụng {{when}}",
+    "kind_student": "Ứng dụng như một học viên",
+    "kind_staff": "Ứng dụng như nhân viên"
+  },
+  "steps": {
+    "label": "Nơi bạn đang",
+    "account": "Tài khoản tạo ra",
+    "review": "dưới đánh giá",
+    "join": "Tham gia một lớp"
+  },
+  "profile": {
+    "heading": "hoàn thành profile của bạn",
+    "body": "Thêm một bức ảnh và kiểm tra tên của bạn. đó là điều duy nhất bạn có thể hoàn thành bây giờ, và đó là những gì một người quản lý nhìn thấy bên cạnh yêu cầu của bạn.",
+    "action": "Mở trang của tôi"
+  },
+  "actions": {
+    "withdraw": "Xóa yêu cầu của tôi",
+    "elsewhere": "Ứng dụng cho một học viện khác",
+    "working": "làm việc…",
+    "failed": "Nó không qua được. thử lại."
+  },
+  "section": {
+    "overview": {
+      "heading": "Tổng quan"
+    },
+    "my_courses": {
+      "heading": "Các khóa học của bạn",
+      "title": "Các khóa học của bạn xuất hiện tại đây",
+      "body": "Một khi một người quản lý chấp thuận bạn, tất cả mọi thứ mà học viện này dạy dỗ mở ra từ trang này."
+    },
+    "my_classes": {
+      "heading": "lớp của bạn",
+      "title": "lớp của bạn xuất hiện tại đây",
+      "body": "Các đồng nghiệp của bạn, giáo viên của bạn và lịch trình của bạn xuất hiện ở đây một khi bạn được phê duyệt."
+    },
+    "records": {
+      "heading": "Câu trả lời hồ sơ",
+      "title": "Câu trả lời của bạn ghi lại ở đây",
+      "body": "Mọi vấn đề bạn giải quyết đều được giữ ở đây.Không có gì – bạn chưa bắt đầu."
+    },
+    "my_points": {
+      "heading": "Các điểm của bạn",
+      "title": "Các điểm của bạn xuất hiện ở đây",
+      "body": "Các điểm bạn kiếm được được tính ở đây một khi bạn tham gia một lớp."
+    },
+    "courses": {
+      "heading": "Khóa học",
+      "title": "Chương trình giảng dạy xuất hiện tại đây",
+      "body": "Các khóa học của trường này mở ở đây một khi một người quản lý chấp thuận bạn."
+    },
+    "classes": {
+      "heading": "Lớp học",
+      "title": "Các lớp học xuất hiện tại đây",
+      "body": "Các lớp học bạn chạy được liệt kê ở đây một khi một người quản lý chấp thuận bạn."
+    },
+    "ranking": {
+      "heading": "class xếp hạng",
+      "title": "Các lớp học xuất hiện tại đây",
+      "body": "Các điểm đứng được rút ra một khi bạn có một lớp học với học viên trong đó."
+    }
+  }
+}

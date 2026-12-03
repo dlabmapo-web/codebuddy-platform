@@ -35,9 +35,8 @@ export default async function RootLayout({
     // No `suppressHydrationWarning`: server and client read the same cookie and
     // agree on both attributes, so there is nothing to suppress.
     /*
-     * Not machine-translated. The app ships Korean and English and offers
-     * the choice in its own switcher, so a browser translation adds nothing
-     * a reader cannot already get — and it rewrites text nodes underneath
+     * Studio ships its own interface translations. Browser translation
+     * rewrites text nodes underneath
      * React, which breaks reconciliation with `insertBefore` errors. The
      * exercise workspace is the worst place for that: a student loses the
      * code they were writing. `translate="no"` covers the standard

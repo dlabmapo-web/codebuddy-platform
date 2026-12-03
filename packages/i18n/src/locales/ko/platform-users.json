@@ -33,6 +33,7 @@
     "unaffiliated": "소속 없음"
   },
   "export": {
+    "language": "스프레드시트는 영어로 다운로드됩니다.",
     "label": "스프레드시트로 내려받기",
     "download": "내려받기",
     "working": "준비하는 중…",

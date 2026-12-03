@@ -3,10 +3,10 @@ import Negotiator from "negotiator";
 import { cookies, headers } from "next/headers";
 import {
   defaultLocale,
-  isLocale,
+  isSiteLocale,
   localeCookieName,
-  locales,
-  type Locale,
+  siteLocales,
+  type SiteLocale,
 } from "@cove/i18n/settings";
 
 /**
@@ -17,9 +17,9 @@ import {
  * the product and then clicks through to the marketing site keeps it — as long
  * as the two are served from the same registrable domain.
  */
-export async function getLocale(): Promise<Locale> {
+export async function getLocale(): Promise<SiteLocale> {
   const saved = (await cookies()).get(localeCookieName)?.value;
-  if (isLocale(saved)) return saved;
+  if (isSiteLocale(saved)) return saved;
 
   const negotiatorHeaders: Record<string, string> = {};
   (await headers()).forEach((value, key) => {
@@ -27,9 +27,9 @@ export async function getLocale(): Promise<Locale> {
   });
 
   try {
-    const requested = new Negotiator({ headers: negotiatorHeaders }).languages();
-    const matched = match(requested, [...locales], defaultLocale);
-    return isLocale(matched) ? matched : defaultLocale;
+    const requested = new Negotiator({ headers: negotiatorHeaders }).languages().filter((language) => language !== "*");
+    const matched = match(requested, [...siteLocales], defaultLocale);
+    return isSiteLocale(matched) ? matched : defaultLocale;
   } catch {
     // A malformed Accept-Language header throws rather than returning nothing.
     return defaultLocale;

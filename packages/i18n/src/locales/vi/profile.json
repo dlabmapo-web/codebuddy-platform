@@ -1,0 +1,325 @@
+{
+  "title": "Trang cá nhân",
+  "description": "Quản lý tài khoản Cove và hồ sơ của bạn tại mỗi học viện.",
+  "open": "Trang cá nhân",
+  "back_to_studio": "Quay lại Studio",
+  "back_to_console": "Quay lại trang quản trị",
+  "loading": "Đang tải hồ sơ…",
+  "load_failed": "Không thể tải hồ sơ. Hãy tải lại trang để thử lại.",
+  "identity": {
+    "joined": "Đã tham gia {{date}}",
+    "also_known_as": "Tên dùng trên Cove: {{name}}",
+    "switch_label": "Học viện",
+    "switch_hint": "Bạn thuộc {{count}} học viện. Chỉ học viện đã chọn được hiển thị.",
+    "no_academy_title": "Chưa tham gia học viện",
+    "no_academy_body": "Tài khoản, tùy chọn và cài đặt đăng nhập ở bên dưới. Hồ sơ học viện sẽ xuất hiện khi bạn trở thành thành viên.",
+    "unsaved_title": "Thay đổi chưa lưu",
+    "unsaved_body": "Các thay đổi trong {{section}} chưa được lưu. Đổi học viện sẽ bỏ các thay đổi này.",
+    "unsaved_discard": "Bỏ thay đổi và chuyển",
+    "unsaved_stay": "Tiếp tục chỉnh sửa"
+  },
+  "image": {
+    "label": "Ảnh hồ sơ",
+    "alt": "Ảnh hồ sơ của {{name}}",
+    "change": "Thay đổi ảnh",
+    "choose": "Chọn ảnh",
+    "remove": "Xóa ảnh",
+    "uploading": "Đang tải lên…",
+    "preparing": "Đang chuẩn bị ảnh…",
+    "crop_preview": "Xem trước ảnh đã cắt",
+    "crop_controls": "Công cụ cắt ảnh",
+    "zoom": "Thu phóng",
+    "horizontal": "Trái / Phải",
+    "vertical": "Lên / Xuống",
+    "crop_help": "Dùng thanh trượt hoặc phím mũi tên để căn ảnh trong vòng tròn.",
+    "crop_failed": "Cove không thể xử lý ảnh này. Hãy thử ảnh khác.",
+    "hint": "JPEG, PNG hoặc WebP, tối đa 5 MB. Cove cắt ảnh thành hình vuông và lưu riêng tư.",
+    "source_label": "Hiển thị",
+    "source": {
+      "academy": "Ảnh học viện",
+      "global": "Ảnh Cove",
+      "external": "Ảnh từ nhà cung cấp đăng nhập",
+      "initials": "Chữ cái đầu của tên"
+    },
+    "fallback_note": "Xóa ảnh học viện sẽ hiển thị lại ảnh Cove, không xóa ảnh Cove."
+  },
+  "owner": {
+    "you": "Bạn có thể chỉnh sửa",
+    "shared": "Bạn và nhân viên học viện có thể chỉnh sửa",
+    "academy": "Do học viện quản lý",
+    "read_only": "Chỉ đọc"
+  },
+  "section": {
+    "academy": {
+      "title": "Hồ sơ học viện",
+      "description": "Thông tin hiển thị trong {{academy}}. Trường bỏ trống sẽ dùng giá trị từ hồ sơ Cove."
+    },
+    "student_details": {
+      "title": "Thông tin học viên",
+      "description": "Trường học và thông tin liên hệ mà học viện cần phải chăm sóc bạn. Chỉ bạn và quản lý học viện có thể đọc nó."
+    },
+    "student_expression": {
+      "title": "Những gì bạn muốn xây dựng",
+      "description": "Các nhà quản lý có thể đọc điều này và không thể thay đổi nó."
+    },
+    "staff": {
+      "title": "Profile giảng dạy",
+      "description": "Những gì bạn dạy, và cách học viện giới thiệu bạn."
+    },
+    "learning": {
+      "title": "Các lớp học và khóa học",
+      "description": "Nơi bạn đang học ngay bây giờ."
+    },
+    "teaching": {
+      "title": "Các lớp học bạn dạy",
+      "description": "Các lớp học mà bạn hiện đang chịu trách nhiệm."
+    },
+    "authority": {
+      "title": "Những gì bạn có thể làm ở đây",
+      "description": "Vai trò của bạn quyết định điều này. nó không được thay đổi từ trang này."
+    },
+    "account": {
+      "title": "Tài khoản",
+      "description": "Tên và thông tin liên hệ dùng chung tại mọi học viện."
+    },
+    "global_photo": {
+      "title": "Ảnh hồ sơ Cove",
+      "description": "Ảnh mặc định trên Cove. Ảnh học viện chỉ thay thế ảnh này bên trong học viện đó."
+    },
+    "preferences": {
+      "title": "Tùy chọn",
+      "description": "Chọn cách Cove hiển thị trên thiết bị của bạn."
+    },
+    "security": {
+      "title": "Đăng nhập và bảo mật",
+      "description": "Chỉ bạn có thể thay đổi các cài đặt này."
+    }
+  },
+  "field": {
+    "academy_display_name": "Tên tại học viện này",
+    "academy_display_name_help": "Nếu bỏ trống, Cove dùng tên trên hồ sơ Cove.",
+    "academy_contact_phone": "Số liên hệ tại học viện",
+    "academy_contact_phone_help": "Không dùng để đăng nhập.",
+    "display_name": "Tên hiển thị",
+    "contact_phone": "Số điện thoại liên hệ",
+    "contact_phone_help": "Cove lưu số này nhưng chưa xác minh.",
+    "email": "Email đăng nhập",
+    "username": "Tên đăng nhập",
+    "username_help": "Chỉ được chọn một lần và không thể đổi.",
+    "platform_role": "Vai trò Platform",
+    "date_of_birth": "Ngày sinh",
+    "school_name": "Trường học",
+    "school_grade": "Năm học hoặc khối lớp",
+    "school_grade_custom": "Khác",
+    "guardian_name": "Tên người giám hộ",
+    "guardian_relationship": "Mối quan hệ",
+    "guardian_phone": "Số điện thoại người giám hộ",
+    "emergency_contact_name": "Người liên hệ khẩn cấp",
+    "emergency_contact_phone": "Số liên hệ khẩn cấp",
+    "student_number": "Mã học viên",
+    "coding_interests": "Sở thích lập trình",
+    "coding_interests_help": "Chọn tối đa {{count}} mục.",
+    "learning_goal": "Điều tôi muốn học",
+    "learning_goal_placeholder": "Viết một câu về mục tiêu bạn đang hướng tới.",
+    "bio": "Giới thiệu ngắn",
+    "bio_placeholder": "Viết một hoặc hai câu để học viên và phụ huynh đọc.",
+    "specialties": "Chuyên môn",
+    "teaching_languages": "Ngôn ngữ giảng dạy",
+    "academy_title": "Chức danh tại học viện",
+    "employee_number": "Mã nhân viên",
+    "preferred_locale": "Ngôn ngữ",
+    "theme": "Giao diện",
+    "timezone": "Múi giờ",
+    "timezone_help": "Bỏ trống để Cove dùng múi giờ của trình duyệt.",
+    "timezone_reset": "Dùng múi giờ của trình duyệt",
+    "role": "Vai trò",
+    "status": "Tư cách thành viên",
+    "academy": "Học viện",
+    "none": "Chưa đặt",
+    "optional": "Không bắt buộc",
+    "characters_left": "Còn {{count}} ký tự",
+    "theme_help": "Giao diện đổi ngay trên thiết bị này. Hãy lưu thay đổi để áp dụng ngôn ngữ và múi giờ."
+  },
+  "action": {
+    "save": "Lưu thay đổi",
+    "saving": "Đang lưu…",
+    "saved": "Đã lưu",
+    "cancel": "Hủy",
+    "reload": "Tải giá trị hiện tại",
+    "open_class": "Mở lớp học",
+    "open_course": "Mở khóa học",
+    "manage_members": "Quản lý thành viên",
+    "manage_classes": "Quản lý lớp học"
+  },
+  "conflict": {
+    "title": "Phần này thay đổi ở nơi khác",
+    "body": "Ai đó tại học viện đã tiết kiệm phần này trong khi bạn đang chỉnh sửa. dự án của bạn được giữ lại. tải các giá trị hiện tại để xem giá trị của họ, sau đó quyết định những gì để giữ."
+  },
+  "security": {
+    "password": "Mật khẩu",
+    "password_set": "Một mật khẩu được thiết lập cho tài khoản này.",
+    "password_none": "Bạn đăng nhập với một tài khoản kết nối. không có mật khẩu Cove để thay đổi.",
+    "change_password": "Thay đổi mật khẩu",
+    "current_password": "mật khẩu hiện tại",
+    "new_password": "Password mới",
+    "confirm_password": "xác nhận mật khẩu mới",
+    "current_password_required": "Enter mật khẩu hiện tại của bạn",
+    "new_password_required": "Enter một mật khẩu mới",
+    "current_password_incorrect": "mật khẩu hiện tại là sai.",
+    "password_mismatch": "Hai mật khẩu không phù hợp.",
+    "password_too_short": "Sử dụng ít nhất 8 ký tự.",
+    "password_same": "Chọn một mật khẩu mới khác với mật khẩu hiện tại của bạn.",
+    "password_weak": "mật khẩu đó không đáp ứng các yêu cầu bảo mật. chọn mật khẩu mạnh hơn.",
+    "password_rate_limited": "Thật nhiều mật khẩu cố gắng. đợi một phút và thử lại.",
+    "password_changed": "mật khẩu đã thay đổi. các thiết bị khác đã được đăng ký.",
+    "password_sessions_failed": "Mật khẩu đã thay đổi, nhưng Cove không thể đăng ký các thiết bị khác.",
+    "password_failed": "Không thể thay đổi mật khẩu. đăng nhập lại và rút lại.",
+    "email_verified": "Kiểm tra",
+    "email_unverified": "Không xác minh",
+    "change_email": "Thay đổi email sign-in",
+    "new_email": "Đăng ký email mới",
+    "email_sent": "Kiểm tra {{email}} cho liên kết xác nhận. địa chỉ hiện tại của bạn vẫn hoạt động cho đến khi bạn xác nhận.",
+    "email_failed": "Thay đổi email không thể bắt đầu. thử lại.",
+    "providers": "Tài khoản liên kết",
+    "providers_none": "Không có tài khoản liên kết",
+    "sessions": "Các buổi hoạt động",
+    "sessions_unavailable": "Cove vẫn chưa liệt kê các phiên. Thay đổi mật khẩu của bạn cho thấy các thiết bị khác.",
+    "phone_unverified": "Cove lưu trữ số liên hệ của bạn nhưng vẫn chưa xác minh nó.",
+    "last_sign_in": "Cuối cùng ký vào năm {{date}}",
+    "unlink_provider": "Kết nối {{provider}}",
+    "keep_identity": "Giữ ít nhất một phương pháp đăng nhập kết nối với tài khoản của bạn."
+  },
+  "learning": {
+    "class_meta": "{{courses}} khóa học · {{students}} học viên",
+    "course_in": "Năm {{className}}",
+    "classes_empty": "Bạn chưa được đăng ký vào một lớp.",
+    "courses_empty": "Hiện chưa có khóa học nào mở cho bạn.",
+    "teaching_empty": "Hiện tại không có lớp học được giao cho bạn."
+  },
+  "authority": {
+    "TEAM_LEAD": "Bạn xem xét và xuất bản chương trình giảng dạy, và bạn chạy các lớp học và các nhiệm vụ giáo viên.",
+    "MANAGER": "Bạn quản lý các thành viên, thành viên và thiết lập học viện.",
+    "note": "Các vai trò và trạng thái thành viên được thay đổi từ quản lý thành viên, không bao giờ từ một hồ sơ."
+  },
+  "manager": {
+    "title": "Thành viên Profile",
+    "description": "Đặt hồ sơ của {{name}} cho {{academy}}.Thay đổi được ghi lại trong hồ sơ kiểm toán.",
+    "back": "Trở lại thành viên",
+    "not_allowed": "Chỉ có một người quản lý tích cực của học viện này có thể mở một hồ sơ thành viên.",
+    "self_note": "Đây là thành viên của riêng bạn. tài khoản và cài đặt bảo mật của bạn đang sống trên trang của tôi.",
+    "ownership_note": "Đăng ký email, mật khẩu, tài khoản kết nối, và tên toàn cầu của người là riêng của họ. trang này không thể thay đổi chúng.",
+    "expression_read_only": "Học viên đã viết điều này. bạn có thể đọc nó và không thể thay đổi nó.",
+    "open_profile": "Hồ sơ mở"
+  },
+  "role": {
+    "STUDENT": "Học viên",
+    "TEACHER": "Giáo viên",
+    "TEAM_LEAD": "Lãnh đạo Team Lead",
+    "MANAGER": "Quản lý"
+  },
+  "membership_status": {
+    "INVITED": "mời",
+    "ACTIVE": "hoạt động",
+    "SUSPENDED": "hủy",
+    "LEFT": "bên trái"
+  },
+  "platform_role": {
+    "USER": "Thành viên",
+    "ADMIN": "Quảng cáo admin"
+  },
+  "interest": {
+    "GAME_DEVELOPMENT": "Trò chơi",
+    "WEB_DEVELOPMENT": "Trang web",
+    "APP_DEVELOPMENT": "Ứng dụng",
+    "ARTIFICIAL_INTELLIGENCE": "AI",
+    "DATA_ANALYSIS": "Dữ liệu",
+    "ALGORITHMS": "Algorithm",
+    "ROBOTICS": "Robot",
+    "GRAPHICS_AND_DESIGN": "đồ họa",
+    "COMPETITIVE_PROGRAMMING": "Cuộc thi"
+  },
+  "specialty": {
+    "PYTHON": "Python",
+    "JAVASCRIPT": "JavaScript",
+    "SCRATCH": "gãi",
+    "ALGORITHMS": "Algorithm",
+    "DATA_SCIENCE": "Khoa học dữ liệu",
+    "GAME_DEVELOPMENT": "phát triển game",
+    "WEB_DEVELOPMENT": "Phát triển web",
+    "ARTIFICIAL_INTELLIGENCE": "AI",
+    "ROBOTICS": "Robot"
+  },
+  "teaching_language": {
+    "KO": "Hàn Quốc",
+    "EN": "Tiếng Anh",
+    "ZH": "Trung Quốc",
+    "JA": "Nhật Bản",
+    "RU": "Nga",
+    "UZ": "Uzbek"
+  },
+  "relationship": {
+    "MOTHER": "Mẹ",
+    "FATHER": "cha",
+    "GRANDPARENT": "bà ngoại",
+    "SIBLING": "Siberia",
+    "LEGAL_GUARDIAN": "Bảo vệ pháp lý",
+    "OTHER": "khác"
+  },
+  "theme": {
+    "light": "Ánh sáng",
+    "dark": "bóng tối"
+  },
+  "locale": {
+    "en": "English",
+    "ko": "한국어"
+  },
+  "grade": {
+    "ELEMENTARY_1": "Nguyên tắc 1",
+    "ELEMENTARY_2": "Tiểu học 2",
+    "ELEMENTARY_3": "Tiểu học 3",
+    "ELEMENTARY_4": "Tiểu 4",
+    "ELEMENTARY_5": "Nguyên tắc 5",
+    "ELEMENTARY_6": "Nguyên tắc 6",
+    "MIDDLE_1": "Trung bình 1",
+    "MIDDLE_2": "Trung bình 2",
+    "MIDDLE_3": "Trung bình 3",
+    "HIGH_1": "cao 1",
+    "HIGH_2": "cao 2",
+    "HIGH_3": "cao 3"
+  },
+  "credentials": {
+    "title": "Mật khẩu",
+    "reveal": "show show",
+    "set": "Cài đặt mật khẩu mới",
+    "new_password": "Password mới",
+    "rule_hint": "8 hoặc nhiều ký tự · chữ cái tiếng Anh, số, biểu tượng",
+    "suggest": "đề nghị",
+    "save": "Lưu",
+    "cancel": "Hủy",
+    "too_short": "Sử dụng ít nhất 8 ký tự.",
+    "too_long": "Sử dụng 72 ký tự hoặc ít hơn.",
+    "bad_characters": "Các chữ cái và không gian Hàn Quốc không thể được sử dụng. kiểm tra rằng bàn phím là trong chế độ Tiếng Anh.",
+    "issued_meta": "Được đăng bởi {{date}} bởi {{issuer}} · đọc {{count}} lần",
+    "unknown_issuer": "Không xác định",
+    "changed_by_student": "Học viên tự thay đổi điều này",
+    "changed_by_student_hint": "Cove không biết mật khẩu này. nếu học viên quên nó, hãy đặt một mật khẩu mới.",
+    "reveal_audited": "Bài đọc này đã được ghi lại.",
+    "explanation": "Tài khoản học viên không có email, vì vậy họ không thể tự đặt lại mật khẩu. Cove chỉ giữ một mật khẩu một bộ quản lý, và phá hủy nó khi học viên chọn riêng.",
+    "hide": "Ẩn",
+    "auto_hide": "Tự động ẩn sau 30 giây hoặc khi bạn rời khỏi trang này."
+  },
+  "roles": {
+    "title": "vai trò",
+    "hint": "Một người có thể giữ nhiều vai trò trong học viện này. giấy phép là số tiền của chúng; người mà họ thấy được chọn từ người đứng đầu.",
+    "add": "thêm vai trò",
+    "cancel": "Hủy",
+    "remove_role": "Xóa các mục {{role}}",
+    "student_exclusive": "Một tài khoản học viên cũng không thể giữ vai trò nhân viên. sử dụng một tài khoản riêng biệt nếu họ cần một."
+  },
+  "dlab": {
+    "error_title": "DLAB login không thể hoàn thành",
+    "error_description": "Nếu điều này tiếp tục, hãy yêu cầu giáo viên của bạn kiểm tra tài khoản và kết nối trường.",
+    "back_to_login": "Trở lại login",
+    "managed_fields": "Tên của bạn, chi tiết học viện, và đăng nhập được quản lý thông qua DLAB.Hãy liên hệ với giáo viên của bạn để thay đổi chúng."
+  }
+}

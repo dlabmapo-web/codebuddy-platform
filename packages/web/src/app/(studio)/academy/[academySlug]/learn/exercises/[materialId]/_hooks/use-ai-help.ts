@@ -4,6 +4,7 @@ import type { AiHelpFallback, AiHelpHistoryItem, AiHelpMode, AiHelpReply, AiHelp
 import * as React from 'react';
 
 import { useLocale } from '@/i18n';
+import { generatedContentLocale } from '@/i18n/studio-locales';
 import { orpc } from '@/lib/orpc';
 
 /**
@@ -82,7 +83,7 @@ export function useAiHelp({ academyId, userId, scope, history }: {
   /** The saved answers the workspace opened with. */
   history?: readonly AiHelpHistoryItem[];
 }) {
-  const locale = useLocale();
+  const locale = generatedContentLocale(useLocale());
   const threadKey = `${userId}:${scope}`;
   const [subject, setSubject] = React.useState<AiHelpSubject | null>(null);
   const [answers, setAnswers] = React.useState<AiAnswer[]>(() => merged(fromHistory(history ?? []), kept.get(threadKey) ?? []));

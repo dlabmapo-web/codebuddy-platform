@@ -1,0 +1,70 @@
+{
+  "title": "Khóa học",
+  "description": "Một khóa học là một chương trình giảng dạy mà bạn viết một lần và dạy trong nhiều lớp.",
+  "forbidden_title": "Các khóa học không sẵn dùng cho bạn",
+  "forbidden_body": "Quản lý chương trình giảng dạy của học viện cần một thành viên Team Lead hoặc Manager tích cực. yêu cầu một người quản lý học viện thay đổi vai trò của bạn.",
+  "course_count_other": "<0>{{count}}</0> Các khóa học tại trường này",
+  "new_course": "đường mới",
+  "create": {
+    "heading": "Tên khóa học",
+    "body": "Khóa học mới có thể nhìn thấy: Học viên thấy nó một khi nó được quy định cho lớp học của họ.",
+    "title_label": "khóa học title",
+    "title_placeholder": "Python Thành viên",
+    "description_label": "Những gì học viên học",
+    "description_optional": "(tùy chọn)",
+    "description_placeholder": "Các biến, lỗ và chức năng thông qua 40 vấn đề",
+    "submit": "Tạo và mở",
+    "submitting": "Tạo…",
+    "title_conflict": "Một khóa học khác đã sử dụng tiêu đề này. chọn một khác.",
+    "next_step": "Những gì bạn xây dựng tiếp theo",
+    "ai_label": "AI Giáo viên",
+    "ai_off": "Không bao gồm",
+    "ai_off_hint": "Học viên không nhận được AI trợ giúp trong khóa học này.",
+    "ai_on": "bao gồm",
+    "ai_on_hint": "Nhấn AI vào các vấn đề cần thiết. AI học hỏi mỗi người ngay sau khi bạn tiết kiệm nó."
+  },
+  "column": {
+    "course": "Khóa học",
+    "updated": "Thay đổi cuối cùng",
+    "modules": "Học phần",
+    "lectures": "Bài học",
+    "exercises": "Bài tập",
+    "actions": "Thao tác",
+    "visibility": "Hiển thị",
+    "language": "Ngôn ngữ"
+  },
+  "no_description": "chưa có mô tả",
+  "empty": "Không còn các khóa học nữa.Bắt đầu với những gì bạn dạy thường xuyên nhất.",
+  "search_placeholder": "Tìm kiếm khóa học",
+  "row_menu_aria": "Các hoạt động cho “{{title}}”",
+  "edit": "Chỉnh sửa",
+  "open": "Mở",
+  "visible": "Đang hiển thị",
+  "hidden": "Đang ẩn",
+  "kind_course": "Khóa",
+  "show": "Hiển thị cho học viên",
+  "hide": "Ẩn khỏi học viên",
+  "visibility_change_failed": "Không thể thay đổi tầm nhìn, hãy thử một lần nữa.",
+  "edit_modal": {
+    "heading": "Edit chi tiết khóa học",
+    "body": "Thay đổi tên và mô tả. chương trình giảng dạy vẫn như nó là.",
+    "submit": "Lưu"
+  },
+  "path": {
+    "course": "Khóa học",
+    "module": "Học phần",
+    "lecture": "Bài học",
+    "problem": "Đề bài",
+    "material": "Tài liệu học tập"
+  },
+  "no_visible_content": "Không có gì nhìn thấy",
+  "no_visible_content_hint": "Khóa học này có thể nhìn thấy, nhưng không có vấn đề nào bên trong nó. học viên không nhìn thấy nó.",
+  "exercise": {
+    "difficulty": {
+      "EASY": "Dễ",
+      "MEDIUM": "Trung bình",
+      "HARD": "cứng"
+    }
+  },
+  "visibility_action": "Hiển thị “{{title}}” cho học viên"
+}

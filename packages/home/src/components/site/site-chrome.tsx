@@ -1,4 +1,4 @@
-import type { Locale } from "@cove/i18n/settings";
+import type { SiteLocale } from "@cove/i18n/settings";
 
 import type { MarketingT } from "@/i18n/types";
 import { Footer } from "./footer";
@@ -27,7 +27,7 @@ export function SiteHeader({
   sectionLinks,
 }: {
   t: MarketingT;
-  locale: Locale;
+  locale: SiteLocale;
   activeHref?: string;
   heroTone?: "light" | "deep";
   contactHref?: string;

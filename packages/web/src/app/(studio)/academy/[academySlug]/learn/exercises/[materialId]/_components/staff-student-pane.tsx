@@ -23,6 +23,8 @@ import { RemotePointer } from '@/components/monitoring/remote-pointer';
 import { surfaceProps } from '@/lib/monitoring/awareness/surfaces';
 import type { TutoringStudent } from './staff-tutoring-drawer';
 import { displayTimeZone } from '@cove/i18n/settings';
+import { intlLocale } from '@cove/i18n/format';
+import { useLocale } from '@/i18n';
 const MonacoEditor = dynamic(() => import('@/lib/monaco/editor'), { ssr: false });
 export type TutoringTransitionGuard = { current: (() => Promise<boolean>) | null };
 type Props = { academyId: string; materialId: string; userId: string; starterCode: string; student: TutoringStudent; problemDescription: ReturnType<typeof useProblemDescription>; beforeChangeRef: TutoringTransitionGuard; close: () => Promise<boolean> };
@@ -49,6 +51,7 @@ function StudentSession({ academyId, materialId, userId, student, context, start
   const { t } = useTranslation('practice');
   const { t: tm } = useTranslation('monitoring');
   const { t: th } = useTranslation('teach');
+  const locale = useLocale();
   const slug=useAcademySlug(),router=useRouter();
   const historyHref=`${routes.academyTeachProgress(slug,student.classId)}?view=students&student=${student.membershipId}`;
   const live = useLiveWorkspace({ academyId, classId: student.classId, studentMembershipId: student.membershipId, displayedMaterialId: materialId, autoEdit: true });
@@ -87,7 +90,7 @@ function StudentSession({ academyId, materialId, userId, student, context, start
       <button type="button" onClick={() => void close()} aria-label={t('tutoring_own_code')} className="rounded-lg p-2 text-sub hover:bg-canvas sm:order-last"><X className="size-4" /></button>
       <Link href={historyHref} className="rounded-lg border border-border px-3 py-2 text-xs font-semibold text-brand" onClick={event=>{if(event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;event.preventDefault();void(async()=>{if(await(beforeChangeRef.current?.()??Promise.resolve(true)))router.push(historyHref);})();}}>{th('history.title')}</Link>
       <div className="col-span-3 flex min-w-0 flex-wrap items-center gap-3 sm:contents">
-        <div className="text-xs text-sub sm:text-right"><p>{t('tutoring_last_submission')}</p><p className="mt-1 font-semibold text-ink">{latest ? new Date(latest.createdAt).toLocaleString(undefined, { timeZone: displayTimeZone }) : t(history.isError ? 'tutoring_status_unknown' : 'tutoring_not_submitted')}</p></div>
+        <div className="text-xs text-sub sm:text-right"><p>{t('tutoring_last_submission')}</p><p className="mt-1 font-semibold text-ink">{latest ? new Date(latest.createdAt).toLocaleString(intlLocale(locale), { timeZone: displayTimeZone }) : t(history.isError ? 'tutoring_status_unknown' : 'tutoring_not_submitted')}</p></div>
         <div className="border-l border-border pl-3 text-right text-xs text-sub"><p>{t('tutoring_score')}</p><p className="mt-1 font-bold text-ink">{latest ? `${latest.score}/100` : '—'}</p></div>
         <button type="button" onClick={() => setFeedbackOpen(!feedbackOpen)} aria-expanded={feedbackOpen} className="inline-flex items-center gap-1.5 rounded-lg border border-brand/20 bg-brand-soft px-3 py-2 text-xs font-bold text-brand"><MessageSquare aria-hidden className="size-3.5" />{t('tutoring_feedback')}</button>
       </div>

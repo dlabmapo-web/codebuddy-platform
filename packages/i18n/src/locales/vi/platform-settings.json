@@ -1,0 +1,43 @@
+{
+  "settings": {
+    "title": "Cài đặt",
+    "panel_description": "Làm thế nào học viện này hành động. thay đổi ở đây, không đứng trong một trong những vai trò của nó.",
+    "description": "Những gì học viện này đã thay đổi trên. một sự thay đổi có hiệu lực cho tất cả mọi người trong đó ngay lập tức.",
+    "back": "Trở lại Học viện",
+    "back_to_settings": "Trở lại thiết lập",
+    "features": "tính năng",
+    "features_hint": "Học viện này đã thay đổi gì?",
+    "point_policy": "Chính sách điểm",
+    "point_policy_hint": "Những gì mỗi loại công việc trả.",
+    "points_off": "Các điểm đã được mở cho học viện này. Chuyển đổi chúng vào trong Các tính năng.",
+    "points_off_notice": "Học viện này không chạy điểm, vì vậy không có gì ở đây trả cho bất cứ ai. chính sách vẫn có thể được thiết lập, sẵn sàng cho khi nó được chuyển đổi.",
+    "points_off_action": "Switch điểm trên",
+    "points_unknown": "Tôi không thể đọc được đặc điểm của trường này."
+  },
+  "board": {
+    "features_title": "tính năng",
+    "features_description": "Những gì mỗi trường học đã thay đổi. thay đổi nó ở đây.",
+    "points_title": "Chính sách điểm",
+    "points_description": "Những gì mỗi học viện trả, bên cạnh.Hãy chỉnh sửa một trên trang của riêng mình.",
+    "points_state": "Điểm thưởng",
+    "points_on": "trên",
+    "points_off": "Tắt",
+    "default": "Mẫu default",
+    "edit": "Chỉnh sửa",
+    "search": "Tìm kiếm theo tên hoặc địa chỉ",
+    "truncated": "Hiển thị các trường đại học đầu tiên của năm {{count}}.Hãy ngừng tìm kiếm để xem phần còn lại.",
+    "column": {
+      "solveEasy": "dễ dàng",
+      "solveMedium": "Trung bình",
+      "solveHard": "cứng",
+      "lectureCompleted": "Bài học",
+      "courseCompleted": "Khóa học",
+      "studentDailyCap": "Cap"
+    },
+    "of_academies": "{{count}} trường đại học",
+    "tally_running": "Điểm chạy",
+    "tally_defaults": "về default",
+    "tally_spread": "Vấn đề khó trả tiền",
+    "tally_spread_hint": "Các trường đại học chạy các điểm"
+  }
+}

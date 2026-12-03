@@ -9,6 +9,7 @@
     "result": "Result"
   },
   "prepare": {
+    "workbook_language": "The workbook is downloaded in English.",
     "title": "Start from a workbook",
     "description": "Download the course as a spreadsheet, edit it, and upload it back. Keys in the file decide what gets updated.",
     "recommended": "Recommended",

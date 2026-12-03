@@ -1,0 +1,15 @@
+{
+  "score": "Điểm bài nộp gần nhất",
+  "datetime": "Thời điểm nộp bài gần nhất",
+  "loading": "Đang tải…",
+  "unavailable": "Không khả dụng",
+  "refresh": "Tăng kết quả",
+  "states": {
+    "PENDING": "Đang chấm…",
+    "GRADED": "Đã chấm",
+    "AWAITING_REVIEW": "Chờ giáo viên chấm",
+    "RECORDED": "Đã ghi nhận, không chấm tự động",
+    "ERROR": "Không thể chấm bài",
+    "CANCELLED": "Đã hủy"
+  }
+}

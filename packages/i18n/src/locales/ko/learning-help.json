@@ -40,6 +40,7 @@
     }
   },
   "ai": {
+    "reply_language": "AI 답변은 현재 영어로 제공됩니다.",
     "label": "AI 선생님",
     "invite": "AI 선생님이 코드를 봐 드릴까요?",
     "analyze": "내 코드 분석하기",

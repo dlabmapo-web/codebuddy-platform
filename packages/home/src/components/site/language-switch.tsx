@@ -2,7 +2,7 @@
 
 import * as DropdownMenuPrimitive from "@radix-ui/react-dropdown-menu";
 import { Check, Languages } from "lucide-react";
-import { locales, localeNames, type Locale } from "@cove/i18n/settings";
+import { siteLocales, localeNames, type SiteLocale } from "@cove/i18n/settings";
 
 import { setBrowserLocale } from "@/i18n/client/set-locale";
 import { cn } from "@/lib/utils";
@@ -24,7 +24,7 @@ export function LanguageControl({
   label,
   onDeep = false,
 }: {
-  current: Locale;
+  current: SiteLocale;
   label: string;
   onDeep?: boolean;
 }) {
@@ -56,10 +56,10 @@ export function LanguageControl({
           <DropdownMenuPrimitive.RadioGroup
             value={current}
             onValueChange={(value) => {
-              if (value !== current) setBrowserLocale(value as Locale);
+              if (value !== current) setBrowserLocale(value as SiteLocale);
             }}
           >
-            {locales.map((locale) => (
+            {siteLocales.map((locale) => (
               <DropdownMenuPrimitive.RadioItem
                 key={locale}
                 value={locale}

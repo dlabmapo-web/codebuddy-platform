@@ -1,0 +1,81 @@
+{
+  "page": {
+    "title": "bảo trì",
+    "description": "Công việc nền tảng chạy qua một học viện, được gửi đến vỏ của thẩm phán.",
+    "description_academy": "Cửa chữa học viên ghi lại một vấn đề được sửa chữa bị bỏ lại."
+  },
+  "academy": {
+    "label": "Học viện",
+    "placeholder": "Chọn Học viện",
+    "empty": "Hiện chưa có trường đại học"
+  },
+  "board": {
+    "title": "Vấn đề chờ đợi một nâng cấp",
+    "description": "Một vấn đề mà điểm số của nó thay đổi sau khi học viên đã trả lời nó. cho đến khi nó được cấp lại, mỗi học viên giải quyết nó thấy nó không được giải quyết.",
+    "empty": "Không có gì cần phải nâng cấp lại.",
+    "empty_hint": "Mỗi bài giảng trong học viện này được xếp hạng theo cách mà vấn đề của nó được xếp hạng ngày nay.",
+    "problem": "Đề bài",
+    "location": "Nơi nó ngồi",
+    "revision": "Đánh giá",
+    "students": "Học viên bị ảnh hưởng",
+    "submissions": "câu trả lời thô",
+    "action": "Tái cấp",
+    "in_flight": "chạy bây giờ",
+    "search": "Tìm kiếm các vấn đề, khóa học, bài giảng…",
+    "course": "Khóa học",
+    "module": "Học phần",
+    "no_match": "Không có vấn đề nào phù hợp với các bộ lọc này.",
+    "truncated": "Hiển thị các vấn đề {{count}} với hầu hết các học viên bị ảnh hưởng. có nhiều hơn nữa — nâng cấp lại những điều này và mở lại trang để xem phần còn lại."
+  },
+  "regrade": {
+    "title": "Tái cấp các bài đăng của một vấn đề",
+    "description": "Khi một trường hợp thử nghiệm được sửa chữa, hai điều xảy ra im lặng.Mỗi học viên đã giải quyết vấn đề đó ngừng nhìn thấy nó như đã giải quyết.Và bất kỳ học viên trường hợp thử nghiệm cũ được đánh dấu là sai vẫn được đánh dấu là sai, ngay cả khi mã của họ là đúng.\n\nĐiều này tái diễn việc nộp đơn gần đây nhất của mỗi học viên bị ảnh hưởng chống lại các trường hợp thử nghiệm được sửa chữa. dấu hiệu được giải quyết trở lại. học viên đã qua được ghi nhận như đã qua và kiếm được điểm cho nó, bao gồm bất kỳ bài giảng hoặc khóa học họ hoàn thành bằng nó.\n\nViệc nộp đơn ban đầu của họ được giữ chính xác như đã, và không thay đổi trong hồ sơ của họ.Không có học viên mất một điểm giải quyết hoặc một điểm họ đã kiếm được, không có điểm được trả hai lần, và không có gì xuất hiện như một nỗ lực mới của họ.",
+    "problem_label": "Đề bài",
+    "problem_placeholder": "Chọn một vấn đề từ danh sách trên",
+    "submit": "Kế hoạch tái cấp",
+    "planning": "Số…"
+  },
+  "confirm": {
+    "title": "Đánh giá {{problem}}?",
+    "body_other": "Các bài đăng gần đây nhất của {{count}} học viên sẽ được thực hiện lại tại Đánh giá {{revision}}.Điều này thường mất vài phút và không thể dừng lại một khi bắt đầu.",
+    "type_title": "Nhập tiêu đề của vấn đề để xác nhận.",
+    "placeholder": "Vấn đề tiêu đề",
+    "cancel": "Hủy",
+    "submit": "Tái cấp",
+    "starting": "Bắt đầu…"
+  },
+  "empty_plan": {
+    "title": "Không có gì để nâng cấp",
+    "body": "Mỗi đề xuất cho vấn đề này đã được xếp hạng tại sửa đổi {{revision}}."
+  },
+  "runs": {
+    "title": "Lần gần đây",
+    "empty": "Hiện chưa có sự duy trì nào được thực hiện.",
+    "when": "bắt đầu",
+    "who": "Nhà điều hành",
+    "what": "Đề bài",
+    "academy": "Học viện",
+    "progress": "tiến bộ",
+    "state": "Nhà nước",
+    "deleted_target": "(Vấn đề đã bị xóa)",
+    "search": "Tìm kiếm chạy…"
+  },
+  "status": {
+    "PLANNING": "chờ xác nhận",
+    "RUNNING": "chạy",
+    "COMPLETED": "Kết thúc",
+    "FAILED": "Thất bại"
+  },
+  "progress": {
+    "planning": "Tính toán những gì điều này sẽ ảnh hưởng",
+    "running": "{{settled}} trong số {{total}} tái cấp",
+    "completed_other": "{{count}} hồ sơ sửa chữa",
+    "completed_with_failures": "{{completed}} sửa chữa, {{failed}} không thể được xếp hạng",
+    "failed": "dừng lại trước khi kết thúc",
+    "nothing": "Không có gì cần phải nâng cấp lại"
+  },
+  "forbidden": {
+    "title": "Bạn không thể thực hiện bảo trì ở đây",
+    "body": "Chỉ có một người quản lý hoặc lãnh đạo nhóm mới có thể nâng cấp lại các vấn đề của học viện này."
+  }
+}

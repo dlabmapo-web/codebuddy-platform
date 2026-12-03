@@ -1,11 +1,12 @@
 'use client';
 
-import { locales, localeCodes, type Locale } from '@cove/i18n/settings';
+import { localeCodes, localeNames } from '@cove/i18n/settings';
 import { useState } from 'react';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from './overlays';
 import { LocaleFlag } from './locale-flag';
 import { useLayoutTranslation, useLocale } from '@/i18n';
 import { setBrowserLocale } from '@/i18n/client/set-locale';
+import { isStudioLocale, studioLocales } from '@/i18n/studio-locales';
 import { cn } from '@/lib/utils';
 
 const trigger = 'inline-flex h-9 items-center justify-center gap-1.5 rounded-lg px-2 text-sub outline-none transition-colors hover:bg-accent hover:text-ink focus-visible:ring-2 focus-visible:ring-brand/40 data-[state=open]:bg-accent data-[state=open]:text-ink';
@@ -23,10 +24,8 @@ const menu = 'min-w-[8.5rem] p-1.5';
  * said — where the flag says *which* language, so keeping both would spend the
  * width on the less useful half.
  *
- * The code sits in a fixed-width box and both spellings are three letters, so
- * switching language never nudges the controls beside it. On a bilingual
- * product every reader presses this at least once, and a button that reflows
- * its neighbours when used is a defect.
+ * The code sits in a fixed-width box and every spelling is three letters, so
+ * switching language never nudges the controls beside it.
  */
 export function LanguageControl({ className }: { className?: string }) {
   const { t } = useLayoutTranslation('common');
@@ -50,15 +49,15 @@ export function LanguageControl({ className }: { className?: string }) {
       <DropdownMenuContent align="end" className={menu} portalContainer={container}>
         <DropdownMenuRadioGroup
           onValueChange={(value) => {
-            if (value !== current) setBrowserLocale(value as Locale);
+            if (value !== current && isStudioLocale(value)) setBrowserLocale(value);
           }}
           value={current}
         >
-          {locales.map((locale) => (
+          {studioLocales.map((locale) => (
             // `RadioItem` carries no gap of its own, unlike `MenuItem`.
             <DropdownMenuRadioItem className="gap-2" key={locale} value={locale}>
               <LocaleFlag locale={locale} />
-              {t(`language.${locale}`)}
+              <span lang={locale}>{localeNames[locale]}</span>
             </DropdownMenuRadioItem>
           ))}
         </DropdownMenuRadioGroup>

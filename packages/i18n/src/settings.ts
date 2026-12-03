@@ -1,9 +1,13 @@
-export const locales = ["ko", "en"] as const;
+/** The public marketing site has a smaller catalog than Studio. */
+export const siteLocales = ["ko", "en"] as const;
+export type SiteLocale = (typeof siteLocales)[number];
+
+export const locales = [...siteLocales, "vi"] as const;
 
 export type Locale = (typeof locales)[number];
 
 /** What a brand-new visitor gets when Accept-Language matches nothing. */
-export const defaultLocale: Locale = "ko";
+export const defaultLocale: SiteLocale = "ko";
 
 /**
  * What i18next falls back to for a key missing in the active locale.
@@ -11,7 +15,7 @@ export const defaultLocale: Locale = "ko";
  * language, so it is complete by construction. A Korean reader seeing one
  * English label beats any reader seeing a raw dotted key.
  */
-export const fallbackLocale: Locale = "en";
+export const fallbackLocale: SiteLocale = "en";
 
 export const defaultNS = "common";
 
@@ -25,6 +29,7 @@ export const displayTimeZone = "Asia/Seoul";
 export const localeNames: Record<Locale, string> = {
   ko: "한국어",
   en: "English",
+  vi: "Tiếng Việt",
 };
 
 /**
@@ -33,17 +38,22 @@ export const localeNames: Record<Locale, string> = {
  * Not translated — these are the same three letters in either language, the
  * forms a Korean reader already meets on documents and signage. Three letters
  * rather than the two-letter locale key because `EN`/`KO` read as arbitrary at
- * a glance, and because both spellings here are the same width: the trigger
+ * a glance, and because all spellings here are the same width: the trigger
  * sits between other controls, and one that reflowed its neighbours every time
  * somebody used it would be a defect.
  */
 export const localeCodes: Record<Locale, string> = {
   ko: "KOR",
   en: "ENG",
+  vi: "VIE",
 };
 
 export function isLocale(value: string | undefined | null): value is Locale {
   return typeof value === "string" && (locales as readonly string[]).includes(value);
+}
+
+export function isSiteLocale(value: string | undefined | null): value is SiteLocale {
+  return value === "en" || value === "ko";
 }
 
 /**

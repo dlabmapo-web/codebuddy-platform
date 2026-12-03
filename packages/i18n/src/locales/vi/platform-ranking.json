@@ -1,0 +1,52 @@
+{
+  "title": "class xếp hạng",
+  "subtitle": "Mỗi lớp học vào năm Cove Studio, và những gì học viên của nó kiếm được.",
+  "summary": {
+    "label": "Những gì nền tảng kiếm được",
+    "heading": "Trên nền tảng",
+    "scope_other": "{{count}} Học viện",
+    "points": "Điểm kiếm được",
+    "classes": "Lớp học kiếm",
+    "quiet_classes_other": "{{count}} không có gì",
+    "students": "Học viên kiếm tiền",
+    "students_hint": "Những người đã đăng ký",
+    "points_off": "Các điểm bị tắt",
+    "points_off_hint": "Không có xếp hạng trong các lớp này"
+  },
+  "table": {
+    "title": "Lớp học",
+    "class": "Lớp học",
+    "academy": "Học viện",
+    "students": "Học viên",
+    "earning": "kiếm tiền",
+    "points": "Điểm thưởng",
+    "solved": "Giải quyết",
+    "state": "xếp hạng",
+    "no_teacher": "Không có giáo viên được bổ nhiệm",
+    "not_counted": "Không đếm",
+    "search": "Tìm kiếm một lớp học hoặc học viện",
+    "empty": "Không có lớp nào phù hợp với bộ lọc này.",
+    "loading": "Loading lớp",
+    "truncated": "Hiển thị 2.000 lớp học đầu tiên. Nhẹt bởi học viện để xếp hạng phần còn lại."
+  },
+  "state": {
+    "ranked": "xếp hạng",
+    "ranked_hint": "Điểm và xếp hạng lớp đều được chuyển đổi.",
+    "board_off": "Bảng off",
+    "board_off_hint": "Học viên kiếm được điểm, nhưng học viện này che giấu xếp hạng lớp từ họ.",
+    "points_off": "điểm off",
+    "points_off_hint": "Học viện này đã thay đổi điểm học viên, vì vậy không có gì để xếp hạng.",
+    "points_off_body": "Học viện này đã thay đổi điểm học viên. quản lý của nó có thể quay chúng trở lại trong cài đặt của học viện."
+  },
+  "board": {
+    "title": "class xếp hạng",
+    "description": "Cùng xếp hạng của lớp học này học viên và giáo viên của riêng mình thấy. mở một học viên để xem cách họ kiếm được nó.",
+    "unavailable": "Đánh giá không thể tải",
+    "unavailable_body": "Đánh giá không đáp ứng. chọn lớp một lần nữa, hoặc thử một khoảng thời gian khác.",
+    "close": "Đóng"
+  },
+  "unavailable": {
+    "title": "Tỷ lệ xếp hạng không sẵn dùng",
+    "body": "Đánh giá không trả lời. tải lại trang để thử lại."
+  }
+}

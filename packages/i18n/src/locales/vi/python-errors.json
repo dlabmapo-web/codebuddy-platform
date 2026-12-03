@@ -1,0 +1,114 @@
+{
+  "family": {
+    "shape": "Hình dạng của mã",
+    "missing": "Không tìm thấy",
+    "value": "Giá trị không phù hợp",
+    "limit": "Ran ra ngoài",
+    "unknown": "bất ngờ"
+  },
+  "explanation": {
+    "SyntaxError": "Python không thể đọc dòng này như Python. Tìm kiếm một cái bìa hoặc lời đề nghị thiếu, hoặc một cột ở cuối dòng.",
+    "IndentationError": "Các khoảng trống ở đầu của các dòng này không được sắp xếp. Give mỗi dòng trong cùng một khối cùng một số lượng không gian.",
+    "TabError": "Mã này pha trộn các tab và không gian cho indentation. chọn một trong số họ và sử dụng nó trên mỗi dòng.",
+    "NameError": "Python không nhận ra cái tên này. kiểm tra lưỡi, và đảm bảo nó đã được cung cấp một giá trị trước khi nó được sử dụng.",
+    "TypeError": "Những giá trị này là các loại khác nhau, và Python không thể kết hợp chúng theo cách này. kiểm tra xem một số và một mảnh văn bản đang được trộn lẫn.",
+    "ValueError": "Kiểm tra những gì đã đi vào — int() làm tăng điều này khi văn bản không phải là một số.",
+    "IndexError": "Vị trí này vượt qua cuối danh sách hoặc văn bản. vị trí đầu tiên là 0, vì vậy vị trí cuối cùng là một ít hơn chiều dài.",
+    "KeyError": "Từ điển không có chìa khóa theo tên đó. kiểm tra cách chìa khóa được chơi và chìa khóa nào đã được lưu trữ.",
+    "ZeroDivisionError": "Một cái gì đó được chia bằng zero. kiểm tra giá trị bạn đang chia bằng, đặc biệt là khi nó được tính toán.",
+    "AttributeError": "Giá trị này không có cái gì được yêu cầu sau khi điểm. kiểm tra những gì ngồi trước điểm và làm thế nào tên sau khi nó được ghi lại.",
+    "ModuleNotFoundError": "Python không thể tìm thấy mô-đun đang được nhập khẩu. kiểm tra dấu hiệu của tên sau khi nhập khẩu.",
+    "ImportError": "Các module đã được tìm thấy, nhưng không phải tên được nhập từ nó. kiểm tra tên sau đó từ … nhập.",
+    "EOFError": "Chương trình yêu cầu nhập và không có gì còn lại. Nhập một giá trị trong terminal, hoặc thêm một dòng khác vào nhập thử nghiệm.",
+    "RecursionError": "Một chức năng vẫn gọi điện và không bao giờ dừng lại.Hãy thêm một điều kiện mà trở lại mà không gọi lại.",
+    "unknown": "Một cái gì đó đã sai trong khi mã đang chạy. đi qua các giá trị và lệnh trên dòng các điểm lỗi."
+  },
+  "source_caption": "Trong code của bạn",
+  "line_label": "Dòng {{line}}",
+  "coach": {
+    "my_code": "Mã của tôi",
+    "why_heading": "Tại sao điều này xảy ra?",
+    "example_heading": "Bạn có thể viết như thế này",
+    "location": "{{line}}:{{column}}",
+    "location_line_only": "Dòng {{line}}",
+    "goto": "Đi đến địa điểm này trong biên tập",
+    "where_with_column": "Đường {{line}}, xung quanh nhân vật {{column}} - {{detail}}",
+    "where_line_only": "Đường {{line}} - {{detail}}",
+    "where_no_line": "{{detail}}",
+    "terminal_pointer": "Xem phần giải thích bên dưới để biết bước tiếp theo."
+  },
+  "lesson": {
+    "missing-colon": {
+      "title": "Đường này cần một cột (:) ở cuối",
+      "what": "Python không thể tìm thấy nơi mà khối bị bắt cóc có ý định bắt đầu.",
+      "why": "Các tuyên bố mang mã mã nén dưới chúng - nếu, cho, trong khi, def - lấy một cột sau khi tình trạng hoặc tên.",
+      "where": "Kiểm tra cho một cột (:) ở cuối dòng.",
+      "example": "if temperature > 30:\n    print(\"It's hot\")",
+      "next": "Thêm một cột vào cuối dòng được nhấn mạnh và chạy nó một lần nữa."
+    },
+    "expected-indented-block": {
+      "title": "Mã bên trong khối này cần phải",
+      "what": "Python đạt đến một khối mà không có tuyên bố trong đó.",
+      "why": "Bất cứ điều gì thuộc về một nếu, một vòng tròn, hoặc một chức năng được viết bốn không gian xa hơn so với dòng mở nó.",
+      "where": "Kiểm tra xem đường có cần không gian ở phía trước không.",
+      "example": "if is_ready:\n    print(\"Starting\")",
+      "next": "Di chuyển dòng được nhấn mạnh bốn không gian hơn so với dòng trên nó, và chạy nó một lần nữa."
+    },
+    "unexpected-indent": {
+      "title": "Đường này được thăng tiến xa hơn nên là",
+      "what": "Python đã tìm thấy một cuộc tấn công nơi không có khối mới đã được mở ra.",
+      "why": "Một tuyên bố không nằm bên trong một khối phải bắt đầu trong cùng một cột như các tuyên bố xung quanh nó.",
+      "where": "Kiểm tra xem đường này có bắt đầu xa hơn hàng xóm của nó hay không.",
+      "example": "name = \"Mina\"\nprint(name)",
+      "next": "Nhập hàng được nhấn mạnh lên với mã xung quanh nó và chạy nó một lần nữa."
+    },
+    "tabs-and-spaces": {
+      "title": "Tabs và không gian được trộn lẫn trong indentation",
+      "what": "Hai loại indentation mà trông giống nhau trên màn hình đang được sử dụng cùng nhau.",
+      "why": "Python có thể đếm một tab và một chạy các không gian như chiều rộng khác nhau, vì vậy một tệp phải chọn một và ở lại với nó.",
+      "where": "xóa bản ghi trên dòng này và nhập lại với không gian.",
+      "example": "for item in items:\n    print(item)",
+      "next": "Tắt lỗ hổng trên đường được nhấn mạnh, xóa nó như bốn không gian, và chạy nó một lần nữa."
+    },
+    "unclosed-delimiter": {
+      "title": "Một cánh cửa mở không có đối tác đóng cửa",
+      "what": "Một parenthesis, một cánh tay, hoặc cánh tay đã được mở và không bao giờ đóng.",
+      "why": "Mỗi ( { cần sự phù hợp của nó ) }, và Python tiếp tục đọc cho đến khi nó tìm thấy một.",
+      "where": "Tính các mảnh vỡ ở đây và trên dòng trên - mở một có thể sớm hơn lỗi.",
+      "example": "print(total + tax)\ncolors = [\"red\", \"blue\"]",
+      "next": "So sánh các mảnh mở và đóng trên đường được nêu rõ và trên đường."
+    },
+    "unterminated-string": {
+      "title": "Bài viết này đang thiếu lời đề nghị đóng cửa",
+      "what": "Python không thể tìm thấy nơi đoạn văn này có ý định kết thúc.",
+      "why": "Văn bản mở với một hoặc hai đề xuất phải kết thúc với cùng loại đề xuất.",
+      "where": "Kiểm tra xem các bài báo trên dòng này có sẵn trong cặp.",
+      "example": "message = \"Hello\"\nprint(message)",
+      "next": "Đóng bản ghi trên dòng được nêu rõ và chạy lại."
+    },
+    "assignment-in-condition": {
+      "title": "Lưu trữ một giá trị và so sánh giá trị là khác nhau",
+      "what": "Python đã tìm thấy dấu nhiệm tại một nơi không thể lấy được một.",
+      "why": "Một đơn = lưu trữ một giá trị; == là những gì hỏi liệu hai giá trị có giống nhau hay không.",
+      "where": "Kiểm tra xem một điều kiện ở đây sử dụng = nơi nó có nghĩa là ==.",
+      "example": "score = 90\nif score == 90:\n    print(\"Equal\")",
+      "next": "Quyết định xem dòng này có lưu trữ giá trị hay hỏi một câu hỏi, sau đó sử dụng dấu phù hợp."
+    },
+    "missing-separator": {
+      "title": "Giá trị ở đây cần một cái gì đó giữa chúng",
+      "what": "Hai giá trị được viết bên cạnh nhau với không có gì để tách chúng.",
+      "why": "Các biện pháp cho một chức năng và các mục trong danh sách được chia thành commas.",
+      "where": "Kiểm tra xem có một comma thiếu giữa hai giá trị hay không.",
+      "example": "print(\"name\", \"age\")\nnums = [1, 2, 3]",
+      "next": "Thêm comma bị mất vào dòng được nhấn mạnh và chạy lại."
+    },
+    "generic-syntax": {
+      "title": "Python không thể đọc dòng này",
+      "what": "Một biểu tượng, lời đề nghị, câu đố, hoặc từ khóa có thể bị thiếu hoặc ở vị trí sai.",
+      "why": "Python chỉ chạy mã theo hình dạng cụm từ chính xác, một dòng cùng một lúc.",
+      "where": "Đọc dòng nêu và dòng trên cùng nhau.",
+      "example": "if is_sunny:\n    print(\"Let's walk\")",
+      "next": "Kiểm tra các cột, brackets, quotes, và indentation thay thế, sau đó chạy nó một lần nữa."
+    }
+  }
+}

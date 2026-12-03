@@ -1,0 +1,332 @@
+{
+ "class_context":{
+  "title":"Chọn lớp học",
+  "description":"Nhiều lớp của bạn dùng khóa học này. Hãy chọn lớp để ghi nhận buổi học và điểm.",
+  "choose":"Tiếp tục trong {{name}}",
+  "label":"Lớp đang học"
+ },
+ "catalog":{
+  "title":"Khóa học của tôi",
+  "description":"Các khóa học đã xuất bản của học viện. Mở khóa học để xem các bài tập.",
+  "empty_title":"Không có khóa học được công bố",
+  "empty_body":"Học viện của bạn đã không xuất bản một khóa học. Một khi một nhóm lãnh đạo xuất bản một, nó xuất hiện ở đây.",
+  "forbidden_title":"Các khóa học không sẵn dùng cho bạn",
+  "forbidden_body":"Học tập cần một thành viên học viện tích cực.Hãy hỏi một người quản lý học viện để kiểm tra tài khoản của bạn.",
+  "progress_started_other":"{{count}} vấn đề bắt đầu",
+  "progress_none":"chưa bắt đầu",
+  "open":"Mở khóa học",
+  "theory_other":"{{count}} học thuyết",
+  "problems_other":"{{count}} bài tập",
+  "structure_other":"{{modules}} học phần · {{lectures}} bài học",
+  "start":"Bắt đầu",
+  "resume":"Tóm lại",
+  "complete":"hoàn chỉnh",
+  "solved_of":"Đã giải {{solved}} / {{total}}",
+  "not_ready":"chưa sẵn sàng"
+ },
+ "classes":{
+  "title":"Lớp học của tôi",
+  "description":"Xem các lớp và khóa học bạn có thể tham gia.",
+  "empty_title":"Bạn chưa tham gia lớp nào",
+  "empty_body":"Các khóa học tiếp cận bạn thông qua một lớp. Một khi một người quản lý đăng ký bạn vào một, nó xuất hiện ở đây.",
+  "unavailable_title":"Các lớp học của bạn không thể được tải",
+  "unavailable_body":"Tải lại trang, hoặc thử lại một lần nữa.",
+  "taught_by":"Giáo viên",
+  "teacher_unassigned":"Chưa phân công giáo viên",
+  "course_count_zero":"Chưa có khóa học",
+  "course_count_other":"{{count}} khóa học",
+  "open":"Mở lớp học",
+  "back":"Trở lại lớp của tôi",
+  "courses_title":"Khóa học có thể truy cập",
+  "courses_empty_title":"Không có khóa học trong lớp này",
+  "courses_empty_body":"Không có gì đã được đưa ra thông qua lớp này. nó xuất hiện ở đây khi nó là.",
+  "student_count_other":"{{count}} học viên"
+ },
+ "continue":{
+  "title":"Tiếp tục làm bài",
+  "subtitle_other":"{{count}} bản nháp đã lưu",
+  "lines_other":"Đã lưu {{count}} dòng",
+  "empty_lines":"Bản nháp trống",
+  "discard":"Bỏ bản nháp",
+  "discarding":"Đang bỏ bản nháp…",
+  "show_all_other":"Xem thêm {{count}}",
+  "show_fewer":"Thu gọn",
+  "saved_now":"Vừa lưu"
+ },
+ "outline":{
+  "back":"Tất cả khóa học",
+  "search_placeholder":"Tìm bài tập",
+  "search_clear":"Xóa từ khóa",
+  "no_results":"Không tìm thấy bài tập phù hợp.",
+  "empty_title":"Khóa học chưa có nội dung để mở",
+  "empty_body":"Khóa học đã mở nhưng bài học và bài tập vẫn đang ẩn. Hãy hỏi giáo viên khi nào có thể xem.",
+  "module_label":"Học phần {{position}}",
+  "lecture_label":"Bài học {{position}}",
+  "lecture_empty":"Bài học này chưa có bài tập.",
+  "toggle_lecture":"Mở rộng hoặc thu gọn {{title}}",
+  "problem_count_other":"{{count}} bài tập",
+  "progress":"Đã giải {{solved}} / {{total}}",
+  "expand":"Mở rộng học phần",
+  "collapse":"Thu gọn học phần",
+  "version":"Phiên bản {{number}}",
+  "score":"{{score}} / 100",
+  "lecture_progress_label":"Tiến độ bài học {{title}}"
+ },
+ "status":{
+  "NOT_STARTED":"Chưa bắt đầu",
+  "IN_PROGRESS":"Đang làm",
+  "SOLVED":"Đã giải"
+ },
+ "workspace":{
+  "problem":"Đề bài",
+  "format":"Định dạng",
+  "input":"Đầu vào",
+  "output":"Đầu ra",
+  "examples":"Ví dụ",
+  "constraints":"Ràng buộc",
+  "hints":"Gợi ý",
+  "need_help":"Cần trợ giúp?",
+  "hint_n":"Gợi ý {{number}}",
+  "hide_hints":"Ẩn gợi ý",
+  "show_hints":"Hiện gợi ý",
+  "revealed_hint_count_other":"Đã xem {{count}} gợi ý",
+  "hint_revealed":"Gợi ý {{number}}: {{content}}",
+  "example_n":"Ví dụ {{number}}",
+  "stdin":"Đầu vào",
+  "stdout":"Đầu ra mong đợi",
+  "reveal_hint_other":"Xem gợi ý (còn {{count}})",
+  "hidden_count_other":"Khi nộp bài, hệ thống cũng chạy {{count}} ca kiểm thử ẩn.",
+  "back":"Quay lại khóa học",
+  "previous":"Trước",
+  "next":"Tiếp theo",
+  "terminal":"Bảng điều khiển",
+  "result":"Kết quả",
+  "terminal_hint":"Chạy mã để xem đầu ra tại đây.",
+  "stdin_prompt":"Đầu vào của chương trình",
+  "interactive_unsupported":"trình duyệt này không thể nhập vào input() trong khi một chương trình chạy. thử nghiệm chạy và bài đăng vẫn hoạt động. để nhập vào bản thân, hãy mở địa chỉ https trong Chrome, Edge, Safari hoặc Firefox hiện tại.",
+  "editor_loading":"Đang tải trình soạn mã…",
+  "editor_load_failed":"Không thể tải trình soạn mã. Hãy kiểm tra kết nối và tải lại.",
+  "editor_reload":"Tải lại",
+  "paste_too_large":"Lớn quá để dán ở đây. Sử dụng thử nghiệm chạy cho input lớn.",
+  "browser_outdated":"trình duyệt này đã hết hạn, vì vậy các trang có thể không hiển thị đúng cách. vui lòng cập nhật lên Chrome 111, Edge 111, Safari 16.4, Firefox 128, hoặc mới hơn.",
+  "browser_outdated_dismiss":"Đóng",
+  "run":"Chạy mã",
+  "stop":"Dừng",
+  "preparing":"Chuẩn bị…",
+  "sample_n":"Ca kiểm thử {{number}}",
+  "run_sample_n":"Chạy ca kiểm thử {{number}}",
+  "sample_match":"Kết quả ca kiểm thử {{number}} khớp với đầu ra mong đợi.",
+  "sample_mismatch":"Kết quả ca kiểm thử {{number}} không khớp với đầu ra mong đợi.",
+  "sample_skipped":"Đã bỏ qua so sánh vì chương trình chưa chạy xong.",
+  "expected":"Đầu ra mong đợi:",
+  "tab_problem":"Đề bài",
+  "tab_code":"Mã nguồn",
+  "tab_terminal":"Bảng điều khiển",
+  "tab_result":"Kết quả",
+  "tab_coach":"Giải thích lỗi",
+  "language_python":"Python 3",
+  "language_c":"C (GCC 12)",
+  "language_cpp":"C++17 (GCC 12)",
+  "font_smaller":"Giảm kích thước font editor",
+  "font_larger":"Tăng kích thước font editor",
+  "copy_input":"Sao chép",
+  "copied":"sao chép",
+  "reset":"Đặt lại",
+  "reset_confirm":"Thay mã của bạn bằng mã ban đầu? Mã hiện tại không được lưu ở nơi khác.",
+  "save_state":{
+   "local":"Đã lưu trên thiết bị",
+   "saving":"Đang lưu…",
+   "saved":"Đã lưu",
+   "error":"Chưa đồng bộ",
+   "conflict":"Đã thay đổi ở nơi khác"
+  },
+  "resize_terminal":"Đặt Terminal",
+  "submit":"Nộp bài",
+  "elapsed_time":"Thời gian làm bài",
+  "reviewing":"Đã nộp {{submitted}}",
+  "submission_unavailable":"Bài đăng này không thể tải lên. đây là phiên bản hiện tại của vấn đề.",
+  "hints_description":"Mở chúng một lúc một – thử những thứ trước.",
+  "hints_none_yet":"Hiện chưa có dấu hiệu mở ra.",
+  "run_tests":"Chạy thử",
+  "actual":"Đầu ra thực tế",
+  "sample_rule":{
+   "STDOUT_MATCH":"Bài viết này phải chứa văn bản này",
+   "STDOUT_NOMATCH":"Bài viết không nên chứa văn bản này",
+   "STDOUT_REGEX":"Kết quả phải phù hợp với mô hình này",
+   "STDOUT_REGEX_NOMATCH":"Kết quả không nên phù hợp với mô hình này"
+  }
+ },
+ "submit":{
+  "empty":"Nộp bài để xem kết quả chấm tại đây.",
+  "running":"Đang chấm…",
+  "judge_error":"Không thể chấm bài nộp",
+  "judge_error_detail":"Lần nộp này không được tính.",
+  "passed":"Đạt",
+  "failed":"Chưa đạt",
+  "score":"{{score}} / 100",
+  "metric_score":"Điểm",
+  "metric_passed":"Ca đạt",
+  "metric_points":"Điểm thưởng",
+  "metric_runtime":"Thời gian chạy",
+  "test_results":"Kết quả kiểm thử",
+  "sample_case":"Ví dụ",
+  "compare_output":"So sánh định dạng mong đợi với đầu ra của chương trình.",
+  "case_n":"Ca kiểm thử {{number}}",
+  "case_summary":"Đạt {{passed}} / {{total}} ca",
+  "runtime":"{{ms}} ms",
+  "outcome_pending":"Đang chờ",
+  "stopped_early":"{{count}} trường hợp còn lại đã bị bỏ qua: chương trình của bạn chạy ra khỏi thời gian hoặc bộ nhớ, vì vậy họ sẽ dừng lại theo cách tương tự.",
+  "expected":"Mong đợi",
+  "actual":"Thực tế",
+  "hidden_note_other":"{{count}} ca kiểm thử ẩn chỉ hiển thị kết quả.",
+  "presentation":{
+   "grading":{
+    "eyebrow":"Đang chấm bài",
+    "headline":"Đang kiểm tra bài làm",
+    "guidance":"Kết quả kiểm thử sẽ hiện khi hệ thống chấm từng ca."
+   },
+   "accepted":{
+    "eyebrow":"Đạt",
+    "headline":"Đã vượt qua tất cả ca kiểm thử",
+    "guidance":"Chương trình cho kết quả đúng trong tất cả ca kiểm thử."
+   },
+   "wrong_output":{
+    "eyebrow":"Chưa đạt",
+    "headline":"Kiểm tra sản lượng của bạn",
+    "guidance":"So sánh nội dung xuất và định dạng, sau đó chạy mã của bạn một lần nữa."
+   },
+   "runtime_error":{
+    "eyebrow":"Chưa đạt",
+    "headline":"Xóa lỗi runtime",
+    "guidance":"Chương trình của bạn dừng lại trong khi chạy. kiểm tra hoạt động thất bại và xử lý nhập."
+   },
+   "time_limit":{
+    "eyebrow":"Thời hạn vượt quá",
+    "headline":"Làm cho nó kết thúc sớm hơn",
+    "guidance":"Kiểm tra cho các vết nứt không kết thúc và giảm công việc lặp lại trong thuật toán của bạn."
+   },
+   "memory_limit":{
+    "eyebrow":"Giới hạn bộ nhớ vượt quá",
+    "headline":"Giảm sử dụng bộ nhớ",
+    "guidance":"Giữ chỉ dữ liệu mà giải pháp của bạn cần và tránh phân bổ không cần thiết."
+   },
+   "not_accepted":{
+    "eyebrow":"Chưa đạt",
+    "headline":"Đánh giá giải pháp của bạn",
+    "guidance":"Kiểm tra kết quả kiểm tra dưới đây, cập nhật mã của bạn, và thử lại."
+   },
+   "judge_error":{
+    "eyebrow":"Tỷ lệ không sẵn dùng",
+    "headline":"Thẩm phán không thể đánh giá điều này",
+    "guidance":"Đây là một vấn đề hệ thống và không được tính là một nỗ lực. xin vui lòng gửi lại."
+   },
+   "transport_error":{
+    "eyebrow":"Vấn đề kết nối",
+    "headline":"Kết quả không thể được tải",
+    "guidance":"Kiểm tra kết nối của bạn và gửi lại khi dịch vụ có sẵn."
+   }
+  },
+  "outcome_detail":{
+   "PENDING":"chờ đợi thẩm phán.",
+   "PASSED":"Kết quả của bạn phù hợp.",
+   "PASSED_WITH_WARNING":"Kết quả của bạn phù hợp, nhưng chương trình chậm hơn giới hạn tiền thưởng thời gian của trường hợp này, vì vậy nó kiếm được điểm giảm.",
+   "WRONG_OUTPUT":"Kết quả của bạn không phù hợp với kết quả mong đợi.",
+   "RUNTIME_ERROR":"Chương trình của bạn đã dừng lại với một lỗi.",
+   "TIME_LIMIT":"Chương trình của bạn không kết thúc kịp thời.",
+   "MEMORY_LIMIT":"Chương trình của bạn sử dụng quá nhiều bộ nhớ.",
+   "SKIPPED":"Không chạy - chương trình của bạn chạy ra khỏi thời gian hoặc bộ nhớ trước khi trường hợp này."
+  },
+  "outcome":{
+   "PASSED":"Đạt",
+   "PASSED_WITH_WARNING":"Đã qua với cảnh báo",
+   "WRONG_OUTPUT":"Kết quả sai",
+   "RUNTIME_ERROR":"Lỗi khi chạy",
+   "TIME_LIMIT":"Thời hạn vượt quá",
+   "MEMORY_LIMIT":"Giới hạn bộ nhớ vượt quá",
+   "SKIPPED":"Skiped"
+  }
+ },
+ "navigator":{
+  "title":"Khóa học",
+  "toggle":"Hiển thị hoặc ẩn danh sách khóa học",
+  "close":"Kết thúc khóa học outline",
+  "loading":"Tải về khóa học outline…",
+  "error":"Mục tiêu của khóa học không thể được tải.",
+  "retry":"Thử lại",
+  "live":"sống",
+  "transition_failed":"Vấn đề đó không thể mở được. mã của bạn không bị chạm.",
+  "transition_retry":"Thử lại",
+  "unavailable":"Hoạt động này không còn có sẵn trong dòng khóa học. trở lại khóa học hoặc thử lại."
+ },
+ "records":{
+  "title":"Câu trả lời hồ sơ",
+  "description":"Mỗi giải pháp mà bạn đã trình bày trong học viện này, mới nhất đầu tiên.",
+  "summary":{
+   "total":"Tổng trình bày",
+   "solved":"Vấn đề giải quyết",
+   "rate":"Tỷ lệ chấp nhận",
+   "total_caption":"Chỉ có những nỗ lực",
+   "solved_caption":"Mỗi vấn đề được tính một lần",
+   "rate_label":"Tỷ lệ chấp nhận {{percent}}"
+  },
+  "column":{
+   "problem":"Đề bài",
+   "result":"Kết quả",
+   "score":"Điểm",
+   "tests":"Thử nghiệm",
+   "solve_time":"Giải quyết thời gian",
+   "submitted":"Đã nộp"
+  },
+  "tests_value":"{{passed}} / {{total}}",
+  "result":{
+   "ACCEPTED":"Đạt",
+   "NOT_ACCEPTED":"Chưa đạt",
+   "JUDGE_ERROR":"Lỗi Thẩm Phán",
+   "CANCELLED":"hủy",
+   "IN_PROGRESS":"Đang thực hiện",
+   "MANUAL_REVIEW":"Đang chờ giáo viên cấp",
+   "MANUALLY_GRADED":"Giáo viên được cấp"
+  },
+  "facet":{
+   "class":"Lớp học",
+   "course":"Khóa học",
+   "module":"Học phần",
+   "lecture":"Bài học"
+  },
+  "search_placeholder":"Vấn đề tìm kiếm",
+  "review":"Đánh giá",
+  "unavailable_problem":"Vấn đề không còn có sẵn",
+  "solve_time_missing":"Không ghi lại",
+  "solve_time_label":"Giải quyết thời gian {{duration}}",
+  "duration":{
+   "hours":"{{hours}} h {{minutes}} m",
+   "minutes":"{{minutes}} m {{seconds}} s",
+   "seconds":"{{seconds}} s"
+  },
+  "empty_title":"chưa có bản trình bày",
+  "empty_body":"Các giải pháp bạn gửi xuất hiện ở đây, với kết quả và thời gian bạn dành cho mỗi.",
+  "empty_action":"Đi đến lớp học của tôi",
+  "no_results":"Không có hồ sơ tương ứng với các bộ lọc này.",
+  "unavailable_title":"Câu trả lời của bạn không thể được tải lên",
+  "unavailable_body":"Tải lại trang, hoặc thử lại một lần nữa.",
+  "refresh_failed":"Những hồ sơ này không thể được làm mới. bạn vẫn đang xem những hồ sơ cuối cùng đã tải."
+ },
+ "pdf":{
+  "resources":"Tài nguyên",
+  "open":"Mở",
+  "download":"Tải xuống",
+  "unavailable":"PDF không có sẵn."
+ },
+ "materials":{
+  "coding":"Thực hành lập trình",
+  "pdf_coding":"PDF và thực hành lập trình",
+  "pdf":"Tài liệu PDF",
+  "video":"Video bài học",
+  "quiz":"Trắc nghiệm",
+  "written":"Tự luận",
+  "turtle":"Turtle / bài tập đồ họa",
+  "material":"Tài liệu học tập",
+  "new_tab":"Mở trong một tab mới",
+  "explanation":"Giải thích"
+ }
+}

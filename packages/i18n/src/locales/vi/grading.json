@@ -1,0 +1,86 @@
+{
+  "exercise": {
+    "grading": {
+      "ignore_input_prompts": "Ignore input prompts trong thời gian xếp hạng",
+      "ignore_input_prompts_help": "Trừ các tin nhắn được chuyển đến Python input() từ tự động xếp hạng. Prompts vẫn có thể nhìn thấy khi học viên chạy mã của họ. Output khác sử dụng quy tắc trả lời được chọn.",
+      "ignore_input_prompts_reminder": "Chỉ sử dụng các giá trị trong đầu vào thử nghiệm và bỏ qua các dấu hiệu từ các câu trả lời dự kiến.",
+      "title": "Tỷ lệ",
+      "help": "Tỷ lệ tiêu chuẩn cho mỗi trường hợp kiểm tra cân bằng và so sánh chính xác kết quả. Tỷ lệ cân bằng cho phép bạn thiết lập điểm, quy tắc so sánh, và giới hạn thời gian cho mỗi trường hợp kiểm tra.",
+      "mode_label": "Phương pháp Grading",
+      "mode_legacy": "Tiêu chuẩn",
+      "mode_legacy_help": "Tất cả các trường hợp thử nghiệm đều có trọng lượng tương tự, và kết quả phải phù hợp chính xác.",
+      "mode_weighted": "Trọng lượng",
+      "mode_weighted_help": "Thiết lập điểm, một quy tắc so sánh, và giới hạn thời gian cho mỗi trường hợp thử nghiệm.",
+      "switch_to_legacy_confirm": "Chuyển sang xếp hạng tiêu chuẩn và làm rõ điểm, quy tắc so sánh và giới hạn thời gian từ tất cả các trường hợp thử nghiệm?",
+      "total_points": "Tổng điểm trường hợp thử nghiệm: {{total}}.",
+      "material_points": "Vấn đề score",
+      "material_points_help": "Một giải pháp hoàn chỉnh nào đáng giá?",
+      "score_policy": "Điểm từ điểm",
+      "policy_proportional": "Tương đương với điểm thu được",
+      "policy_absolute": "Điểm đạt được, chạm vào điểm vấn đề",
+      "total_time": "Thời gian thực hiện đầy đủ (thời gian)",
+      "comparator": "So sánh sản lượng",
+      "comparator_STDOUT": "Kết quả trận đấu",
+      "comparator_STDOUT_MATCH": "Kết quả chứa văn bản",
+      "comparator_STDOUT_NOMATCH": "Bài viết không chứa văn bản",
+      "comparator_STDOUT_REGEX": "Kết quả phù hợp với mô hình",
+      "comparator_STDOUT_REGEX_NOMATCH": "Kết quả không phù hợp với mô hình",
+      "expected_text": "Bài viết mong đợi",
+      "expected_pattern": "mô hình mong đợi",
+      "points": "Điểm thưởng",
+      "case_label": "Lời bài hát (Optional)",
+      "time_limit": "Thời gian giới hạn (tạm thời)",
+      "time_limit_placeholder": "Số lượng: {{seconds}}",
+      "soft_limit": "Thời hạn hạn cho một hình phạt (trong giây)",
+      "soft_penalty": "Điểm giảm trên giới hạn",
+      "fix_before_saving": "Đặt cài đặt xếp hạng trước khi tiết kiệm:",
+      "regex_checked_on_submit": "Các mô hình được kiểm tra bởi các cấp bằng các biểu hiện thường xuyên của Python; một mô hình không hiệu quả được báo cáo là một lỗi cấp, không phải là một câu trả lời sai.",
+      "issue": {
+        "needs_weighted_grading": "Tỷ lệ tiêu chuẩn không thể sử dụng điểm, quy tắc so sánh hoặc giới hạn thời gian. chuyển đổi đến Tỷ lệ trọng lượng, hoặc xóa thiết lập.",
+        "needs_setting": "Trọng lượng xếp hạng cần một điểm vấn đề, một quy tắc đánh giá và một giới hạn thời gian.",
+        "no_points": "Ít nhất một trường hợp thử nghiệm phải có điểm.",
+        "soft_limit_not_below_hard": "Giới hạn phạt phải nằm dưới giới hạn thời gian của trường hợp thử nghiệm.",
+        "case_limit_exceeds_total": "Một giới hạn thời gian của trường hợp thử nghiệm không thể vượt quá giới hạn thời gian chạy toàn bộ.",
+        "empty_negative_rule": "Một quy tắc 'không chứa' hoặc 'không phù hợp' trên văn bản trống không bao giờ có thể qua.",
+        "answer": "Thử nghiệm trường hợp {{number}}"
+      }
+    },
+    "controls": {
+      "decrease": "Tỷ lệ giảm {{label}}",
+      "increase": "Độ bền {{label}}",
+      "unset": "Không đặt",
+      "range": "{{min}}–{{max}}",
+      "invalid": "Enter {{min}}–{{max}}, với nhiều nhất {{precision}} vị trí thập kỷ.",
+      "points": "Gps",
+      "seconds": "s",
+      "proportional": "điểm tương đối",
+      "absolute": "Các điểm chạm",
+      "rule_STDOUT": "So sánh kết quả hoàn chỉnh bằng cách sử dụng quy tắc kết quả chính xác.",
+      "rule_STDOUT_MATCH": "Pass khi xuất khẩu chứa văn bản cụ thể.",
+      "rule_STDOUT_NOMATCH": "Đi qua khi văn bản cụ thể không có từ xuất khẩu.",
+      "rule_STDOUT_REGEX": "Đi qua khi một biểu thức thường xuyên Python tìm thấy một trận đấu.",
+      "rule_STDOUT_REGEX_NOMATCH": "Đi qua khi một biểu thức thường xuyên Python không tìm thấy sự kết hợp.",
+      "fix_fields": "Xác định các lĩnh vực được nhấn mạnh trước khi tiết kiệm."
+    }
+  },
+  "language": {
+    "label": "Loại khóa học",
+    "locked": "Ngôn ngữ được cố định một khi khóa học có vấn đề.",
+    "options": {
+      "PYTHON": {
+        "title": "Python",
+        "description": "Python 3. chạy và kiểm tra trong trình duyệt; Gửi được xếp hạng trên máy chủ."
+      },
+      "C_CPP": {
+        "title": "C / C++",
+        "description": "GCC Mỗi vấn đề là C hoặc C++; chạy, kiểm tra và gửi bản sao trên máy chủ."
+      },
+      "WEB": {
+        "title": "WEB",
+        "description": "HTML, CSS và JavaScript. học viên mã trong biên tập của riêng họ, vì vậy việc mã hóa thực hành không được cung cấp."
+      }
+    },
+    "problem_label": "ngôn ngữ vấn đề",
+    "problem_hint": "Một khóa học C / C ++ có thể pha trộn cả hai. Thay đổi nó sau đó bắt đầu một sửa đổi cấp mới."
+  }
+}

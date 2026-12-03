@@ -8,13 +8,14 @@ import { useLocale } from '@/i18n';
 import { initTranslationsSync } from '@/i18n/init-translations';
 import en from '@cove/i18n/locales/en/submission-summary.json';
 import ko from '@cove/i18n/locales/ko/submission-summary.json';
+import vi from '@cove/i18n/locales/vi/submission-summary.json';
 
 export function SubmissionSummary({ latest, loading = false, failed = false, dark = false, onRefresh, refreshing = false }: {
   latest?: LatestSubmission | null; loading?: boolean; failed?: boolean; dark?: boolean;
   onRefresh?: () => void; refreshing?: boolean;
 }) {
   const locale = useLocale();
-  const instance = useMemo(() => initTranslationsSync(locale, ['submission-summary'], { en: { 'submission-summary': en }, ko: { 'submission-summary': ko } }), [locale]);
+  const instance = useMemo(() => initTranslationsSync(locale, ['submission-summary'], { en: { 'submission-summary': en }, ko: { 'submission-summary': ko }, vi: { 'submission-summary': vi } }), [locale]);
   const { t } = useTranslation('submission-summary', { i18n: instance });
   const number = new Intl.NumberFormat(locale, { maximumFractionDigits: 2 });
   const unavailable = loading ? t('loading') : failed ? t('unavailable') : '—';

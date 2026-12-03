@@ -1,0 +1,108 @@
+{
+  "title": "Hỗ trợ Access",
+  "subtitle": "Mỗi lần Cove đã làm việc bên trong một học viện, và tại sao.",
+  "back": "Trở lại hỗ trợ truy cập",
+  "role": {
+    "MANAGER": "Quản lý",
+    "TEACHER": "Giáo viên"
+  },
+  "state": {
+    "live": "sống",
+    "scheduled": "Kế hoạch",
+    "expired": "kết thúc",
+    "revoked": "Phản hồi"
+  },
+  "banner": {
+    "title": "Bạn đang ở bên trong {{academy}}",
+    "read_only": "Đọc đơn",
+    "writing": "Đang xem mục từ {{role}}",
+    "remaining_other": "{{count}} phút left",
+    "ending": "kết thúc bây giờ",
+    "manage": "quản lý",
+    "viewing": "Xem {{academy}} như một nhà điều hành nền tảng",
+    "viewing_hint": "Bạn có quyền truy cập đầy đủ của vai trò này ở đây. thay đổi được ghi lại đối với tài khoản của bạn.",
+    "viewing_as": "Đã đứng trong như {{role}}"
+  },
+  "list": {
+    "live_heading_other": "{{count}} phiên mở ngay bây giờ",
+    "live_none": "Không có phiên mở",
+    "live_none_body": "Không ai trong Cove đang ở trong một học viện của khách hàng ngay bây giờ.",
+    "history": "Lịch sử",
+    "empty": "Không bao giờ có phiên hỗ trợ được mở.",
+    "academy": "Học viện",
+    "operator": "Nhà điều hành",
+    "access": "Truy cập",
+    "opened": "mở",
+    "state": "Nhà nước",
+    "actions": "Thao tác",
+    "open": "Mở",
+    "read_only": "Đọc đơn",
+    "read_write": "Đọc và viết",
+    "monitoring": "bao gồm giám sát trực tiếp"
+  },
+  "open": {
+    "cta": "Enter Học viện",
+    "title": "Enter {{academy}}",
+    "subtitle": "Truy cập hỗ trợ là thời gian giới hạn, ghi lại, và có thể nhìn thấy cho học viện.",
+    "reason_label": "Tại sao bạn cần phải vào?",
+    "reason_hint": "Học viện có thể đọc điều này. viết cho họ, không phải cho chính mình.",
+    "role_label": "hành động như",
+    "role_manager_hint": "Tất cả mọi thứ một người quản lý có thể làm: người, lớp học, chương trình giảng dạy, thiết lập.",
+    "role_teacher_hint": "Những gì một giáo viên được bổ nhiệm nhìn thấy: lớp học của họ và công việc của học viên.",
+    "access_label": "Truy cập",
+    "read_only": "Đọc đơn",
+    "read_only_hint": "Bạn có thể nhìn vào mọi thứ mà vai trò có thể, và không thay đổi gì cả.",
+    "read_write": "Đọc và viết",
+    "read_write_hint": "Chỉ khi bạn cần sửa chữa một cái gì đó cho họ.",
+    "monitoring_label": "bao gồm giám sát trực tiếp",
+    "monitoring_hint": "Hãy để bạn xem biên tập viên của một học viên trong thời gian thực. bỏ đi trừ khi báo cáo là về việc giám sát trực tiếp bản thân.",
+    "duration_label": "Trong bao lâu",
+    "duration_hours_other": "{{count}} giờ",
+    "submit": "Mở phiên và nhập",
+    "submitting": "Mở…",
+    "cancel": "Hủy"
+  },
+  "detail": {
+    "title": "Hỗ trợ session",
+    "subtitle": "Điều gì đã được thực hiện bên trong {{academy}}, và bởi ai.",
+    "academy": "Học viện",
+    "operator": "Nhà điều hành",
+    "reason": "Lý do đặt ra",
+    "access": "Truy cập",
+    "opened": "mở",
+    "expires": "kết thúc",
+    "expired": "kết thúc",
+    "revoked": "Phản hồi",
+    "revoked_by": "Đã hủy bởi {{name}}",
+    "revoke": "Kết thúc phiên ngay bây giờ",
+    "revoking": "Kết thúc…",
+    "revoke_hint": "Kết thúc phiên này ngay lập tức. người vận hành mất quyền truy cập vào click tiếp theo của họ.",
+    "enter": "đi học đại học",
+    "activity": "Những gì đã được thực hiện",
+    "activity_empty": "Không có gì thay đổi",
+    "activity_empty_body": "Cuộc họp này đã không thực hiện bất kỳ thay đổi nào đối với học viện.",
+    "activity_hint": "Bất kỳ thay đổi nào được thực hiện trong buổi này, trên đường kiểm toán của học viện cũng."
+  },
+  "unavailable": {
+    "title": "Các buổi hỗ trợ không sẵn dùng",
+    "body": "Các nền tảng không thể đạt được. cố gắng một lần nữa trong một thời gian ngắn."
+  },
+  "enter": {
+    "title": "Xem học viện này như một vai trò",
+    "description": "Mở studio riêng của học viện với sự điều hướng và quyền của vai trò đó. khóa học và quản lý lớp học ở lại trong console nền tảng.",
+    "as": "Xem như",
+    "cta": "Enter Học viện",
+    "session_hint": "Cần truy cập hỗ trợ giới hạn thời gian?",
+    "open_session": "Mở phiên hỗ trợ"
+  },
+  "role_view": {
+    "MANAGER": "Quản lý",
+    "TEAM_LEAD": "Lãnh đạo Team Lead",
+    "TEACHER": "Giáo viên"
+  },
+  "role_view_hint": {
+    "MANAGER": "Tháp kiểm soát: người, lớp học, thiết lập.",
+    "TEAM_LEAD": "Khóa học tổng quan và khóa học tác giả.",
+    "TEACHER": "Các lớp học và học viên làm việc trong đó."
+  }
+}

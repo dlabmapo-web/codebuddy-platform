@@ -1,0 +1,49 @@
+{
+  "title": "Ứng dụng",
+  "subtitle": "Mọi người đang chờ đợi để được đưa vào một học viện, trên mỗi học viện.",
+  "summary": {
+    "label": "Phân tích ứng dụng",
+    "scope_other": "trên {{count}} trường đại học",
+    "waiting": "Đang chờ",
+    "waiting_hint_other": "{{count}} người đã áp dụng và không được trả lời",
+    "leaderless": "Chỉ bạn",
+    "leaderless_hint_zero": "Mỗi ứng viên chờ đợi có một người quản lý có thể ngồi họ",
+    "leaderless_hint_other": "{{count}} đang ở các trường đại học không có quản lý"
+  },
+  "table": {
+    "applicant": "Ứng viên",
+    "academy": "Học viện",
+    "message": "Thông điệp",
+    "waiting": "Đang chờ",
+    "status": "Trạng thái",
+    "no_message": "Không tin nhắn",
+    "no_manager": "Không quản lý",
+    "search": "Tìm kiếm bằng tên hoặc email",
+    "empty": "Không ai đang chờ đợi.",
+    "empty_filtered": "Không có ứng dụng phù hợp với các bộ lọc này.",
+    "loading": "Ứng dụng tải",
+    "review": "Đánh giá",
+    "open_academy": "Học viện mở"
+  },
+  "facet": {
+    "academy": "Học viện",
+    "status": "Trạng thái",
+    "needs_you": "cần anh",
+    "needs_you_on": "Chỉ có những người không có người quản lý"
+  },
+  "age": {
+    "just_now": "Bây giờ",
+    "minutes_other": "{{count}} phút",
+    "hours_other": "{{count}} giờ",
+    "days_other": "{{count}} ngày"
+  },
+  "review": {
+    "first_manager_title": "Học viện này không có nhà quản lý",
+    "first_manager_body": "Chứng nhận như là người quản lý tay trên toàn bộ học viện: chương trình giảng dạy của nó, kho báu của nó, và quyền lực để bổ nhiệm tất cả mọi người khác. Cove không thể kiểm tra rằng người này là những gì họ nói họ là, vì vậy hãy nói ở đây làm thế nào bạn xác nhận nó.",
+    "first_manager_reason_required": "Nói cách nào bạn xác nhận người này trước khi phê duyệt họ như một người quản lý."
+  },
+  "unavailable": {
+    "title": "Ứng dụng không sẵn dùng",
+    "body": "Các nền tảng không thể đạt được. cố gắng một lần nữa trong một thời gian ngắn."
+  }
+}

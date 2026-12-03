@@ -1,0 +1,28 @@
+{
+  "label": "Thông báo",
+  "title": "Thông báo",
+  "empty": "Không có gì mới",
+  "unread": "{{count}} Không đọc",
+  "loading": "Đang tải…",
+  "failed": "Thông báo không thể được tải lên.",
+  "approved": {
+    "title": "Bạn đã được phê duyệt",
+    "body": "{{academy}} đã phê duyệt bạn là {{role}}.",
+    "body_no_role": "{{academy}} đã chấp thuận yêu cầu của bạn.",
+    "action": "Enter Học viện"
+  },
+  "rejected": {
+    "title": "Yêu cầu từ chối",
+    "body": "{{academy}} không thể chấp nhận yêu cầu của bạn.",
+    "reason": "Số lượng: {{reason}}",
+    "action": "Xem chi tiết"
+  },
+  "unread_badge": "{{count}} mới",
+  "just_now": "Bây giờ",
+  "action_hint": "Các trang của bạn điền ngay khi bạn nhập.",
+  "course_review": {
+    "title": "Admin thay đổi cần đánh giá của bạn",
+    "body_other": "{{course}} có {{count}} cập nhật cho các phần học tập của bạn tùy chỉnh. nội dung của bạn đã được bảo tồn.",
+    "action": "Xem khóa"
+  }
+}

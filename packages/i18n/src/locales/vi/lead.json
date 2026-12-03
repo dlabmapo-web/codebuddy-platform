@@ -1,0 +1,270 @@
+{
+  "eyebrow": "Curriclulum",
+  "heading": "{{academy}} dạy gì",
+  "as_of": "Từ {{stamp}} {{zone}}",
+  "retry": "Thử lại",
+  "effectiveness_title": "Làm thế nào chương trình giảng dạy hoạt động",
+  "difficulty": {
+    "EASY": "dễ dàng",
+    "MEDIUM": "Trung bình",
+    "HARD": "cứng"
+  },
+  "catalog": {
+    "title": "Danh mục Catalog",
+    "description": "Tất cả mọi thứ được viết cho học viện này, và bao nhiêu trong đó học viên có thể đạt được.",
+    "spine_title": "Những gì học viên có thể đạt được",
+    "spine_live": "sống",
+    "spine_hidden": "Ẩn",
+    "spine_buried": "chôn",
+    "courses": "Khóa học",
+    "modules": "Học phần",
+    "lectures": "Bài học",
+    "exercises": "Tập thể dục",
+    "of_visible": "{{visible}} của {{total}} hiển thị",
+    "difficulty_mix": "{{easy}} dễ dàng · {{medium}} trung bình · {{hard}} cứng",
+    "meta_other": "{{count}} Khóa học",
+    "spine_total_other": "{{count}} bài tập viết",
+    "buried_hint_other": "{{count}} bài tập được thiết lập để hiển thị, nhưng một bài giảng, mô-đun, hoặc khóa học trên chúng được ẩn.",
+    "shelved_other": "{{count}} các khóa học có thể nhìn thấy không được phân bổ cho bất kỳ lớp nào",
+    "taught_other": "{{count}} khóa học dạy",
+    "students_reached_other": "Đã đạt {{count}} học viên"
+  },
+  "first_course": {
+    "title": "Bắt đầu từ đây",
+    "empty_title": "Không còn khóa học",
+    "body": "Một khóa học giữ các mô-đun, bài giảng, và tập luyện các lớp học của bạn học. Mọi thứ khác trên trang này bắt đầu mô tả bản thân một khi một tồn tại.",
+    "action": "Tạo một khóa"
+  },
+  "blockers": {
+    "title": "cần thiết fixing",
+    "description": "Chỉ có những lỗi mà bạn có thể làm rõ, nhất là hậu quả đầu tiên.",
+    "empty_title": "Không có gì ngăn chặn học viên",
+    "empty_body": "Mỗi khóa học có nội dung, mỗi bài tập trực tiếp có thể được học, và mỗi lớp học hoạt động có một giáo viên và một cái gì đó để học.",
+    "students_none": "Không có học viên nào đến",
+    "kind": {
+      "hidden_course_assigned": {
+        "title": "Bài học cho một khóa học ẩn",
+        "body": "Khóa học đang chạy, nhưng khóa học bị ẩn, vì vậy không có gì cho học viên để mở."
+      },
+      "empty_visible_course": {
+        "title": "Khóa học có thể nhìn thấy mà không có bài tập",
+        "body": "Học viên có thể mở khóa học và không tìm thấy gì bên trong. Thêm bài tập, hoặc ẩn khóa học cho đến khi nó đã sẵn sàng."
+      },
+      "ungradeable_exercise": {
+        "title": "Những bài tập không thể học được",
+        "body": "Tập thể dục là sống với không có trường hợp thử nghiệm ẩn, vì vậy một học viên có thể vượt qua nó mà không giải quyết nó."
+      },
+      "unfinished_exercise": {
+        "title": "Tập thể dục không có mô tả",
+        "body": "Tập thể dục là sống và không nói gì về những gì để giải quyết. viết mô tả, hoặc ẩn nó cho đến khi bạn có."
+      },
+      "class_without_teacher": {
+        "title": "lớp không có giáo viên",
+        "body": "Không ai chịu trách nhiệm cho lớp này và không ai có thể theo dõi nó."
+      },
+      "class_teacher_unavailable": {
+        "title": "Giáo viên lớp không sẵn dùng",
+        "body": "Tài khoản của giáo viên được chỉ định bị đình chỉ, loại bỏ, hoặc không còn là một giáo viên ở đây. thay thế chúng, hoặc xóa nhiệm vụ."
+      },
+      "class_without_course": {
+        "title": "Khóa học không có khóa học",
+        "body": "Lớp học tồn tại và không có gì để học.Hãy chỉ định ít nhất một khóa học."
+      }
+    },
+    "meta_other": "{{count}} để sửa chữa",
+    "students_affected_other": "Đã đạt {{count}} học viên hôm nay",
+    "row_students_other": "{{count}} học viên",
+    "more_other": "{{count}} nhiều hơn"
+  },
+  "changes": {
+    "title": "Thay đổi gần đây",
+    "description": "Ai đã thay đổi những gì, và liệu học viên đang xem khi nó xảy ra.",
+    "empty_title": "Chưa có thay đổi lịch trình",
+    "empty_body": "Các bản chỉnh sửa cho các khóa học, bài giảng, và bài tập xuất hiện ở đây ngay khi ai đó làm một.",
+    "by": "bởi {{name}}",
+    "by_unknown": "bằng một tài khoản bị xóa",
+    "was_live": "đã sống",
+    "was_hidden": "bị ẩn",
+    "action": {
+      "content.course.created": "tạo ra",
+      "content.course.updated": "Đã chỉnh sửa",
+      "content.course.visibility_changed": "Hiển thị hoặc ẩn",
+      "content.course.content_visibility_changed": "Tất cả nội dung hiển thị hoặc ẩn",
+      "content.course.deleted": "xóa một khóa",
+      "content.course_module.created": "Module thêm",
+      "content.course_module.updated": "Module chỉnh sửa",
+      "content.course_module.visibility_changed": "Module hiển thị hoặc ẩn",
+      "content.course_module.deleted": "Module bị xóa",
+      "content.course_module.reordered": "Module Đổi lại",
+      "content.lecture.created": "Bài giảng thêm",
+      "content.lecture.updated": "Bài giảng chỉnh sửa",
+      "content.lecture.visibility_changed": "Lời bài hát: Showed or Hidden",
+      "content.lecture.deleted": "Bài giảng bị xóa",
+      "content.test.created": "Thử nghiệm thêm",
+      "content.test.converted": "Bài giảng đã thực hiện một bài kiểm tra",
+      "content.test.updated": "Test Edited Đánh giá",
+      "exam.attempt.started": "Bắt đầu thử nghiệm",
+      "exam.attempt.ended": "Kết thúc thử nghiệm",
+      "exam.attempt.ended_by_staff": "Thử nghiệm kết thúc bởi nhân viên",
+      "exam.retake.granted": "Test Retake được phép",
+      "exam.schedule.updated": "Thời gian thử nghiệm hoặc kết quả thay đổi",
+      "content.lecture.reordered": "Lời bài hát Reordered",
+      "content.lecture.moved": "Bài giảng chuyển đổi",
+      "content.programming_exercise.created": "Tập thể dục thêm",
+      "content.programming_exercise.updated": "Tập thể dục Edit",
+      "content.programming_exercise.visibility_changed": "Tập thể dục hiển thị hoặc ẩn",
+      "content.programming_exercise.deleted": "Tập thể dục xóa",
+      "content.programming_exercise.reordered": "Các bài tập được lặp lại",
+      "content.programming_exercise.moved": "Tập thể dục di chuyển",
+      "content.pdf.created": "PDF thêm",
+      "content.pdf.updated": "PDF sửa đổi",
+      "content.pdf.visibility": "PDF hiển thị hoặc ẩn",
+      "content.pdf.deleted": "PDF xóa",
+      "content.pdf.moved": "PDF chuyển đổi",
+      "content.explanation.created": "Giải thích thêm",
+      "content.explanation.updated": "Giải thích Edited",
+      "content.explanation.visibility": "Giải thích hiển thị hoặc ẩn",
+      "content.explanation.deleted": "Giải thích xóa",
+      "content.explanation.moved": "giải thích chuyển"
+    }
+  },
+  "period": {
+    "legend": "Thời gian đo lường",
+    "range_7d": "7 ngày",
+    "range_30d": "30 ngày",
+    "range_all": "mọi lúc",
+    "window": "{{from}} – {{to}}",
+    "window_all": "Đến {{to}}"
+  },
+  "problems": {
+    "title": "Vấn đề khó nhất",
+    "description": "Các bài tập học viên ít khả năng giải quyết, trên mỗi lớp.",
+    "empty_title": "Không có vấn đề nào đứng ra",
+    "empty_body": "Một khi học viên đã cố gắng đủ các bài tập trong giai đoạn này, những bài tập khó nhất xuất hiện ở đây.",
+    "solve_rate": "{{percent}}% · {{solved}} trong số {{attempting}}",
+    "solve_rate_label": "{{solved}} trong số {{attempting}} học viên giải quyết nó"
+  },
+  "calibration": {
+    "title": "Các nhãn khó khăn không còn phù hợp",
+    "description": "Các bài tập mà tỷ lệ giải quyết được đo lường tương phản với nhãn mà bạn cho chúng.",
+    "empty_title": "Mỗi nhãn phù hợp",
+    "empty_body": "Không có tập thể dục với đủ nỗ lực được giải quyết với một tỷ lệ của các quy tắc nhãn khó khăn của nó.",
+    "measured": "{{percent}}% trong số {{attempting}}",
+    "verdict": {
+      "harder_than_labelled": "Khó hơn là nhãn hiệu",
+      "easier_than_labelled": "Dễ dàng hơn so với nhãn"
+    },
+    "meta_other": "{{count}} Đánh giá"
+  },
+  "grind": {
+    "title": "Giải quyết bằng lực brutal",
+    "description": "Các bài tập học viên đi qua, nhưng chỉ sau nhiều thử nghiệm - thường là một mô tả không rõ ràng hoặc một trường hợp thử nghiệm không đồng ý với nó.",
+    "empty_title": "Không có gì bị ép buộc",
+    "empty_body": "Nơi học viên đang giải quyết các bài tập, họ đang đến đó trong một số lượng hợp lý của các nỗ lực.",
+    "per_solver": "Cố gắng mỗi",
+    "evidence": "{{submissions}} nỗ lực · {{solved}} giải quyết · {{percent}}%"
+  },
+  "never_attempted": {
+    "title": "Sống nhưng không chạm",
+    "description": "Các bài tập trước mặt các học viên hoạt động mà không ai mở trong thời gian này.",
+    "empty_title": "Mọi thứ sống đều được thử nghiệm",
+    "empty_body": "Mỗi bài tập có thể nhìn thấy trong một khóa học với học viên hoạt động có ít nhất một nỗ lực trong thời gian này.",
+    "meta_other": "{{count}} không được chạm",
+    "reachable_other": "{{count}} có thể đạt được nó",
+    "more_other": "{{count}} nhiều hơn"
+  },
+  "reach": {
+    "title": "Khóa học tiếp cận",
+    "description": "Mỗi khóa học đi bao xa, và nơi học viên dừng lại.",
+    "empty_title": "Không có khóa học để so sánh",
+    "empty_body": "Khóa học đạt được xuất hiện một khi học viện này có một khóa học.",
+    "table_label": "Các khóa học, với tiếp cận và hoàn thành",
+    "truncated": "Chỉ có 100 khóa học đầu tiên được hiển thị.",
+    "tag_hidden": "Đang ẩn",
+    "tag_shelved": "Chăm sóc",
+    "no_students": "Không học viên",
+    "no_exercises": "Không tập luyện",
+    "no_drop_off": "Không drop-off",
+    "no_time": "Không có thời gian đo",
+    "drop_off_value": "{{from}}% → {{to}}%",
+    "minutes": "{{minutes}} m",
+    "hours": "{{hours}} h {{minutes}} m",
+    "column": {
+      "course": "Khóa học",
+      "content": "Nội dung sống",
+      "classes": "Lớp học",
+      "students": "Học viên",
+      "completion": "hoàn thành",
+      "median_time": "Thời gian trung bình",
+      "drop_off": "Drop off tại"
+    },
+    "meta_other": "{{count}} Khóa học",
+    "sort_asc": "Đánh giá ascending",
+    "sort_desc": "Dễ hạ xuống",
+    "sort_none": "Không phân loại",
+    "content_figure": "{{live}}/{{total}}",
+    "content_sub": "sống",
+    "completion_percent": "{{percent}}%",
+    "completion_sub": "{{solved}}/{{possible}}",
+    "students_sub": "{{active}} hoạt động"
+  },
+  "actions": {
+    "label": "Nơi bắt đầu",
+    "course": {
+      "title": "Viết một khóa",
+      "body": "Thêm các module, bài giảng và bài tập."
+    },
+    "class": {
+      "title": "sắp xếp một lớp",
+      "body": "Đặt các khóa học và một giáo viên."
+    }
+  },
+  "unavailable": {
+    "page_title": "Chương trình giảng dạy không thể được tải",
+    "page_body": "Tổng số của học viện không thể được đọc, vì vậy không có gì dưới chúng cũng có thể được tin tưởng.",
+    "section_body": "Phần này không thể được đo lường. tất cả mọi thứ khác trên trang là hiện tại."
+  },
+  "nav": {
+    "label": "Bước vào phần",
+    "catalog": "Danh mục Catalog",
+    "blockers": "để sửa",
+    "effectiveness": "Làm thế nào nó hoạt động",
+    "reach": "đến",
+    "changes": "Thay đổi",
+    "roster": "Lớp học"
+  },
+  "tabs": {
+    "problems": "Khó nhất",
+    "calibration": "Tags",
+    "grind": "sức mạnh tàn bạo",
+    "never_attempted": "không chạm"
+  },
+  "scope": {
+    "now": "Bây giờ"
+  },
+  "roster": {
+    "title": "Các lớp học và người",
+    "description": "Ai dạy chương trình giảng dạy này, và bao nhiêu học viên nó đạt được.",
+    "meta_other": "{{count}} lớp học",
+    "classes": "Lớp học",
+    "teachers": "Giáo viên",
+    "students": "Học viên",
+    "classes_loose_other": "{{count}} cần một giáo viên",
+    "teachers_loose_other": "{{count}} run không lớp",
+    "students_loose_other": "{{count}} không có lớp",
+    "all_placed": "Tất cả được đặt",
+    "teacher_none": "Không giáo viên",
+    "teacher_unavailable": "Giáo viên không sẵn dùng",
+    "teacher_unknown": "Loại bỏ tài khoản",
+    "no_courses": "Không được quy định khóa học",
+    "more_courses_other": "và {{count}} thêm",
+    "tag_archived": "Archive",
+    "archived_other": "{{count}} các lớp lưu trữ không hiển thị.",
+    "truncated": "Chỉ có 50 lớp đầu tiên được hiển thị.",
+    "empty_title": "Không còn lớp học",
+    "empty_body": "Một lớp học là nơi một khóa học gặp gỡ học viên. sắp xếp một, bổ nhiệm một giáo viên, và chương trình giảng dạy trên bắt đầu tiếp cận ai đó.",
+    "empty_action": "sắp xếp một lớp",
+    "students_count_other": "{{count}} học viên",
+    "exercises_count_other": "{{count}} bài tập trực tiếp"
+  }
+}

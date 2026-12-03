@@ -1,0 +1,264 @@
+{
+  "title": "Thư viện nội dung",
+  "subtitle": "Phát hành các khóa học cho các trường đại học để sao chép và tùy chỉnh.",
+  "open": "Mở",
+  "search": {
+    "label": "Tìm kiếm thư viện khóa học",
+    "placeholder": "Tìm kiếm khóa học"
+  },
+  "state": {
+    "draft": "Bản nháp",
+    "published": "Đã xuất bản",
+    "retired": "nghỉ hưu"
+  },
+  "shape": {
+    "modules": "{{count}} Module",
+    "modules_one": "1 mô-đun",
+    "lectures": "{{count}} bài giảng",
+    "lectures_one": "1 bài giảng",
+    "problems": "{{count}} vật liệu",
+    "problems_one": "1 vật liệu",
+    "cannot_grade": "{{count}} không thể đánh giá",
+    "cannot_grade_one": "1 Không thể xếp hạng"
+  },
+  "create": {
+    "action": "đường mới",
+    "heading": "Tạo một khóa học thư viện",
+    "body": "Tạo một dự án, sau đó xuất bản nó khi nó đã sẵn sàng cho các trường đại học để sao chép.",
+    "title_label": "khóa học title",
+    "title_placeholder": "Python Mức độ 1",
+    "description_label": "Mô tả",
+    "description_placeholder": "Các biến, lỗ và chức năng trên 12 module",
+    "submit": "Tạo và mở",
+    "submitting": "Tạo…",
+    "cancel": "Hủy"
+  },
+  "actions": {
+    "publish": "Posted in Học viện",
+    "unpublish": "Xuất bản",
+    "retire": "rút khỏi thư viện",
+    "restore": "Trở lại thư viện",
+    "edit": "Đổi tên"
+  },
+  "copies": {
+    "count": "{{count}} Học viện",
+    "count_one": "1 Học viện",
+    "count_zero": "Không có bản sao",
+    "behind": "{{count}} Đằng sau",
+    "heading": "Học viện sử dụng {{title}}",
+    "body": "Xem các học viện nào đã sao chép khóa học này, phiên bản họ đã sao chép, và liệu họ có chỉnh sửa nó hay không.",
+    "loading": "Đọc bản sao…",
+    "customized": "tùy chỉnh",
+    "at_revision_behind": "Bản sao tại sửa đổi {{revision}}",
+    "at_revision_current": "hiện tại",
+    "unconnected": "{{count}} Không kết nối"
+  },
+  "empty": {
+    "heading": "Không có khóa học Master",
+    "body": "Một khi bạn xuất bản nó, mỗi học viện trong tổ chức có thể lấy một bản sao.",
+    "search_heading": "Không có trận đấu",
+    "search_body": "Hãy thử một từ khác, hoặc làm rõ tìm kiếm để xem toàn bộ thư viện."
+  },
+  "unavailable": {
+    "title": "Không thể tải thư viện",
+    "body": "Tải lại trang và thử lại."
+  },
+  "no_description": "Không mô tả",
+  "row_menu_aria": "Các hoạt động cho {{title}}",
+  "column": {
+    "course": "Khóa học",
+    "state": "Nhà nước",
+    "modules": "Học phần",
+    "lectures": "Bài học",
+    "problems": "Tài liệu học tập",
+    "copies": "Học viện",
+    "updated": "Cập nhật",
+    "actions": "Thao tác",
+    "language": "Ngôn ngữ"
+  },
+  "edit": {
+    "heading": "Lớp học thư viện Rename",
+    "body": "Học viện đã sao chép nó giữ tên họ chọn.",
+    "submit": "Lưu thay đổi",
+    "submitting": "Đang lưu…"
+  },
+  "import": {
+    "action": "sao chép vào thư viện",
+    "description": "Sao chép khóa học và nội dung ẩn của nó vào một dự án thư viện riêng biệt. công việc học viên và các nhiệm vụ lớp học bị loại trừ.",
+    "title_label": "Tựa đề khóa học Thư viện",
+    "loading": "Tải về Preview…",
+    "revision": "Đánh giá nguồn {{revision}}",
+    "hidden": "(Nhạc Chuông)",
+    "refresh": "Đánh giá Preview",
+    "cancel": "Hủy",
+    "working": "sao chép…",
+    "confirm": "Tạo kế hoạch thư viện",
+    "success": "Bản sao vào thư viện như một bản thảo.",
+    "origin": "Bản sao từ {{academy}} · {{course}} · sửa đổi {{revision}} trên {{date}}. đây là bản sao độc lập.",
+    "types": {
+      "PROGRAMMING_EXERCISE": "Chương trình",
+      "PDF_DOCUMENT": "PDF",
+      "TURTLE_EXERCISE": "Thỏ",
+      "WRITTEN_RESPONSE": "Trả lời viết",
+      "MULTIPLE_CHOICE": "nhiều lựa chọn",
+      "VIDEO_LESSON": "Ảnh động",
+      "EXPLANATION": "Giải thích"
+    },
+    "blockers": {
+      "INVALID_DEFINITION": "Đánh giá và tiết kiệm định nghĩa vật chất.",
+      "SUBTYPE_MISSING": "Khôi phục lại các vật liệu bị mất trong khóa nguồn.",
+      "SUBTYPE_UNSUPPORTED": "Kiểm tra loại tài liệu và nội dung được gắn với nó với biên tập viên học viện.",
+      "ASSET_NOT_READY": "Kết thúc việc chuẩn bị các phụ kiện, sau đó làm mới.",
+      "ASSET_MISSING": "Khôi phục hoặc nối lại các tập tin bị mất hoặc thay đổi.",
+      "ASSET_INCOMPATIBLE": "Thay thế tệp đề cập bằng một hình ảnh được hỗ trợ.",
+      "ASSET_UNREFERENCED": "Khôi phục hình ảnh trong phần này bằng cách sử dụng các phụ kiện riêng của nó.",
+      "CAPTION_INVALID": "Tải lại hoặc liên kết lại bản ghi và kiểm tra các ngôn ngữ lặp lại.",
+      "PDF_REFERENCE_INVALID": "Chọn một bổ sung PDF từ khóa này.",
+      "TESTS_MISSING": "Thêm các bài kiểm tra trước khi quy định bài tập tự động này.",
+      "PDF_REFERENCE_HIDDEN": "Hãy làm cho bài học PDF và bài học của cha mẹ của nó có thể nhìn thấy trước khi xuất bản bài tập."
+    },
+    "review_source": "Đánh giá nguồn khóa học",
+    "repair_source": "Sau khi nguồn được sửa chữa bởi một biên tập viên học viện, cập nhật xem trước này.",
+    "fields": {
+      "material": "Kiểm tra và lưu các thiết lập vật liệu.",
+      "quiz": "Kiểm tra các lựa chọn quiz, câu trả lời chìa khóa, và cài đặt xếp hạng.",
+      "choice": "Kiểm tra và lưu các cài đặt Multiple-choice.",
+      "choice_options": "Cho mỗi tùy chọn nội dung hợp lệ và một độc đáo ID.",
+      "choice_answer": "Chọn một tùy chọn chính xác hợp lệ cho chế độ lựa chọn.",
+      "choice_explanation": "Enter một giải thích trả lời có hiệu lực hoặc tắt giải thích.",
+      "short_answer": "Kiểm tra và lưu các cài đặt phản ứng ngắn.",
+      "short_answer_key": "Enter câu trả lời mong đợi hoặc mô hình cho chế độ xếp hạng.",
+      "short_answer_explanation": "Enter một giải thích trả lời ngắn có hiệu lực hoặc tắt nó.",
+      "turtle_entry": "Chọn một tập tin hiện có Python như là điểm nhập Turtle.",
+      "files": "Kiểm tra các tập tin nguồn và lưu chúng với các con đường hợp lệ.",
+      "solution": "Đánh giá và lưu một giải pháp tham khảo hợp lệ.",
+      "project": "Kiểm tra các tệp, ngôn ngữ và thiết lập biên soạn của dự án.",
+      "starter_bundle": "Kiểm tra các tệp khởi động có thể nhìn thấy và lưu dự án một lần nữa.",
+      "grading": "Kiểm tra ngôn ngữ tập thể dục và cài đặt độ.",
+      "instructions": "Đánh giá và lưu các hướng dẫn.",
+      "explanation_main": "Thêm nội dung hợp lệ vào giải thích chính.",
+      "explanation_side": "Tải lại giải thích bên hoặc làm rõ điều đó.",
+      "public_assets": "Xóa và nối lại các tập tin hướng dẫn bị ảnh hưởng.",
+      "solution_assets": "Xóa và nối lại các tập tin giải pháp bị ảnh hưởng.",
+      "pdf": "Đánh giá hoặc thay thế liên kết PDF.",
+      "pdf_reference": "Chọn một bổ sung PDF từ khóa này.",
+      "video": "Kiểm tra vị trí và cài đặt đánh giá của video.",
+      "captions": "Đánh giá và liên kết lại các bài viết với các ngôn ngữ độc đáo.",
+      "tests": "Xem xét các trường hợp kiểm tra của bài tập.",
+      "quiz_choices": "Cho mỗi tùy chọn quiz một văn bản độc đáo ID và hợp lệ.",
+      "quiz_answer": "Chọn một trong các lựa chọn quiz hiện có như câu trả lời chính xác.",
+      "quiz_explanation": "Đánh giá và tiết kiệm giải thích quiz."
+    },
+    "labels": {
+      "material": "thiết lập vật liệu",
+      "quiz": "Định nghĩa Quiz",
+      "choice": "Định nghĩa Multiple Choice",
+      "choice_options": "Câu trả lời tùy chọn",
+      "choice_answer": "Các lựa chọn đúng",
+      "choice_explanation": "Câu trả lời giải thích",
+      "short_answer": "Định nghĩa short response",
+      "short_answer_key": "Quy tắc cấp độ trả lời ngắn",
+      "short_answer_explanation": "Câu trả lời ngắn",
+      "turtle_entry": "file nhập Turtle",
+      "files": "nguồn file",
+      "solution": "Giải pháp Reference",
+      "project": "Dự án đa file",
+      "starter_bundle": "bắt đầu file",
+      "grading": "Cấp độ Cấp độ",
+      "instructions": "hướng dẫn",
+      "explanation_main": "Giải thích chính",
+      "explanation_side": "Phía giải thích",
+      "public_assets": "Hướng dẫn file",
+      "solution_assets": "File giải pháp",
+      "pdf": "PDF Đánh giá",
+      "pdf_reference": "Bài tập tham khảo PDF",
+      "video": "Video thiết lập",
+      "captions": "đánh giá ảnh động",
+      "tests": "Thử nghiệm trường hợp",
+      "quiz_choices": "Quiz câu trả lời",
+      "quiz_answer": "Quiz câu trả lời khóa",
+      "quiz_explanation": "Quiz giải thích"
+    },
+    "media_states": {
+      "processing": "Đợi cho quá trình xử lý để hoàn thành, sau đó làm mới.",
+      "failed": "Xử lý thất bại. thay thế các phụ kiện hoặc xử lý rút.",
+      "deleting": "Một phụ kiện sẽ được xóa. khôi phục nó hoặc thêm một thay thế.",
+      "unavailable": "Không thể tải về. tải về thay thế."
+    }
+  },
+  "picker": {
+    "action": "Bản sao từ Academy",
+    "description": "Chọn một khóa học từ bất kỳ học viện nào để sao chép vào thư viện như một dự án độc lập.",
+    "select": "Chọn khóa",
+    "retry": "Thử lại",
+    "search": "Tìm kiếm khóa học học"
+  },
+  "language": {
+    "label": "Loại khóa học",
+    "locked": "Ngôn ngữ được cố định một khi khóa học có vấn đề.",
+    "options": {
+      "PYTHON": {
+        "title": "Python",
+        "description": "Python 3. chạy và kiểm tra trong trình duyệt; Gửi được xếp hạng trên máy chủ."
+      },
+      "C_CPP": {
+        "title": "C / C++",
+        "description": "GCC Mỗi vấn đề là C hoặc C++; chạy, kiểm tra và gửi bản sao trên máy chủ."
+      },
+      "WEB": {
+        "title": "WEB",
+        "description": "HTML, CSS và JavaScript. học viên mã trong biên tập của riêng họ, vì vậy việc mã hóa thực hành không được cung cấp."
+      }
+    }
+  },
+  "sync": {
+    "heading": "Bản cập nhật thư viện",
+    "latest": "Đã đăng {{number}} · đã đăng {{date}}",
+    "none": "chưa được phát hành",
+    "changes": "{{changed}} thay đổi · {{added}} thêm · {{removed}} xóa, sẵn sàng xuất bản",
+    "no_changes": "Tất cả các thay đổi được tiết kiệm đã được công bố.",
+    "first": "Phát hành tạo ra phát hành đầu tiên",
+    "note": "Bài báo phát hành, hiển thị cho các trường đại học",
+    "publish": "Tải Updates",
+    "publishing": "Phát hành…",
+    "published": "Đã đăng {{number}}",
+    "blockers": "Đã sửa trước khi xuất bản: {{list}}",
+    "copies_heading": "Học viện bản sao",
+    "copies_empty": "Hiện tại chưa có trường đại học nào chấp nhận khóa học này.",
+    "copy_release": "Tải về {{applied}} / {{target}}",
+    "conflicts_other": "{{count}} quyết định chờ đợi",
+    "retry": "Thử lại",
+    "pause": "nghỉ ngơi",
+    "resume": "Tóm lại",
+    "paused": "nghỉ ngơi",
+    "failed": "Số thất bại: {{code}}",
+    "status": {
+      "IDLE": "đồng bộ",
+      "PENDING": "Đang chờ",
+      "RUNNING": "update mới",
+      "FAILED": "Thất bại",
+      "PAUSED": "nghỉ ngơi"
+    },
+    "history": "Tải lịch sử",
+    "rollout": "{{synced}} đồng bộ · {{pending}} chờ · {{needsReview}} cần đánh giá · {{failed}} thất bại",
+    "last_run": "Lần cuối: {{date}} UTC",
+    "batch_help": "Lưu các thay đổi của bạn trong suốt khóa học, sau đó xuất bản chúng cùng nhau. Học viện chỉ được thông báo khi bản chỉnh sửa của riêng họ cần được xem xét.",
+    "batch_published": "Cập nhật được công bố. các bản sao Academy sẽ được đồng bộ tự động."
+  },
+  "legacy": {
+    "title": "Các bản sao học tập hiện có",
+    "description": "Liên kết các bản sao cũ với các bản cập nhật được công bố.Tính xác thực vật chất không chắc chắn được các biên tập viên học viện xem xét; nội dung của họ được bảo tồn.",
+    "preview": "Đánh giá linking",
+    "review": "{{count}} nút thư viện sẽ yêu cầu đánh giá danh tính. liên kết sẽ không thay thế nội dung học viện.",
+    "link": "Link copy này",
+    "cancel": "Hủy",
+    "setup": "Thiết lập Sync",
+    "disconnected": "Không liên kết",
+    "processed": "Bản phát hành được xử lý {{processed}} của {{published}} xuất bản",
+    "remaining": "{{matches}} mục để phù hợp · {{reviews}} thay đổi để đánh giá",
+    "match": "So sánh các vật liệu hiện có",
+    "decisions": "Đánh giá thay đổi",
+    "destination": "{{source}} · Xuất bản {{release}} → {{campus}} · {{title}}",
+    "revision_unknown": "Bản sao bản gốc không sẵn dùng"
+  }
+}

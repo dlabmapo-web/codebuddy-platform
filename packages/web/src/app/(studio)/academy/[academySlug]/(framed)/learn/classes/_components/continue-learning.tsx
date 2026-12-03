@@ -6,6 +6,7 @@ import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import en from '@cove/i18n/locales/en/student-classes.json';
 import ko from '@cove/i18n/locales/ko/student-classes.json';
+import vi from '@cove/i18n/locales/vi/student-classes.json';
 import { initTranslationsSync } from '@/i18n/init-translations';
 import { useLocale } from '@/i18n';
 import { orpc } from '@/lib/orpc';
@@ -17,7 +18,7 @@ export function ContinueLearning({ academyId, initialDrafts, serverReadToken }: 
   academyId: string; initialDrafts: LearnDraftSummary[] | null; serverReadToken: string;
 }) {
   const locale = useLocale();
-  const instance = useMemo(() => initTranslationsSync(locale, ['student-classes'], { en: { 'student-classes': en }, ko: { 'student-classes': ko } }), [locale]);
+  const instance = useMemo(() => initTranslationsSync(locale, ['student-classes'], { en: { 'student-classes': en }, ko: { 'student-classes': ko }, vi: { 'student-classes': vi } }), [locale]);
   const { t } = useTranslation('student-classes', { i18n: instance });
   const cache = useQueryClient();
   const [seed] = useState(() => claimServerRead(serverReadToken) ? initialDrafts ?? undefined : undefined);

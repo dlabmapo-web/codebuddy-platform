@@ -42,6 +42,8 @@ import styles from './manual-workspace.module.css';
 import type { CSSProperties } from 'react';
 import { executionTranslationKey } from './execution-state';
 import { displayTimeZone } from '@cove/i18n/settings';
+import { intlLocale } from '@cove/i18n/format';
+import { useLocale } from '@/i18n';
 export function ManualWorkspace({
   academyId,
   materialId,
@@ -59,6 +61,7 @@ export function ManualWorkspace({
   initialWorkspace?: { workspace: ManualWorkspaceData; token: string } | null;
 }) {
   const { t: mt } = useManualTranslation();
+  const locale = useLocale();
   const { t: pt } = usePracticeTranslation();
   const router = useRouter();
   const [deliveryClass, setDeliveryClass] = useState(classId);
@@ -458,7 +461,7 @@ export function ManualWorkspace({
   const submissionPanels = <>{attempt ? (
             <section ref={resultPanel} className="mx-5 mb-5 rounded-lg border border-border bg-canvas/50 p-4 sm:mx-6">
               <h2 className="mb-3 flex items-center gap-2 text-xs font-semibold text-sub"><History aria-hidden className="size-4" />{mt("last_submission")}</h2>
-              <p className="mt-1 text-xs text-sub">{new Date(attempt.createdAt).toLocaleString(undefined, { timeZone: displayTimeZone })}</p>
+              <p className="mt-1 text-xs text-sub">{new Date(attempt.createdAt).toLocaleString(intlLocale(locale), { timeZone: displayTimeZone })}</p>
               <div className="mt-3"><AssessmentStatus label={resultLabel(attempt)} completed={effective?.completed} /></div>
               {attempt.shortAnswerAssessment?.status === "ERROR" ? (
                 <button
@@ -493,7 +496,7 @@ export function ManualWorkspace({
                     key={old.id}
                   >
                     <p>
-                      {new Date(old.createdAt).toLocaleString(undefined, { timeZone: displayTimeZone })} ·{" "}
+                      {new Date(old.createdAt).toLocaleString(intlLocale(locale), { timeZone: displayTimeZone })} ·{" "}
                       {resultLabel(old)}
                     </p>
                     <details>

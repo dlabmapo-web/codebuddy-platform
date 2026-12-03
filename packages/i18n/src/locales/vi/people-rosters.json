@@ -1,0 +1,52 @@
+{
+  "loading": "tải danh sách",
+  "not_set": "—",
+  "view_profile": "Mở hồ sơ của {{name}}",
+  "showing": "{{from}}–{{to}} trong số {{total}}",
+  "failed": "Danh sách không thể tải được.",
+  "students": {
+    "title": "Học viên",
+    "description": "Mỗi học viên trong học viện này, với ID, các lớp học, và chi tiết liên lạc.",
+    "search_placeholder": "Tên, ID, hoặc số học viên",
+    "filter_class": "Lớp học",
+    "filter_status": "Trạng thái",
+    "column": {
+      "student": "Học viên",
+      "id": "ID",
+      "classes": "Lớp học",
+      "points": "Điểm thưởng",
+      "guardian": "Bảo vệ",
+      "status": "Trạng thái",
+      "joined": "tham gia"
+    },
+    "no_class": "Không lớp",
+    "empty_academy_title": "Không còn học viên",
+    "empty_academy_body": "Học viên xuất hiện ở đây sau khi họ tham gia hoặc được nhập vào trang Thành viên.",
+    "empty_title": "Không học viên match",
+    "empty_body": "Hãy thử tìm kiếm khác hoặc làm sạch một bộ lọc."
+  },
+  "teachers": {
+    "title": "Giáo viên",
+    "description": "Bất cứ ai dạy trong học viện này. ai đó cũng lãnh đạo hoặc quản lý được liệt kê một lần, mang theo mỗi vai trò họ giữ.",
+    "search_placeholder": "Tên, ID, email, hoặc nhân viên không.",
+    "filter_status": "Trạng thái",
+    "column": {
+      "teacher": "Giáo viên",
+      "id": "ID",
+      "roles": "vai trò",
+      "title": "Tiêu đề",
+      "classes": "Các lớp học dạy",
+      "phone": "Điện thoại",
+      "status": "Trạng thái",
+      "employee_number": "Nhân viên không.",
+      "joined": "tham gia"
+    },
+    "no_class": "Không có",
+    "multi_role_note": "Ai đó dạy và cũng dẫn dắt hoặc quản lý được liệt kê ở đây một lần, với mỗi vai trò họ giữ.",
+    "empty_academy_title": "Không còn giáo viên",
+    "empty_academy_body": "mời các giáo viên từ trang thành viên.",
+    "empty_title": "Không có giáo viên thi đấu",
+    "empty_body": "Hãy thử tìm kiếm khác hoặc làm sạch một bộ lọc."
+  },
+  "delete_member": "Đã xóa {{name}}"
+}

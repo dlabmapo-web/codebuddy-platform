@@ -1,0 +1,17 @@
+{
+  "title": "Học viện thành viên",
+  "column": {
+    "member": "Thành viên",
+    "status": "Trạng thái",
+    "role": "Vai trò"
+  },
+  "action": {
+    "suspend": "ngừng",
+    "restore": "khôi phục",
+    "profile": "Hồ sơ"
+  },
+  "search_placeholder": "Tìm kiếm bằng tên hoặc email",
+  "empty": "Chưa có thành viên nữa. mời ai đó bắt đầu.",
+  "forbidden": "Bạn không thể nhìn thấy các thành viên của trường này.",
+  "update_failed": "Thành viên không thể được cập nhật. một học viện phải giữ ít nhất một người quản lý hoạt động."
+}

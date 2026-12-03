@@ -28,7 +28,7 @@ export const profileImageSchema = z.object({
 });
 export type ProfileImage = z.infer<typeof profileImageSchema>;
 
-export const profileLocales = ["en", "ko"] as const;
+export const profileLocales = ["en", "ko", "vi"] as const;
 export const profileLocaleSchema = z.enum(profileLocales);
 export type ProfileLocale = z.infer<typeof profileLocaleSchema>;
 

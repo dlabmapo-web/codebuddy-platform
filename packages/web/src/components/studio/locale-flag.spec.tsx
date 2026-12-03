@@ -31,11 +31,18 @@ describe('LocaleFlag', () => {
     // Windows ships no glyphs for regional-indicator pairs, so a flag emoji
     // renders there as the bare letters "KR" — beside a label already reading
     // KOR. If anyone ever swaps these back, this fails.
-    for (const locale of ['ko', 'en'] as const) {
+    for (const locale of ['ko', 'en', 'vi'] as const) {
       const html = renderToStaticMarkup(<LocaleFlag locale={locale} />);
       expect(html).toContain('<svg');
       expect(html).not.toMatch(/[\u{1F1E6}-\u{1F1FF}]/u);
     }
+  });
+
+  it('draws a decorative gold star on red for Vietnamese', () => {
+    const html = renderToStaticMarkup(<LocaleFlag locale="vi" />);
+    expect(html).toContain('aria-hidden');
+    expect(html).toContain('fill="#DA251D"');
+    expect(html).toMatch(/<path fill="#FF0"/);
   });
 
   it('gives the Korean flag four trigram groups', () => {

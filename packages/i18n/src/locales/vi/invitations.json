@@ -1,0 +1,25 @@
+{
+  "title": "Học viện mời",
+  "email_placeholder": "Thành viên@example.com",
+  "create": "Tạo mời",
+  "create_failed": "Lời mời không thể được tạo ra.",
+  "link_notice": "Sao chép liên kết này ngay bây giờ - nó chỉ được hiển thị một lần.",
+  "loading": "Đặt hàng mời…",
+  "load_failed": "Các lời mời không thể được tải lên.",
+  "revoke": "Phản hồi",
+  "revoke_failed": "Lời mời không thể bị hủy bỏ.",
+  "column": {
+    "email": "Email",
+    "status": "Trạng thái",
+    "role": "Vai trò",
+    "expires": "trôi qua",
+    "actions": "Thao tác"
+  },
+  "search_placeholder": "Tìm kiếm qua email",
+  "empty": "Hiện chưa có lời mời",
+  "creating": "Tạo…",
+  "create_heading": "Lời mời mới",
+  "create_body": "Chọn một email và một vai trò, và một liên kết tham gia được tạo ra.",
+  "email_label": "Email",
+  "role_label": "Vai trò"
+}

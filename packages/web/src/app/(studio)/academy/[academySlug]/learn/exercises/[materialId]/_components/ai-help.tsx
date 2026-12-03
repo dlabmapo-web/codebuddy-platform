@@ -1,6 +1,8 @@
 'use client';
 
 import type { AiAnalysis, AiHelpMode, AiHelpReply } from '@cove/shared';
+import { intlLocale } from '@cove/i18n/format';
+import type { Locale } from '@cove/i18n/settings';
 import { Check, CheckCircle2, ChevronDown, Circle, LoaderCircle, RotateCcw, Sparkles } from 'lucide-react';
 import * as React from 'react';
 import { useTranslation } from 'react-i18next';
@@ -33,7 +35,10 @@ export function AiHelpButton({
   onPress: () => void;
 }) {
   const { t } = useTranslation('learning-help');
-  const title = enabled ? undefined : t(reason === 'own-input' ? 'ai.button_own_input' : 'ai.button_off');
+  const locale = useLocale();
+  const title = enabled
+    ? locale === 'vi' ? t('ai.reply_language') : undefined
+    : t(reason === 'own-input' ? 'ai.button_own_input' : 'ai.button_off');
   return (
     <button
       aria-describedby={title ? 'ai-help-off' : undefined}
@@ -78,6 +83,7 @@ export function AiHelpPanel({
   onFocusLine?: (line: number, column: number) => void;
 }) {
   const { t } = useTranslation('learning-help');
+  const locale = useLocale();
   const listRef = React.useRef<HTMLOListElement>(null);
   const [open, setOpen] = React.useState(true);
   // A new question opens the box again: its answer is what the student asked for.
@@ -118,6 +124,7 @@ export function AiHelpPanel({
       </button>
       {open ? (
         <>
+          {locale === 'vi' ? <p className="px-3 pt-2 text-xs text-[#b1bfd3]">{t('ai.reply_language')}</p> : null}
           <div className="min-h-0 space-y-3 overflow-y-auto overscroll-contain px-3 py-3" data-testid="ai-help-scroll" {...{ [revealRegionAttribute]: '' }}>
             <ol aria-live="polite" className="space-y-3" ref={listRef}>
               {help.answers.map((answer, index) => (
@@ -300,13 +307,15 @@ function AnswerCard({
 }
 
 /** "오전 10:27", or with the date when it was another day. */
-function timeOf(iso: string, language: string): string {
+function timeOf(iso: string, language: Locale): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return '';
   const today = new Date().toDateString() === date.toDateString();
-  return new Intl.DateTimeFormat(language === 'ko' ? 'ko-KR' : 'en-US', today
-    ? { hour: 'numeric', minute: '2-digit' }
-    : { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(date);
+  return new Intl.DateTimeFormat(intlLocale(language), {
+    ...(today ? {} : { month: 'short', day: 'numeric' }),
+    hour: language === 'vi' ? '2-digit' : 'numeric',
+    minute: '2-digit',
+  }).format(date);
 }
 
 function Section({ label, children, rise, delay }: { label: string; children: React.ReactNode; rise: string; delay: number }) {

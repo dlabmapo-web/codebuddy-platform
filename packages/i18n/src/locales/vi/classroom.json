@@ -1,0 +1,16 @@
+{
+  "enter": "Enter lớp học",
+  "teaching": "Lời bài hát: Teaching View",
+  "lessons": "Bài học",
+  "exit": "Trở lại lớp",
+  "fullscreen": "Toàn màn hình",
+  "previous": "Bài học trước",
+  "next": "Bài học tiếp theo",
+  "empty": "Không có bài học có sẵn.Hãy thêm một khóa học được công bố vào lớp này để bắt đầu giảng dạy.",
+  "saveFailed": "Công việc của bạn không thể được tiết kiệm. xin vui lòng thử lại trước khi rời đi.",
+  "notice": "Công việc biểu diễn của bạn là riêng tư. Học viên xem màn hình bạn dự án hoặc chia sẻ.",
+  "live_counts": "{{online}} trực tuyến · {{offline}} offline · {{solving}} giải quyết",
+  "teach_class": "Học lớp này",
+  "closeOutline": "Lớp học gần",
+  "students_count": "Học viên · {{count}}"
+}

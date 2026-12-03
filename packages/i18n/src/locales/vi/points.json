@@ -1,0 +1,252 @@
+{
+  "title": "điểm của tôi",
+  "description": "Những gì bạn đã kiếm được, và nơi bạn đang ở trong lớp của bạn.",
+  "period": {
+    "label": "Thời gian",
+    "all": "mọi lúc",
+    "day": "Hôm nay",
+    "week": "Tuần này",
+    "month": "Tháng này"
+  },
+  "preview": {
+    "title": "class xếp hạng",
+    "description": "5 vị trí đầu tiên trong lớp này",
+    "scope": "mọi lúc",
+    "participants_other": "{{count}} học viên",
+    "class_label": "Chọn một lớp",
+    "open": "Xem xếp hạng đầy đủ",
+    "you": "Bạn",
+    "your_place": "Vị trí của bạn",
+    "list_label": "5 vị trí đầu tiên",
+    "row_label": "Vị trí {{position}}, {{name}}, {{points}} điểm",
+    "quiet_hint": "Đánh giá mở ra ngay khi ai đó trong lớp này kiếm được một điểm.",
+    "unavailable": "Đánh giá không thể tải lên. thử lại.",
+    "retry": "Thử lại"
+  },
+  "plate": {
+    "total": "{{points}} P",
+    "position": "{{position}} của {{participants}}",
+    "no_position": "chưa xếp hạng",
+    "gap_chase": "{{points}} P đến {{position}}",
+    "gap_lead": "Holding 1st · {{points}} P trước 2nd",
+    "gap_alone": "Giải quyết một vấn đề để tham gia xếp hạng",
+    "gap_only": "1st · Không ai khác được xếp hạng cho đến nay",
+    "track_label": "Điểm đến vị trí tiếp theo",
+    "solved": "{{count}} giải quyết",
+    "you": "Bạn",
+    "rank_short": "#{{position}}",
+    "total_label_all": "Điểm thu được trong tổng",
+    "total_label_day": "Điểm kiếm được ngày hôm nay",
+    "total_label_week": "Điểm kiếm được trong tuần này",
+    "total_label_month": "Điểm kiếm được trong tháng này",
+    "days_other": "{{count}} ngày",
+    "next_up": "Next lên"
+  },
+  "board": {
+    "title": "class xếp hạng",
+    "caption": "{{className}} · xếp hạng cho {{period}}",
+    "class_label": "Lớp học",
+    "you": "Bạn",
+    "improved": "di chuyển lên",
+    "column": {
+      "position": "Vị trí",
+      "student": "Tên",
+      "points": "Tổng điểm",
+      "days": "Ngày",
+      "solved": "Từ giải quyết",
+      "finished": "Từ kết thúc",
+      "attendance": "Từ lớp",
+      "time": "Từ thời gian nghiên cứu",
+      "actions": "chi tiết"
+    },
+    "rank": "Vị trí {{position}}",
+    "quiet": "chưa kiếm được gì",
+    "quiet_hint": "Đánh giá mở ra ngay khi ai đó trong lớp này kiếm được một điểm.",
+    "quiet_hint_period": "Không ai trong lớp học này kiếm được gì trong thời gian này; mọi thời gian đều tính tất cả những gì họ từng kiếm được.",
+    "quiet_action": "Xem tất cả thời gian",
+    "too_few": "chưa xếp hạng",
+    "too_few_hint": "Một lớp học cần ba học viên trước khi một xếp hạng được hiển thị.",
+    "not_enrolled": "Bạn chưa ở trong một lớp",
+    "not_enrolled_hint": "Tham gia một lớp để xem lớp của bạn đang làm như thế nào.",
+    "unavailable": "Đánh giá không thể tải",
+    "participants": "{{count}} học viên",
+    "search": "Tìm bạn đồng lớp",
+    "split": {
+      "easy": "{{count}} dễ dàng",
+      "medium": "{{count}} trung bình",
+      "hard": "{{count}} cứng",
+      "lecture_other": "{{count}} bài giảng",
+      "module_other": "{{count}} Module",
+      "course_other": "{{count}} Khóa học",
+      "attendance_other": "{{count}} lớp học",
+      "worth": "{{parts}} · giá trị {{points}}",
+      "none": "chưa gì nữa"
+    },
+    "time": {
+      "hours_minutes": "{{hours}} h {{minutes}} m",
+      "minutes": "{{minutes}} m"
+    },
+    "caption_explains": "Giải quyết, hoàn thành, lớp học và thời gian học tập thêm vào tổng số. mỗi điểm ở đây đã được kiếm được - không ai có thể cho một."
+  },
+  "rules": {
+    "title": "Làm thế nào để kiếm điểm",
+    "description": "Điểm không bao giờ bị mất; những gì bạn kiếm được, bạn giữ lại.",
+    "solve": "Giải quyết một vấn đề",
+    "solve_easy": "dễ dàng",
+    "solve_medium": "Trung bình",
+    "solve_hard": "cứng",
+    "lecture": "Kết thúc bài giảng",
+    "module": "Kết thúc một module",
+    "course": "Kết thúc một khóa",
+    "attendance": "Làm việc trong lớp học của bạn",
+    "attendance_late": "Bắt đầu muộn",
+    "time": "Đọc {{minutes}} phút trong một ngày",
+    "daily_cap": "Tối đa {{points}} p một ngày",
+    "value": "+{{points}} P",
+    "group": {
+      "solve": "Giải quyết một vấn đề",
+      "work": "Nghiên cứu và hiển thị",
+      "finish": "Kết thúc những gì bạn bắt đầu"
+    },
+    "note": {
+      "solve": "Hãy trả một lần cho mỗi vấn đề, lần đầu tiên bạn giải quyết nó.",
+      "work": "Mỗi bước trả tiền khi bạn đạt đến nó, vì vậy một ngày dài trả tất cả ba.",
+      "finish": "Tiền một lần, khi phần cuối cùng được hoàn thành."
+    },
+    "in_class": "Trong lớp của bạn",
+    "minutes": "{{minutes}} phút",
+    "lecture_short": "Một bài giảng",
+    "module_short": "Một module",
+    "course_short": "toàn bộ đường"
+  },
+  "ledger": {
+    "title": "điểm lịch sử",
+    "empty": "Không có điểm nữa",
+    "empty_hint": "Giải quyết một vấn đề để bắt đầu.",
+    "amount": "+{{points}} P",
+    "capped": "Tính đến giới hạn ngày hôm nay",
+    "voided": "ngược lại",
+    "unavailable": "Lịch sử của bạn không thể được tải",
+    "reason": {
+      "ATTENDANCE": "Lớp tham dự",
+      "ATTENDANCE_LATE": "Lớp học (Late Class)",
+      "LEARNING_TIME": "{{label}} phút nghiên cứu",
+      "EXERCISE_SOLVED": "Vấn đề giải quyết",
+      "LECTURE_COMPLETED": "Đọc xong",
+      "MODULE_COMPLETED": "Module hoàn thành",
+      "COURSE_COMPLETED": "khóa học kết thúc"
+    },
+    "today": "Hôm nay",
+    "column": {
+      "date": "Ngày",
+      "reason": "Điều gì đã kiếm được",
+      "amount": "Điểm thưởng"
+    }
+  },
+  "difficulty": {
+    "EASY": "dễ dàng",
+    "MEDIUM": "Trung bình",
+    "HARD": "cứng"
+  },
+  "student": {
+    "description": "Mỗi điểm học viên này đã kiếm được, và những gì nó đã kiếm được.",
+    "solved_other": "{{count}} vấn đề được giải quyết trong thời gian này",
+    "open": "Điểm thưởng"
+  },
+  "staff": {
+    "title": "class xếp hạng",
+    "description": "Chọn một lớp học và một khoảng thời gian để xem nơi học viên của nó đứng, và mở bất kỳ học viên nào để xem họ kiếm được nó như thế nào.",
+    "open_points": "Điểm thưởng",
+    "open_points_aria": "Lịch sử điểm mở {{name}}",
+    "no_classes": "Không còn lớp học",
+    "no_classes_hint": "Tạo một lớp học và đăng ký học viên, và xếp hạng của nó mở ra ở đây.",
+    "class_label": "Lớp học"
+  },
+  "policy": {
+    "title": "điểm và phần thưởng",
+    "description": "Những gì mỗi loại công việc có giá trị trong học viện này.",
+    "following_defaults": "Học viện này chưa đặt giá trị của riêng mình cho đến nay, vì vậy nó tuân theo các mặc định nền tảng được hiển thị dưới đây.",
+    "group": {
+      "solve": "Giải quyết vấn đề",
+      "finish": "Kết thúc bài học",
+      "attendance": "quay lên",
+      "learning_time": "Thời gian dành để nghiên cứu",
+      "cap": "giới hạn hàng ngày"
+    },
+    "field": {
+      "solve_easy": "Vấn đề dễ dàng giải quyết",
+      "solve_medium": "Vấn đề trung bình được giải quyết",
+      "solve_hard": "Vấn đề khó giải quyết",
+      "lecture": "Đọc xong",
+      "module": "Module hoàn thành",
+      "course": "khóa học hoàn thành",
+      "attendance": "Giới thiệu cho lớp",
+      "attendance_late": "Hiện tại nhưng muộn",
+      "min_minutes": "Số phút để có mặt",
+      "grace_minutes": "Những phút sau khi khởi động vẫn đúng giờ",
+      "tier_minutes": "Bước {{tier}}: phút nghiên cứu",
+      "tier_points": "Bước {{tier}}: điểm trả tiền",
+      "cap": "Hầu hết một học viên có thể kiếm được trong một lớp trong một ngày"
+    },
+    "hint": {
+      "solve": "Một vấn đề khó nên có giá trị hơn một vấn đề dễ dàng, hoặc số lượng nói với một học viên để tránh các vấn đề khó.",
+      "finish": "Thanh toán một lần, khi bài viết cuối cùng được hoàn thành - mỗi tài liệu trong một bài giảng, mỗi bài giảng trong một module, mỗi module trong một khóa học.",
+      "attendance": "Thanh toán một lần một ngày, mỗi lớp, và chứng minh bằng cách làm việc thay vì bằng cách mở một tab. Một học viên nhận được một trong hai, không bao giờ cả hai.",
+      "min_minutes": "phút, không điểm.",
+      "grace_minutes": "Những phút, không điểm.Sau đó, ngày đếm đến muộn.",
+      "learning_time": "Mỗi bước được trả tiền khi đạt được, vì vậy một học viên học qua tất cả ba học được trả tất cả ba.",
+      "cap": "Hầu hết một học viên có thể kiếm được trong một lớp trong một ngày. mà không có nó, xếp hạng đo lường bao lâu một học viên ngồi đó, không phải những gì họ học được."
+    },
+    "amount": {
+      "solveEasy": "Một vấn đề dễ dàng",
+      "solveMedium": "Vấn đề trung bình",
+      "solveHard": "Một vấn đề khó",
+      "lectureCompleted": "Một bài giảng",
+      "moduleCompleted": "một module",
+      "courseCompleted": "Một cuộc chạy",
+      "attendance": "tham dự",
+      "attendanceLate": "Lúc đến muộn",
+      "learningTimeTier1Points": "bước đầu tiên",
+      "learningTimeTier2Points": "Lần thứ hai bước",
+      "learningTimeTier3Points": "Lần thứ ba bước"
+    },
+    "list_separator": ",",
+    "capped_warning": "{{names}} trả nhiều hơn giới hạn hàng ngày của {{cap}} P, vì vậy một học viên nhận được giới hạn thay vì số tiền đầy đủ.",
+    "forward_only": "Thay đổi áp dụng ngay từ bây giờ. điểm đã kiếm được giữ lại giá trị mà họ đã được trao.",
+    "preview": {
+      "title": "Những gì học viên sẽ thấy",
+      "description": "Bảng trên trang điểm của học viên, được xây dựng từ các giá trị trên."
+    },
+    "save": "Lưu",
+    "cancel": "Hủy",
+    "reset": "khôi phục default",
+    "reset_confirm": "Các giá trị bạn đặt sẽ bị loại bỏ và học viện này sẽ theo các lỗi nền tảng một lần nữa.",
+    "error": {
+      "SOLVE_ORDER": "Một vấn đề khó khăn không thể có giá trị ít hơn một vấn đề dễ dàng.",
+      "TIER_MINUTES_ORDER": "Mỗi bước phải dài hơn bước trước đó.",
+      "TIER_POINTS_ORDER": "Một bước dài không thể trả giá ít hơn một bước ngắn hơn.",
+      "LATE_ORDER": "Đến muộn không thể trả tiền nhiều hơn đến kịp thời.",
+      "REQUIRED": "Enter là một số.",
+      "TOO_SMALL": "Nó nằm dưới giá trị nhỏ nhất được phép ở đây.",
+      "TOO_BIG": "Điều đó vượt quá giá trị lớn nhất được phép ở đây.",
+      "INVALID": "Đó không phải là giá trị mà lĩnh vực này chấp nhận."
+    },
+    "example": {
+      "title": "Một ngày bình thường",
+      "attend": "quay lên",
+      "solve": "{{problems}} Vấn đề dễ dàng",
+      "lecture": "Kết thúc bài giảng",
+      "time": "{{minutes}} phút nghiên cứu",
+      "total": "Ngày hôm đó kiếm được",
+      "capped": "Ngày đến {{total}} P, vì vậy giới hạn {{cap}} P gửi nó."
+    },
+    "unit": {
+      "points": "điểm",
+      "minutes": "phút phút"
+    },
+    "step": "Bước {{tier}}",
+    "unsaved_note": "Học viên thấy những giá trị mà bạn cuối cùng đã tiết kiệm.",
+    "after": "Sau khi",
+    "pays": "Quốc gia"
+  }
+}

@@ -1,5 +1,5 @@
 import type { TFunction } from "i18next";
-import type { Locale } from "@cove/i18n/settings";
+import type { SiteLocale } from "@cove/i18n/settings";
 
 import { initTranslations } from "../init-translations";
 import type { SiteNamespace } from "../namespaces";
@@ -13,7 +13,7 @@ import { getLocale } from "./get-locale";
  */
 export async function getServerTranslation<
   const Ns extends readonly [SiteNamespace, ...SiteNamespace[]],
->(namespaces: Ns): Promise<{ locale: Locale; t: TFunction<Ns> }> {
+>(namespaces: Ns): Promise<{ locale: SiteLocale; t: TFunction<Ns> }> {
   const locale = await getLocale();
   const { i18n } = await initTranslations(locale, namespaces);
   return { locale, t: i18n.t as unknown as TFunction<Ns> };

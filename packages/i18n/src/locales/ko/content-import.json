@@ -9,6 +9,7 @@
     "result": "결과"
   },
   "prepare": {
+    "workbook_language": "워크북은 영어로 다운로드됩니다.",
     "title": "워크북에서 시작하기",
     "description": "과목를 스프레드시트로 내려받아 편집한 뒤 다시 업로드하세요. 파일의 키가 무엇을 수정할지 결정합니다.",
     "recommended": "권장",

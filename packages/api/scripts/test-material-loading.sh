@@ -56,6 +56,7 @@ if [[ "${COVE_WEB_COURSES_PRODUCTION:-0}" == "1" ]]; then
   export NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:4320 NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=local-e2e-publishable-key NEXT_PUBLIC_TURNSTILE_SITE_KEY=''
   export NEXT_PUBLIC_MULTIPLE_CHOICE_ENABLED=true NEXT_PUBLIC_VIDEO_LESSONS_ENABLED=true
   export NEXT_PUBLIC_YOUTUBE_VIDEO_LESSONS_ENABLED=true
+  export NEXT_PUBLIC_COVE_VIETNAMESE=true
   pnpm --filter @cove/web build
 fi
 pnpm exec playwright test --config e2e/material-loading.playwright.config.ts "$@"

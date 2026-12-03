@@ -1,0 +1,55 @@
+{
+  "sidebar": {
+    "title": "Điều hướng Studio",
+    "toggle": "Hiện hoặc ẩn thanh bên"
+  },
+  "group": {
+    "overview": "Học viện",
+    "content": "Chương trình học",
+    "teaching": "Giảng dạy",
+    "people": "Thành viên",
+    "learning": "Học tập",
+    "settings": "Cài đặt"
+  },
+  "link": {
+    "overview": "Tổng quan",
+    "courses": "Khóa học",
+    "classes": "Quản lý lớp học",
+    "members": "Thành viên",
+    "students": "Học viên",
+    "staff": "Giáo viên",
+    "applications": "Đơn đăng ký",
+    "invitations": "Lời mời",
+    "my_courses": "Khóa học của tôi",
+    "my_classes": "Lớp học của tôi",
+    "enter_my_classes": "Vào lớp học của tôi",
+    "answer_records": "Lịch sử nộp bài",
+    "my_points": "Điểm của tôi",
+    "solution_status": "Tiến độ làm bài",
+    "student_analytics": "Phân tích kết quả học tập",
+    "class_ranking": "Xếp hạng lớp học",
+    "settings": "Cài đặt học viện",
+    "point_policy": "Điểm và phần thưởng",
+    "ai_teacher": "Trợ giảng AI",
+    "maintenance": "Bảo trì",
+    "resources": "Tài nguyên",
+    "lessons": "Bài học",
+    "shared_courses": "Khóa học",
+    "content_management": "Quản lý nội dung",
+    "student_history": "Lịch sử học tập"
+  },
+  "academy_switcher": {
+    "select": "Chọn học viện",
+    "no_membership": "Chưa tham gia học viện nào",
+    "switch": "Đổi học viện",
+    "search": "Tìm học viện…"
+  },
+  "my_page": "Trang cá nhân",
+  "badge": {
+    "pending_applications": "{{pending}} đơn chờ duyệt",
+    "pending_applications_tooltip": "{{link}} · {{pending}} đơn chờ duyệt"
+  },
+  "role_switcher": {
+    "label": "Xem với vai trò"
+  }
+}

@@ -1,7 +1,7 @@
 import {
   localeCookieMaxAge,
   localeCookieName,
-  type Locale,
+  type SiteLocale,
 } from "@cove/i18n/settings";
 
 /**
@@ -12,7 +12,7 @@ import {
  * server-rendered, and reloading is both simpler and indistinguishable to the
  * reader at this page weight.
  */
-export function setBrowserLocale(locale: Locale): void {
+export function setBrowserLocale(locale: SiteLocale): void {
   document.cookie = `${localeCookieName}=${locale}; path=/; max-age=${localeCookieMaxAge}; SameSite=Lax`;
   document.documentElement.lang = locale;
   window.location.reload();

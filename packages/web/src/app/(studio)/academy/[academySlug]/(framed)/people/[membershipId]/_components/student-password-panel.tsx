@@ -18,6 +18,8 @@ import { orpc } from '@/lib/orpc';
 import { cn } from '@/lib/utils';
 import { usePathname } from 'next/navigation';
 import { displayTimeZone } from '@cove/i18n/settings';
+import { intlLocale } from '@cove/i18n/format';
+import { useLocale } from '@/i18n';
 
 /**
  * A student's password, for the manager who is their only way back in.
@@ -47,6 +49,7 @@ export function StudentPasswordPanel({
 
 function ScopedStudentPasswordPanel({ academyId, membershipId }: { academyId: string; membershipId: string }) {
   const { t } = useTranslation('profile');
+  const locale = useLocale();
   const errorText = useErrorText();
   const queryClient = useQueryClient();
   const queryKey = ['student-credential', academyId, membershipId];
@@ -180,7 +183,7 @@ function ScopedStudentPasswordPanel({ academyId, membershipId }: { academyId: st
           <p className="mt-2 text-[13px] leading-5 text-sub">
             {credential
               ? t('credentials.issued_meta', {
-                  date: new Date(credential.issuedAt).toLocaleDateString(undefined, { timeZone: displayTimeZone }),
+                  date: new Date(credential.issuedAt).toLocaleDateString(intlLocale(locale), { timeZone: displayTimeZone }),
                   issuer: credential.issuedByName ?? t('credentials.unknown_issuer'),
                   count: credential.revealCount,
                 })

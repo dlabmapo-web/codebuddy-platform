@@ -35,6 +35,16 @@ describe("locale formatting", () => {
     expect(formatPercent(0.24, "ko")).toBe("24%");
   });
 
+  it("uses Vietnamese display conventions without changing academy time", () => {
+    const overnight = "2026-12-03T16:05:09.000Z";
+    expect(formatDate(overnight, "vi")).toMatch(/^(?:4|04) thg 12,? 2026$/);
+    expect(formatTime(overnight, "vi")).toBe("01:05");
+    expect(formatTime(overnight, "vi", true)).toBe("01:05:09");
+    expect(formatTime(instant, "vi")).toBe("15:40");
+    expect(formatNumber(1234.5, "vi")).toBe("1.234,5");
+    expect(formatPercent(0.245, "vi")).toBe("24,5%");
+  });
+
   it("formats day periods consistently across ICU releases", () => {
     expect(formatTime("2026-07-23T15:00:00.000Z", "en")).toBe("12:00 AM");
     expect(formatTime("2026-07-23T15:00:00.000Z", "ko")).toBe("오전 12:00");

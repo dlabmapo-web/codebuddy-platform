@@ -329,6 +329,7 @@ export const platformTurtleNamespaces = ["platform-turtle"] as const;
 export const aiUsageNamespaces = ["ai-usage"] as const;
 
 export type PageNamespace =
+  | 'video'
   | (typeof aiUsageNamespaces)[number]
   | (typeof platformTurtleNamespaces)[number]
   | (typeof librarySyncNamespaces)[number]

@@ -1,0 +1,17 @@
+{
+  "title": "Giải pháp tham khảo",
+  "help": "Thêm đầy đủ Python chương trình cho giáo viên để so sánh. mỗi giải pháp được sao chép riêng biệt.",
+  "answer": "Câu trả lời {{number}}",
+  "name": "Tên phương pháp",
+  "add": "Thêm giải pháp",
+  "up": "di chuyển lên",
+  "down": "di chuyển xuống",
+  "remove": "Xóa",
+  "confirm": "Xóa giải pháp này khỏi dự án? lưu để áp dụng thay đổi.",
+  "invalid": "Enter mã không màu trắng (tối đa 100.000 ký tự) và một tên tùy chọn tối đa 80 ký tự.",
+  "total": "Sử dụng 1-10 giải pháp với tối đa 500.000 ký tự mã tổng cộng.",
+  "copy": "Phản hồi {{number}}",
+  "retry": "Thử lại",
+  "help_compiled": "Thêm đầy đủ {{language}} chương trình cho giáo viên để so sánh. mỗi giải pháp được sao chép riêng biệt.",
+  "help_files": "Thêm câu trả lời đầy đủ cho giáo viên để so sánh. mỗi câu trả lời có tất cả các tệp của vấn đề; sao chép tệp trên màn hình."
+}

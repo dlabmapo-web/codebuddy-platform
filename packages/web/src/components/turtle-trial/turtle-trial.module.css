@@ -10,6 +10,9 @@
 .gate button,.workspace button,.workspace summary {
   cursor:pointer
 }
+.gate:lang(vi),.workspace:lang(vi) {
+  font-family:var(--font-sans)
+}
 .gate button:disabled,.workspace button:disabled {
   cursor:not-allowed;
   opacity:.55

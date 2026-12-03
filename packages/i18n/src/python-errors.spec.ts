@@ -128,6 +128,13 @@ describe("python error explanations", () => {
     }
   });
 
+  it("keeps Vietnamese Python examples exactly as authored", () => {
+    const { lesson } = catalog("vi");
+    for (const category of syntaxLessonCategories) {
+      expect(lesson[category]?.example).toBe(englishLessons[category].example);
+    }
+  });
+
   it.each(locales)("keeps the coach's placeholders in %s", (locale) => {
     const { coach } = catalog(locale);
     expect(coach.location).toContain("{{line}}");

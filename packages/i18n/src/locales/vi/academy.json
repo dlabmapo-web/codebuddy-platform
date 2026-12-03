@@ -1,0 +1,54 @@
+{
+  "title": "Học viện",
+  "no_access": "Bạn không có quyền truy cập tích cực vào học viện này.",
+  "role_selector": {
+    "label": "Chọn vai trò",
+    "drawer_title": "vai trò học viện",
+    "search": "Tìm kiếm vai trò…"
+  },
+  "teaching_overview_title": "giảng dạy Overview",
+  "teaching_overview_description": "Xem ai cần sự hỗ trợ và những gì để dạy tiếp theo.",
+  "student_analytics_title": "Học viên phân tích",
+  "student_analytics_description": "Mỗi học viên trong các lớp học của bạn, với các đo đằng sau mỗi con số.",
+  "learning_overview_title": "Tổng quan",
+  "control_tower_title": "Tháp kiểm soát",
+  "control_tower_description": "Một hình ảnh của học viện: những gì cần một quyết định, và liệu lớp học có còn sống hay không.",
+  "curriculum_overview_title": "Curriculum tổng quan",
+  "settings": {
+    "title": "Học viện thiết lập",
+    "description": "Học viện này đã thay đổi gì?",
+    "requires": "{{title}}: Đổi lại điều này cũng quay lại điều đó.",
+    "feature": {
+      "TEACHER_LIVE_MONITORING": {
+        "title": "Live giám sát",
+        "body": "Các giáo viên có thể xem các học viên của họ làm việc trong thời gian thực - biên tập viên, terminal, như nó được in."
+      },
+      "STUDENT_CLASS_STANDING": {
+        "title": "lớp đứng",
+        "body": "Học viên thấy nơi họ ngồi trong lớp của họ. đây là nơi mà một học viên được nói bất cứ điều gì về một học viên khác."
+      },
+      "STUDENT_POINTS": {
+        "title": "Điểm thưởng",
+        "body": "Học viên kiếm được điểm cho các vấn đề được giải quyết. với điều này không có điểm nào được ghi lại."
+      },
+      "STUDENT_CLASS_LEADERBOARD": {
+        "title": "Lãnh đạo lớp",
+        "body": "Một xếp hạng được đặt tên của lớp, theo điểm. thay thế lớp đứng nơi cả hai đang ở."
+      },
+      "SERVER_SAMPLE_CHECKS": {
+        "title": "Server-checked mẫu",
+        "body": "Các nút thử nghiệm trên các vấn đề cân nặng chạy trên máy chủ xếp hạng và hiển thị qua hoặc thất bại theo cùng các quy tắc như gửi. thực hành chỉ: không bao giờ một nỗ lực hoặc một điểm."
+      },
+      "EXAMS": {
+        "title": "Thử nghiệm ( Exam )",
+        "body": "Các thử nghiệm kịp thời được thực hiện bằng nhiều lựa chọn, câu trả lời ngắn và các vấn đề mã, với các giai đoạn và kết quả mỗi lớp."
+      },
+      "AI_ASSISTANT": {
+        "title": "AI trợ lý học tập",
+        "body": "AI dấu hiệu và phản hồi cá nhân. Cove trả tiền cho mỗi yêu cầu, vì vậy chỉ có Cove nhà khai thác có thể thay đổi nó."
+      }
+    }
+  },
+  "roster_title": "Học viên",
+  "roster_description": "Mỗi học viên trong lớp học của bạn, với nơi họ đứng trong mỗi."
+}

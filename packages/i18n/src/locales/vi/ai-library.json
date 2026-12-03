@@ -1,0 +1,89 @@
+{
+  "title": "Những gì giáo viên AI biết về vấn đề này",
+  "help": "AI viết các dấu hiệu và sai lầm phổ biến cho vấn đề này, và Cove kiểm tra mỗi sai lầm với các chương trình thực. AI giáo viên sử dụng chúng khi phân tích mã của một học viên; học viên không bao giờ nhìn thấy chúng trực tiếp. bạn không cần phải viết bất cứ điều gì; chỉnh sửa hoặc ẩn một mục để thay đổi những gì giáo viên AI nói.",
+  "open": "Xem thư viện AI",
+  "off": "AI không có vấn đề này. nó cần trợ lý AI của học viện, hộp kiểm tra phản hồi AI ở trên, và tự động Python xếp hạng.",
+  "failed": "Thư viện AI không thể tải.",
+  "retry": "Thử lại",
+  "state": {
+    "NONE": "AI bắt đầu ngay sau khi bạn tiết kiệm vấn đề.",
+    "WAITING": "Bắt đầu trong một khoảnh khắc.",
+    "WRITING": "AI đã viết nó.",
+    "CHECKING": "Cove đang chạy các chương trình kiểm tra.",
+    "REVIEWING": "Một lần thứ hai AI kiểm tra đang đọc nó.",
+    "READY": "sẵn sàng",
+    "FAILED": "Học viên vẫn nhận được huấn luyện viên lỗi, quy tắc và phản hồi cá nhân."
+  },
+  "stale": "Vấn đề đã thay đổi, vì vậy học viên không nhìn thấy các mục này cho đến khi những mục mới đã sẵn sàng.",
+  "error": {
+    "SOLUTION_FAILS": "Giải pháp của riêng bạn thất bại thử nghiệm của vấn đề này. kiểm tra giải pháp hoặc thử nghiệm.",
+    "other": "Vấn đề cuối: {{code}}"
+  },
+  "regenerate": "viết lại",
+  "regenerating": "hỏi…",
+  "regenerate_failed": "Tôi không thể yêu cầu một thư viện mới, hãy thử một lần nữa.",
+  "hints": "Con đường của giáo viên (các dấu hiệu)",
+  "feedback": "Những sai lầm phổ biến",
+  "empty": "Chưa có gì ở đây.",
+  "ko": "Hàn Quốc",
+  "en": "Tiếng Anh",
+  "edit": "Chỉnh sửa",
+  "save": "Lưu",
+  "saving": "Đang lưu…",
+  "cancel": "Hủy",
+  "hide": "Ẩn",
+  "restore": "Show lại",
+  "conflict": "Một người khác thay đổi mục này. nó đã được làm mới.",
+  "save_failed": "Không thể tiết kiệm được, hãy thử lại.",
+  "wrong_program": "Chương trình sai lầm được sử dụng để kiểm tra nó",
+  "correct_programs": "Các chương trình chính xác đã qua",
+  "item_state": {
+    "CHECKING": "được thử nghiệm",
+    "ACTIVE": "Hiển thị",
+    "HIDDEN": "Đang ẩn",
+    "REJECTED": "bị đánh cắp bởi các kiểm tra"
+  },
+  "origin": {
+    "AI": "AI",
+    "COPY": "AI (được sao chép)",
+    "GROWN": "AI (Nhạc Chuông)",
+    "STAFF": "Edit bởi nhân viên"
+  },
+  "reports_other": "{{count}} báo cáo",
+  "dropped": "Các mục bị phá vỡ ({{count}})",
+  "mistakes": {
+    "title": "Những sai lầm phổ biến, 30 ngày qua",
+    "none": "Không có bài đăng thất bại cho đến nay.",
+    "python": "Python Lỗi",
+    "library": "Tương thích với thư viện AI",
+    "unmatched": "AI câu trả lời không phù hợp với sai lầm được biết đến: {{total}}",
+    "failures_other": "{{count}} bài đăng thất bại",
+    "students_other": "{{count}} học viên",
+    "times_other": "{{count}} lần"
+  },
+  "reason": {
+    "SIZE": "trống hay quá lâu",
+    "LINK": "chứa một link",
+    "LANGUAGE": "Ngôn ngữ sai",
+    "CODE": "chứa code",
+    "SOLUTION": "Đưa ra câu trả lời",
+    "WRONG_PASSES": "Chương trình sai của nó vượt qua các bài kiểm tra, vì vậy nó không phải là một sai lầm",
+    "NOT_RUN": "Chương trình sai của nó không thể được kiểm tra",
+    "NO_REVIEW": "Cảnh sát thứ hai không trả lời",
+    "TOO_FEW": "quá ít bài viết tốt để xuất bản",
+    "EXTRA": "Nhiều sai lầm hơn một thư viện",
+    "review": "Đánh giá thứ hai: {{reason}}",
+    "other": "Bị phá vỡ ({{code}})"
+  },
+  "blocked": {
+    "FEATURE_OFF": "AI giáo viên không có sẵn cho học viện này.",
+    "COURSE_OFF": "Khóa học này không bao gồm AI giáo viên. bật nó trong cài đặt khóa học.",
+    "PROBLEM_OFF": "AI đã bị tắt cho vấn đề này. hãy nhấp vào \"AI giáo viên cho vấn đề này\" ở trên.",
+    "LANGUAGE": "AI giáo viên làm việc trên Python vấn đề chỉ, cho đến nay.",
+    "QUIZ": "AI giáo viên không làm việc trên các vấn đề quiz.",
+    "MANUAL": "AI giáo viên cần một lớp học tự động.",
+    "PROJECT": "Các vấn đề đa file vẫn chưa được hỗ trợ.",
+    "EXAM": "AI giáo viên không làm việc trong các bài giảng kỳ thi.",
+    "NO_EXAMPLE": "Thêm ít nhất một thử nghiệm ví dụ, để AI có thể tìm hiểu vấn đề này."
+  }
+}

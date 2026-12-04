@@ -96,6 +96,13 @@ assert '--libreoffice-auto-start=false' in converter['command']
 assert api['environment']['PDF_CONVERTER_URL'] == 'http://pdf-converter:3000'
 print('PDF converter: internal only, read-only, capped at half a CPU and 768 MB, idle until a deck arrives')
 PY
+
+printf '\nYOUTUBE_VIDEO_LESSONS_ENABLED=false\n' >> "$validation_root/secrets/api.env"
+YOUTUBE_VIDEO_LESSONS_ENABLED=true validation_compose config --format json | python3 -c '
+import json, sys
+assert json.load(sys.stdin)["services"]["api"]["environment"]["YOUTUBE_VIDEO_LESSONS_ENABLED"] == "true"
+print("YouTube authoring: approved release flag overrides the API secret-file fallback")
+'
 learning_json="$(validation_compose --profile gui --profile video config --format json)"
 python3 - "$learning_json" <<'PY'
 import json, sys
@@ -215,12 +222,13 @@ python3 "$deploy_root/scripts/language-floor.test.py"
 # The previous image's validator pins the Render origin. Restoring its older
 # manifest must restore that origin too, even with the new Compose assets.
 cp "$validation_root/deployment.env" "$validation_root/new-domain.env"
-sed '/^DLAB_OS_BASE_URL=/d' "$validation_root/new-domain.env" > "$validation_root/deployment.env"
+sed -e '/^DLAB_OS_BASE_URL=/d' -e '/^YOUTUBE_VIDEO_LESSONS_ENABLED=/d' "$validation_root/new-domain.env" > "$validation_root/deployment.env"
 validation_compose config --format json | python3 -c '
 import json, sys
 services = json.load(sys.stdin)["services"]
 for name in ("api", "judge-worker"):
     assert services[name]["environment"]["DLAB_OS_BASE_URL"] == "https://dlab-os.onrender.com/v1", name
+assert services["api"]["environment"]["YOUTUBE_VIDEO_LESSONS_ENABLED"] == "false"
 print("Older release manifest restores the legacy DLAB origin")
 '
 mv "$validation_root/new-domain.env" "$validation_root/deployment.env"

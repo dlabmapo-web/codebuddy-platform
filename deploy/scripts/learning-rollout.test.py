@@ -104,6 +104,28 @@ class LearningRolloutTests(unittest.TestCase):
         self.assertIn("GUI_ENABLED must be true or false", result.stderr)
         self.assertEqual(self.manifest.read_text(), previous)
 
+    def test_youtube_authoring_is_selected_only_in_the_candidate(self):
+        deploy = self.root / "scripts" / "deploy.sh"
+        deploy.write_text('#!/bin/sh\ncp "$1" "$COVE_DEPLOY_ROOT/candidate.env"\n')
+        deploy.chmod(0o700)
+        with self.manifest.open("a") as output:
+            output.write("YOUTUBE_VIDEO_LESSONS_ENABLED=false\n")
+        previous = self.manifest.read_text()
+        (self.root / "secrets" / "api.env").write_text("YOUTUBE_VIDEO_LESSONS_ENABLED=false\n")
+        release = ("ghcr.io/acme", "sha-" + SHA, "true", "true", "true", "true", "true", "", "true")
+        for flag in ("true", "false"):
+            with self.subTest(flag=flag):
+                self.run_script("set-v2-release.sh", *release, flag)
+                candidate = (self.root / "candidate.env").read_text()
+                self.assertIn(f"YOUTUBE_VIDEO_LESSONS_ENABLED={flag}\n", candidate)
+                self.assertEqual(candidate.count("YOUTUBE_VIDEO_LESSONS_ENABLED="), 1)
+                self.assertEqual(self.manifest.read_text(), previous)
+                self.assertEqual((self.root / "secrets" / "api.env").read_text(), "YOUTUBE_VIDEO_LESSONS_ENABLED=false\n")
+        result = self.run_script("set-v2-release.sh", *release, "invalid", check=False)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("YOUTUBE_VIDEO_LESSONS_ENABLED must be true or false", result.stderr)
+        self.assertEqual(self.manifest.read_text(), previous)
+
     def test_library_sync_selection_is_explicit_and_preserves_active_manifest(self):
         deploy = self.root / 'scripts' / 'deploy.sh'
         deploy.write_text('#!/usr/bin/env bash\ncp "$1" "$COVE_DEPLOY_ROOT/candidate.env"\n')

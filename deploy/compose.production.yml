@@ -147,6 +147,7 @@ services:
       - ./secrets/api.env
     environment:
       <<: [*learning-flags, *dlab-origin]
+      YOUTUBE_VIDEO_LESSONS_ENABLED: ${YOUTUBE_VIDEO_LESSONS_ENABLED:-false}
       NODE_ENV: production
       NODE_OPTIONS: --max-old-space-size=1024
       PORT: 4000

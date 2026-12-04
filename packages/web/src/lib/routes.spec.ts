@@ -29,6 +29,7 @@ describe('canonical Cove Studio routes', () => {
     expect(routes.academyLearnClasses(slug)).toBe('/academy/cove-seoul/learn/classes');
     expect(routes.academyLearnRecords(slug)).toBe('/academy/cove-seoul/learn/records');
     expect(routes.academyLearnExercise(slug, 'material-1')).toBe('/academy/cove-seoul/learn/exercises/material-1');
+    expect(routes.academyYouTubePlayer(slug, 'M7lc1UVf-VE')).toBe('/academy/cove-seoul/youtube-player/M7lc1UVf-VE');
     expect(routes.academyTeachClasses(slug)).toBe('/academy/cove-seoul/teach/classes');
     expect(routes.academyTeachStudents(slug)).toBe('/academy/cove-seoul/teach/students');
     expect(routes.academyPeople(slug)).toBe('/academy/cove-seoul/people');

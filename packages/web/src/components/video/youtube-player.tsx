@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { ExternalLink } from "lucide-react";
 import { useOptionalAcademySlug } from "@/components/studio/academy-route-provider";
 import { useLocale } from "@/i18n";
+import { routes } from "@/lib/routes";
 import { useVideoTranslation } from "./use-video-translation";
 
 type Player = { destroy(): void };
@@ -100,7 +101,7 @@ export function YouTubePlayer({ videoId, title }: { videoId: string; title: stri
   return (
     <div className="min-w-0">
       <div ref={host} className="relative aspect-video min-h-[200px] w-full overflow-hidden rounded-xl bg-black" />
-      {compatibilityLink && academySlug ? <a className="mt-3 inline-flex items-center gap-1.5 text-sm font-semibold text-brand hover:underline" href={`/academy/${encodeURIComponent(academySlug)}/youtube-player/${videoId}`} target="_blank" rel="noopener">
+      {compatibilityLink && academySlug ? <a className="mt-3 inline-flex items-center gap-1.5 text-sm font-semibold text-brand hover:underline" href={routes.academyYouTubePlayer(academySlug, videoId)} target="_blank" rel="noopener">
         {t("youtube_compatibility")}<ExternalLink aria-hidden className="size-4" />
       </a> : null}
       {failed ? <div role="alert" className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-card px-4 py-3 text-sm text-ink">

@@ -150,7 +150,7 @@ test('teacher authoring and the separate YouTube player use Vietnamese', async (
   await page.getByRole('button', { name: 'Tài liệu mới', exact: true }).click();
   await expect(page.getByRole('dialog').getByText('Video YouTube', { exact: true })).toBeVisible();
   await page.screenshot({ path: info.outputPath('vietnamese-material-picker.png'), animations: 'disabled' });
-  const player = await page.request.get(`/academy/${slug}/youtube-player/M7lc1UVf-VE`, {
+  const player = await page.request.get(routes.academyYouTubePlayer(slug, 'M7lc1UVf-VE'), {
     headers: { 'Accept-Language': 'vi-VN' },
   });
   expect(player.ok()).toBe(true);

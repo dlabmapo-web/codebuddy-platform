@@ -1,6 +1,7 @@
 'use client';
 
 import { Modal, ModalContent } from '@/components/studio/primitives';
+import { CopyButton } from '@/components/studio/copy-button';
 import { useLayoutTranslation } from '@/i18n';
 import { useErrorText } from '@/i18n/client/use-error-text';
 
@@ -70,13 +71,11 @@ export function InvitationModal({
                     readOnly
                     value={manager.invitationLink}
                   />
-                  <button
-                    className="shrink-0 rounded-lg bg-brand px-4 text-[13.5px] font-bold text-on-brand transition-colors hover:bg-brand-deep"
+                  <CopyButton
                     onClick={() => void manager.copyInvitationLink()}
-                    type="button"
                   >
                     {t('common:action.copy')}
-                  </button>
+                  </CopyButton>
                 </div>
               </div>
             ) : null}

@@ -4,6 +4,7 @@ import type { LearnSampleTestCase } from '@cove/shared';
 import * as React from 'react';
 
 import type { CodeExampleLabels } from '@/components/explanation/code-example-frame';
+import { CopyButton } from '@/components/studio/copy-button';
 import { useLayoutTranslation } from '@/i18n';
 
 type CopyLabels = Pick<CodeExampleLabels, 'copy' | 'copied' | 'copyFailed'>;
@@ -93,16 +94,15 @@ function ValueBlock({
         <pre className="overflow-x-auto rounded-lg bg-[#0f172a] px-3 pt-7 pb-2.5 font-mono text-[13px] leading-[1.6] text-[#e2e8f0]">
           {value || ' '}
         </pre>
-        <button
+        <CopyButton
+          corner
           aria-label={copyLabels.copy}
           aria-describedby={labelId}
-          className="absolute end-1 top-1 max-w-[calc(100%_-_8px)] truncate rounded-[5px] bg-white px-[7px] py-0.5 font-mono text-[13px] leading-[1.25] text-[#18181b] hover:bg-[#e4e4e7] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
           onClick={() => void copy()}
           title={copyLabels[feedback ?? 'copy']}
-          type="button"
         >
-          <span aria-live="polite">{copyLabels[feedback ?? 'copy']}</span>
-        </button>
+          {copyLabels[feedback ?? 'copy']}
+        </CopyButton>
       </div>
     </div>
   );

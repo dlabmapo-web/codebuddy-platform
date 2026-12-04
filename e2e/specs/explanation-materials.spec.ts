@@ -49,6 +49,12 @@ test('author creates an illustrated explanation; student reads without coding to
   await page.keyboard.press('Enter'); await page.keyboard.insertText('    print(i)');
   await expect(editor.locator('[data-code-example]')).toContainText('Python 3');
   await expect(editor.locator('[data-node-view-content]')).toHaveText(source);
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  const authorCopy = editor.getByRole('button', { name: /Copy code|코드 복사/ }).first();
+  await expect(authorCopy).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+  await expect(authorCopy.locator('svg')).toHaveCount(0);
+  await authorCopy.press('Enter');
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(source);
   await editor.getByRole('combobox', { name: /Code language|코드 언어/ }).selectOption('cpp');
   await editor.getByRole('combobox', { name: /Code language|코드 언어/ }).selectOption('python');
   await editor.locator('[data-node-view-content]').click(); await page.keyboard.press('ControlOrMeta+End');
@@ -84,6 +90,10 @@ test('author creates an illustrated explanation; student reads without coding to
   await expect(page.locator('.tiptap [data-node-view-content]').first()).toHaveText(source);
   const headers = { Authorization: 'Bearer ' + await token(page) };
   const target = { academyId, courseId: room.courseId, lectureId: room.lectureId, materialId };
+  // New lessons currently start visible. Explicitly hide this one before
+  // exercising the existing learner visibility check and subsequent publish.
+  const unpublished = await request.post(api + '/explanations/visibility', { data: { ...target, isVisible: false }, headers });
+  expect(unpublished.ok(), await unpublished.text()).toBe(true);
   const hidden = await request.get(api + '/explanations', { params: { academyId, materialId, classId: room.classes[0].id }, headers: { Authorization: 'Bearer ' + await token(student) } });
   expect(hidden.status()).toBe(404);
   // Publish through the real API, then verify the author can reopen the complete body.
@@ -97,7 +107,10 @@ test('author creates an illustrated explanation; student reads without coding to
   await page.getByRole('button', { name: /Back to course|코스로 돌아가기/ }).click();
   const runtimeRequests: string[] = [];
   const contentReads: string[] = [];
-  student.on('request', req => { if (req.url().includes('/api/explanations')) contentReads.push(req.url()); });
+  student.on('request', req => {
+    // The completion view POST records progress, it does not load content.
+    if (req.method() === 'GET' && new URL(req.url()).pathname.startsWith('/api/explanations')) contentReads.push(req.url());
+  });
   student.on('request', req => { if (/gui-sessions|practice-submissions|submissions|grading|judge|runtime/.test(req.url())) runtimeRequests.push(req.url()); });
   await student.goto(routes.academyLearnMaterial(author.academy.slug, materialId, 'EXPLANATION', { classId: room.classes[0].id }));
   await expect(student.locator('article h1')).toHaveText('Understanding loops');
@@ -109,7 +122,14 @@ test('author creates an illustrated explanation; student reads without coding to
   await expect(frame.locator('pre code').last()).toHaveText(cppSource);
   await expect(frame.locator('.cove-code-numbers').first()).toHaveText('1\n2');
   await studentContext.grantPermissions(['clipboard-read', 'clipboard-write']);
-  await frame.getByRole('button', { name: /Copy code|코드 복사/ }).first().click();
+  const readerCopy = frame.getByRole('button', { name: /Copy code|코드 복사/ }).first();
+  await expect(readerCopy).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+  await expect(readerCopy.locator('svg')).toHaveCount(0);
+  const readerBlock = (await frame.locator('.cove-code-body').first().boundingBox())!;
+  const copyBox = (await readerCopy.boundingBox())!;
+  expect(copyBox.y - readerBlock.y).toBeCloseTo(4, 0);
+  expect(readerBlock.x + readerBlock.width - copyBox.x - copyBox.width).toBeCloseTo(4, 0);
+  await readerCopy.click();
   await expect.poll(() => student.evaluate(() => navigator.clipboard.readText())).toBe(source);
   expect((await student.locator('article').boundingBox())!.width).toBeGreaterThan(900);
   await expect.poll(() => frame.locator('img').last().evaluate(node => (node as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);

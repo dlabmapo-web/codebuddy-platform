@@ -97,7 +97,7 @@ test('Live problem description stays still at the scrollbar threshold', async ({
     const student = await fixture(request, 'student', manager.id);
     await Promise.all([enter(page, manager), enter(studentPage, student)]);
     const seeded = await request.post(`${provider}/fixtures/${manager.id}/classroom`, {
-      data: { studentFixtureId: student.id, teacherFixtureId: manager.id, includeProblemCodeExample: true },
+      data: { studentFixtureId: student.id, teacherFixtureId: manager.id, includeProblemCodeExample: true, includeTurtle: true, includeTurtleSolution: true },
     });
     expect(seeded.ok(), await seeded.text()).toBe(true);
     const room = await seeded.json();
@@ -256,6 +256,18 @@ test('Live problem description stays still at the scrollbar threshold', async ({
     await screenshot(page, '04-teacher-mirrored-output.png');
     await screenshot(studentPage, '05-student-workspace.png');
 
+    await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+    await page.getByRole('button', { name: 'Show answer', exact: true }).click();
+    const answerDialog = page.getByRole('dialog');
+    const copyAnswer = answerDialog.getByRole('button', { name: 'Copy answer 1', exact: true });
+    await expect(copyAnswer).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+    await expect(copyAnswer).toHaveClass(/cove-copy-button--corner/);
+    await copyAnswer.press('Enter');
+    await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe('print(sum(map(int, input().split())))');
+    await screenshot(page, '06-teacher-answer-copy.png');
+    await page.keyboard.press('Escape');
+    await expect(answerDialog).toBeHidden();
+
     // A decoded image arriving after the frame's initial measurement should
     // increase its scroll range without starting the width/height loop again.
     const mirrorHeight = () => teacherPane.locator(canvas).evaluate(node => (node as HTMLElement).offsetHeight);
@@ -271,6 +283,20 @@ test('Live problem description stays still at the scrollbar threshold', async ({
     await expect.poll(mirrorHeight).toBeGreaterThan(initialHeight + 150);
     await expectStable('after the description image loads, 120 frames');
     expect({ observationStarts, observationStops }).toEqual({ observationStarts: 1, observationStops: 0 });
+
+    // The same button is used on the real file-aware Turtle solution viewer.
+    await page.goto(routes.academyLearnManual(slug, room.turtleMaterialId, { preview: true }));
+    await page.getByRole('button', { name: 'View solution', exact: true }).click();
+    const turtleSolution = page.getByRole('dialog', { name: 'View solution', exact: true });
+    await turtleSolution.getByRole('tab', { name: 'palette.py' }).click();
+    const turtleCopy = turtleSolution.getByRole('button', { name: 'Copy palette.py' });
+    await expect(turtleCopy).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+    await expect(turtleCopy.locator('svg')).toHaveCount(0);
+    await turtleCopy.press('Enter');
+    await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe('COLOR = "red"\n');
+    await expect(turtleCopy).toHaveText('Copied');
+    expect(await turtleCopy.evaluate(button => button.scrollWidth <= button.clientWidth)).toBe(true);
+    await screenshot(page, '07-turtle-solution-copy.png');
   } finally {
     await studentContext.close();
   }

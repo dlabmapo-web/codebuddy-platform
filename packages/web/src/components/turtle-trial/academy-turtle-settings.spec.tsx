@@ -37,6 +37,8 @@ describe('academy Turtle manager controls', () => {
     await click(en.manager_generate);
     expect(mocks.generate).toHaveBeenCalledWith({ academyId: 'academy-a', expectedVersion: null });
     expect(document.querySelector('output')?.textContent).toBe('001234');
+    expect(button(en.manager_copy).classList.contains('cove-copy-button')).toBe(true);
+    expect(button(en.manager_copy_link).classList.contains('cove-copy-button')).toBe(true);
     await click(en.manager_copy);
     expect(mocks.copy).toHaveBeenCalledWith('001234');
     expect(storage).not.toHaveBeenCalled(); storage.mockRestore();

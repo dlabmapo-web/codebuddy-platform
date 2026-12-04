@@ -5,6 +5,7 @@ import { useSplitPane } from "@/lib/workspace/use-split-pane";
 import styles from "./explanation-split.module.css";
 import { BookOpen } from "lucide-react";
 import { RichTextFrame } from "@/components/studio/rich-text-frame";
+import { useLayoutTranslation } from "@/i18n";
 import { withPrivateImages } from "@/lib/lesson-images";
 import { anchorProps, surfaceProps } from "@/lib/monitoring/awareness/surfaces";
 import { useExplanationTranslation } from "./use-explanation-translation";
@@ -123,14 +124,16 @@ function ExplanationPane({
   onRetry?: () => void;
 }) {
   const { t } = useExplanationTranslation();
+  const { t: tc } = useLayoutTranslation("common");
   const codeLabels = useMemo(
     () => ({
-      copy: t("copy_code"),
+      copy: tc("action.copy"),
+      copyAriaLabel: t("copy_code"),
       copied: t("copied"),
       copyFailed: t("copy_failed"),
       plainText: t("plain_text"),
     }),
-    [t],
+    [t, tc],
   );
   const html = useMemo(
     () => withPrivateImages(body, new Map(Object.entries(images))),

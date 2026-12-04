@@ -1,10 +1,11 @@
 'use client';
 
-import { Check, CheckCircle2, Copy, FileCode2, LockKeyhole, Play, X } from 'lucide-react';
+import { CheckCircle2, FileCode2, LockKeyhole, Play, X } from 'lucide-react';
 import { useId, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type { ManualConfig } from '@cove/shared';
 import { Button } from '@/components/studio/button';
+import { CopyButton } from '@/components/studio/copy-button';
 import { Modal, ModalContent, ModalTrigger } from '@/components/studio/primitives';
 import { CodeEditor } from '@/components/editor/code-editor';
 import { manualApi } from '@/lib/manual-api';
@@ -27,7 +28,7 @@ export function TurtleSolutionFiles({ config }: { config: ManualConfig }) {
   const current = Object.hasOwn(files, selected ?? '') ? selected : names[0];
   if (!current) return <p className="p-6 text-sm text-sub">{t('ui.no_reference')}</p>;
   return <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-border bg-editor-bg" data-testid="turtle-solution-files">
-    <div className="flex shrink-0 items-center border-b border-white/15 bg-editor-bg text-white/75">
+    <div className="flex shrink-0 items-start border-b border-white/15 bg-editor-bg text-white/75">
       <div role="tablist" aria-label={t('solution_files')} className="flex min-w-0 flex-1 overflow-x-auto">
         {names.map((name, index) => <button key={name} type="button" role="tab"
           id={`${id}-tab-${index}`} aria-selected={name === current} aria-controls={`${id}-code`} tabIndex={name === current ? 0 : -1}
@@ -40,12 +41,14 @@ export function TurtleSolutionFiles({ config }: { config: ManualConfig }) {
             setSelected(names[next]); document.getElementById(`${id}-tab-${next}`)?.focus();
           }}><FileCode2 aria-hidden className="size-4 shrink-0" />{name}</button>)}
       </div>
-      <button type="button" className="mx-2 inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md px-2.5 text-xs font-semibold hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-brand"
+      <div className="shrink-0 p-1">
+        <CopyButton announce={false}
         aria-label={t('copy_solution_file', { name: current })}
         onClick={async () => {
           try { await navigator.clipboard.writeText(files[current]); setCopied(current); setFailed(undefined); }
           catch { setFailed(current); setCopied(undefined); }
-        }}>{copied === current ? <Check aria-hidden className="size-3.5" /> : <Copy aria-hidden className="size-3.5" />}{t(copied === current ? 'copied' : 'copy')}</button>
+        }}>{t(copied === current ? 'copied' : 'copy')}</CopyButton>
+      </div>
     </div>
     <div id={`${id}-code`} role="tabpanel" aria-labelledby={`${id}-tab-${names.indexOf(current)}`} className="flex min-h-0 flex-1" data-testid="turtle-solution-code">
       <CodeEditor key={current} code={files[current]} fontSize={14} readOnly onChange={() => {}} />

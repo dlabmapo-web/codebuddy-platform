@@ -1,6 +1,7 @@
 'use client';
 import { decodeFileBundle, isFileBundle, type ExerciseLanguage, type ExerciseSolutionEntry } from '@cove/shared';
 import { MultiFileEditor } from '@/components/editor/multi-file-editor';
+import { CopyButton } from '@/components/studio/copy-button';
 import dynamic from 'next/dynamic';
 import * as React from 'react';
 import { useTranslation } from 'react-i18next';
@@ -35,16 +36,14 @@ export function SolutionAnswerBlock({ solution, index, fontSize, language }: { s
     return () => observer.disconnect();
   }, [visible]);
   return <section ref={ref} aria-label={t('answer', { number: index + 1 })} className="min-w-0 space-y-2">
-    <div className="flex items-center justify-between gap-3">
-      <h3 className="min-w-0 break-words font-semibold">{t('answer', { number: index + 1 })}{solution.title ? ` · ${solution.title}` : ''}</h3>
-      <button type="button" className="shrink-0 rounded-lg border border-border px-3 py-2 text-sm"
+    <h3 className="min-w-0 break-words font-semibold">{t('answer', { number: index + 1 })}{solution.title ? ` · ${solution.title}` : ''}</h3>
+    <div className="relative flex h-[304px] flex-col overflow-hidden rounded-xl border border-border bg-editor-bg pt-6">
+      <CopyButton corner
         aria-label={shownFile ? tm('answer.copy_file', { file: shownFile.path }) : t('copy', { number: index + 1 })}
         onClick={async () => {
           try { await navigator.clipboard.writeText(copyText); setCopied(true); setFailed(false); }
           catch { setCopied(false); setFailed(true); }
-        }}>{copied ? tm('answer.copied') : shownFile ? tm('answer.copy_file', { file: shownFile.path }) : tm('answer.copy')}</button>
-    </div>
-    <div className="flex h-[280px] flex-col overflow-hidden rounded-xl border border-border">
+        }}>{copied ? tm('answer.copied') : tm('answer.copy')}</CopyButton>
       {visible && isFileBundle(solution.code) && (language === 'C' || language === 'CPP') ? <MultiFileEditor code={solution.code} fontSize={fontSize} language={language} onActivePathChange={showFile} /> : visible && <MonacoEditor beforeMount={registerPaircodeTheme} height="280px" language={monacoLanguageFor(language)} theme="paircode-dark" value={solution.code}
         options={{ ariaLabel: t('answer', { number: index + 1 }), automaticLayout: true, fontFamily: EDITOR_FONT_FAMILY, fontSize, lineNumbers: 'on', minimap: { enabled: false }, readOnly: true, scrollBeyondLastLine: false, tabSize: 4, wordWrap: 'off' }} />}
     </div>

@@ -7,17 +7,19 @@ import {
   ReactNodeViewRenderer,
   type NodeViewProps,
 } from '@tiptap/react';
-import { Check, Copy } from 'lucide-react';
 import {
   explanationFilename,
   explanationCodeLanguage,
   explanationCodeLanguages,
 } from '@cove/shared';
+import { CopyButton } from '@/components/studio/copy-button';
+import { useLayoutTranslation } from '@/i18n';
 import { useEditorTranslation } from './use-editor-translation';
 import styles from './code-example.module.css';
 
 function CodeExampleView({ node, updateAttributes, editor }: NodeViewProps) {
   const { t } = useEditorTranslation();
+  const { t: tc } = useLayoutTranslation('common');
   const [copied, setCopied] = useState(false);
   const [failed, setFailed] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -58,22 +60,6 @@ function CodeExampleView({ node, updateAttributes, editor }: NodeViewProps) {
         </select>
         <input aria-label={t('code_filename')} placeholder={t('code_filename')} value={node.attrs.filename ?? ''} maxLength={80} disabled={!editor.isEditable}
           onChange={event => { const value = event.target.value; if (!value || explanationFilename(value)) updateAttributes({ filename: value }); }} className="min-w-0 flex-1 rounded border border-editor-border bg-editor-bg px-2 py-1 text-xs text-editor-text" />
-        <button
-          type="button"
-          className={styles.copy}
-          onClick={() => void copy()}
-          aria-label={t('copy_code')}
-          title={failed ? t('copy_failed') : t('copy_code')}
-        >
-          {copied ? (
-            <Check aria-hidden size={15} />
-          ) : (
-            <Copy aria-hidden size={15} />
-          )}
-          <span aria-live="polite">
-            {t(copied ? 'copied' : failed ? 'copy_failed' : 'copy_code')}
-          </span>
-        </button>
       </div>
       <div className={styles.body}>
         <div
@@ -92,6 +78,15 @@ function CodeExampleView({ node, updateAttributes, editor }: NodeViewProps) {
           spellCheck={false}
           style={{ whiteSpace: 'pre' }}
         />
+        <CopyButton
+          corner
+          contentEditable={false}
+          aria-label={t('copy_code')}
+          onClick={() => void copy()}
+          title={failed ? t('copy_failed') : t('copy_code')}
+        >
+          {failed ? t('copy_failed') : copied ? t('copied') : tc('action.copy')}
+        </CopyButton>
       </div>
     </NodeViewWrapper>
   );

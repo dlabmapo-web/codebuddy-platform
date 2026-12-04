@@ -1,11 +1,11 @@
 'use client';
 
-import { Check, Copy } from 'lucide-react';
 import * as React from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { publicConfig } from '@/lib/config';
 import { routes } from '@/lib/routes';
+import { CopyButton } from '@/components/studio/copy-button';
 
 /**
  * The invitation link, shown once and copyable.
@@ -44,8 +44,7 @@ export function InvitationLink({ token, academyId }: {
           readOnly
           value={href}
         />
-        <button
-          className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-brand px-3.5 text-[13px] font-bold text-on-brand transition-colors hover:bg-brand-deep focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
+        <CopyButton
           onClick={async () => {
             try {
               await navigator.clipboard.writeText(href);
@@ -56,15 +55,9 @@ export function InvitationLink({ token, academyId }: {
               // beside this button holds the link and can be selected by hand.
             }
           }}
-          type="button"
         >
-          {copied ? (
-            <Check aria-hidden className="size-3.5" />
-          ) : (
-            <Copy aria-hidden className="size-3.5" />
-          )}
           {copied ? t('invite_link.copied') : t('invite_link.copy')}
-        </button>
+        </CopyButton>
       </div>
     </div>
   );

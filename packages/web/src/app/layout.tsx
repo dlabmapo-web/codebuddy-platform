@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import './globals.css';
+import { copyButtonStyles } from '@/components/studio/copy-button-styles';
 import { LayoutTranslationsProvider } from '@/i18n';
 import { initTranslations } from '@/i18n/init-translations';
 import { layoutNamespaces } from '@/i18n/namespaces';
@@ -50,6 +51,7 @@ export default async function RootLayout({
     >
       <head>
         <meta content="notranslate" name="google" />
+        <style>{copyButtonStyles}</style>
       </head>
       <body>
         <LayoutTranslationsProvider

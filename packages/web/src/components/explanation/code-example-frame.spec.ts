@@ -24,6 +24,9 @@ it('copies exact source without the label or line numbers and enhances only once
   expect(document.querySelector('.cove-code-numbers')?.textContent).toBe(
     '1\n2\n3',
   );
+  expect(document.querySelector('.cove-code-header button')).toBeNull();
+  expect(document.querySelector('.cove-code-body .cove-copy-button--corner')).toBe(document.querySelector('button'));
+  expect(document.querySelector('button svg')).toBeNull();
   document.querySelector('button')!.click();
   await vi.waitFor(() =>
     expect(document.querySelector('button')?.textContent).toBe('Copied'),
@@ -83,6 +86,7 @@ it('adds a corner copy button without changing the authored code block or adding
   expect(pre.className).toBe('language-python');
   expect(pre.querySelector('span')?.textContent).toBe('if ready:');
   expect(wrapper?.querySelector('.cove-code-header, .cove-code-numbers')).toBeNull();
+  expect(wrapper?.querySelector('.cove-copy-button--corner')).not.toBeNull();
   (wrapper?.querySelector('button') as HTMLButtonElement).click();
   await vi.waitFor(() => expect(write).toHaveBeenCalledExactlyOnceWith('if ready:\n    print(100)\n'));
   dispose();

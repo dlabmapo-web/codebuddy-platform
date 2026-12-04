@@ -39,7 +39,10 @@ it('shows one read-only file at a time and copies the selected file without modi
   await act(() => tabs.find(tab => tab.textContent === 'palette.py')!.click());
   expect(host.querySelectorAll('textarea')).toHaveLength(1);
   expect(host.querySelector('textarea')?.value).toBe(config.solutionFiles!['palette.py']);
-  await act(async () => host.querySelector<HTMLButtonElement>('[aria-label=copy_solution_file]')!.click());
+  const copyButton = host.querySelector<HTMLButtonElement>('[aria-label=copy_solution_file]')!;
+  expect(copyButton.classList.contains('cove-copy-button')).toBe(true);
+  expect(copyButton.querySelector('svg')).toBeNull();
+  await act(async () => copyButton.click());
   expect(mocks.copy).toHaveBeenCalledWith(config.solutionFiles!['palette.py']);
   expect(host.querySelector('[role=status]')?.textContent).toBe('copied');
   expect(JSON.stringify(config)).toBe(before);

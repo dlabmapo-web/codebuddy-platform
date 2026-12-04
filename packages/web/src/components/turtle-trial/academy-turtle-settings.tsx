@@ -6,6 +6,7 @@ import { Button } from '@/components/studio/button';
 import { Modal, ModalContent, ModalTrigger } from '@/components/studio/primitives';
 import { orpc } from '@/lib/orpc';
 import { routes } from '@/lib/routes';
+import { CopyButton } from '@/components/studio/copy-button';
 import { useTurtleTranslation } from './use-turtle-translation';
 
 // Mount with academyId as key: plaintext never survives an academy change.
@@ -67,7 +68,7 @@ export function AcademyTurtleSettings({ academyId }: { academyId: string }) {
       <div className="mt-5 flex flex-wrap gap-2">
         {!state.current ? <Button disabled={busy} onClick={() => void generate()}>{t('manager_generate')}</Button> : <>
           <Button variant="outline" disabled={busy} onClick={() => void reveal()}>{t(pin ? 'manager_hide' : 'manager_show')}</Button>
-          <Button variant="outline" disabled={busy || !pin} onClick={() => void copy(pin)}>{t('manager_copy')}</Button>
+          <CopyButton disabled={busy || !pin} onClick={() => void copy(pin)}>{t('manager_copy')}</CopyButton>
           <Modal open={confirm} onOpenChange={next => { if (!busy) { setConfirm(next); setError(''); } }}>
             <ModalTrigger asChild><Button variant="outline" disabled={busy}>{t('manager_replace')}</Button></ModalTrigger>
             <ModalContent title={t('manager_replace')} description={t('manager_replace_description')}>
@@ -81,7 +82,7 @@ export function AcademyTurtleSettings({ academyId }: { academyId: string }) {
             </ModalContent>
           </Modal>
         </>}
-        <Button variant="ghost" disabled={busy} onClick={() => void copy(new URL(routes.turtle, window.location.origin).href)}>{t('manager_copy_link')}</Button>
+        <CopyButton disabled={busy} onClick={() => void copy(new URL(routes.turtle, window.location.origin).href)}>{t('manager_copy_link')}</CopyButton>
         <Button variant="ghost" asChild><a href={routes.turtle} target="_blank" rel="noreferrer">{t('manager_open')}</a></Button>
       </div>
     </>}

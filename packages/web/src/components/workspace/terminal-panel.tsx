@@ -104,8 +104,8 @@ export function TerminalPanel({
     setPasteRefused(false);
   };
 
-  // A copied example arrives as the lines it was written in: each complete
-  // line is sent at once, and the rest waits in the field for Enter.
+  // Send every line of a copied block together. A single line remains
+  // editable until Enter, and pasting never signals end of input.
   const paste = (event: React.ClipboardEvent<HTMLInputElement>) => {
     const pasted = event.clipboardData.getData('text');
     if (terminalByteLength(pasted) > PASTE_LIMIT_BYTES) {

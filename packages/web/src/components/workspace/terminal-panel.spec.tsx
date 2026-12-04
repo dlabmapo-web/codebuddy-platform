@@ -30,21 +30,21 @@ async function paste(field: HTMLInputElement, text: string) {
   return event;
 }
 
-it('sends a copied example line by line and leaves the last line for Enter', async () => {
+it('submits every line of a copied example in one paste', async () => {
   const { field, onSubmitInput } = await render();
   const event = await paste(field()!, '4 6\n101111\n101010\n101011\n111011');
   expect(event.defaultPrevented).toBe(true);
-  expect(onSubmitInput.mock.calls.map(([line]) => line)).toEqual(['4 6', '101111', '101010', '101011']);
-  expect(field()!.value).toBe('111011');
+  expect(onSubmitInput.mock.calls.map(([line]) => line)).toEqual(['4 6', '101111', '101010', '101011', '111011']);
+  expect(field()!.value).toBe('');
 });
 
-it('keeps the unsent line while the program is busy and shows it when it asks again', async () => {
+it('leaves an empty input if the program asks for another line after the paste', async () => {
   const { field, draw } = await render();
   await paste(field()!, '1\n2');
   await draw({ awaitingInput: false });
   expect(field()).toBeNull();
   await draw({ awaitingInput: true });
-  expect(field()!.value).toBe('2');
+  expect(field()!.value).toBe('');
 });
 
 it('leaves a paste without a line break to the browser', async () => {
@@ -70,13 +70,22 @@ it('offers no field to paste into on a mirrored terminal', async () => {
   expect(field()).toBeNull();
 });
 
-it('waits for Enter after pasting an example copied with its final line break', async () => {
-  const { field, onSubmitInput } = await render();
+it('does not treat a final line break as extra input or EOF', async () => {
+  const onEndInput = vi.fn();
+  const { field, onSubmitInput } = await render({ onEndInput });
   await paste(field()!, '5 6\n1 1 0 0 0 1\n1 1 0 1 1 1\n');
-  expect(onSubmitInput.mock.calls.map(([line]) => line)).toEqual(['5 6', '1 1 0 0 0 1']);
-  expect(field()!.value).toBe('1 1 0 1 1 1');
+  expect(onSubmitInput.mock.calls.map(([line]) => line)).toEqual(['5 6', '1 1 0 0 0 1', '1 1 0 1 1 1']);
+  expect(field()!.value).toBe('');
+  expect(onEndInput).not.toHaveBeenCalled();
+});
+
+it('still waits for Enter for a single pasted line with a trailing newline', async () => {
+  const { field, onSubmitInput } = await render();
+  await paste(field()!, '5 6\n');
+  expect(onSubmitInput).not.toHaveBeenCalled();
+  expect(field()!.value).toBe('5 6');
   await act(async () => { field()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); });
-  expect(onSubmitInput).toHaveBeenLastCalledWith('1 1 0 1 1 1');
+  expect(onSubmitInput).toHaveBeenCalledExactlyOnceWith('5 6');
   expect(field()!.value).toBe('');
 });
 

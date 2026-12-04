@@ -44,15 +44,9 @@ export function isEndOfInputKey(event: KeyEventLike): boolean {
 }
 
 /**
- * A paste into the one-line terminal field, taken the way Elice's terminal
- * takes a copied example.
- *
- * The field cannot hold a line break, so the browser would join a pasted block
- * into one line and send it to the program's first `input()`. Instead every
- * break ends a line that is sent at once, and the last line always stays in the
- * field for Enter — even when the copy ends with a break, as an example's Copy
- * button does, so the program runs when the person presses Enter, not on paste.
- * Null when the paste has no break at all, so the browser's own paste runs.
+ * Submit a pasted block of input as a batch, including the last line. A single
+ * line remains editable, even if the clipboard included a final newline.
+ * Null leaves ordinary single-line pastes to the browser.
  */
 export function splitPastedInput(input: {
   value: string;
@@ -62,8 +56,11 @@ export function splitPastedInput(input: {
 }): { lines: string[]; remainder: string } | null {
   const pasted = input.pasted.replace(/\r\n?/g, '\n');
   if (!pasted.includes('\n')) return null;
+  // A single final separator terminates the last line. Any earlier empty
+  // lines are input, not whitespace to trim.
   const body = pasted.endsWith('\n') ? pasted.slice(0, -1) : pasted;
-  const lines = (input.value.slice(0, input.selectionStart) + body + input.value.slice(input.selectionEnd)).split('\n');
-  const remainder = lines.pop()!;
-  return { lines, remainder };
+  const text = input.value.slice(0, input.selectionStart) + body + input.value.slice(input.selectionEnd);
+  return body.includes('\n')
+    ? { lines: text.split('\n'), remainder: '' }
+    : { lines: [], remainder: text };
 }

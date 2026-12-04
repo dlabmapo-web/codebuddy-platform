@@ -69,6 +69,77 @@ async function expectCodePointerAtPrint(from: Page, to: Page) {
   }).toBeLessThan(5);
 }
 
+test('Pasting Example 1 runs all four bracket input lines without pressing Enter', async ({ page, browser, request }, info) => {
+  const learnerContext = await browser.newContext({ baseURL: studio, viewport: { width: 1440, height: 1000 } });
+  const sample = '3\n([]){}\n([)]\n{{[[(())]]}}';
+  const expected = ['YES', 'NO', 'YES'];
+  const program = [
+    "pair = {')': '(', ']': '[', '}': '{'}",
+    'for _ in range(int(input())):',
+    '    stack = []',
+    '    ok = True',
+    '    for ch in input():',
+    '        if ch in pair:',
+    '            if not stack or stack.pop() != pair[ch]:',
+    '                ok = False',
+    '                break',
+    '        else:',
+    '            stack.append(ch)',
+    "    print('YES' if ok and not stack else 'NO')",
+  ].join('\n');
+  const results = async (target: Page, terminal: string) =>
+    (await target.getByTestId(terminal).innerText()).split(/\r?\n/).filter(line => /^(YES|NO)$/.test(line));
+  try {
+    const english = { name: 'i18next', value: 'en', url: studio };
+    await page.context().addCookies([english]);
+    await learnerContext.addCookies([english]);
+    await learnerContext.grantPermissions(['clipboard-read', 'clipboard-write']);
+    const manager = await fixture(request, 'lab_head');
+    const student = await fixture(request, 'student', manager.id);
+    const learner = await learnerContext.newPage();
+    await Promise.all([enter(page, manager), enter(learner, student)]);
+    const seeded = await request.post(`${provider}/fixtures/${manager.id}/classroom`, {
+      data: { studentFixtureId: student.id, teacherFixtureId: manager.id, bracketExample: true },
+    });
+    expect(seeded.ok(), await seeded.text()).toBe(true);
+    const room = await seeded.json();
+    const slug = manager.academy.slug;
+    const classId = room.classes[0].id;
+    await learner.goto(routes.academyLearnExercise(slug, room.materialId, { classId }));
+    await expect.poll(() => code(learner)).toBeTruthy();
+    await code(learner, program);
+    await page.goto(routes.academyTeachStudentLive(slug, classId, room.studentMembershipId));
+    await expect(page.getByTestId('observation-connection')).toHaveText('Live');
+    await expect.poll(() => code(page)).toBe(program);
+
+    const run = learner.getByRole('button', { name: 'Run', exact: true });
+    await run.click();
+    const field = learner.getByRole('textbox', { name: 'Program input' });
+    await expect(field).toBeVisible();
+    const example = learner.getByRole('article').filter({
+      has: learner.getByRole('heading', { name: 'Example 1', exact: true }),
+    });
+    const copyInput = example.getByRole('button', { name: 'Copy', exact: true }).first();
+    await expect(copyInput).toHaveAccessibleDescription(/input/i);
+    await copyInput.click();
+    await expect.poll(() => learner.evaluate(() => navigator.clipboard.readText())).toBe(sample);
+    await field.click();
+    await learner.keyboard.press('ControlOrMeta+V');
+    try {
+      await expect.poll(() => results(learner, 'terminal'), { timeout: 8_000 }).toEqual(expected);
+    } finally {
+      await learner.screenshot({ path: info.outputPath('student-after-paste.png') });
+    }
+    await expect(field).toHaveCount(0);
+    await expect(run).toBeEnabled();
+    await expect.poll(() => results(page, 'mirrored-terminal')).toEqual(expected);
+    await expect(page.getByTestId('mirrored-waiting')).toHaveCount(0);
+    await page.screenshot({ path: info.outputPath('teacher-mirrored-paste.png') });
+  } finally {
+    await learnerContext.close();
+  }
+});
+
 test('Live problem description stays still at the scrollbar threshold', async ({ page, browser, request }, info) => {
   const studentContext = await browser.newContext({ baseURL: studio, viewport: { width: 1280, height: 900 } });
   const english = { name: 'i18next', value: 'en', url: studio };

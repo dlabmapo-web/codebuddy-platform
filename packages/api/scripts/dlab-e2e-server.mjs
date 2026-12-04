@@ -313,8 +313,10 @@ const server = createServer(async (req, res) => {
       const starterCode = input.readingContrast && input.includeExplanation
         ? '# Add two numbers\nprint(2 + 3, flush=True)\nraise ValueError("Check the inputs")'
         : 'a, b = map(int, input().split())\nprint(a + b)';
-      const material = await db.material.create({ data: { lectureId: lecture.id, title: 'Add two numbers', type: 'PROGRAMMING_EXERCISE', position: 1, isVisible: true,
-        programmingExercise: { create: { externalKey: randomUUID(), difficulty: 'EASY', description: '<p>Read two numbers and print their sum.</p>' + importedText + codeExample, inputFormat: 'Two integers separated by a space.', outputFormat: 'One integer: their sum.', constraints: 'Each integer is between 0 and 100.', starterCode, solutionCode: 'print(sum(map(int, input().split())))', solutions: { create: { position: 0, title: 'Reference answer', code: 'print(sum(map(int, input().split())))' } }, testCases: { create: { position: 1, input: '2 3', expectedOutput: '5', visibility: 'SAMPLE' } } } },
+      const brackets = input.bracketExample === true;
+      const sumSolution = 'print(sum(map(int, input().split())))';
+      const material = await db.material.create({ data: { lectureId: lecture.id, title: brackets ? 'Three kinds of brackets' : 'Add two numbers', type: 'PROGRAMMING_EXERCISE', position: 1, isVisible: true,
+        programmingExercise: { create: { externalKey: randomUUID(), difficulty: 'EASY', description: (brackets ? '<p>Check whether each bracket string is balanced.</p>' : '<p>Read two numbers and print their sum.</p>') + importedText + codeExample, inputFormat: brackets ? 'The number of strings, followed by one bracket string per line.' : 'Two integers separated by a space.', outputFormat: brackets ? 'Print YES for a balanced string and NO otherwise.' : 'One integer: their sum.', constraints: brackets ? '' : 'Each integer is between 0 and 100.', starterCode: brackets ? '' : starterCode, solutionCode: brackets ? '' : sumSolution, ...(brackets ? {} : { solutions: { create: { position: 0, title: 'Reference answer', code: sumSolution } } }), testCases: { create: { position: 1, input: brackets ? '3\n([]){}\n([)]\n{{[[(())]]}}' : '2 3', expectedOutput: brackets ? 'YES\nNO\nYES' : '5', visibility: 'SAMPLE' } } } },
       } });
       if (input.readingContrast && input.includeExplanation) {
         await db.exerciseHint.create({ data: {

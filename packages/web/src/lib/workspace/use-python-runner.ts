@@ -442,8 +442,8 @@ export function usePythonRunner(options?: {
 
   const submitInput = React.useCallback(
     (value: string) => {
-      // Only after the student presses Enter. A draft in the field is theirs
-      // alone, and there is no event that could carry one.
+      // Echo submitted input, including pasted blocks. A draft in the field
+      // is theirs alone, and there is no event that could carry one.
       append(`${value}\n`, 'in');
       // A C/C++ Run on the server: the line goes to its next step. A pasted
       // block's lines arrive in one go, so they travel together.

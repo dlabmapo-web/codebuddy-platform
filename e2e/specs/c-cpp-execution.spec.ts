@@ -154,21 +154,23 @@ test('a student\'s C Run reads line after line like a terminal, and takes a past
     await input.press('Enter');
   }
   await expect(terminal).toContainText('Words, then Ctrl+D:', { timeout: 45_000 });
-  // A copied block: its complete line goes at once, the rest waits in the
-  // field, and Ctrl+D sends it with the end of input in one step.
+  // A copied block reaches the server as one batch. Since this program reads
+  // to EOF, it prompts again and Ctrl+D can end the input separately.
   await input.evaluate((field, text) => {
     const data = new DataTransfer();
     data.setData('text/plain', text);
     field.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
   }, 'alpha beta\ngamma');
-  await expect(input).toHaveValue('gamma', { timeout: 45_000 });
+  await expect.poll(() => starts.length).toBe(6);
+  expect(JSON.parse(starts[5]).json.stdin).toContain('alpha beta\ngamma\n');
+  await expect(input).toHaveValue('', { timeout: 45_000 });
   await input.press('Control+d');
   await expect(terminal).toContainText('The program finished.', { timeout: 45_000 });
   const transcript = await terminal.innerText();
   // One transcript that carried on, not one restarted for every line.
   expect(transcript.match(/How many\?/g)).toHaveLength(1);
   for (const text of ['How many? 3', 'Number 1: 10', 'Number 3: 12', 'Total 42', 'Words 3']) expect(transcript).toContain(text);
-  // The start, four lines, the pasted line, and the last line with Ctrl+D:
+  // The start, four typed lines, the pasted block, and EOF:
   // each a request of its own, every later one naming the step it continues.
   expect(starts).toHaveLength(7);
   expect(starts.filter(body => body.includes('"continues"'))).toHaveLength(6);

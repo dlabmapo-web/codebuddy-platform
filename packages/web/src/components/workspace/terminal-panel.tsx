@@ -7,7 +7,7 @@ import * as React from 'react';
 import { useLayoutTranslation } from '@/i18n';
 import { anchorProps } from '@/lib/monitoring/awareness/surfaces';
 
-import { isEndOfInputKey, isSubmitLineKey, splitPastedInput } from '@/lib/workspace/terminal-keys';
+import { isEndOfInputKey, isSubmitLineKey, normalizeTerminalPaste } from '@/lib/workspace/terminal-keys';
 import type { TerminalKind, TerminalLine } from '@/lib/workspace/use-python-runner';
 
 /**
@@ -25,6 +25,76 @@ const kindClass: Record<TerminalKind, string> = {
   meta: 'text-[#6A9955]',
   info: 'text-[#8C8C8C]',
 };
+
+/** A private draft for this prompt. Nothing is sent until Enter or Ctrl+D. */
+function TerminalInput({ onSubmitInput, onEndInput }: {
+  onSubmitInput?: (line: string) => void;
+  onEndInput?: () => void;
+}) {
+  const { t } = useLayoutTranslation('learn');
+  const [value, setValue] = React.useState('');
+  const [pasteRefused, setPasteRefused] = React.useState(false);
+  const inputRef = React.useRef<HTMLTextAreaElement>(null);
+
+  React.useEffect(() => {
+    // Let the prompt paint before moving focus to it.
+    const timer = setTimeout(() => inputRef.current?.focus(), 30);
+    return () => clearTimeout(timer);
+  }, []);
+
+  const submit = () => {
+    for (const line of value.split('\n')) onSubmitInput?.(line);
+    setValue('');
+    setPasteRefused(false);
+  };
+
+  const paste = (event: React.ClipboardEvent<HTMLTextAreaElement>) => {
+    const pasted = event.clipboardData.getData('text');
+    if (!pasted) return;
+    event.preventDefault();
+    if (terminalByteLength(pasted) > PASTE_LIMIT_BYTES) {
+      setPasteRefused(true);
+      return;
+    }
+    const field = event.currentTarget;
+    const { selectionStart, selectionEnd } = field;
+    const text = normalizeTerminalPaste(pasted);
+    const next = field.value.slice(0, selectionStart) + text + field.value.slice(selectionEnd);
+    if (terminalByteLength(next) > PASTE_LIMIT_BYTES) {
+      setPasteRefused(true);
+      return;
+    }
+    // Preserve the caret after the inserted text while React records the draft.
+    field.setRangeText(text, selectionStart, selectionEnd, 'end');
+    setValue(next);
+    setPasteRefused(false);
+  };
+
+  return (
+    <>
+      <textarea
+        aria-label={t('workspace.stdin_prompt')}
+        className="mt-1 block w-full resize-none bg-transparent p-0 font-mono text-[12.5px] leading-[1.65] text-[#9CDCFE] outline-none"
+        onChange={(event) => setValue(event.target.value)}
+        onPaste={paste}
+        onKeyDown={(event) => {
+          if (isSubmitLineKey(event.nativeEvent)) {
+            event.preventDefault();
+            submit();
+          } else if (onEndInput && isEndOfInputKey(event.nativeEvent)) {
+            event.preventDefault();
+            if (value !== '') submit();
+            onEndInput();
+          }
+        }}
+        ref={inputRef}
+        rows={value.split('\n', 8).length}
+        value={value}
+      />
+      {pasteRefused ? <p className="mt-1 text-[#F87171]" role="status">{t('workspace.paste_too_large')}</p> : null}
+    </>
+  );
+}
 
 /**
  * One terminal, in one of two modes.
@@ -79,60 +149,13 @@ export function TerminalPanel({
   synchronizingLabel?: string;
 }) {
   const { t } = useLayoutTranslation('learn');
-  const [value, setValue] = React.useState('');
-  const [pasteRefused, setPasteRefused] = React.useState(false);
   const scrollRef = React.useRef<HTMLDivElement>(null);
-  const inputRef = React.useRef<HTMLInputElement>(null);
   const mirrored = mode === 'mirror';
 
   React.useEffect(() => {
     const node = scrollRef.current;
     if (node) node.scrollTop = node.scrollHeight;
   }, [lines, awaitingInput]);
-
-  React.useEffect(() => {
-    if (!awaitingInput || mirrored) return;
-    // A frame's delay lets the prompt paint before focus moves, which stops
-    // the caret jumping while the last output line is still rendering.
-    const timer = setTimeout(() => inputRef.current?.focus(), 30);
-    return () => clearTimeout(timer);
-  }, [awaitingInput, mirrored]);
-
-  const submit = () => {
-    onSubmitInput?.(value);
-    setValue('');
-    setPasteRefused(false);
-  };
-
-  // Send every line of a copied block together. A single line remains
-  // editable until Enter, and pasting never signals end of input.
-  const paste = (event: React.ClipboardEvent<HTMLInputElement>) => {
-    const pasted = event.clipboardData.getData('text');
-    if (terminalByteLength(pasted) > PASTE_LIMIT_BYTES) {
-      event.preventDefault();
-      setPasteRefused(true);
-      return;
-    }
-    setPasteRefused(false);
-    const field = event.currentTarget;
-    const split = splitPastedInput({
-      value,
-      selectionStart: field.selectionStart ?? value.length,
-      selectionEnd: field.selectionEnd ?? value.length,
-      pasted,
-    });
-    if (!split) return;
-    event.preventDefault();
-    for (const line of split.lines) onSubmitInput?.(line);
-    setValue(split.remainder);
-  };
-
-  // Whatever is still in the field is sent first, as a terminal sends a
-  // partial line before end of input.
-  const endInput = () => {
-    if (value !== '') submit();
-    onEndInput?.();
-  };
 
   return (
     // `h-full` rather than auto: the log scrolls inside this box, which is what
@@ -183,33 +206,7 @@ export function TerminalPanel({
         ) : null}
 
         {awaitingInput && !mirrored ? (
-          // No prompt sign: like Elice's terminal, the caret on the next line
-          // is the only cue, so pasted and typed lines read as plain terminal text.
-          <div className="mt-1 flex items-center gap-1.5">
-            <input
-              aria-label={t('workspace.stdin_prompt')}
-              className="min-w-0 flex-1 bg-transparent font-mono text-[12.5px] text-[#9CDCFE] outline-none"
-              onChange={(event) => setValue(event.target.value)}
-              onPaste={paste}
-              onKeyDown={(event) => {
-                if (isSubmitLineKey(event.nativeEvent)) {
-                  event.preventDefault();
-                  submit();
-                } else if (onEndInput && isEndOfInputKey(event.nativeEvent)) {
-                  event.preventDefault();
-                  endInput();
-                }
-              }}
-              ref={inputRef}
-              value={value}
-            />
-          </div>
-        ) : null}
-
-        {awaitingInput && !mirrored && pasteRefused ? (
-          <p className="mt-1 text-[#F87171]" role="status">
-            {t('workspace.paste_too_large')}
-          </p>
+          <TerminalInput onSubmitInput={onSubmitInput} onEndInput={onEndInput} />
         ) : null}
 
         {synchronizing && synchronizingLabel ? (

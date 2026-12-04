@@ -43,24 +43,7 @@ export function isEndOfInputKey(event: KeyEventLike): boolean {
   );
 }
 
-/**
- * Submit a pasted block of input as a batch, including the last line. A single
- * line remains editable, even if the clipboard included a final newline.
- * Null leaves ordinary single-line pastes to the browser.
- */
-export function splitPastedInput(input: {
-  value: string;
-  selectionStart: number;
-  selectionEnd: number;
-  pasted: string;
-}): { lines: string[]; remainder: string } | null {
-  const pasted = input.pasted.replace(/\r\n?/g, '\n');
-  if (!pasted.includes('\n')) return null;
-  // A single final separator terminates the last line. Any earlier empty
-  // lines are input, not whitespace to trim.
-  const body = pasted.endsWith('\n') ? pasted.slice(0, -1) : pasted;
-  const text = input.value.slice(0, input.selectionStart) + body + input.value.slice(input.selectionEnd);
-  return body.includes('\n')
-    ? { lines: text.split('\n'), remainder: '' }
-    : { lines: [], remainder: text };
+/** A single trailing separator terminates the last line. Earlier empty lines are input. */
+export function normalizeTerminalPaste(text: string): string {
+  return text.replace(/\r\n?/g, '\n').replace(/\n$/, '');
 }

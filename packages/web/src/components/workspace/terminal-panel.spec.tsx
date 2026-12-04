@@ -19,26 +19,38 @@ async function render(props: Partial<Parameters<typeof TerminalPanel>[0]> = {}) 
     <TerminalPanel awaitingInput lines={[]} onEndInput={vi.fn()} onSubmitInput={onSubmitInput} supported {...props} {...next} />,
   ));
   await draw();
-  return { host, onSubmitInput, draw, field: () => host.querySelector<HTMLInputElement>('input') };
+  return { host, onSubmitInput, draw, field: () => host.querySelector('textarea') };
 }
 
 /** A paste as the browser delivers it, with the copied text on the clipboard. */
-async function paste(field: HTMLInputElement, text: string) {
+async function paste(field: HTMLTextAreaElement, text: string) {
   const event = new Event('paste', { bubbles: true, cancelable: true });
   Object.defineProperty(event, 'clipboardData', { value: { getData: () => text } });
   await act(async () => { field.dispatchEvent(event); });
   return event;
 }
 
-it('submits every line of a copied example in one paste', async () => {
+async function press(field: HTMLTextAreaElement, key: string, options?: KeyboardEventInit) {
+  await act(async () => {
+    field.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...options }));
+  });
+}
+
+it('stages every line of a copied example until one Enter submits them all', async () => {
   const { field, onSubmitInput } = await render();
-  const event = await paste(field()!, '4 6\n101111\n101010\n101011\n111011');
+  const sample = '4 6\n101111\n101010\n101011\n111011';
+  const event = await paste(field()!, sample);
   expect(event.defaultPrevented).toBe(true);
-  expect(onSubmitInput.mock.calls.map(([line]) => line)).toEqual(['4 6', '101111', '101010', '101011', '111011']);
+  expect(onSubmitInput).not.toHaveBeenCalled();
+  expect(field()!.value).toBe(sample);
+  await press(field()!, 'Enter', { isComposing: true });
+  expect(onSubmitInput).not.toHaveBeenCalled();
+  await press(field()!, 'Enter');
+  expect(onSubmitInput.mock.calls.map(([line]) => line)).toEqual(sample.split('\n'));
   expect(field()!.value).toBe('');
 });
 
-it('leaves an empty input if the program asks for another line after the paste', async () => {
+it('discards an unsent draft when the prompt ends', async () => {
   const { field, draw } = await render();
   await paste(field()!, '1\n2');
   await draw({ awaitingInput: false });
@@ -47,10 +59,19 @@ it('leaves an empty input if the program asks for another line after the paste',
   expect(field()!.value).toBe('');
 });
 
-it('leaves a paste without a line break to the browser', async () => {
+it('stages a single line without sending it', async () => {
   const { field, onSubmitInput } = await render();
-  const event = await paste(field()!, '1 2 3');
-  expect(event.defaultPrevented).toBe(false);
+  await paste(field()!, '1 2 3');
+  expect(field()!.value).toBe('1 2 3');
+  expect(onSubmitInput).not.toHaveBeenCalled();
+});
+
+it('replaces the selection with the staged text', async () => {
+  const { field, onSubmitInput } = await render();
+  await paste(field()!, 'aoldz');
+  field()!.setSelectionRange(1, 4);
+  await paste(field()!, '1\n2');
+  expect(field()!.value).toBe('a1\n2z');
   expect(onSubmitInput).not.toHaveBeenCalled();
 });
 
@@ -62,7 +83,8 @@ it('refuses a paste too large for the terminal and says why', async () => {
   expect(host.querySelector('[role="status"]')?.textContent).toBe('workspace.paste_too_large');
   await paste(field()!, '5\n6');
   expect(host.querySelector('[role="status"]')).toBeNull();
-  expect(onSubmitInput).toHaveBeenCalledWith('5');
+  expect(field()!.value).toBe('5\n6');
+  expect(onSubmitInput).not.toHaveBeenCalled();
 });
 
 it('offers no field to paste into on a mirrored terminal', async () => {
@@ -70,11 +92,14 @@ it('offers no field to paste into on a mirrored terminal', async () => {
   expect(field()).toBeNull();
 });
 
-it('does not treat a final line break as extra input or EOF', async () => {
+it('preserves blank input lines without treating a final separator as extra input or EOF', async () => {
   const onEndInput = vi.fn();
   const { field, onSubmitInput } = await render({ onEndInput });
-  await paste(field()!, '5 6\n1 1 0 0 0 1\n1 1 0 1 1 1\n');
-  expect(onSubmitInput.mock.calls.map(([line]) => line)).toEqual(['5 6', '1 1 0 0 0 1', '1 1 0 1 1 1']);
+  await paste(field()!, 'a\r\n\r\nb\r\n');
+  expect(field()!.value).toBe('a\n\nb');
+  expect(onSubmitInput).not.toHaveBeenCalled();
+  await press(field()!, 'Enter');
+  expect(onSubmitInput.mock.calls.map(([line]) => line)).toEqual(['a', '', 'b']);
   expect(field()!.value).toBe('');
   expect(onEndInput).not.toHaveBeenCalled();
 });
@@ -84,17 +109,18 @@ it('still waits for Enter for a single pasted line with a trailing newline', asy
   await paste(field()!, '5 6\n');
   expect(onSubmitInput).not.toHaveBeenCalled();
   expect(field()!.value).toBe('5 6');
-  await act(async () => { field()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); });
+  await press(field()!, 'Enter');
   expect(onSubmitInput).toHaveBeenCalledExactlyOnceWith('5 6');
   expect(field()!.value).toBe('');
 });
 
-it('has no End input button: Ctrl+D ends the input', async () => {
+it('sends a draft before EOF on Ctrl+D', async () => {
   const onEndInput = vi.fn();
-  const { host, field } = await render({ onEndInput });
+  const { host, field, onSubmitInput } = await render({ onEndInput });
   expect(host.querySelector('button')).toBeNull();
-  await act(async () => {
-    field()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'd', ctrlKey: true, bubbles: true, cancelable: true }));
-  });
+  await paste(field()!, '1\n2');
+  await press(field()!, 'd', { ctrlKey: true });
+  expect(onSubmitInput.mock.calls.map(([line]) => line)).toEqual(['1', '2']);
   expect(onEndInput).toHaveBeenCalledTimes(1);
+  expect(onEndInput.mock.invocationCallOrder[0]).toBeGreaterThan(onSubmitInput.mock.invocationCallOrder[1]);
 });

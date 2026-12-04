@@ -154,13 +154,16 @@ test('a student\'s C Run reads line after line like a terminal, and takes a past
     await input.press('Enter');
   }
   await expect(terminal).toContainText('Words, then Ctrl+D:', { timeout: 45_000 });
-  // A copied block reaches the server as one batch. Since this program reads
-  // to EOF, it prompts again and Ctrl+D can end the input separately.
+  // Enter sends a staged block as one batch. This program reads to EOF, so it
+  // prompts again and Ctrl+D can end the input separately.
   await input.evaluate((field, text) => {
     const data = new DataTransfer();
     data.setData('text/plain', text);
     field.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
   }, 'alpha beta\ngamma');
+  await expect(input).toHaveValue('alpha beta\ngamma');
+  expect(starts).toHaveLength(5);
+  await input.press('Enter');
   await expect.poll(() => starts.length).toBe(6);
   expect(JSON.parse(starts[5]).json.stdin).toContain('alpha beta\ngamma\n');
   await expect(input).toHaveValue('', { timeout: 45_000 });

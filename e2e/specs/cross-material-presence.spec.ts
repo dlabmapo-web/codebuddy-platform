@@ -69,7 +69,7 @@ async function expectCodePointerAtPrint(from: Page, to: Page) {
   }).toBeLessThan(5);
 }
 
-test('Pasting Example 1 runs all four bracket input lines without pressing Enter', async ({ page, browser, request }, info) => {
+test('Pasting Example 1 waits for Enter before sending all four bracket input lines', async ({ page, browser, request }, info) => {
   const learnerContext = await browser.newContext({ baseURL: studio, viewport: { width: 1440, height: 1000 } });
   const sample = '3\n([]){}\n([)]\n{{[[(())]]}}';
   const expected = ['YES', 'NO', 'YES'];
@@ -125,6 +125,12 @@ test('Pasting Example 1 runs all four bracket input lines without pressing Enter
     await expect.poll(() => learner.evaluate(() => navigator.clipboard.readText())).toBe(sample);
     await field.click();
     await learner.keyboard.press('ControlOrMeta+V');
+    await expect(field).toHaveValue(sample);
+    expect(await results(learner, 'terminal')).toEqual([]);
+    await expect(page.getByTestId('mirrored-waiting')).toBeVisible();
+    await expect(page.getByTestId('mirrored-terminal')).not.toContainText('([]){}');
+    await learner.screenshot({ path: info.outputPath('student-paste-staged.png') });
+    await field.press('Enter');
     try {
       await expect.poll(() => results(learner, 'terminal'), { timeout: 8_000 }).toEqual(expected);
     } finally {

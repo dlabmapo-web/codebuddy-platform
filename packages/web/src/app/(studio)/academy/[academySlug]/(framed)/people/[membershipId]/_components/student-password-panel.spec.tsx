@@ -4,7 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({ pathname: '/people/one', reveal: vi.fn(), issue: vi.fn(), cache: vi.fn() }));
 vi.mock('next/navigation', () => ({ usePathname: () => mocks.pathname }));
-vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
+vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'en' } }) }));
 vi.mock('@/i18n/client/use-error-text', () => ({ useErrorText: () => () => 'Failed' }));
 vi.mock('@/lib/orpc', () => ({ orpc: { academyStudentCredentials: { reveal: mocks.reveal, issue: mocks.issue } } }));
 vi.mock('@tanstack/react-query', () => ({

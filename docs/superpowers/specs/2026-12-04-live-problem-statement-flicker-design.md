@@ -2,7 +2,7 @@
 
 Date 2026-12-04
 
-Status: Proposed fix. The layout loop was reproduced in isolation. The full live route still needs a regression test.
+Status: Implemented and verified on the local live route with separate teacher and student sessions.
 
 ## What the recording shows
 
@@ -27,3 +27,7 @@ Keep the student's own description and the statement-width messages unchanged. K
 1. **Catch the flicker before fixing it.** Use a seeded coding exercise in the teacher's live route and an independent student browser context. Fit the teacher's viewport or split until its description is near the vertical overflow threshold. Use a classic scrollbar configuration and verify it actually consumes width. With content and inputs idle, sample the pane's client width, scroll height, and a visible example block's bounding box each animation frame. The unpatched route should exhibit the loop. After the fix, over 120 consecutive idle frames, the pane width stays constant and the example's position and size vary by at most 1 CSS pixel. Repeat on native classic-scrollbar Chromium and on an overlay-scrollbar browser. Include WebKit coverage for the isolated threshold case.
 2. **Keep both layouts usable.** On desktop and in the narrow stacked live view, test short, near-fit, and long descriptions. Scroll a long description to its last line with a wheel or trackpad and back to the start. Drag the divider across the fit threshold, reopen after collapse at a mid-document position, and let a late-loading image change the height. After each intentional change, the layout settles without alternating widths, and reopening the same material restores its reading position. The editor, terminal, and lesson footer stay usable.
 3. **Verify both sides of monitoring.** With different viewport widths and independent reading positions, start a watch, move the teacher's divider, and collapse and reopen the teacher's description. The student's description dimensions and reading position do not change due to those teacher actions. Point at the same visible statement text in both directions and verify the marker lands on that text. Repeat for an editor token when the teacher's description is collapsed. The same watch and draft stay attached, and the student's run output still appears in the teacher's student-output tab. Use disposable PostgreSQL for the two-role test. [Existing pointer parity test](../../../e2e/specs/monitoring-pointer-parity.spec.ts) · [Prior split-pane requirements](2026-12-01-split-view-coding-and-tutoring-design.md)
+
+## Verification
+
+The [two-role Chromium regression](../../../e2e/specs/cross-material-presence.spec.ts) reproduced the issue against the unpatched live route with a classic-style test scrollbar. The teacher's pane reported 662 px in 60 frames and 646 px in the other 60. With the fix, the width stayed constant and the example's bounds stayed within 1 CSS pixel across each 120-frame sample at the threshold, after a divider drag, under the default scrollbar setting, and after loading an image. The test also verified narrow-view scrolling and reading position after reopening, pointer placement in both directions, and the student's Python output on both screens without restarting the watch. The isolated threshold fixture passed in Chromium and WebKit.

@@ -69,6 +69,204 @@ async function expectCodePointerAtPrint(from: Page, to: Page) {
   }).toBeLessThan(5);
 }
 
+test('Live problem description stays still at the scrollbar threshold', async ({ page, browser, request }, info) => {
+  const studentContext = await browser.newContext({ baseURL: studio, viewport: { width: 1280, height: 900 } });
+  const english = { name: 'i18next', value: 'en', url: studio };
+  const frame = (target: Page) => target.frameLocator('iframe[title="Problem"]');
+  const block = frame(page).locator('.cove-code-example--corner');
+  const hide = (target: Page) => target.getByRole('button', { name: 'Hide problem description' });
+  const screenshot = (target: Page, name: string) => target.screenshot({ path: info.outputPath(name), animations: 'disabled' });
+  const paneFor = async (target: Page) => target.locator(`[id="${await hide(target).getAttribute('aria-controls')}"]`);
+  const closeOutline = async (target: Page) => {
+    const close = target.getByRole('button', { name: 'Close the course outline' });
+    if (await close.isVisible()) await close.click();
+  };
+  let observationStarts = 0;
+  let observationStops = 0;
+  page.on('websocket', socket => socket.on('framesent', ({ payload }) => {
+    if (typeof payload !== 'string') return;
+    if (payload.includes(`"${observationEvents.start}"`)) observationStarts++;
+    if (payload.includes(`"${observationEvents.stop}"`)) observationStops++;
+  }));
+
+  try {
+    await page.context().addCookies([english]);
+    await studentContext.addCookies([english]);
+    const studentPage = await studentContext.newPage();
+    const manager = await fixture(request, 'lab_head');
+    const student = await fixture(request, 'student', manager.id);
+    await Promise.all([enter(page, manager), enter(studentPage, student)]);
+    const seeded = await request.post(`${provider}/fixtures/${manager.id}/classroom`, {
+      data: { studentFixtureId: student.id, teacherFixtureId: manager.id, includeProblemCodeExample: true },
+    });
+    expect(seeded.ok(), await seeded.text()).toBe(true);
+    const room = await seeded.json();
+    const classId = room.classes[0].id;
+    const slug = manager.academy.slug;
+    await studentPage.goto(routes.academyLearnExercise(slug, room.materialId, { classId }));
+    await expect.poll(() => code(studentPage)).toContain('print');
+    await closeOutline(studentPage);
+    await page.goto(routes.academyTeachStudentLive(slug, classId, room.studentMembershipId));
+    await expect(page.getByTestId('observation-connection')).toHaveText('Live');
+    await closeOutline(page);
+    const teacherPane = await paneFor(page);
+    const studentPane = await paneFor(studentPage);
+    const canvas = '[data-collab-canvas="statement"]';
+    await expect(teacherPane.locator(canvas)).toBeVisible();
+    await expect(studentPane.locator(canvas)).toBeVisible();
+    await expect(block).toBeVisible();
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
+
+    // A sized native scrollbar forces classic geometry even on overlay hosts.
+    // The pane's overflow policy and canvas sizing are still the application's.
+    const classicClass = 'e2e-classic-statement-scrollbar';
+    const classic = `:is(.${classicClass}, [id=${JSON.stringify(await teacherPane.getAttribute('id'))}])`;
+    const classicStyle = await page.addStyleTag({ content: `
+      ${classic}::-webkit-scrollbar { width: 16px }
+      ${classic}::-webkit-scrollbar-thumb { background: #9399a5; border-radius: 8px }
+    ` });
+    const gutter = await page.evaluate(className => {
+      const probe = document.createElement('div');
+      probe.className = className;
+      probe.style.cssText = 'position:absolute; width:100px; height:20px; overflow-y:scroll';
+      document.body.append(probe);
+      const width = probe.offsetWidth - probe.clientWidth;
+      probe.remove();
+      return width;
+    }, classicClass);
+    expect(gutter).toBe(16);
+
+    const threshold = await teacherPane.evaluate((pane, scrollbar) => {
+      const mirror = pane.querySelector<HTMLElement>('[data-collab-canvas="statement"]')!;
+      const chrome = mirror.getBoundingClientRect().top - pane.getBoundingClientRect().top + pane.scrollTop;
+      const outerWidth = (pane as HTMLElement).offsetWidth;
+      const wide = mirror.offsetHeight * outerWidth / mirror.offsetWidth + chrome;
+      const narrow = mirror.offsetHeight * (outerWidth - scrollbar) / mirror.offsetWidth + chrome;
+      return { wide, narrow, height: Math.round((wide + narrow) / 2), current: pane.clientHeight };
+    }, gutter);
+    const desktop = page.viewportSize()!;
+    await page.setViewportSize({ ...desktop, height: desktop.height + threshold.height - threshold.current });
+    const actualHeight = await teacherPane.evaluate(pane => pane.clientHeight);
+    expect(actualHeight).toBeGreaterThan(threshold.narrow);
+    expect(actualHeight).toBeLessThan(threshold.wide);
+
+    const readFrames = () => teacherPane.evaluate(async pane => {
+      const frame = pane.querySelector<HTMLIFrameElement>('iframe[title="Problem"]')!;
+      const example = frame.contentDocument!.querySelector('.cove-code-example--corner')!;
+      // Allow a genuine resize to reach the canvas's animation-frame observer.
+      for (let i = 0; i < 4; i++) await new Promise(requestAnimationFrame);
+      const samples: number[][] = [];
+      for (let i = 0; i < 120; i++) {
+        await new Promise(requestAnimationFrame);
+        const bounds = frame.getBoundingClientRect();
+        const box = example.getBoundingClientRect();
+        const scale = bounds.width / frame.offsetWidth;
+        samples.push([pane.clientWidth, pane.scrollHeight,
+          bounds.x + box.x * scale, bounds.y + box.y * scale, box.width * scale, box.height * scale]);
+      }
+      return samples;
+    });
+    const expectStable = async (name: string) => {
+      const samples = await readFrames();
+      await info.attach(name, { body: JSON.stringify(samples), contentType: 'application/json' });
+      expect(new Set(samples.map(sample => sample[0])).size, name).toBe(1);
+      for (let column = 1; column < samples[0].length; column++) {
+        const values = samples.map(sample => sample[column]);
+        expect(Math.max(...values) - Math.min(...values), `${name} geometry column ${column}`).toBeLessThanOrEqual(1);
+      }
+    };
+    await expectStable('classic scrollbar, 120 frames');
+    expect(await teacherPane.evaluate(pane => (pane as HTMLElement).offsetWidth - pane.clientWidth)).toBe(gutter);
+    await screenshot(page, '01-teacher-stable-description.png');
+
+    // Exercise the existing divider and reading position with a real wheel.
+    const resize = (await page.getByTestId('problem-description-resize').boundingBox())!;
+    await page.mouse.move(resize.x + 2, resize.y + 60);
+    await page.mouse.down();
+    await page.mouse.move(resize.x + 34, resize.y + 60, { steps: 4 });
+    await page.mouse.up();
+    await expectStable('after dragging the divider, 120 frames');
+    await page.setViewportSize({ width: 720, height: 860 });
+    await closeOutline(page);
+    const studentGeometry = () => studentPane.evaluate(pane => [pane.clientWidth, pane.clientHeight, pane.scrollTop]);
+    const before = await studentGeometry();
+    const paneBox = (await teacherPane.boundingBox())!;
+    await page.mouse.move(paneBox.x + 12, paneBox.y + 40);
+    await page.mouse.wheel(0, 1500);
+    await expect.poll(() => teacherPane.evaluate(pane => pane.scrollHeight - pane.clientHeight - pane.scrollTop)).toBeLessThanOrEqual(1);
+    await page.mouse.wheel(0, -100);
+    await expect.poll(() => teacherPane.evaluate(pane => pane.scrollHeight - pane.clientHeight - pane.scrollTop)).toBeGreaterThan(50);
+    const mid = await teacherPane.evaluate(pane => pane.scrollTop);
+    expect(mid).toBeGreaterThan(0);
+    await hide(page).press('Enter');
+    await expect(teacherPane).toBeHidden();
+    await expectCodePointerAtPrint(studentPage, page);
+    await expectCodePointerAtPrint(page, studentPage);
+    await screenshot(page, '02-teacher-description-collapsed.png');
+    await page.getByRole('button', { name: 'Show problem description' }).press('Enter');
+    await expect(teacherPane).toBeVisible();
+    await expect.poll(async () => Math.abs(await teacherPane.evaluate(pane => pane.scrollTop) - mid),
+      { message: `reopening restores the reading position near ${mid}`, timeout: 5000 }).toBeLessThanOrEqual(2);
+    expect(await studentGeometry()).toEqual(before);
+    await screenshot(page, '03-teacher-stacked-description.png');
+
+    await page.setViewportSize(desktop);
+    const desktopPane = (await teacherPane.boundingBox())!;
+    await page.mouse.move(desktopPane.x + 12, desktopPane.y + 35);
+    await page.mouse.wheel(0, -1500);
+    await expect.poll(() => teacherPane.evaluate(pane => pane.scrollTop), { timeout: 5000 }).toBe(0);
+    const statementText = (target: Page) => target.getByTestId('problem-statement')
+      .getByText('Two integers separated by a space.', { exact: true });
+    for (const [from, to] of [[studentPage, page], [page, studentPage]] as const) {
+      const sourceText = statementText(from);
+      const targetText = statementText(to);
+      await expect(sourceText).toBeInViewport();
+      await expect(targetText).toBeInViewport();
+      const arrow = to.locator('[data-testid="peer-pointer"][data-peer-surface="statement"]');
+      let xOffset = 12;
+      await expect.poll(async () => {
+        const source = (await sourceText.boundingBox())!;
+        await from.mouse.move(source.x + xOffset, source.y + source.height / 2, { steps: 3 });
+        xOffset = xOffset === 12 ? 24 : 12;
+        if (!(await arrow.isVisible())) return false;
+        const target = (await targetText.boundingBox())!;
+        const marker = await arrow.boundingBox({ timeout: 500 });
+        return !!marker && marker.x >= target.x - 4 && marker.x <= target.x + target.width + 4
+          && marker.y >= target.y - 4 && marker.y <= target.y + target.height + 4;
+      }, { timeout: 10_000, message: 'the peer marker lands on the same statement text' }).toBe(true);
+    }
+
+    await classicStyle.evaluate(style => { style.parentNode?.removeChild(style); });
+    await expectStable('default scrollbar, 120 frames');
+    const run = studentPage.getByRole('button', { name: 'Run', exact: true });
+    await expect(run).toBeEnabled();
+    await run.click();
+    const output = (target: Page, terminal: string) => target.getByTestId(terminal).getByText('5', { exact: true });
+    await expect(output(page, 'mirrored-terminal')).toBeVisible({ timeout: 30_000 });
+    await expect(output(studentPage, 'terminal')).toBeVisible();
+    await screenshot(page, '04-teacher-mirrored-output.png');
+    await screenshot(studentPage, '05-student-workspace.png');
+
+    // A decoded image arriving after the frame's initial measurement should
+    // increase its scroll range without starting the width/height loop again.
+    const mirrorHeight = () => teacherPane.locator(canvas).evaluate(node => (node as HTMLElement).offsetHeight);
+    const initialHeight = await mirrorHeight();
+    await teacherPane.evaluate(async pane => {
+      const frame = pane.querySelector<HTMLIFrameElement>('iframe[title="Problem"]')!;
+      const doc = frame.contentDocument!;
+      const image = doc.createElement('img');
+      doc.getElementById('cove-rich-text-root')!.append(image);
+      image.src = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="200" height="240"><rect width="200" height="240" fill="#93c5fd"/></svg>');
+      await image.decode();
+    });
+    await expect.poll(mirrorHeight).toBeGreaterThan(initialHeight + 150);
+    await expectStable('after the description image loads, 120 frames');
+    expect({ observationStarts, observationStops }).toEqual({ observationStarts: 1, observationStops: 0 });
+  } finally {
+    await studentContext.close();
+  }
+});
+
 test('Problem description divider resizes, collapses and reopens independently of the outline', async ({ page, browser, request }, info) => {
   const learnerContext = await browser.newContext({ baseURL: studio, viewport: { width: 1440, height: 1000 } });
   const english = { name: 'i18next', value: 'en', url: studio };

@@ -564,9 +564,12 @@ export function LiveWorkspace({
           className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden lg:flex-row"
           ref={paneContainerRef}
         >
+          {/* Keep the classic scrollbar gutter even when the mirrored canvas
+              fits. Otherwise the scrollbar changes the canvas's measured
+              width, which changes its scaled height and toggles overflow. */}
           <div
             id={problemDescription.panelId}
-            className={`@container max-h-[32dvh] min-w-0 shrink-0 overflow-x-hidden overflow-y-auto bg-card lg:max-h-none lg:basis-(--statement-width) ${problemDescription.collapsed ? 'hidden' : ''}`}
+            className={`@container max-h-[32dvh] min-w-0 shrink-0 overflow-x-hidden overflow-y-scroll bg-card lg:max-h-none lg:basis-(--statement-width) ${problemDescription.collapsed ? 'hidden' : ''}`}
             style={{ '--statement-width': `${statementWidth}%` } as React.CSSProperties}
           >
             {shown ? (

@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useSyncExternalStore, type ComponentProps } from 'react';
+import { useId, useRef, useSyncExternalStore, type ComponentProps } from 'react';
 import { ChevronsLeft, ChevronsRight } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { usePracticeTranslation } from './use-practice-translation';
@@ -25,15 +25,18 @@ export function useProblemDescription() {
   return { collapsed: isCollapsed, panelId: useId(), setCollapsed };
 }
 
-/** The chevron and the resize target are siblings so a click never starts a drag. */
+type DragEvents = 'onPointerDown' | 'onPointerUp' | 'onPointerMove' | 'onPointerCancel' | 'onLostPointerCapture';
+
 export function ProblemDescriptionDivider({
-  collapsed, panelId, setCollapsed, dragging = false, dragProps, stackedOnNarrow = false,
+  collapsed, panelId, setCollapsed, dragging = false, dragProps, buttonDragProps, stackedOnNarrow = false,
 }: ReturnType<typeof useProblemDescription> & {
   dragging?: boolean;
-  dragProps: Pick<ComponentProps<'div'>, 'onPointerDown' | 'onPointerUp' | 'onPointerMove' | 'onPointerCancel' | 'onLostPointerCapture'>;
+  dragProps: Pick<ComponentProps<'div'>, DragEvents>;
+  buttonDragProps: Pick<ComponentProps<'button'>, DragEvents | 'onClickCapture'>;
   stackedOnNarrow?: boolean;
 }) {
   const { t } = usePracticeTranslation();
+  const resizeHandle = useRef<HTMLDivElement>(null);
   const label = t(collapsed ? 'show_problem_description' : 'hide_problem_description');
   const Icon = collapsed ? ChevronsRight : ChevronsLeft;
   return (
@@ -51,17 +54,25 @@ export function ProblemDescriptionDivider({
       {!collapsed && (
         <div
           aria-hidden
+          ref={resizeHandle}
           data-testid="problem-description-resize"
           className={cn('absolute inset-0 cursor-col-resize touch-none', stackedOnNarrow && 'hidden lg:block')}
           {...dragProps}
         />
       )}
       <button
+        {...buttonDragProps}
         type="button"
         aria-label={label}
         title={label}
         aria-controls={panelId}
         aria-expanded={!collapsed}
+        onPointerDown={event => {
+          if (resizeHandle.current?.getClientRects().length) buttonDragProps?.onPointerDown?.(event);
+        }}
+        onClickCapture={event => {
+          if (resizeHandle.current?.getClientRects().length) buttonDragProps?.onClickCapture?.(event);
+        }}
         onClick={() => setCollapsed(!collapsed)}
         className={cn(
           'absolute grid place-items-center focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-brand',
@@ -72,7 +83,9 @@ export function ProblemDescriptionDivider({
             ? cn('text-white/90 hover:bg-white/15', stackedOnNarrow ? 'h-6 w-9 rounded-sm lg:h-9 lg:w-6' : 'h-9 w-6 rounded-sm')
             : cn(
               'bg-white text-slate-800 opacity-0 shadow-sm transition-opacity hover:opacity-100 focus-visible:opacity-100 group-hover/description-divider:opacity-100 [@media(pointer:coarse)]:opacity-100',
-              stackedOnNarrow ? 'h-5 w-9 rounded-b-full lg:h-9 lg:w-5 lg:rounded-[0_999px_999px_0]' : 'h-9 w-5 rounded-r-full',
+              stackedOnNarrow
+                ? 'h-5 w-9 rounded-b-full lg:h-9 lg:w-5 lg:touch-none lg:cursor-col-resize lg:select-none lg:rounded-[0_999px_999px_0]'
+                : 'h-9 w-5 cursor-col-resize touch-none select-none rounded-r-full',
             ),
         )}
       >

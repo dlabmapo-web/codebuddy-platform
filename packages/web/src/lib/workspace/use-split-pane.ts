@@ -4,6 +4,9 @@ import * as React from 'react';
 
 /** Editor space a vertical drag always leaves behind. */
 const MIN_OPPOSITE_PX = 120;
+const BUTTON_DRAG_THRESHOLD_PX = 5;
+
+type PaneDrag = { pointerId: number; x: number; y: number; startSize: number | null; active: boolean };
 
 /**
  * A draggable divider between two panes.
@@ -53,32 +56,50 @@ export function useSplitPane({
   }, [storageKey, min, max]);
   React.useEffect(() => { if (storageKey && resized.current) { try { localStorage.setItem(storageKey, String(size)); } catch { /* Browser storage is optional. */ } } }, [size, storageKey]);
   const [dragging, setDragging] = React.useState(false);
-  // Pointer movement can arrive before React commits the visual dragging
-  // state. A ref becomes true synchronously on pointer-down, so the first few
-  // pixels of a quick drag are never discarded.
-  const draggingRef = React.useRef(false);
+  const drag = React.useRef<PaneDrag | null>(null);
+  const suppressButtonClick = React.useRef(false);
   const containerRef = React.useRef<HTMLDivElement>(null);
 
-  const onPointerDown = React.useCallback(
-    (event: React.PointerEvent<HTMLDivElement>) => {
+  const beginDrag = React.useCallback(
+    (event: React.PointerEvent<HTMLElement>, startSize: number | null) => {
+      if (event.button !== 0 || drag.current) return;
       event.currentTarget.setPointerCapture(event.pointerId);
-      draggingRef.current = true;
-      setDragging(true);
+      const active = startSize === null;
+      drag.current = { pointerId: event.pointerId, x: event.clientX, y: event.clientY, startSize, active };
+      suppressButtonClick.current = false;
+      if (active) setDragging(true);
     },
-    [],
+    [axis],
   );
 
   const onPointerMove = React.useCallback(
-    (event: React.PointerEvent<HTMLDivElement>) => {
-      if (!draggingRef.current) return;
+    (event: React.PointerEvent<HTMLElement>) => {
+      const gesture = drag.current;
+      if (!gesture || gesture.pointerId !== event.pointerId) return;
       const container = containerRef.current;
       if (!container) return;
       const rect = container.getBoundingClientRect();
+      if (axis === 'horizontal' && rect.width <= 0) return;
 
+      const dx = event.clientX - gesture.x;
+      const dy = event.clientY - gesture.y;
+      const delta = axis === 'horizontal' ? dx : dy;
+      if (!gesture.active) {
+        // Moving off the handle in the other direction isn't a click either.
+        if (Math.max(Math.abs(dx), Math.abs(dy)) >= BUTTON_DRAG_THRESHOLD_PX) {
+          suppressButtonClick.current = true;
+        }
+        if (Math.abs(delta) < BUTTON_DRAG_THRESHOLD_PX) return;
+        gesture.active = true;
+        setDragging(true);
+      }
+      // Resize from the original split, not the point inside the button.
       const next =
-        axis === 'horizontal'
-          ? ((event.clientX - rect.left) / rect.width) * 100
-          : rect.bottom - event.clientY;
+        gesture.startSize !== null
+          ? gesture.startSize + (axis === 'horizontal' ? delta / rect.width * 100 : -delta)
+          : axis === 'horizontal'
+            ? ((event.clientX - rect.left) / rect.width) * 100
+            : rect.bottom - event.clientY;
 
       // The vertical pane is sized in pixels against a container whose height
       // varies with the viewport, so a fixed `max` would either cap the drag
@@ -126,8 +147,9 @@ export function useSplitPane({
   }, [axis, max, min, minPx]);
 
   const finishDragging = React.useCallback(
-    (event: React.PointerEvent<HTMLDivElement>) => {
-      draggingRef.current = false;
+    (event: React.PointerEvent<HTMLElement>) => {
+      if (drag.current?.pointerId !== event.pointerId) return;
+      drag.current = null;
       setDragging(false);
       if (event.currentTarget.hasPointerCapture(event.pointerId)) {
         event.currentTarget.releasePointerCapture(event.pointerId);
@@ -136,10 +158,12 @@ export function useSplitPane({
     [],
   );
 
-  const onLostPointerCapture = React.useCallback(() => {
-    draggingRef.current = false;
-    setDragging(false);
-  }, []);
+  const pointerHandlers = {
+    onLostPointerCapture: finishDragging,
+    onPointerCancel: finishDragging,
+    onPointerMove,
+    onPointerUp: finishDragging,
+  };
 
   return {
     size,
@@ -156,11 +180,21 @@ export function useSplitPane({
     dragging,
     containerRef,
     dividerProps: {
-      onLostPointerCapture,
-      onPointerCancel: finishDragging,
-      onPointerDown,
-      onPointerMove,
-      onPointerUp: finishDragging,
+      ...pointerHandlers,
+      onPointerDown: (event: React.PointerEvent<HTMLElement>) => beginDrag(event, null),
+    },
+    buttonDragProps: {
+      ...pointerHandlers,
+      onPointerDown: (event: React.PointerEvent<HTMLButtonElement>) => beginDrag(event, size),
+      onClickCapture: (event: React.MouseEvent<HTMLButtonElement>) => {
+        // A drag can produce a click after pointerup. Keyboard activation
+        // has no pointer click count and must still toggle the pane.
+        if (event.detail !== 0 && suppressButtonClick.current) {
+          event.preventDefault();
+          event.stopPropagation();
+          suppressButtonClick.current = false;
+        }
+      },
     },
   };
 }

@@ -179,12 +179,21 @@ test('Live problem description stays still at the scrollbar threshold', async ({
     expect(await teacherPane.evaluate(pane => (pane as HTMLElement).offsetWidth - pane.clientWidth)).toBe(gutter);
     await screenshot(page, '01-teacher-stable-description.png');
 
-    // Exercise the existing divider and reading position with a real wheel.
-    const resize = (await page.getByTestId('problem-description-resize').boundingBox())!;
-    await page.mouse.move(resize.x + 2, resize.y + 60);
+    // Drag the chevron while watching, then exercise the reading position
+    // with a real wheel in the narrow layout.
+    const widthBeforeDrag = (await teacherPane.boundingBox())!.width;
+    const studentWidthBeforeDrag = (await studentPane.boundingBox())!.width;
+    await hide(page).hover();
+    const resize = (await hide(page).boundingBox())!;
+    const grabX = resize.x + resize.width / 2;
+    const grabY = resize.y + resize.height / 2;
+    await page.mouse.move(grabX, grabY);
     await page.mouse.down();
-    await page.mouse.move(resize.x + 34, resize.y + 60, { steps: 4 });
+    await page.mouse.move(grabX + 32, grabY, { steps: 4 });
     await page.mouse.up();
+    await expect(hide(page)).toHaveAttribute('aria-expanded', 'true');
+    await expect.poll(async () => (await teacherPane.boundingBox())!.width - widthBeforeDrag).toBeCloseTo(32, 0);
+    expect((await studentPane.boundingBox())!.width).toBe(studentWidthBeforeDrag);
     await expectStable('after dragging the divider, 120 frames');
     await page.setViewportSize({ width: 720, height: 860 });
     await closeOutline(page);
@@ -317,6 +326,26 @@ test('Problem description divider resizes, collapses and reopens independently o
     await expect(copy).toHaveText('Copy');
     await block.screenshot({ path: info.outputPath('00-problem-code-copy.png'), animations: 'disabled' });
 
+    const example = learner.getByRole('article').filter({
+      has: learner.getByRole('heading', { name: 'Example 1', exact: true }),
+    });
+    const sampleCopies = example.getByRole('button', { name: 'Copy', exact: true });
+    await expect(sampleCopies).toHaveCount(2);
+    for (const [index, value, description] of [[0, '2 3', 'Input'], [1, '5', 'Expected output']] as const) {
+      const button = sampleCopies.nth(index);
+      await expect(button).toHaveAccessibleDescription(new RegExp(`^${description}$`, 'i'));
+      await expect(button).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+      const box = (await example.locator('pre').nth(index).boundingBox())!;
+      const copyBounds = (await button.boundingBox())!;
+      expect(copyBounds.y - box.y).toBeCloseTo(4, 0);
+      expect(box.x + box.width - copyBounds.x - copyBounds.width).toBeCloseTo(4, 0);
+      await button.click();
+      await expect.poll(() => learner.evaluate(() => navigator.clipboard.readText())).toBe(value);
+      await expect(button).toHaveText('Copied');
+    }
+    await expect(sampleCopies.last()).toHaveText('Copy');
+    await example.screenshot({ path: info.outputPath('06-sample-input-output-copy.png'), animations: 'disabled' });
+
     const startWidth = (await description.boundingBox())!.width;
     const dragHandle = learner.getByTestId('problem-description-resize');
     const drag = (await dragHandle.boundingBox())!;
@@ -325,14 +354,35 @@ test('Problem description divider resizes, collapses and reopens independently o
     await learner.mouse.move(drag.x + drag.width / 2 - 65, drag.y + 65, { steps: 6 });
     await learner.mouse.up();
     await expect.poll(async () => (await description.boundingBox())!.width).toBeLessThan(startWidth - 20);
-    const resizedWidth = (await description.boundingBox())!.width;
+    const borderedWidth = (await description.boundingBox())!.width;
     const editor = learner.locator('.monaco-editor');
+    const borderedEditorWidth = (await editor.boundingBox())!.width;
+
+    await collapse.hover();
+    const chevron = (await collapse.boundingBox())!;
+    const x = chevron.x + chevron.width / 2;
+    const y = chevron.y + chevron.height / 2;
+    await learner.mouse.move(x, y);
+    await learner.mouse.down();
+    await learner.mouse.move(x - 48, y, { steps: 6 });
+    await learner.mouse.up();
+    await expect(collapse).toHaveAttribute('aria-expanded', 'true');
+    await expect.poll(async () => borderedWidth - (await description.boundingBox())!.width).toBeCloseTo(48, 0);
+    await expect.poll(async () => (await editor.boundingBox())!.width - borderedEditorWidth).toBeCloseTo(48, 0);
+    const resizedWidth = (await description.boundingBox())!.width;
     const openEditorWidth = (await editor.boundingBox())!.width;
 
     await collapse.hover();
     await expect(collapse).toHaveCSS('opacity', '1');
     await screenshot(learner, '01-student-description-divider.png');
-    await collapse.press('Enter');
+    // Sub-threshold hand movement is still a click, not a resize.
+    const movedChevron = (await collapse.boundingBox())!;
+    const clickX = movedChevron.x + movedChevron.width / 2;
+    const clickY = movedChevron.y + movedChevron.height / 2;
+    await learner.mouse.move(clickX, clickY);
+    await learner.mouse.down();
+    await learner.mouse.move(clickX + 2, clickY);
+    await learner.mouse.up();
     await expect(description).toBeHidden();
     await expect(expand).toBeFocused();
     await expect(outline).toHaveAttribute('aria-expanded', outlineExpanded!);

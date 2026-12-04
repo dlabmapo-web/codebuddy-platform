@@ -267,6 +267,7 @@ function ProgrammingWorkspace({
     dragging: draggingStatement,
     containerRef: paneContainerRef,
     dividerProps: statementDividerProps,
+    buttonDragProps: statementButtonDragProps,
   } = useSplitPane({
     axis: 'horizontal',
     initial: exercise.hasReferencePdf ? 45 : STATEMENT_PANE.initialPercent,
@@ -807,6 +808,7 @@ function ProgrammingWorkspace({
             {...problemDescription}
             dragging={draggingStatement}
             dragProps={statementDividerProps}
+            buttonDragProps={statementButtonDragProps}
           />
 
           <section

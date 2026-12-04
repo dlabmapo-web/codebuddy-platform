@@ -75,7 +75,7 @@ export function StaffWorkspace({ academyId, bootstrap, userId }: {
     practice: { preview },
   } : undefined;
   const { open: panelOpen, toggle: togglePanel, close: closePanel, panelId, triggerRef } = useNavigatorPanel('staff-practice-curriculum');
-  const { size, containerRef, dividerProps, dragging } = useSplitPane({
+  const { size, containerRef, dividerProps, buttonDragProps, dragging } = useSplitPane({
     axis: 'horizontal', initial: classroom ? STATEMENT_PANE.initialPercent : exercise.hasReferencePdf ? 45 : 40,
     min: classroom ? STATEMENT_PANE.minPercent : 25, max: classroom ? STATEMENT_PANE.maxPercent : 65,
   });
@@ -219,7 +219,7 @@ export function StaffWorkspace({ academyId, bootstrap, userId }: {
             <ProblemStatement collaborating={Boolean(classroom)} exercise={exercise} revealedHints={hints} onRevealHint={() => setHints((count) => Math.min(count + 1, exercise.hints.length))} />
           </ExerciseReferencePane>
         </section>
-        <ProblemDescriptionDivider {...problemDescription} dragging={dragging} dragProps={dividerProps} />
+        <ProblemDescriptionDivider {...problemDescription} dragging={dragging} dragProps={dividerProps} buttonDragProps={buttonDragProps} />
         <section className={`min-w-0 flex-1 flex-col ${mobile === 'code' ? 'flex' : 'hidden'} md:flex`}>
           <div className={selectedStudent ? "hidden" : "flex min-h-0 flex-1 flex-col"}><EditorPane code={draft.code} onCodeChange={draft.setCode} runner={runner} submission={submission} language={exercise.language}
             project={exercise.project ?? null} starterCode={exercise.starterCode} compileDiagnostics={compileDiagnostics}

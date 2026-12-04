@@ -352,6 +352,7 @@ export function LiveWorkspace({
     dragging: draggingStatement,
     containerRef: paneContainerRef,
     dividerProps: statementDividerProps,
+    buttonDragProps: statementButtonDragProps,
   } = useSplitPane({
     axis: 'horizontal',
     initial: STATEMENT_PANE.initialPercent,
@@ -608,6 +609,7 @@ export function LiveWorkspace({
             {...problemDescription}
             dragging={draggingStatement}
             dragProps={statementDividerProps}
+            buttonDragProps={statementButtonDragProps}
             stackedOnNarrow
           />
 

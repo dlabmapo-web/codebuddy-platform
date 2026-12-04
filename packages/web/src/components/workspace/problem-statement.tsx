@@ -140,6 +140,7 @@ export function ProblemStatement({
             <div className="space-y-4">
               {exercise.sampleTestCases.map((testCase, index) => (
                 <ExampleCard
+                  copyLabels={codeExamples}
                   index={index}
                   key={testCase.position}
                   testCase={testCase}

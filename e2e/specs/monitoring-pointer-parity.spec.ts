@@ -26,7 +26,13 @@ const PASSWORD = process.env.E2E_STUDENT_PASSWORD ?? 'CoveDev123!';
 const STUDENT_EMAIL = process.env.E2E_STUDENT_EMAIL ?? 'student@cove.test';
 const TEACHER_EMAIL = 'teacher@cove.test';
 const CLASS_NAME = 'E2E Cohort';
-/** The hinted exercise: the two roles used to render it at different heights. */
+const CLASS_ID = 'e0000000-0000-4000-8000-000000000040';
+/**
+ * The hinted exercise, "Echo the input": the two roles used to render it at
+ * different heights. Opened by id, as the other monitoring specs do, since
+ * students now reach courses through My classes.
+ */
+const HINTED_ID = 'e0000000-0000-4000-8000-000000000030';
 const HINTED_TITLE = 'Echo the input';
 
 let academySlug = '';
@@ -72,15 +78,13 @@ test.afterAll(async () => {
 });
 
 test('the teacher opens a live watch on the hinted exercise', async () => {
-  await studentPage.goto(routes.academyLearnCourses(academySlug));
+  await studentPage.goto(routes.academyLearnExercise(academySlug, HINTED_ID, { classId: CLASS_ID }));
   await teacherPage.goto(routes.academyTeachClasses(academySlug));
   await teacherPage.getByRole('heading', { name: CLASS_NAME }).click();
   await teacherPage.waitForURL(/\/teach\/classes\/[0-9a-f-]+$/, {
     timeout: 30_000,
   });
 
-  await studentPage.getByText(HINTED_TITLE).first().click();
-  await studentPage.waitForURL(/\/learn\/exercises\//, { timeout: 30_000 });
   // A student enrolled in more than one class that teaches this course is
   // asked which class the work counts toward; the watch is on the cohort.
   const classChoice = studentPage.getByRole('link', { name: new RegExp(CLASS_NAME) });
@@ -163,6 +167,103 @@ test('the arrow lands on the same content at different scroll offsets', async ()
   expect(arrow.x).toBeLessThanOrEqual(fresh.x + fresh.width + 4);
   expect(arrow.y).toBeGreaterThanOrEqual(fresh.y - 4);
   expect(arrow.y).toBeLessThanOrEqual(fresh.y + fresh.height + 4);
+});
+
+/**
+ * Where authored text sits on this screen, in viewport pixels.
+ *
+ * The statement is a separate document, so its text is measured inside the
+ * frame and carried out through the frame's box. On the teacher's screen an
+ * ancestor scales that frame to fit; the scale is read from the two widths.
+ */
+async function statementTextBox(page: Page, text: string) {
+  return page.evaluate((text) => {
+    const frame = document.querySelector<HTMLIFrameElement>(
+      '[data-collab-surface="statement"] iframe',
+    );
+    const inner = frame?.contentDocument;
+    if (!frame || !inner?.body) return null;
+    const walker = inner.createTreeWalker(inner.body, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const at = node.textContent?.indexOf(text) ?? -1;
+      if (at < 0) continue;
+      const range = inner.createRange();
+      range.setStart(node, at);
+      range.setEnd(node, at + text.length);
+      const word = range.getBoundingClientRect();
+      const outer = frame.getBoundingClientRect();
+      const scale = frame.offsetWidth > 0 ? outer.width / frame.offsetWidth : 1;
+      return {
+        x: outer.left + word.left * scale,
+        y: outer.top + word.top * scale,
+        width: word.width * scale,
+        height: word.height * scale,
+      };
+    }
+    return null;
+  }, text);
+}
+
+/**
+ * The authored text is what changes size when the statement's typography does
+ * (QA S-12 moved it from 14.5px to Elice's 16px). Both screens lay it out from
+ * the same shell at the student's width, so a word one person points at has to
+ * carry the other's arrow, in both directions.
+ */
+test('the arrow lands on the same word inside the statement text, both ways', async () => {
+  for (const page of [studentPage, teacherPage]) {
+    await page.evaluate(() => {
+      document
+        .querySelector('[data-collab-surface="statement"]')
+        ?.scrollTo({ top: 0 });
+    });
+  }
+  await studentPage.waitForTimeout(200);
+
+  const word = 'input';
+  for (const [from, to] of [
+    [teacherPage, studentPage],
+    [studentPage, teacherPage],
+  ] as const) {
+    const source = await statementTextBox(from, word);
+    const destination = await statementTextBox(to, word);
+    expect(source).not.toBeNull();
+    expect(destination).not.toBeNull();
+    // The premise: the word is somewhere else on the other screen, so a raw
+    // coordinate could not land on it.
+    expect(
+      Math.abs(source!.x - destination!.x) + Math.abs(source!.width - destination!.width),
+    ).toBeGreaterThan(4);
+
+    const peer = to.locator(
+      '[data-testid="peer-pointer"][data-peer-surface="statement"]',
+    );
+    // Polled on the position, not on presence: an arrow from the previous test
+    // can still be fading out somewhere else on the statement.
+    await expect
+      .poll(
+        async () => {
+          await from.mouse.move(
+            source!.x + source!.width / 2,
+            source!.y + source!.height / 2,
+          );
+          if ((await peer.count()) === 0) return 'no arrow';
+          const arrow = await peer.boundingBox();
+          const fresh = await statementTextBox(to, word);
+          if (!arrow || !fresh) return 'no arrow';
+          const inside =
+            arrow.x >= fresh.x - 4 &&
+            arrow.x <= fresh.x + fresh.width + 4 &&
+            arrow.y >= fresh.y - 4 &&
+            arrow.y <= fresh.y + fresh.height + 4;
+          return inside
+            ? 'on the word'
+            : `arrow at (${Math.round(arrow.x)}, ${Math.round(arrow.y)}), word at (${Math.round(fresh.x)}, ${Math.round(fresh.y)}) ${Math.round(fresh.width)}×${Math.round(fresh.height)}`;
+        },
+        { timeout: 30_000, intervals: [250] },
+      )
+      .toBe('on the word');
+  }
 });
 
 /**

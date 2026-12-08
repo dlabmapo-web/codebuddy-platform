@@ -3,6 +3,7 @@ import type { AcademyRole, AuthMeResponse } from '@cove/shared';
 export type AcademyRouteIdentity = {
   academyId: string;
   academySlug: string;
+  vietnameseEnabled?: boolean;
   /**
    * Which source of authority answered.
    *
@@ -37,6 +38,7 @@ export function academyIdentityFromAccount(
     ? {
         academyId: membership.academy.id,
         academySlug: membership.academy.slug,
+        ...(membership.features?.includes('VIETNAMESE_LANGUAGE') ? { vietnameseEnabled: true } : {}),
         via: 'membership',
         role: membership.role,
         roles: membership.roles,

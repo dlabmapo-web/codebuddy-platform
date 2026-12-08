@@ -19,10 +19,11 @@ import {
   reviewSchema, reviewsSchema, writeSchema, writtenLibrarySchema, type PublicCase, type ReviewItem,
 } from "./library-prompt.js";
 import {
-  checkedLibraries, claimGrowth, claimLibrary, FEEDBACK_MAX, queueChangedLibraries, readLibraryExercise,
+  checkedLibraries, claimGrowth, claimLibrary, claimVietnameseLibrary, FEEDBACK_MAX, finishVietnameseLibrary, queueChangedLibraries, readLibraryExercise, stillLocalizable,
   type ClaimedGrowth, type ClaimedLibrary, type LibraryExercise,
 } from "./library-read.js";
 import { onLibraryWake } from "./library-wake.js";
+import { approvedVietnamese, VIETNAMESE_BATCH_SIZE, VIETNAMESE_CALL_TIMEOUT_MS, vietnameseCandidates, vietnameseReview, vietnameseWrite } from "./vietnamese-notes.js";
 
 const TICK_MS = 60_000;
 /** A save wakes the job this soon: long enough for several quick saves to share one pass. */
@@ -158,7 +159,8 @@ export class AiLibraryJobService implements OnModuleInit, OnModuleDestroy {
       growing.push(claim);
     }
     await Promise.all(growing.map((claim) => this.grow(claim)));
-    return busy || growing.length > 0;
+    const localized = await this.localizeVietnamese();
+    return busy || growing.length > 0 || localized;
   }
 
   /**
@@ -524,6 +526,30 @@ export class AiLibraryJobService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
+  /** Fill only approved notes. A failed translation never changes the base library. */
+  private async localizeVietnamese(): Promise<boolean> {
+    if (!this.settings().enabled || await this.overBudget()) return false;
+    const claim = await claimVietnameseLibrary(this.prisma, randomUUID(), VIETNAMESE_BATCH_SIZE);
+    if (!claim) return false;
+    let texts: ReturnType<typeof approvedVietnamese> = [];
+    try {
+      if (claim.notes.length && await stillLocalizable(this.prisma, claim)) {
+        const written = await this.ask(vietnameseWrite(claim.notes), VIETNAMESE_CALL_TIMEOUT_MS);
+        const candidates = vietnameseCandidates(claim.notes, written.json);
+        if (candidates.length) {
+          const [allowed, overBudget] = await Promise.all([stillLocalizable(this.prisma, claim), this.overBudget()]);
+          if (allowed && !overBudget) {
+            const reviewed = await this.ask(vietnameseReview(candidates), VIETNAMESE_CALL_TIMEOUT_MS);
+            texts = approvedVietnamese(candidates, reviewed.json);
+          }
+        }
+      }
+    } catch (error) {
+      this.logger.warn(`Vietnamese AI notes ${claim.materialId}: ${error instanceof AiModelError ? error.code : "failed"}`);
+    }
+    return (await finishVietnameseLibrary(this.prisma, claim, texts)) > 0;
+  }
+
   /* ----------------------------------------------------------------- shared */
 
   private async overBudget(): Promise<boolean> {
@@ -531,12 +557,12 @@ export class AiLibraryJobService implements OnModuleInit, OnModuleDestroy {
   }
 
   /** One paid call, always counted, even when its answer is unusable. */
-  private async ask(request: Pick<AiModelRequest, "instructions" | "content" | "schema" | "maxOutputTokens">) {
+  private async ask(request: Pick<AiModelRequest, "instructions" | "content" | "schema" | "maxOutputTokens">, timeoutMs = MODEL_TIMEOUT_MS) {
     const settings = this.settings();
     const pay = (usage: AiUsage) =>
       recordUsage(this.prisma, "LIBRARY", { inputTokens: usage.inputTokens, outputTokens: usage.outputTokens, costMicros: costMicros(usage, settings.price) });
     try {
-      const answer = await withDeadline(MODEL_TIMEOUT_MS, (signal) =>
+      const answer = await withDeadline(timeoutMs, (signal) =>
         this.model.complete({ ...request, model: settings.model, effort: settings.effort, serviceTier: settings.serviceTier }, signal));
       await pay(answer);
       return answer;

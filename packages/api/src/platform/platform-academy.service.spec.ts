@@ -286,7 +286,7 @@ describe("platform authority is checked by every method", () => {
 
 describe("PlatformAcademyService.getBySlug", () => {
   it("uses an exact lookup instead of the paginated directory", async () => {
-    const findFirst = vi.fn().mockResolvedValue({
+    const query = vi.fn().mockResolvedValue([{
       id: "10000000-0000-4000-8000-000000000001",
       name: "Mapo DLab",
       slug: "mapo-dlab",
@@ -296,12 +296,13 @@ describe("PlatformAcademyService.getBySlug", () => {
       statusChangedAt: null,
       memberships: [],
       invitations: [],
-    });
+      vietnameseEnabled: true,
+    }]);
     const access = {
       requirePermission: vi.fn().mockResolvedValue({ userId: actorUserId }),
     };
     const service = new PlatformAcademyService(
-      { academy: { findFirst } } as never,
+      { $queryRaw: query } as never,
       access as never,
       {} as never,
       {} as never,
@@ -311,11 +312,9 @@ describe("PlatformAcademyService.getBySlug", () => {
     await expect(service.getBySlug(identity, "mapo-dlab")).resolves.toMatchObject({
       id: "10000000-0000-4000-8000-000000000001",
       slug: "mapo-dlab",
+      vietnameseEnabled: true,
     });
-    expect(findFirst).toHaveBeenCalledWith({
-      where: { slug: "mapo-dlab" },
-      select: expect.any(Object),
-    });
+    expect(query).toHaveBeenCalledExactlyOnceWith(expect.any(Array), "mapo-dlab");
     expect(access.requirePermission).toHaveBeenCalledWith(
       "auth-1",
       "platform.academies.read",

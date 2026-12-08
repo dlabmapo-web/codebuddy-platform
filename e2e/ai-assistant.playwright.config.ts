@@ -9,7 +9,7 @@ export default defineConfig({
   webServer: Array.isArray(dlab.webServer)
     ? dlab.webServer.map((server) => ({ ...server, timeout: 360_000 }))
     : dlab.webServer,
-  testMatch: process.env.COVE_AI_ASSISTANT_REAL_MODEL === '1' ? 'ai-assistant-real-model.spec.ts' : 'ai-assistant.spec.ts',
+  testMatch: process.env.COVE_AI_ASSISTANT_REAL_MODEL === '1' ? 'ai-assistant-real-model.spec.ts' : ['ai-assistant.spec.ts', 'academy-vietnamese-ai.spec.ts'],
   timeout: 600_000,
   expect: { ...dlab.expect, timeout: 90_000 },
   outputDir: '../test-results/ai-assistant',

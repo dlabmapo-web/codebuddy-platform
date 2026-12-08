@@ -48,6 +48,7 @@ export class LobbyService {
     slug: string;
     imageUrl: string | null;
     hasPoints: boolean;
+    vietnameseEnabled?: boolean;
     application: {
       id: string;
       requestedKind: JoinRequestKind;
@@ -72,7 +73,7 @@ export class LobbyService {
         name: true,
         slug: true,
         featureFlags: {
-          where: { feature: "STUDENT_POINTS", isEnabled: true },
+          where: { feature: { in: ["STUDENT_POINTS", "VIETNAMESE_LANGUAGE"] }, isEnabled: true },
           select: { feature: true },
         },
         media: {
@@ -105,7 +106,8 @@ export class LobbyService {
       name: academy.name,
       slug: academy.slug,
       imageUrl: signed?.url ?? null,
-      hasPoints: academy.featureFlags.length > 0,
+      hasPoints: academy.featureFlags.some(({ feature }) => feature === "STUDENT_POINTS"),
+      ...(academy.featureFlags.some(({ feature }) => feature === "VIETNAMESE_LANGUAGE") ? { vietnameseEnabled: true } : {}),
       application: {
         id: application.id,
         requestedKind: application.requestedKind,

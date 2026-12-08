@@ -75,6 +75,7 @@ export const resolveAcademyRoute = cache(
       return {
         academyId: grant.academyId,
         academySlug: grant.academySlug,
+        ...(grant.vietnameseEnabled ? { vietnameseEnabled: true } : {}),
         via: 'grant',
         // The role the grant assumes. Every surface below branches on this
         // exactly as it does for a member, which is the whole point of the
@@ -95,6 +96,7 @@ export const resolveAcademyRoute = cache(
     return {
       academyId: inspected.academyId,
       academySlug: inspected.academySlug,
+      ...(inspected.vietnameseEnabled ? { vietnameseEnabled: true } : {}),
       via: 'platform',
       // The role the operator chose to stand in, read from the same cookie the
       // API is told about. Hardcoding `MANAGER` here meant the sidebar was
@@ -158,6 +160,7 @@ export const applicantRoute = cache(
     return {
       academyId: lobby.id,
       academySlug: lobby.slug,
+      ...(lobby.vietnameseEnabled ? { vietnameseEnabled: true } : {}),
       via: 'application',
       // An applicant holds no role. `role` exists only to satisfy the shared
       // identity type; nothing branches on it for this `via`, and `roles`
@@ -202,6 +205,7 @@ export const inspectAcademyRoute = cache(
         academyId: academy.id,
         academySlug: academy.slug,
         academyName: academy.name,
+        ...(academy.vietnameseEnabled ? { vietnameseEnabled: true } : {}),
       };
     } catch {
       return null;

@@ -1,5 +1,5 @@
 import { programmingAssessment } from "../learn/programming-assessment.js";
-import { aiAnalysisSchema, itemScore, quizFeedback } from "@cove/shared";
+import { aiAnalysisSchema, aiHelpLocaleSchema, itemScore, quizFeedback } from "@cove/shared";
 import { readPythonError } from "../judge/python-error-fields.js";
 import { programExit } from "../judge/program-exit.js";
 import { HttpStatus, Injectable } from "@nestjs/common";
@@ -707,7 +707,7 @@ export class TeacherProgressService {
         level: row.level,
         text: row.reply ?? "",
         analysis: aiAnalysisSchema.safeParse(row.analysis).data ?? null,
-        locale: row.locale === "en" ? "en" as const : "ko" as const,
+        locale: aiHelpLocaleSchema.safeParse(row.locale).data ?? "ko",
         reported: row.reportedAt !== null,
         createdAt: row.createdAt.toISOString(),
       })),
@@ -715,10 +715,11 @@ export class TeacherProgressService {
         level: row.level,
         text: row.reply ?? "",
         analysis: aiAnalysisSchema.safeParse(row.analysis).data ?? null,
-        locale: row.locale === "en" ? "en" as const : "ko" as const,
+        locale: aiHelpLocaleSchema.safeParse(row.locale).data ?? "ko",
         reported: row.reportedAt !== null,
         createdAt: row.createdAt.toISOString(),
         source: row.source === "RUN" ? "RUN" as const : "TEST_RUN" as const,
+        ...(row.checkId ? { subjectId: row.checkId } : {}),
         code: row.check?.code ?? "",
       })),
       hiddenPassed: hidden.filter((item) => isOutputCorrect(item.outcome)).length,

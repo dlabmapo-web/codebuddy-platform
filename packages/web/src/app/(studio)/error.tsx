@@ -1,6 +1,9 @@
 'use client';
 
+import en from '@cove/i18n/locales/en/common.json';
+import { useContext } from 'react';
 import { useLayoutTranslation } from '@/i18n';
+import { I18nLayoutContext } from '@/i18n/layout-translations-provider';
 
 /**
  * A studio page that threw.
@@ -24,22 +27,23 @@ export default function StudioError({ reset }: {
   reset: () => void;
 }) {
   const { t } = useLayoutTranslation('common');
+  const scoped = Boolean(useContext(I18nLayoutContext));
 
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-1 items-start px-5 py-7">
       <div className="w-full max-w-md rounded-card border border-danger/25 bg-danger/5 p-6">
         <h1 className="text-[17px] font-bold text-danger">
-          {t('boundary.error_title')}
+          {scoped ? t('boundary.error_title') : en.boundary.error_title}
         </h1>
         <p className="mt-2 text-[14px] leading-[1.65] text-sub">
-          {t('boundary.error_body')}
+          {scoped ? t('boundary.error_body') : en.boundary.error_body}
         </p>
         <button
           className="mt-4 inline-flex h-9 items-center rounded-lg bg-danger px-3.5 text-[13px] font-bold text-on-danger transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-danger/40"
           onClick={reset}
           type="button"
         >
-          {t('action.try_again')}
+          {scoped ? t('action.try_again') : en.action.try_again}
         </button>
       </div>
     </div>

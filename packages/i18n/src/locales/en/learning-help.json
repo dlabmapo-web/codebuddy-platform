@@ -40,7 +40,7 @@
     }
   },
   "ai": {
-    "reply_language": "AI replies are currently in English.",
+    "language_unavailable": "Vietnamese AI Help is not available here. Refresh to update your language choices.",
     "label": "AI teacher",
     "invite": "Want the AI teacher to look at your code?",
     "analyze": "Analyze my code",

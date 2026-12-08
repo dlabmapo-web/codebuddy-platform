@@ -74,7 +74,7 @@ it('saves an edit with the version it was read at', async () => {
     english.dispatchEvent(new Event('input', { bubbles: true }));
   });
   await press(button('save'));
-  expect(api.update).toHaveBeenCalledWith({ ...target, itemId: item({}).id, expectedVersion: 1, textKo: '힌트', textEn: 'Better' });
+  expect(api.update).toHaveBeenCalledWith({ ...target, itemId: item({}).id, expectedVersion: 1, textEn: 'Better' });
   expect(host.textContent).toContain('origin.STAFF');
 });
 

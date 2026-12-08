@@ -134,6 +134,8 @@ enum AcademyFeature {
   /// The Cove AI learning assistant. Operator-only and off by default: Cove
   /// pays for every call, so an academy's own manager cannot switch it on.
   AI_ASSISTANT
+  /// Offers Vietnamese inside this academy. Operator-only and off by default.
+  VIETNAMESE_LANGUAGE
 }
 
 enum LectureKind {
@@ -3652,6 +3654,8 @@ model AiLibrary {
   state           AiLibraryState @default(WAITING)
   attempts        Int            @default(0)
   nextAttemptAt   DateTime       @default(now()) @map("next_attempt_at") @db.Timestamptz(6)
+  /// Retry timing for Vietnamese text only, independent of the base library.
+  vietnameseNextAttemptAt DateTime? @map("vietnamese_next_attempt_at") @db.Timestamptz(6)
   /// Fencing token: a worker commits only while its lease id is current.
   leaseId         String?        @map("lease_id") @db.Uuid
   leaseUntil      DateTime?      @map("lease_until") @db.Timestamptz(6)
@@ -3704,6 +3708,7 @@ model AiLibraryItem {
   label         String              @default("") @db.VarChar(120)
   textKo        String              @map("text_ko") @db.VarChar(400)
   textEn        String              @map("text_en") @db.VarChar(400)
+  textVi        String?             @map("text_vi") @db.VarChar(400)
   /// FEEDBACK only. Staff only, never sent to a student.
   wrongProgram  String?             @map("wrong_program") @db.Text
   /// What the wrong program printed, by public case position.

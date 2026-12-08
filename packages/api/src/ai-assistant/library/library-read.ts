@@ -53,6 +53,7 @@ const requeue = Prisma.sql`
     next_attempt_at = CASE WHEN lib.content_digest <> EXCLUDED.content_digest THEN now()
       WHEN lib.state = 'WAITING' AND lib.last_error_code = 'OFF' THEN LEAST(lib.next_attempt_at, now())
       ELSE lib.next_attempt_at END,
+    vietnamese_next_attempt_at = CASE WHEN lib.content_digest = EXCLUDED.content_digest THEN lib.vietnamese_next_attempt_at ELSE NULL END,
     lease_id = CASE WHEN lib.content_digest = EXCLUDED.content_digest THEN lib.lease_id ELSE NULL END,
     lease_until = CASE WHEN lib.content_digest = EXCLUDED.content_digest THEN lib.lease_until ELSE NULL END,
     content_digest = EXCLUDED.content_digest`;
@@ -194,4 +195,70 @@ export async function claimGrowth(db: Db, leaseId: string, feedbackMax: number):
     FROM pick WHERE u.material_id = pick.material_id
     RETURNING u.material_id, u.attempts, u.content_digest, pick.since`);
   return row ? { materialId: row.material_id, leaseId, attempts: row.attempts, digest: row.content_digest, since: row.since } : null;
+}
+
+export type VietnameseNote = {
+  id: string; kind: "HINT" | "FEEDBACK"; version: number; ko: string; en: string;
+};
+export type VietnameseLibraryClaim = { materialId: string; leaseId: string; digest: string; notes: VietnameseNote[] };
+
+const canLocalize = Prisma.sql`${eligible}
+  AND EXISTS (SELECT 1 FROM academy_feature_flags f WHERE f.academy_id = c.academy_id AND f.feature = 'VIETNAMESE_LANGUAGE' AND f.is_enabled)
+  AND lib.state = 'READY' AND lib.grading_revision = pe.grading_revision`;
+
+/** Claims a bounded batch of missing text without taking a ready library offline. */
+export async function claimVietnameseLibrary(db: Db, leaseId: string, size: number): Promise<VietnameseLibraryClaim | null> {
+  const [claim] = await db.$queryRaw<VietnameseLibraryClaim[]>(Prisma.sql`
+    WITH candidate AS (
+      SELECT lib.material_id
+      ${place} JOIN ai_libraries lib ON lib.material_id = pe.material_id
+      WHERE ${canLocalize} AND (lib.lease_until IS NULL OR lib.lease_until < now())
+        AND (lib.vietnamese_next_attempt_at IS NULL OR lib.vietnamese_next_attempt_at <= now())
+        AND EXISTS (SELECT 1 FROM ai_library_items i WHERE i.material_id = lib.material_id AND i.state = 'ACTIVE' AND i.text_vi IS NULL)
+      ORDER BY lib.vietnamese_next_attempt_at NULLS FIRST, lib.material_id
+      LIMIT 1 FOR UPDATE OF lib SKIP LOCKED
+    ), held AS (
+      UPDATE ai_libraries lib SET lease_id = ${leaseId}::uuid, lease_until = now() + interval '5 minutes',
+        vietnamese_next_attempt_at = now() + interval '30 minutes'
+      FROM candidate p WHERE lib.material_id = p.material_id
+      RETURNING lib.material_id, lib.lease_id, lib.content_digest
+    )
+    SELECT h.material_id AS "materialId", h.lease_id AS "leaseId", h.content_digest AS digest,
+      COALESCE((SELECT jsonb_agg(n ORDER BY n.kind, n.position, n.id) FROM (
+        SELECT i.id, i.kind, i.position, i.version, i.text_ko AS ko, i.text_en AS en
+        FROM ai_library_items i WHERE i.material_id = h.material_id AND i.state = 'ACTIVE' AND i.text_vi IS NULL
+        ORDER BY i.kind, i.position, i.id LIMIT ${size}) n), '[]'::jsonb) AS notes
+    FROM held h`);
+  return claim ?? null;
+}
+
+export async function stillLocalizable(db: Db, claim: VietnameseLibraryClaim): Promise<boolean> {
+  const [row] = await db.$queryRaw<{ allowed: boolean }[]>(Prisma.sql`
+    SELECT EXISTS (SELECT 1 ${place} JOIN ai_libraries lib ON lib.material_id = pe.material_id
+      WHERE ${canLocalize} AND lib.material_id = ${claim.materialId}::uuid AND lib.lease_id = ${claim.leaseId}::uuid
+        AND lib.lease_until > now() AND lib.content_digest = ${claim.digest}) AS allowed`);
+  return row?.allowed ?? false;
+}
+
+/** Recheck eligibility and source edits at publish time, then release our lease. */
+export async function finishVietnameseLibrary(
+  db: Db, claim: VietnameseLibraryClaim, texts: readonly { id: string; version: number; text: string }[],
+): Promise<number> {
+  const [result] = await db.$queryRaw<{ written: number }[]>(Prisma.sql`
+    WITH allowed AS (
+      SELECT lib.material_id ${place} JOIN ai_libraries lib ON lib.material_id = pe.material_id
+      WHERE ${canLocalize} AND lib.material_id = ${claim.materialId}::uuid AND lib.lease_id = ${claim.leaseId}::uuid
+        AND lib.lease_until > now() AND lib.content_digest = ${claim.digest} FOR UPDATE OF lib
+    ), written AS (
+      UPDATE ai_library_items i SET text_vi = t.text, version = i.version + 1, updated_at = now()
+      FROM jsonb_to_recordset(${JSON.stringify(texts)}::jsonb) AS t(id uuid, version int, text text), allowed a
+      WHERE i.id = t.id AND i.version = t.version AND i.material_id = a.material_id AND i.state = 'ACTIVE' AND i.text_vi IS NULL
+      RETURNING i.id
+    )
+    UPDATE ai_libraries lib SET lease_id = NULL, lease_until = NULL,
+      vietnamese_next_attempt_at = CASE WHEN ${claim.notes.length} > 0 AND (SELECT count(*) FROM written) = ${claim.notes.length}
+        THEN NULL ELSE lib.vietnamese_next_attempt_at END
+    WHERE lib.material_id = ${claim.materialId}::uuid AND lib.lease_id = ${claim.leaseId}::uuid
+    RETURNING (SELECT count(*)::int FROM written) AS written`);
+  return result?.written ?? 0;
 }

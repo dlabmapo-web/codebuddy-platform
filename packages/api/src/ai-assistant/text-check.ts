@@ -4,9 +4,12 @@
  * These are mechanical. They cannot catch an answer given in words; the second
  * review of a library and the evaluation do.
  */
+import type { AiHelpLocale } from "@cove/shared";
+
 export type TextProblem = "SIZE" | "LANGUAGE" | "CODE" | "SOLUTION" | "LINK";
 
 const hangul = /[가-힣]/;
+const vietnameseMarks = /[ăđơư\u1ea0-\u1ef9]/iu;
 const squash = (text: string) => text.replace(/\s+/g, "");
 /** Shorter lines are shared by every program, so matching one proves nothing. */
 const SOLUTION_LINE_MIN = 8;
@@ -24,7 +27,7 @@ export function solutionLines(solutions: readonly string[], visible: string): st
 /** Checks one reply to a student. `visible` is what the student already sees: their code and the problem. */
 export function checkReply(input: {
   text: string;
-  locale: "ko" | "en";
+  locale: AiHelpLocale;
   max: number;
   solutions: readonly string[];
   visible: string;
@@ -33,7 +36,8 @@ export function checkReply(input: {
   if (!text.trim() || text.length > input.max) return "SIZE";
   if (/https?:\/\/|www\./i.test(text)) return "LINK";
   if (locale === "ko" && !hangul.test(text)) return "LANGUAGE";
-  if (locale === "en" && (text.match(/[가-힣]+/g) ?? []).some((word) => !input.visible.includes(word))) return "LANGUAGE";
+  if (locale !== "ko" && (text.match(/[가-힣]+/g) ?? []).some((word) => !input.visible.includes(word))) return "LANGUAGE";
+  if (locale === "vi" && !vietnameseMarks.test(text.replace(/`[^`]*`/g, "").normalize("NFC"))) return "LANGUAGE";
   if (text.includes("```")) return "CODE";
   if (text.split("\n").filter((line) => statement.test(line)).length >= 2) return "CODE";
   const squashed = squash(text);
@@ -137,7 +141,7 @@ export function hiddenValues(hidden: readonly string[], visible: string): string
 /** Checks one library text, in one language. */
 export function checkLibraryText(input: {
   text: string;
-  locale: "ko" | "en";
+  locale: AiHelpLocale;
   max: number;
   solutions: readonly string[];
 }): TextProblem | null {

@@ -4,6 +4,8 @@
 # Uses no shared database and never calls OpenAI, except with --real-model:
 # then only invented content goes to the model, with the key in
 # packages/api/.env.local, and each monthly limit is $1.
+# COVE_AI_ASSISTANT_DOCKER_JUDGE=1 runs the real judge on Linux when the host's
+# memory telemetry is unavailable. It still enforces the runner memory limit.
 #
 #   --playground   start everything with ready accounts and keep it running for
 #                  a person to click through, until Ctrl+C; runs no tests
@@ -45,6 +47,8 @@ ai_build="$(mktemp -d "$ai_root/packages/api/.ai-assistant-e2e-XXXXXX")"
 ai_judge=''
 ai_api=''
 ai_web=''
+ai_network=''
+ai_judge_container=''
 # A process and everything it started: `pnpm dev` runs Next under it.
 stop_tree() {
   local pid="$1" child
@@ -52,6 +56,9 @@ stop_tree() {
   kill -TERM "$pid" 2>/dev/null || true
 }
 cleanup() {
+  if [[ -n "$ai_judge_container" ]]; then
+    docker stop --time 5 "$ai_judge_container" >/dev/null 2>&1 || docker rm -f "$ai_judge_container" >/dev/null 2>&1 || true
+  fi
   for ai_pid in "$ai_web" "$ai_api" "$ai_judge"; do
     if [[ -n "$ai_pid" ]]; then
       stop_tree "$ai_pid"
@@ -59,14 +66,20 @@ cleanup() {
     fi
   done
   docker rm -f "$ai_pg" "$ai_redis" >/dev/null 2>&1 || true
+  if [[ -n "$ai_network" ]]; then docker network rm "$ai_network" >/dev/null 2>&1 || true; fi
   rm -rf -- "$ai_build"
   if [[ "$ai_mode" == playground && "$(cat "$ai_pid_file" 2>/dev/null || true)" == "$$" ]]; then rm -f "$ai_pid_file"; fi
 }
 trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
-docker run -d --name "$ai_pg" -e POSTGRES_PASSWORD=ai-local-only -e POSTGRES_DB=cove_dlab_test -p 127.0.0.1::5432 postgres:16-alpine >/dev/null
-docker run -d --name "$ai_redis" -p 127.0.0.1::6379 redis:7-alpine >/dev/null
+if [[ "${COVE_AI_ASSISTANT_DOCKER_JUDGE:-0}" == 1 ]]; then
+  ai_network="cove-ai-assistant-$ai_run"
+  ai_judge_container="cove-ai-assistant-judge-$ai_run"
+  docker network create "$ai_network" >/dev/null
+fi
+docker run -d --name "$ai_pg" ${ai_network:+--network "$ai_network"} -e POSTGRES_PASSWORD=ai-local-only -e POSTGRES_DB=cove_dlab_test -p 127.0.0.1::5432 postgres:16-alpine >/dev/null
+docker run -d --name "$ai_redis" ${ai_network:+--network "$ai_network"} -p 127.0.0.1::6379 redis:7-alpine >/dev/null
 for ai_attempt in {1..120}; do
   if docker exec "$ai_pg" pg_isready -h 127.0.0.1 -U postgres -d cove_dlab_test >/dev/null 2>&1; then break; fi
   sleep 0.5
@@ -96,10 +109,29 @@ if [[ "${COVE_AI_ASSISTANT_SKIP_UNIT:-0}" != "1" && "$ai_mode" == test ]]; then
 fi
 # The grader, as its own process. It holds no model key.
 mkdir -p test-results
-env OPENAI_API_KEY='' NODE_ENV=test REDIS_URL="$COVE_DLAB_TEST_REDIS_URL" WEB_ORIGIN=http://127.0.0.1:3309 \
-  SUPABASE_URL=https://dlab-sso-provider.invalid SUPABASE_SECRET_KEY=local-e2e-admin-key \
-  BFF_SHARED_SECRET=local-e2e-bff-secret-only-never-production \
-  node "$ai_build/src/judge/judge.main.js" > test-results/ai-assistant-judge.log 2>&1 & ai_judge=$!
+if [[ -n "$ai_judge_container" ]]; then
+  ai_judge_db="postgresql://postgres:ai-local-only@$ai_pg:5432/cove_dlab_test"
+  docker run --rm --init --name "$ai_judge_container" --network "$ai_network" --user "$(id -u):$(id -g)" \
+    --mount "type=bind,source=$ai_root,target=/workspace,readonly" --workdir /workspace \
+    -e NODE_ENV=test -e DOTENV_CONFIG_PATH=/dev/null -e OPENAI_API_KEY= \
+    -e "DATABASE_URL=$ai_judge_db" -e "DIRECT_URL=$ai_judge_db" -e "REDIS_URL=redis://$ai_redis:6379/0" \
+    -e WEB_ORIGIN=http://127.0.0.1:3309 -e SUPABASE_URL=https://dlab-sso-provider.invalid \
+    -e SUPABASE_SECRET_KEY=local-e2e-admin-key -e BFF_SHARED_SECRET=local-e2e-bff-secret-only-never-production \
+    node:22-bookworm-slim node "/workspace/${ai_build#"$ai_root"/}/src/judge/judge.main.js" > test-results/ai-assistant-judge.log 2>&1 & ai_judge=$!
+else
+  env OPENAI_API_KEY='' NODE_ENV=test REDIS_URL="$COVE_DLAB_TEST_REDIS_URL" WEB_ORIGIN=http://127.0.0.1:3309 \
+    SUPABASE_URL=https://dlab-sso-provider.invalid SUPABASE_SECRET_KEY=local-e2e-admin-key \
+    BFF_SHARED_SECRET=local-e2e-bff-secret-only-never-production \
+    node "$ai_build/src/judge/judge.main.js" > test-results/ai-assistant-judge.log 2>&1 & ai_judge=$!
+fi
+for ai_attempt in {1..90}; do
+  grep -q 'judge listening' test-results/ai-assistant-judge.log && break
+  if ! kill -0 "$ai_judge" 2>/dev/null || [[ "$ai_attempt" == 90 ]]; then
+    echo 'The test judge did not start. See test-results/ai-assistant-judge.log.' >&2
+    exit 1
+  fi
+  sleep 1
+done
 if [[ "$ai_mode" == test ]]; then
   pnpm exec playwright test --config e2e/ai-assistant.playwright.config.ts "$@"
   exit 0

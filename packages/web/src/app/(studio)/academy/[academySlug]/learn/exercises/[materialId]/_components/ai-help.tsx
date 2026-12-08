@@ -35,10 +35,7 @@ export function AiHelpButton({
   onPress: () => void;
 }) {
   const { t } = useTranslation('learning-help');
-  const locale = useLocale();
-  const title = enabled
-    ? locale === 'vi' ? t('ai.reply_language') : undefined
-    : t(reason === 'own-input' ? 'ai.button_own_input' : 'ai.button_off');
+  const title = enabled ? undefined : t(reason === 'own-input' ? 'ai.button_own_input' : 'ai.button_off');
   return (
     <button
       aria-describedby={title ? 'ai-help-off' : undefined}
@@ -83,7 +80,6 @@ export function AiHelpPanel({
   onFocusLine?: (line: number, column: number) => void;
 }) {
   const { t } = useTranslation('learning-help');
-  const locale = useLocale();
   const listRef = React.useRef<HTMLOListElement>(null);
   const [open, setOpen] = React.useState(true);
   // A new question opens the box again: its answer is what the student asked for.
@@ -103,6 +99,7 @@ export function AiHelpPanel({
   if (nothing) return null;
   const last = help.answers.length - 1;
   const actions = help.live || help.fallback || blocked || help.failed;
+  const retry = help.failed === 'language' ? null : help.failed;
   return (
     <section
       aria-label={t('ai.label')}
@@ -124,12 +121,11 @@ export function AiHelpPanel({
       </button>
       {open ? (
         <>
-          {locale === 'vi' ? <p className="px-3 pt-2 text-xs text-[#b1bfd3]">{t('ai.reply_language')}</p> : null}
           <div className="min-h-0 space-y-3 overflow-y-auto overscroll-contain px-3 py-3" data-testid="ai-help-scroll" {...{ [revealRegionAttribute]: '' }}>
             <ol aria-live="polite" className="space-y-3" ref={listRef}>
               {help.answers.map((answer, index) => (
                 <li className="space-y-2" key={answer.key}>
-                  <AnswerCard answer={answer} currentCode={currentCode} fresh={freshness(help, answer.analysis.id)} latest={index === last && !answer.simpler} onFocusLine={onFocusLine} onReport={help.report} reply={answer.analysis} />
+                  <AnswerCard answer={answer} currentCode={currentCode} fresh={freshness(help, answer.analysis.id)} latest={index === last && !answer.simpler} onFocusLine={onFocusLine} onReport={help.report} reply={answer.analysis} simpler={answer.analysis.level > 1} />
                   {answer.simpler ? (
                     <AnswerCard answer={answer} currentCode={currentCode} fresh={freshness(help, answer.simpler.id)} latest={index === last} onFocusLine={onFocusLine} onReport={help.report} reply={answer.simpler} simpler />
                   ) : null}
@@ -137,7 +133,7 @@ export function AiHelpPanel({
               ))}
             </ol>
             {help.asking ? <AiThinking kind={help.subject?.kind ?? 'submission'} mode={help.asking} /> : null}
-            {help.failed ? <p className="text-[12.5px] text-[#fda4af]" role="alert">{t('ai.failed')}</p> : null}
+            {help.failed ? <p className="text-[12.5px] text-[#fda4af]" role="alert">{t(help.failed === 'language' ? 'ai.language_unavailable' : 'ai.failed')}</p> : null}
             {help.examplesPassed && !help.asking ? (
               <p className="flex items-center gap-2 text-[12.5px] font-semibold text-[#86efac]" data-testid="ai-examples-passed" role="status">
                 <CheckCircle2 aria-hidden className="size-4" />{t('ai.examples_passed')}
@@ -148,12 +144,12 @@ export function AiHelpPanel({
           </div>
           {actions ? (
             <div className="flex shrink-0 flex-wrap items-center gap-2 border-t border-white/10 px-3 py-2">
-              {help.failed ? (
-                <button className={quietButtonClass} data-testid="ai-retry" disabled={help.asking !== null} onClick={() => help.ask(help.failed!)} type="button">
+              {retry ? (
+                <button className={quietButtonClass} data-testid="ai-retry" disabled={help.asking !== null} onClick={() => help.ask(retry)} type="button">
                   <RotateCcw aria-hidden className="size-3.5" />{t('ai.retry')}
                 </button>
               ) : null}
-              {help.live && !help.live.simpler && help.state === 'AVAILABLE' ? (
+              {help.live && help.live.analysis.level === 1 && !help.live.simpler && help.state === 'AVAILABLE' ? (
                 <button className={quietButtonClass} data-testid="explain-simpler" disabled={help.asking !== null} onClick={() => help.ask('simpler')} type="button">
                   {t('ai.simpler')}
                 </button>
@@ -247,12 +243,13 @@ function AnswerCard({
   const rise = fresh ? 'cove-ai-rise' : '';
   let order = 0;
   const section = (label: string, text: string) => (
-    <Section label={label} rise={rise} delay={order++ * 90}><AiText text={text} /></Section>
+    <Section label={label} rise={rise} delay={order++ * 90}><span lang={reply.locale}><AiText text={text} /></span></Section>
   );
 
   return (
     <article
       className={`rounded-xl border px-3.5 py-3 ${latest ? 'border-[#3b82f6]/45 bg-[#3b82f6]/[0.07]' : 'border-white/10 bg-white/[0.03]'} ${rise}`}
+      data-reply-locale={reply.locale}
       data-testid={simpler ? 'ai-simpler' : 'ai-analysis'}
       ref={cardRef}
     >
@@ -284,7 +281,7 @@ function AnswerCard({
           {analysis.alsoCheck ? section(t('ai.section.also_check'), analysis.alsoCheck) : null}
         </dl>
       ) : (
-        <p className="mt-1.5 whitespace-pre-wrap text-[13px] leading-6 text-[#e5e7eb]"><AiText text={reply.text} /></p>
+        <p className="mt-1.5 whitespace-pre-wrap text-[13px] leading-6 text-[#e5e7eb]" lang={reply.locale}><AiText text={reply.text} /></p>
       )}
       <p className="mt-2 flex flex-wrap items-center gap-2 text-[11px] text-[#94a3b8]">
         <span>{t('ai.note')}</span>

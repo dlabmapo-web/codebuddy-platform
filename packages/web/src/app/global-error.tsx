@@ -1,7 +1,5 @@
 'use client';
 
-import { studioLocales } from '@/i18n/studio-locales';
-
 /**
  * The root layout itself failed.
  *
@@ -46,11 +44,6 @@ export default function GlobalError({
           <p lang="en" style={{ color: '#5A6270', lineHeight: 1.65, marginTop: '4px' }}>
             This page could not be loaded. Try again in a moment.
           </p>
-          {studioLocales.includes('vi') ? (
-            <p lang="vi" style={{ color: '#5A6270', lineHeight: 1.65, marginTop: '4px' }}>
-              Không thể tải trang này. Hãy thử lại sau ít phút.
-            </p>
-          ) : null}
           <button
             onClick={reset}
             style={{
@@ -67,7 +60,6 @@ export default function GlobalError({
             type="button"
           >
             다시 시도 · <span lang="en">Try again</span>
-            {studioLocales.includes('vi') ? <> · <span lang="vi">Thử lại</span></> : null}
           </button>
         </div>
       </body>

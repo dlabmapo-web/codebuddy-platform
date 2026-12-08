@@ -42,7 +42,7 @@ export const platformAcademiesContract = {
   /** Exact current-slug lookup for console routes. */
   getBySlug: oc
     .input(z.object({ academySlug: academySlugSchema }))
-    .output(platformAcademySummarySchema),
+    .output(platformAcademySummarySchema.extend({ vietnameseEnabled: z.boolean().optional() })),
   create: oc
     .input(createPlatformAcademyInputSchema)
     .output(createPlatformAcademyResultSchema),

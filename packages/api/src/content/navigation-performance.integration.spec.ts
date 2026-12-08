@@ -16,6 +16,10 @@ import { AuditService } from "../academies/audit.service.js";
 import type { SupabaseIdentity } from "../auth/auth.types.js";
 import { readAccount } from "../auth/account-read.js";
 import { AuthService } from "../auth/auth.service.js";
+import { PlatformAccessService } from "../authorization/platform-access.service.js";
+import { PlatformAcademyService } from "../platform/platform-academy.service.js";
+import { academySummarySelect } from "../platform/platform-academy.select.js";
+import { PlatformSupportService } from "../platform/platform-support.service.js";
 
 const databaseUrl = process.env.COVE_INTEGRATION_DATABASE_URL;
 const legacySummaryInclude = {
@@ -154,6 +158,47 @@ describe.skipIf(!databaseUrl)("navigation projections against PostgreSQL", () =>
     await expect(courses.getOutline({ authUserId: studentAuthId } as SupabaseIdentity, { academyId, courseId })).rejects.toBeDefined();
     const suspended = await client.user.create({ data: { status: "SUSPENDED", authUserId: randomUUID() } });
     await expect(courses.getOutline({ authUserId: suspended.authUserId! } as SupabaseIdentity, { academyId, courseId })).rejects.toMatchObject({ code: "USER_SUSPENDED" });
+  });
+
+  it("reads the Vietnamese policy with member, platform and support academy resolution", async () => {
+    await client.academyFeatureFlag.create({ data: { academyId, feature: "VIETNAMESE_LANGUAGE", isEnabled: true } });
+    const operator = await client.user.create({ data: { authUserId: randomUUID(), status: "ACTIVE", platformRole: "ADMIN" } });
+    const operatorIdentity = { authUserId: operator.authUserId! } as SupabaseIdentity;
+    const expiry = new Date(Date.now() + 60_000);
+    await client.platformSupportGrant.create({ data: {
+      academyId, adminUserId: operator.id, assumedRole: "MANAGER", reason: "Verify locale scope", expiresAt: expiry,
+    } });
+    const access = new PlatformAccessService(prisma);
+    const platform = new PlatformAcademyService(prisma, access, new AuditService(), {} as never, {} as never);
+    const support = new PlatformSupportService(prisma, access, new AuditService());
+
+    sqlCount = 0;
+    expect((await auth.me(identity)).user.memberships.find((m) => m.academy.id === academyId)?.features).toContain("VIETNAMESE_LANGUAGE");
+    const account = sqlCount;
+    expect(account).toBe(1);
+
+    sqlCount = 0;
+    await access.requirePermission(operatorIdentity.authUserId, "platform.academies.read");
+    await client.academy.findFirst({ where: { slug: `nav-${academyId}` }, select: academySummarySelect });
+    const platformBefore = sqlCount;
+    sqlCount = 0;
+    expect(await platform.getBySlug(operatorIdentity, `nav-${academyId}`)).toMatchObject({ id: academyId, vietnameseEnabled: true });
+    const platformAfter = sqlCount;
+    expect(platformAfter).toBe(2);
+    expect(await platform.getBySlug(operatorIdentity, `nav-${otherAcademyId}`)).toMatchObject({ vietnameseEnabled: false });
+
+    sqlCount = 0;
+    await client.user.findUnique({ where: { authUserId: operatorIdentity.authUserId }, select: { id: true } });
+    await client.platformSupportGrant.findFirst({ where: { academyId, adminUserId: operator.id }, select: { id: true, academy: { select: { slug: true, name: true } } } });
+    const supportBefore = sqlCount;
+    sqlCount = 0;
+    expect(await support.active(operatorIdentity, `nav-${academyId}`)).toMatchObject({ academyId, vietnameseEnabled: true, expiresAt: expiry.toISOString() });
+    const supportAfter = sqlCount;
+    expect(supportAfter).toBe(1);
+    expect(await support.active(identity, `nav-${academyId}`)).toBeNull();
+
+    evidence.academyLocale = { account, platformBefore, platformAfter, supportBefore, supportAfter };
+    console.log("Academy locale statements", evidence.academyLocale);
   });
 
   it("keeps full authoring data intact and excludes it from the outline", async () => {

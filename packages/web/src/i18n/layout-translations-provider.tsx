@@ -1,9 +1,10 @@
 'use client';
 
-import { createInstance, type i18n as I18n, type Resource } from 'i18next';
-import { createContext, useState, type ReactNode } from 'react';
+import { type i18n as I18n, type Resource } from 'i18next';
+import { createContext, useContext, useLayoutEffect, useMemo, type ReactNode } from 'react';
 
-import { initTranslations } from './init-translations';
+import { initTranslationsSync } from './init-translations';
+import type { VietnameseAcademyId } from './studio-locales';
 
 /**
  * The app-shell i18next instance, kept in its own context rather than
@@ -16,29 +17,42 @@ import { initTranslations } from './init-translations';
  * immune to whatever a page does below it.
  */
 export const I18nLayoutContext = createContext<I18n | undefined>(undefined);
+const VietnameseAcademyContext = createContext<VietnameseAcademyId>(null);
+
+export function useVietnameseAcademyId(): VietnameseAcademyId {
+  return useContext(VietnameseAcademyContext);
+}
+
+export function StudioDocumentLanguage({ locale }: { locale: string }) {
+  // The document root is reused on soft navigation. Server render sets the
+  // first lang and the mounted route scope updates it on a scope change.
+  useLayoutEffect(() => { document.documentElement.lang = locale; }, [locale]);
+  return null;
+}
 
 export function LayoutTranslationsProvider({
   children,
   locale,
   namespaces,
   resources,
+  vietnameseAcademyId = null,
+  syncDocumentLanguage = false,
 }: {
   children: ReactNode;
   locale: string;
   namespaces: readonly string[];
   resources: Resource;
+  vietnameseAcademyId?: VietnameseAcademyId;
+  syncDocumentLanguage?: boolean;
 }) {
-  // Created once per mount. `init` resolves synchronously here because the
-  // resources are already in hand and no backend has to fetch anything.
-  const [i18n] = useState(() => {
-    const instance = createInstance();
-    void initTranslations(locale, namespaces, instance, resources);
-    return instance;
-  });
+  const i18n = useMemo(() => initTranslationsSync(locale, namespaces, resources), [locale, namespaces, resources]);
 
   return (
     <I18nLayoutContext.Provider value={i18n}>
-      {children}
+      <VietnameseAcademyContext.Provider value={vietnameseAcademyId}>
+        {syncDocumentLanguage ? <StudioDocumentLanguage locale={locale} /> : null}
+        {children}
+      </VietnameseAcademyContext.Provider>
     </I18nLayoutContext.Provider>
   );
 }

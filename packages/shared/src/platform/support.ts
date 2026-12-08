@@ -150,6 +150,7 @@ export const activeSupportGrantSchema = z
     academyId: z.uuid(),
     academySlug: z.string().min(1),
     academyName: z.string().min(1),
+    vietnameseEnabled: z.boolean().optional(),
     assumedRole: supportAssumedRoleSchema,
     readOnly: z.boolean(),
     allowMonitoring: z.boolean(),

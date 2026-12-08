@@ -1,10 +1,12 @@
 import { createServerClient } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
 
+import { academyLocaleHeaders } from '@/i18n/server/academy-locale-header';
 import { publicConfig } from '@/lib/config';
 
-export async function updateSupabaseSession(request: NextRequest) {
-  let response = NextResponse.next({ request });
+export async function updateSupabaseSession(request: NextRequest, academySlug: string | null) {
+  const next = () => NextResponse.next({ request: { headers: academyLocaleHeaders(request.headers, academySlug) } });
+  let response = next();
   const supabase = createServerClient(
     publicConfig.supabaseUrl,
     publicConfig.supabasePublishableKey,
@@ -15,7 +17,7 @@ export async function updateSupabaseSession(request: NextRequest) {
           cookiesToSet.forEach(({ name, value }) => {
             request.cookies.set(name, value);
           });
-          response = NextResponse.next({ request });
+          response = next();
           cookiesToSet.forEach(({ name, value, options }) => {
             response.cookies.set(name, value, options);
           });

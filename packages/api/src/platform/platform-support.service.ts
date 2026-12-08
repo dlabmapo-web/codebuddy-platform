@@ -258,46 +258,23 @@ export class PlatformSupportService {
     identity: SupabaseIdentity,
     academySlug: string,
   ): Promise<ActiveSupportGrant> {
-    const user = await this.prisma.user.findUnique({
-      where: { authUserId: identity.authUserId },
-      select: { id: true },
-    });
-    if (!user) return null;
-
     const now = new Date();
-    const grant = await this.prisma.platformSupportGrant.findFirst({
-      where: {
-        academy: { slug: academySlug },
-        adminUserId: user.id,
-        revokedAt: null,
-        startsAt: { lte: now },
-        expiresAt: { gt: now },
-      },
-      select: {
-        id: true,
-        academyId: true,
-        assumedRole: true,
-        readOnly: true,
-        allowMonitoring: true,
-        reason: true,
-        expiresAt: true,
-        academy: { select: { name: true, slug: true } },
-      },
-      orderBy: { createdAt: "desc" },
-    });
+    const [grant] = await this.prisma.$queryRaw<Array<
+      Omit<NonNullable<ActiveSupportGrant>, "expiresAt"> & { expiresAt: Date }
+    >>`
+      SELECT g.id, g.academy_id AS "academyId", a.slug AS "academySlug", a.name AS "academyName",
+        g.assumed_role AS "assumedRole", g.read_only AS "readOnly", g.allow_monitoring AS "allowMonitoring",
+        g.reason, g.expires_at AS "expiresAt",
+        EXISTS (SELECT 1 FROM academy_feature_flags f WHERE f.academy_id = a.id
+          AND f.feature = 'VIETNAMESE_LANGUAGE' AND f.is_enabled) AS "vietnameseEnabled"
+      FROM platform_support_grants g
+      JOIN academies a ON a.id = g.academy_id
+      JOIN users u ON u.id = g.admin_user_id
+      WHERE u.auth_user_id = ${identity.authUserId}::uuid AND a.slug = ${academySlug}
+        AND g.revoked_at IS NULL AND g.starts_at <= ${now} AND g.expires_at > ${now}
+      ORDER BY g.created_at DESC LIMIT 1`;
     if (!grant) return null;
-
-    return {
-      id: grant.id,
-      academyId: grant.academyId,
-      academySlug: grant.academy.slug,
-      academyName: grant.academy.name,
-      assumedRole: grant.assumedRole as SupportAssumedRole,
-      readOnly: grant.readOnly,
-      allowMonitoring: grant.allowMonitoring,
-      reason: grant.reason,
-      expiresAt: grant.expiresAt.toISOString(),
-    };
+    return { ...grant, expiresAt: grant.expiresAt.toISOString() };
   }
 
   private async read(grantId: string): Promise<SupportGrant> {

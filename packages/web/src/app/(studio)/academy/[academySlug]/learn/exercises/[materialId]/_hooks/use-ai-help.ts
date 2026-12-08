@@ -4,7 +4,7 @@ import type { AiHelpFallback, AiHelpHistoryItem, AiHelpMode, AiHelpReply, AiHelp
 import * as React from 'react';
 
 import { useLocale } from '@/i18n';
-import { generatedContentLocale } from '@/i18n/studio-locales';
+import { toApiError } from '@/lib/api-errors';
 import { orpc } from '@/lib/orpc';
 
 /**
@@ -46,10 +46,13 @@ const kept = new Map<string, AiAnswer[]>();
 function fromHistory(items: readonly AiHelpHistoryItem[]): AiAnswer[] {
   const answers = new Map<string, AiAnswer>();
   for (const { source, subjectId, quoted, ...reply } of items) {
-    const known = answers.get(subjectId);
-    if (reply.level === 1) answers.set(subjectId, { key: subjectId, source, code: null, quoted, analysis: reply, simpler: known?.simpler ?? null });
-    // A simpler version whose analysis fell outside the list has nothing to sit under.
+    const key = `${subjectId}:${reply.locale}`;
+    const known = answers.get(key);
+    if (reply.level === 1) answers.set(key, { key, source, code: null, quoted, analysis: reply, simpler: known?.simpler ?? null });
     else if (known) known.simpler = reply;
+    // Keep a historical simpler reply even when its analysis is outside the
+    // bounded result or a legacy request used another language for it.
+    else answers.set(reply.id, { key: reply.id, source, code: null, quoted, analysis: reply, simpler: null });
   }
   return [...answers.values()];
 }
@@ -83,8 +86,8 @@ export function useAiHelp({ academyId, userId, scope, history }: {
   /** The saved answers the workspace opened with. */
   history?: readonly AiHelpHistoryItem[];
 }) {
-  const locale = generatedContentLocale(useLocale());
-  const threadKey = `${userId}:${scope}`;
+  const locale = useLocale();
+  const threadKey = `${userId}:${academyId}:${scope}`;
   const [subject, setSubject] = React.useState<AiHelpSubject | null>(null);
   const [answers, setAnswers] = React.useState<AiAnswer[]>(() => merged(fromHistory(history ?? []), kept.get(threadKey) ?? []));
   // The thread as the last change left it, so an answer joins the latest
@@ -103,7 +106,7 @@ export function useAiHelp({ academyId, userId, scope, history }: {
   const [state, setState] = React.useState<AiHelpState | null>(null);
   const [remaining, setRemaining] = React.useState<number | null>(null);
   const [asking, setAsking] = React.useState<AiHelpMode | null>(null);
-  const [failed, setFailed] = React.useState<AiHelpMode | null>(null);
+  const [failed, setFailed] = React.useState<AiHelpMode | 'language' | null>(null);
   const [fallback, setFallback] = React.useState<AiHelpFallback | null>(null);
   const [examplesPassed, setExamplesPassed] = React.useState(false);
   const subjectKey = React.useRef<string | null>(null);
@@ -139,7 +142,8 @@ export function useAiHelp({ academyId, userId, scope, history }: {
       setLive(null);
       setExamplesPassed(false);
     }
-    if (pending.current?.key !== key || pending.current.mode !== mode) pending.current = { key, mode, id: crypto.randomUUID() };
+    const requestKey = `${key}:${locale}`;
+    if (pending.current?.key !== requestKey || pending.current.mode !== mode) pending.current = { key: requestKey, mode, id: crypto.randomUUID() };
     setAsking(mode); setFailed(null); setFallback(null);
     try {
       const request = { academyId, locale, requestId: pending.current.id, mode };
@@ -166,8 +170,10 @@ export function useAiHelp({ academyId, userId, scope, history }: {
       setRemaining(answer.remainingForProblem);
       setFallback(answer.fallback);
       setExamplesPassed(answer.examplesPassed === true);
-    } catch {
-      if (mounted.current && subjectKey.current === key) setFailed(mode);
+    } catch (error) {
+      if (mounted.current && subjectKey.current === key) {
+        setFailed(toApiError(error).code === 'AI_HELP_LANGUAGE_UNAVAILABLE' ? 'language' : mode);
+      }
     } finally {
       running.current = false;
       if (mounted.current) setAsking(null);
@@ -216,10 +222,15 @@ export function withReply(
     return { answers: answers.map((entry, index) => index === known ? updated : entry), key: item.key };
   }
   if (reply.level === 1) {
-    return { answers: [...answers, { key: about.key, source: about.source, code: about.code, quoted: null, analysis: reply, simpler: null }], key: about.key };
+    const key = `${about.key}:${reply.locale}`;
+    return { answers: [...answers, { key, source: about.source, code: about.code, quoted: null, analysis: reply, simpler: null }], key };
   }
-  let owner = answers.findIndex((item) => item.key === live);
-  for (let index = answers.length - 1; owner === -1 && index >= 0; index -= 1) if (answers[index]!.key === about.key) owner = index;
-  if (owner === -1) return { answers: [...answers], key: live };
+  const owner = answers.findIndex((item) => item.analysis.level === 1 && item.analysis.locale === reply.locale &&
+    (item.key === live || item.key === `${about.key}:${reply.locale}`));
+  if (owner === -1) {
+    // A legacy campus can reuse an analysis in one language and write the
+    // simpler text in another. Keep both visible without pairing them.
+    return { answers: [...answers, { key: reply.id, source: about.source, code: about.code, quoted: null, analysis: reply, simpler: null }], key: reply.id };
+  }
   return { answers: answers.map((entry, index) => index === owner ? { ...entry, simpler: reply } : entry), key: answers[owner]!.key };
 }

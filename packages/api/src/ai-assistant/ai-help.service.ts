@@ -5,11 +5,13 @@ import {
   academyDayStart,
   academyLocalDate,
   aiAnalysisSchema,
+  aiHelpLocaleSchema,
   AI_HELP_REPLY_MAX,
   isOutputCorrect,
   normalizeGradedOutput,
   type AiAnalysis,
   type AiHelpFallback,
+  type AiHelpLocale,
   type AiHelpReply,
   type AiHelpResponse,
   type AiHelpState,
@@ -74,8 +76,8 @@ type Ask = { academyId: string; requestId: string; locale: RequestAiHelpInput["l
  * Every request decides again, from one statement: the browser's copy of
  * `aiAssistant` is a convenience and never an authority. A reservation is
  * committed before the model is called and no transaction is open during it.
- * A submission has at most one analysis and one simpler explanation; asking
- * again shows the saved one, free.
+ * Asking again shows a saved answer for free. Academies with Vietnamese
+ * enabled can keep an analysis and a simpler version in each language.
  */
 @Injectable()
 export class AiHelpService {
@@ -134,8 +136,10 @@ export class AiHelpService {
     const read = async (checkId: string | null) => {
       const found = await readCheckHelpContext(this.prisma, {
         academyId: input.academyId, userId: actor.userId, materialId: reachable.id, codeHash, checkId, dayStart: today(), full: true,
+        locale: input.locale, requestId: input.requestId,
       });
       if (!found?.context.exercise) throw new AppException("SAMPLE_CHECK_NOT_FOUND", HttpStatus.NOT_FOUND);
+      assertHelpLanguage(found.context, input.locale);
       return found;
     };
 
@@ -143,14 +147,16 @@ export class AiHelpService {
     // An authorized class context, exactly as Submit and Test run require one.
     await this.classContext.resolve({ academyId: input.academyId, userId: actor.userId, courseId, requestedClassId: input.classId });
     if (context.exercise!.gradingRevision !== input.workspaceRevision) throw new AppException("SAMPLE_CHECK_STALE", HttpStatus.CONFLICT);
+    assertRequestBinding(context, input, { submissionId: null, checkId: check?.id ?? null });
     const answer = (context: HelpContext, fallback: AiHelpFallback | null, examplesPassed = false): AiHelpResponse => ({
       ...this.remaining(context, settings, this.stateOf(context, settings)), reply: null, fallback, ...(examplesPassed ? { examplesPassed } : {}),
     });
 
     const state = this.stateOf(context, settings);
     if (state !== "AVAILABLE" && state !== "LIMIT_PROBLEM" && state !== "LIMIT_DAY") return answer(context, null);
-    const level = input.mode === "simpler" && context.replies.some((item) => item.level === 1) ? 2 : 1;
-    const saved = context.replies.find((item) => item.level === level);
+    const replies = reusableReplies(context, input.locale);
+    const level = input.mode === "simpler" && replies.some((item) => item.level === 1) ? 2 : 1;
+    const saved = replies.find((item) => item.level === level);
     // Shown again even at a limit: it was already paid for.
     if (saved) return { ...answer(context, null), reply: toReply(saved) };
     if (check?.status === "PASSED") return answer(context, null, true);
@@ -181,6 +187,8 @@ export class AiHelpService {
   private async explain(
     actor: AcademyAccess, context: HelpContext, settings: AiSettings["help"], ask: Ask, reread: () => Promise<HelpContext>,
   ): Promise<AiHelpResponse> {
+    assertHelpLanguage(context, ask.locale);
+    assertRequestBinding(context, ask, ask.subject);
     const evidence = evidenceOf(context);
     const answer = (reply: AiHelpReply | null, fallback: AiHelpFallback | null, spent = 0): AiHelpResponse => ({
       ...this.remaining(context, settings, this.stateOf(context, settings), spent), reply, fallback,
@@ -188,10 +196,11 @@ export class AiHelpService {
 
     const state = this.stateOf(context, settings);
     if (state !== "AVAILABLE" && state !== "LIMIT_PROBLEM" && state !== "LIMIT_DAY") return answer(null, null);
-    const analysis = context.replies.find((item) => item.level === 1);
+    const replies = reusableReplies(context, ask.locale);
+    const analysis = replies.find((item) => item.level === 1);
     // A simpler explanation is of an analysis; without one, this is the analysis.
     const level = ask.mode === "simpler" && analysis ? 2 : 1;
-    const saved = context.replies.find((item) => item.level === level);
+    const saved = replies.find((item) => item.level === level);
     // Shown again even at a limit: it was already paid for.
     if (saved) return answer(toReply(saved), null);
     // Nothing the model could use: no reservation, no call, nothing counted.
@@ -205,8 +214,10 @@ export class AiHelpService {
       if (reserved.kind !== "limited") return answer(null, "busy");
       // Another tab took the last one, or wrote this answer, between the read and the reservation.
       const again = await reread();
-      const written = again.replies.find((item) => item.level === level);
+      assertHelpLanguage(again, ask.locale);
+      assertRequestBinding(again, ask, ask.subject);
       const now = this.stateOf(again, settings);
+      const written = now === "OFF" ? undefined : reusableReplies(again, ask.locale).find((item) => item.level === level);
       // Still allowed and still unwritten: another click on this submission is writing it.
       return { ...this.remaining(again, settings, now), reply: written ? toReply(written) : null, fallback: written || now !== "AVAILABLE" ? null : "busy" };
     }
@@ -218,7 +229,7 @@ export class AiHelpService {
       return answer(null, fallbackFor(evidence));
     }
     return answer({
-      id: outcome.id, level: reserved.level, text: outcome.reply!, analysis: outcome.analysis as AiAnalysis,
+      id: outcome.id, level: reserved.level, locale: ask.locale, text: outcome.reply!, analysis: outcome.analysis as AiAnalysis,
       createdAt: new Date().toISOString(), reported: false,
     }, null, 1);
   }
@@ -249,7 +260,7 @@ export class AiHelpService {
   /* ----------------------------------------------------------------- inside */
 
   /** Ownership and reach first, exactly as reading the result decides them. */
-  private async context(actor: AcademyAccess, input: { academyId: string; submissionId: string }, full: boolean): Promise<HelpContext> {
+  private async context(actor: AcademyAccess, input: { academyId: string; submissionId: string; locale?: AiHelpLocale; requestId?: string }, full: boolean): Promise<HelpContext> {
     const owned = await this.prisma.submission.findFirst({
       where: ownedSubmissionWhere({
         academyId: input.academyId, userId: actor.userId, scope: learningScopeFor(input.academyId, actor), submissionId: input.submissionId,
@@ -257,7 +268,7 @@ export class AiHelpService {
       select: { id: true },
     });
     const context = owned
-      ? await readHelpContext(this.prisma, { academyId: input.academyId, userId: actor.userId, submissionId: input.submissionId, dayStart: today(), full })
+      ? await readHelpContext(this.prisma, { ...input, userId: actor.userId, dayStart: today(), full })
       : null;
     if (!context) throw new AppException("SUBMISSION_NOT_FOUND", HttpStatus.NOT_FOUND);
     return context;
@@ -297,10 +308,11 @@ export class AiHelpService {
   > {
     const existing = await this.prisma.aiHelpReply.findUnique({
       where: { userId_requestId: { userId: actor.userId, requestId: input.requestId } },
-      select: { id: true, submissionId: true, checkId: true, status: true, reply: true, analysis: true, level: true, createdAt: true, reportedAt: true },
+      select: { id: true, academyId: true, submissionId: true, checkId: true, locale: true, status: true, reply: true, analysis: true, level: true, createdAt: true, reportedAt: true },
     });
     if (existing) {
-      if (existing.submissionId !== input.subject.submissionId || existing.checkId !== input.subject.checkId) return { kind: "conflict" };
+      if (existing.academyId !== input.academyId || existing.locale !== input.locale ||
+        existing.submissionId !== input.subject.submissionId || existing.checkId !== input.subject.checkId) return { kind: "conflict" };
       if (existing.status === "DONE") {
         return { kind: "done", reply: toReply({ ...existing, reply: existing.reply!, createdAt: existing.createdAt.toISOString(), reported: existing.reportedAt !== null }) };
       }
@@ -315,7 +327,8 @@ export class AiHelpService {
         return reserveReply(tx, {
           requestId: input.requestId, userId: actor.userId, academyId: input.academyId, classId: context.submission.classId,
           ...input.subject, materialId: context.submission.sourceMaterialId, gradingRevision: context.submission.gradingRevision,
-          level, locale: input.locale, promptVersion: HELP_PROMPT_VERSION, dayStart, problemLimit: settings.problemLimit, dailyLimit: settings.dailyLimit,
+          level, locale: input.locale, localeScoped: context.vietnameseEnabled, promptVersion: HELP_PROMPT_VERSION,
+          dayStart, problemLimit: settings.problemLimit, dailyLimit: settings.dailyLimit,
         });
       });
       return reservation ? { kind: "reserved", ...reservation } : { kind: "limited" };
@@ -422,7 +435,7 @@ export class AiHelpService {
     const prompt = buildAnalysisPrompt({
       locale, mode: reserved.level === 2 ? "simpler" : "analyze", earlier: earlier?.success ? earlier.data : null, examplesOnly: context.examplesOnly === true,
       problem: exercise, evidence, code: context.submission.code, mistakes: knownMistakes(context, locale),
-      hints: context.hints.map((hint) => locale === "ko" ? hint.ko : hint.en),
+      hints: context.hints.map((hint) => locale === "ko" ? hint.ko : locale === "vi" ? hint.vi ?? hint.en : hint.en),
     });
     this.active += 1;
     try {
@@ -472,9 +485,30 @@ function today(): Date {
   return academyDayStart(academyLocalDate(new Date()));
 }
 
-function toReply(row: { id: string; level: number; reply: string; analysis: unknown; createdAt: string; reported: boolean }): AiHelpReply {
+function assertHelpLanguage(context: HelpContext, locale: AiHelpLocale): void {
+  if (locale === "vi" && !context.vietnameseEnabled) {
+    throw new AppException("AI_HELP_LANGUAGE_UNAVAILABLE", HttpStatus.CONFLICT);
+  }
+}
+
+function assertRequestBinding(
+  context: HelpContext, input: { academyId: string; locale: AiHelpLocale }, subject: Pick<Subject, "submissionId" | "checkId">,
+): void {
+  const existing = context.requestBinding;
+  if (existing && (existing.academyId !== input.academyId || existing.locale !== input.locale ||
+    existing.submissionId !== subject.submissionId || existing.checkId !== subject.checkId)) {
+    throw new AppException("CONTENT_EDIT_CONFLICT", HttpStatus.CONFLICT);
+  }
+}
+
+function reusableReplies(context: HelpContext, locale: AiHelpLocale): StoredReply[] {
+  return context.replies.filter((item) => context.vietnameseEnabled ? item.locale === locale : item.locale === "en" || item.locale === "ko");
+}
+
+function toReply(row: StoredReply): AiHelpReply {
   const analysis = aiAnalysisSchema.safeParse(row.analysis);
-  return { id: row.id, level: row.level, text: row.reply, analysis: analysis.success ? analysis.data : null, createdAt: row.createdAt, reported: row.reported };
+  return { id: row.id, level: row.level, locale: aiHelpLocaleSchema.safeParse(row.locale).data ?? "ko",
+    text: row.reply, analysis: analysis.success ? analysis.data : null, createdAt: row.createdAt, reported: row.reported };
 }
 
 /**
@@ -491,7 +525,8 @@ function knownMistakes(context: HelpContext, locale: RequestAiHelpInput["locale"
   const known = (fingerprint: string | null) => !context.examplesOnly || fingerprint === null ? fingerprint
     : positions.map((position) => fingerprint[position - 1] ?? "?").join("");
   return context.library
-    .map((item) => ({ id: item.id, label: item.label, text: locale === "ko" ? item.textKo : item.textEn, match: matchFingerprint(student, known(item.fingerprint)) }))
+    .map((item) => ({ id: item.id, label: item.label, text: locale === "ko" ? item.textKo : locale === "vi" ? item.textVi ?? item.textEn : item.textEn,
+      match: matchFingerprint(student, known(item.fingerprint)) }))
     .sort((a, b) => (a.match ? rank[a.match] : 2) - (b.match ? rank[b.match] : 2))
     .slice(0, HELP_LIBRARY_MAX);
 }

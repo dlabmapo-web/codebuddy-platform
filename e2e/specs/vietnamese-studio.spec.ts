@@ -1,8 +1,9 @@
-import { expect, test, type Browser } from '@playwright/test';
+import { expect, test, type APIRequestContext, type Browser, type Page } from '@playwright/test';
 import { routes } from '../../packages/web/src/lib/routes';
 import { enter, fixture, provider, visibleCode, type Fixture } from '../support/classroom-live';
 
 const origin = 'http://127.0.0.1:3309';
+const scopedCookie = (academyId: string) => `cove_academy_locale_${academyId}`;
 
 test.use({ locale: 'vi-VN' });
 
@@ -15,18 +16,34 @@ async function provision(browser: Browser, account: Fixture): Promise<void> {
   }
 }
 
-test('negotiates Vietnamese on the first render and lets a saved choice win', async ({ page, context }, info) => {
-  if (info.project.name === 'webkit') await page.setViewportSize({ width: 390, height: 844 });
+async function enabledAcademy(request: APIRequestContext): Promise<Fixture> {
+  const response = await request.post(`${provider}/fixtures`, { data: { role: 'lab_head', enableVietnamese: true } });
+  expect(response.ok(), await response.text()).toBe(true);
+  return response.json();
+}
+
+async function openLanguage(page: Page, name: string) {
+  const trigger = page.getByRole('button', { name, exact: true });
+  await expect(async () => {
+    if (await trigger.getAttribute('aria-expanded') !== 'true') {
+      await trigger.focus();
+      await trigger.press('Enter');
+    }
+    await expect(page.getByRole('menuitemradio', { name: 'English' })).toBeVisible({ timeout: 1_000 });
+  }).toPass({ timeout: 20_000 });
+}
+
+test('shared Studio routes retain Korean and English for a Vietnamese browser', async ({ page, context }) => {
+  await context.addCookies([{ name: 'i18next', value: 'vi', url: origin }]);
   const response = await page.goto('/login', { waitUntil: 'domcontentloaded' });
-  expect((await response!.text()).match(/<html[^>]*>/)?.[0]).toContain('lang="vi"');
-  await expect(page.locator('html')).toHaveAttribute('lang', 'vi');
-  await expect(page.getByRole('heading', { name: 'Đăng nhập', exact: true })).toBeVisible();
+  expect((await response!.text()).match(/<html[^>]*>/)?.[0]).toContain('lang="ko"');
+  await expect(page.locator('html')).toHaveAttribute('lang', 'ko');
+  await expect(page.getByRole('heading', { name: '로그인', exact: true })).toBeVisible();
   await expect(page).toHaveURL(/\/login$/);
-  await page.screenshot({ path: info.outputPath('vietnamese-sign-in.png'), animations: 'disabled' });
 
   await page.goto(routes.turtle, { waitUntil: 'domcontentloaded' });
-  await expect(page.getByRole('heading', { name: 'Thử Python và Turtle' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Ngôn ngữ', exact: true })).toContainText('VIE');
+  await expect(page.locator('html')).toHaveAttribute('lang', 'ko');
+  await expect(page.getByRole('button', { name: '언어', exact: true })).toContainText('KOR');
 
   await context.addCookies([{ name: 'i18next', value: 'en', url: origin }]);
   await page.goto('/login', { waitUntil: 'domcontentloaded' });
@@ -35,7 +52,7 @@ test('negotiates Vietnamese on the first render and lets a saved choice win', as
 
   await context.addCookies([{ name: 'i18next', value: 'invalid', url: origin }]);
   for (const [language, expected] of [
-    ['fr-FR,vi-VN;q=0.9,en;q=0.7,*;q=0.1', 'vi'],
+    ['fr-FR,vi-VN;q=0.9,en;q=0.7,*;q=0.1', 'en'],
     ['fr-FR,ja-JP;q=0.8', 'ko'],
     ['not_a_language,vi;q=0.8', 'ko'],
   ]) {
@@ -46,7 +63,7 @@ test('negotiates Vietnamese on the first render and lets a saved choice win', as
 
 test('learner switches languages, keeps authored work, and saves Vietnamese to the account', async ({ page, browser, context, request }, info) => {
   if (info.project.name === 'webkit') await page.setViewportSize({ width: 390, height: 844 });
-  const staff = await fixture(request, 'lab_head');
+  const staff = await enabledAcademy(request);
   const learner = await fixture(request, 'student', staff.id);
   await provision(browser, staff);
   await context.addCookies([{ name: 'i18next', value: 'en', url: origin }]);
@@ -64,9 +81,7 @@ test('learner switches languages, keeps authored work, and saves Vietnamese to t
   await expect(title).toBeVisible();
   const originalTitle = await title.innerText();
 
-  const language = page.getByRole('button', { name: 'Language', exact: true });
-  await language.focus();
-  await language.press('Enter');
+  await openLanguage(page, 'Language');
   const vietnamese = page.getByRole('menuitemradio', { name: 'Tiếng Việt' });
   await expect(vietnamese.locator('[lang="vi"]')).toHaveText('Tiếng Việt');
   await page.screenshot({ path: info.outputPath('studio-language-choice.png'), animations: 'disabled' });
@@ -90,7 +105,7 @@ test('learner switches languages, keeps authored work, and saves Vietnamese to t
   await expect(page.getByRole('button', { name: 'Nộp bài', exact: true })).toBeVisible();
   await page.screenshot({ path: info.outputPath('vietnamese-learner-workspace.png'), animations: 'disabled' });
   await page.goto(course, { waitUntil: 'domcontentloaded' });
-  await page.getByRole('button', { name: 'Ngôn ngữ', exact: true }).click();
+  await openLanguage(page, 'Ngôn ngữ');
   await expect(vietnamese).toHaveAttribute('aria-checked', 'true');
   await page.getByRole('menuitemradio', { name: '한국어' }).click();
   await expect(page.locator('html')).toHaveAttribute('lang', 'ko');
@@ -103,39 +118,52 @@ test('learner switches languages, keeps authored work, and saves Vietnamese to t
   await save.click();
   await expect(page.locator('html')).toHaveAttribute('lang', 'vi');
   await expect(page.locator('#profile-locale')).toHaveValue('vi');
-  expect((await context.cookies()).find((cookie) => cookie.name === 'i18next')?.value).toBe('vi');
+  expect((await context.cookies()).find((cookie) => cookie.name === 'i18next')?.value).toBe('ko');
+  expect((await context.cookies()).find((cookie) => cookie.name === scopedCookie(staff.academy.id))?.value).toBe('vi');
 
   await page.goto(course, { waitUntil: 'domcontentloaded' });
   await page.getByRole('button', { name: 'Trang cá nhân', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Đăng xuất', exact: true }).click();
   await expect(page).toHaveURL(/\/login(?:\?|$)/, { timeout: 90_000 });
-  await expect(page.locator('html')).toHaveAttribute('lang', 'vi');
+  await expect(page.locator('html')).toHaveAttribute('lang', 'ko');
   await enter(page, learner);
   await expect(page.locator('html')).toHaveAttribute('lang', 'vi');
+  const publicResponse = await page.request.get(routes.turtle, { headers: { 'x-cove-studio-academy': slug } });
+  expect((await publicResponse.text()).match(/<html[^>]*>/)?.[0]).toContain('lang="ko"');
   await page.goto(routes.academyMe(slug), { waitUntil: 'domcontentloaded' });
   // Remove the language cookie. The account still has Vietnamese saved, but
   // ordinary render-time selection intentionally does not read the account.
   await context.clearCookies({ name: 'i18next' });
+  await context.clearCookies({ name: scopedCookie(staff.academy.id) });
   const english = await browser.newPage({
     baseURL: origin, locale: 'en-US', storageState: await context.storageState(),
   });
   try {
     await english.goto(routes.academyMe(slug), { waitUntil: 'domcontentloaded' });
     await expect(english.locator('html')).toHaveAttribute('lang', 'en');
-    await expect(english.locator('#profile-locale')).toHaveValue('vi');
+    await expect(english.locator('#profile-locale')).toHaveValue('en');
+    const preferences = english.locator('section').filter({ has: english.locator('#profile-locale') });
+    await preferences.getByRole('textbox', { name: /^Time zone\b/ }).fill('Asia/Ho_Chi_Minh');
+    const saved = english.waitForResponse((response) => response.url().includes('profile/updatePreferences'));
+    await preferences.getByRole('button', { name: 'Save changes' }).click();
+    const response = await saved;
+    expect(response.ok()).toBe(true);
+    expect(response.request().postDataJSON().json).toMatchObject({ preferredLocale: 'vi', timezone: 'Asia/Ho_Chi_Minh' });
+    await expect(english.locator('html')).toHaveAttribute('lang', 'en');
+    expect((await english.context().cookies()).some((cookie) => cookie.name === scopedCookie(staff.academy.id))).toBe(false);
   } finally {
     await english.context().close();
   }
 
-  await context.addCookies([{ name: 'i18next', value: 'vi', url: origin }]);
+  await context.addCookies([{ name: scopedCookie(staff.academy.id), value: 'vi', url: origin }]);
   await page.goto(routes.academyLearnQuiz(slug, room.quizMaterialId, { classId }), { waitUntil: 'domcontentloaded' });
   await page.getByRole('radio').last().check();
   await page.getByRole('button', { name: 'Nộp bài', exact: true }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Chưa đúng · 0 / 100' }).first()).toBeVisible();
 });
 
-test('teacher authoring and the separate YouTube player use Vietnamese', async ({ page, browser, request }, info) => {
-  const staff = await fixture(request, 'lab_head');
+test('teacher authoring and the separate YouTube player use Vietnamese', async ({ page, context, browser, request }, info) => {
+  const staff = await enabledAcademy(request);
   const learner = await fixture(request, 'student', staff.id);
   await enter(page, staff);
   await provision(browser, learner);
@@ -145,6 +173,7 @@ test('teacher authoring and the separate YouTube player use Vietnamese', async (
   expect(seeded.ok()).toBe(true);
   const room = await seeded.json();
   const { slug } = staff.academy;
+  await context.addCookies([{ name: scopedCookie(staff.academy.id), value: 'vi', url: origin }]);
   await page.goto(routes.academyCourse(slug, room.courseId), { waitUntil: 'domcontentloaded' });
   await expect(page.locator('html')).toHaveAttribute('lang', 'vi');
   await page.getByRole('button', { name: 'Tài liệu mới', exact: true }).click();

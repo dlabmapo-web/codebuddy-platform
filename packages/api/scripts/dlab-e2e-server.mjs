@@ -108,7 +108,10 @@ const aiModel = {
     const kind = request.text.format.name;
     aiModel.requests.push({ kind, store: request.store, instructions: request.instructions, input: request.input });
     if (aiModel.mode === 'fail') return Response.json({ error: { message: 'local failure' } }, { status: 503 });
-    const reply = kind === 'analysis' ? aiAnalysis(request) : kind === 'library' ? aiLibrary : kind === 'review'
+    const reply = kind === 'analysis' ? aiAnalysis(request) : kind === 'library' ? aiLibrary
+      : kind === 'library_vi' ? { notes: JSON.parse(request.input).map(({ id, en }) => ({ id, vi: vietnameseNote(en) })) }
+      : kind === 'library_vi_review' ? { reviews: JSON.parse(request.input).map(({ id }) => ({ id, ok: true, reason: '' })) }
+      : kind === 'review'
       ? { reviews: request.input.split(/\n\n(?=ITEM )/).slice(1).map(part => ({ id: part.match(/^ITEM (\w+)/)[1], ok: !part.includes('en: Planted'), reason: 'Not true for this program.' })) }
       : { mistakes: [] };
     return Response.json({ status: 'completed', model: request.model, output: [{ type: 'message', content: [{ type: 'output_text', text: JSON.stringify(reply) }] }], usage: { input_tokens: 900, output_tokens: 90 } });
@@ -116,10 +119,16 @@ const aiModel = {
 };
 /** An analysis in the Analyze design's fields, the same words every time, so a test can find them. */
 function aiAnalysis({ instructions, input }) {
-  const korean = instructions.includes('선생님'), simpler = instructions.includes('did not understand') || instructions.includes('이해하지 못했습니다');
+  const korean = instructions.includes('선생님'), vietnamese = instructions.includes('Viết tất cả phần giải thích bằng tiếng Việt');
+  const simpler = instructions.includes('did not understand') || instructions.includes('이해하지 못했습니다') || instructions.includes('chưa hiểu');
   const item = input.match(/MATCHED MISTAKE[^\n]*:\n- (F\d+)/)?.[1] ?? null;
   const line = 3;
   if (aiModel.mode === 'code') return { item: null, result: 'Your loop stops early.', line, why: 'It stops before n.', think: 'Change it to `for i in range(1, n + 1):` and it works.', tryIt: null, alsoCheck: null };
+  if (vietnamese) return simpler
+    ? { item, result: 'Bạn đã bỏ sót số cuối cùng.', line, why: 'Vòng lặp dừng sớm một bước.', think: 'Bạn còn thiếu số nào?', tryIt: null, alsoCheck: null }
+    : { item, result: 'Với đầu vào 5, chương trình in ra 10 thay vì 15.', line,
+      why: 'Vòng lặp kết thúc trước số cuối cùng nên số đó chưa được cộng vào tổng.',
+      think: 'Bạn thử xem vòng lặp dừng ở số nào nhé?', tryIt: 'Hãy thử tính bằng tay với đầu vào 3.', alsoCheck: null };
   // After Run or Test run only the examples ran (the campus courses design, §6).
   if (input.includes('only the examples were run') && !simpler && !korean) return { item, result: 'Example 1 wants 15, but your program prints 10.', line,
     why: '`for i in range(1, n):` stops before n, so 5 is never added.', think: 'Where should the loop stop so that n is added too?', tryIt: 'Try 3 by hand.', alsoCheck: null };
@@ -131,6 +140,20 @@ function aiAnalysis({ instructions, input }) {
         think: 'n까지 더하려면 반복이 어디에서 멈춰야 할까요?', tryIt: '3을 넣고 손으로 계산해 보세요.', alsoCheck: null }
     : { item, result: 'You passed 0 of 4 tests: for input 5 your program printed 10, not 15.', line, why: '`for i in range(1, n):` stops before n, so the last number is never added.',
         think: 'Where should the loop stop so that n is added too?', tryIt: 'Try 3 by hand: what should be printed?', alsoCheck: null };
+}
+/** Fixed translations of the local problem's approved notes, never a model call. */
+function vietnameseNote(en) {
+  const notes = {
+    'First write down which numbers should be added.': 'Trước hết, hãy viết ra những số cần cộng.',
+    'You need a place to keep the sum. What is its first value?': 'Bạn cần một chỗ để lưu tổng. Giá trị ban đầu là bao nhiêu?',
+    'Add the numbers one after another.': 'Hãy lần lượt cộng từng số.',
+    'Check that the last number is added too.': 'Hãy kiểm tra xem số cuối cùng đã được cộng chưa.',
+    'The last number is left out. Where does the loop end?': 'Số cuối cùng bị bỏ sót. Vòng lặp kết thúc ở đâu?',
+    'Only the input number is printed. When are the other numbers added?': 'Chương trình chỉ in số đã nhập. Các số còn lại được cộng khi nào?',
+    'The numbers are multiplied. What does the problem ask you to do?': 'Chương trình nhân các số với nhau. Đề bài yêu cầu làm gì?',
+    'The first number is left out. Where does the loop start?': 'Số đầu tiên bị bỏ sót. Vòng lặp bắt đầu ở đâu?',
+  };
+  return notes[en] ?? 'Hãy xem lại cách chương trình tính kết quả.';
 }
 const aiLibrary = {
   hints: [
@@ -224,8 +247,14 @@ const server = createServer(async (req, res) => {
         academy = await db.academy.findUniqueOrThrow({ where: { id: received.id } });
       } else if (!parent) {
         const org = await db.organization.create({ data: { name: 'SSO browser fixture', slug: 'browser-' + id } });
-        academy = await db.academy.create({ data: { organizationId: org.id, name: 'SSO Browser Academy', slug: 'sso-' + id } });
+        academy = await db.academy.create({ data: { organizationId: org.id,
+          name: aiE2e && input.academyName ? input.academyName : 'SSO Browser Academy',
+          slug: aiE2e && input.academySlug ? input.academySlug : 'sso-' + id,
+        } });
         await db.dlabCampus.create({ data: { externalCampusId: campus, name: academy.name, status: 'active', payloadHash: 'fixture', academyId: academy.id, ssoEnabled: input.enabled !== false } });
+        if (process.env.COVE_MATERIAL_LOADING_E2E === '1' && input.enableVietnamese === true) {
+          await db.academyFeatureFlag.create({ data: { academyId: academy.id, feature: 'VIETNAMESE_LANGUAGE', isEnabled: true } });
+        }
       }
       const os = { external_user_id: id, external_campus_id: campus, external_campus_ids: [campus], name: input.name ?? 'Browser ' + (input.role ?? 'student'), user_role: input.role ?? 'student', account_status: 'active' };
       fixtures.set(id, { os, academy, campus });
@@ -233,7 +262,11 @@ const server = createServer(async (req, res) => {
         const email = 'legacy-' + id + '@example.test', user = authUser({ id, email, user_metadata: { full_name: os.name } });
         authUsers.set(id, user);
         await db.user.create({ data: { id, authUserId: id, email, username: 'legacy_' + id.replaceAll('-', '').slice(0, 20), displayName: os.name, status: 'ACTIVE', platformRole: input.role === 'ADMIN' ? 'ADMIN' : 'USER' } });
-        if (input.role !== 'ADMIN') await db.academyMembership.create({ data: { academyId: academy.id, userId: id, role: input.role, status: 'ACTIVE', joinedAt: new Date() } });
+        if (input.role !== 'ADMIN') {
+          const companion = aiE2e && input.companionFixtureId ? fixtures.get(input.companionFixtureId)?.academy.id : null;
+          const memberships = [...new Set([academy.id, companion].filter(Boolean))];
+          await db.academyMembership.createMany({ data: memberships.map(academyId => ({ academyId, userId: id, role: input.role, status: 'ACTIVE', joinedAt: new Date() })) });
+        }
         return json(res, { id, academy, email, username: 'legacy_' + id.replaceAll('-', '').slice(0, 20) });
       }
       if (input.prelogin || input.initialTokenSeconds) {
@@ -543,8 +576,8 @@ const server = createServer(async (req, res) => {
     }
     if (aiE2e && path === '/testing/ai-last-answer') {
       const reply = await db.aiHelpReply.findFirst({ where: { user: { username: url.searchParams.get('username') } }, orderBy: { createdAt: 'desc' },
-        select: { level: true, status: true, failureCode: true, libraryItem: { select: { label: true } } } });
-      return json(res, { level: reply?.level ?? null, status: reply?.status ?? null, failureCode: reply?.failureCode ?? null, mistake: reply?.libraryItem?.label ?? null,
+        select: { level: true, locale: true, status: true, failureCode: true, libraryItem: { select: { label: true } } } });
+      return json(res, { level: reply?.level ?? null, locale: reply?.locale ?? null, status: reply?.status ?? null, failureCode: reply?.failureCode ?? null, mistake: reply?.libraryItem?.label ?? null,
         output: aiModel.requests.filter((item) => item.kind === 'analysis').at(-1)?.output ?? null });
     }
     if (aiE2e && path === '/testing/ai-latest-submission') {

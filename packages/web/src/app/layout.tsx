@@ -1,9 +1,7 @@
 import type { Metadata } from 'next';
 import './globals.css';
 import { copyButtonStyles } from '@/components/studio/copy-button-styles';
-import { LayoutTranslationsProvider } from '@/i18n';
 import { initTranslations } from '@/i18n/init-translations';
-import { layoutNamespaces } from '@/i18n/namespaces';
 import { getLocale } from '@/i18n/server/get-locale';
 import { getTheme } from '@/lib/theme/get-theme';
 import { themeClassName } from '@/lib/theme/settings';
@@ -28,7 +26,6 @@ export default async function RootLayout({
   // lost. See docs/design/2026-07-24-cove-v2-internationalization-design.md §4.2.
   // The theme cookie rides along at no additional cost.
   const [locale, theme] = await Promise.all([getLocale(), getTheme()]);
-  const { resources } = await initTranslations(locale, layoutNamespaces);
 
   return (
     // `data-theme` drives the `system` half of the dark variant and tells the
@@ -54,13 +51,7 @@ export default async function RootLayout({
         <style>{copyButtonStyles}</style>
       </head>
       <body>
-        <LayoutTranslationsProvider
-          locale={locale}
-          namespaces={layoutNamespaces}
-          resources={resources}
-        >
-          <Providers theme={theme}>{children}</Providers>
-        </LayoutTranslationsProvider>
+        <Providers theme={theme}>{children}</Providers>
       </body>
     </html>
   );

@@ -46,6 +46,10 @@
       "AI_ASSISTANT": {
         "title": "AI learning assistant",
         "body": "AI hints and personalized feedback. Cove pays for each request, so only Cove operators can switch it on."
+      },
+      "VIETNAMESE_LANGUAGE": {
+        "title": "Vietnamese language",
+        "body": "Offer Vietnamese in this academy. When AI Teacher is also on, it can explain code and prepare notes in Vietnamese."
       }
     }
   },

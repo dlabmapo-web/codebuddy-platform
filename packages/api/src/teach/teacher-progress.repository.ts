@@ -543,7 +543,7 @@ export class TeacherProgressRepository {
       where: { userId: input.userId, materialId: input.materialId, checkId: { not: null }, status: "DONE" },
       orderBy: [{ createdAt: "desc" }, { id: "asc" }],
       take: 10,
-      select: { level: true, reply: true, analysis: true, locale: true, reportedAt: true, createdAt: true, source: true, check: { select: { code: true } } },
+      select: { level: true, reply: true, analysis: true, locale: true, reportedAt: true, createdAt: true, source: true, checkId: true, check: { select: { code: true } } },
     });
   }
 

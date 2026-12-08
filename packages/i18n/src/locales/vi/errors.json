@@ -37,6 +37,7 @@
  "CONTENT_POSITION_CONFLICT":"Hai mục nội dung không thể dùng cùng một vị trí.",
  "CONTENT_MOVE_STALE":"Người khác đã sửa khóa học. Hãy chọn lại từ bản mới nhất.",
  "CONTENT_VALIDATION_FAILED":"Hãy sửa các lỗi của nội dung rồi thử lại.",
+ "AI_HELP_LANGUAGE_UNAVAILABLE":"Học viện này không hỗ trợ trợ giúp AI bằng tiếng Việt. Hãy tải lại trang để cập nhật tùy chọn ngôn ngữ.",
  "EXERCISE_NOT_FOUND":"Không tìm thấy bài tập lập trình đã chọn.",
  "EXERCISE_VALIDATION_FAILED":"Hãy điền các trường bắt buộc của bài tập rồi thử lại.",
  "CONTENT_EDIT_CONFLICT":"Bài tập đã thay đổi ở phiên khác. Hãy tải lại trước khi lưu.",

@@ -37,6 +37,7 @@
   "CONTENT_POSITION_CONFLICT": "Two content items cannot use the same position.",
   "CONTENT_MOVE_STALE": "Someone else changed this course. Choose again from the latest version.",
   "CONTENT_VALIDATION_FAILED": "Fix the content validation issues and try again.",
+  "AI_HELP_LANGUAGE_UNAVAILABLE": "Vietnamese AI Help is not available here. Refresh to update your language choices.",
   "EXERCISE_NOT_FOUND": "The selected programming problem was not found.",
   "EXERCISE_VALIDATION_FAILED": "Complete the required problem fields and try again.",
   "CONTENT_EDIT_CONFLICT": "This problem changed in another session. Reload it before saving again.",

@@ -1,5 +1,6 @@
 import { youtubeVideoIdSchema } from '@cove/shared';
-import { getServerTranslation } from '@/i18n/server/get-server-translation';
+import { initTranslations } from '@/i18n/init-translations';
+import { readAcademyLocalePolicy } from '@/i18n/server/get-locale';
 import { requireAcademyRoute } from '@/lib/academy-route';
 
 function escapeHtml(text: string): string {
@@ -13,12 +14,10 @@ export async function GET(_request: Request, { params }: {
 }) {
   const { academySlug, videoId } = await params;
   if (!youtubeVideoIdSchema.safeParse(videoId).success) return new Response(null, { status: 404 });
-  const [, { locale, t }] = await Promise.all([
-    requireAcademyRoute(academySlug),
-    getServerTranslation(['video'] as const),
-  ]);
-  const title = escapeHtml(t('youtube_title'));
-  const open = escapeHtml(t('youtube_open'));
+  const { locale } = await readAcademyLocalePolicy(requireAcademyRoute(academySlug));
+  const { t } = await initTranslations(locale, ['video'] as const);
+  const title = escapeHtml(t('video:youtube_title'));
+  const open = escapeHtml(t('video:youtube_open'));
   return new Response(`<!doctype html>
 <html lang="${locale}"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${title} · Cove Studio</title><style>

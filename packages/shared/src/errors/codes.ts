@@ -66,6 +66,7 @@ export const appErrorCodes = [
   "CONTENT_POSITION_CONFLICT",
   "CONTENT_MOVE_STALE",
   "CONTENT_VALIDATION_FAILED",
+  "AI_HELP_LANGUAGE_UNAVAILABLE",
   "EXERCISE_NOT_FOUND",
   "EXERCISE_VALIDATION_FAILED",
   "CONTENT_EDIT_CONFLICT",
@@ -279,6 +280,7 @@ export const appErrorFallbacks: Record<AppErrorCode, string> = {
   CONTENT_MOVE_STALE:
     "This content changed in another session. Choose where to move it again.",
   CONTENT_VALIDATION_FAILED: "Fix the content validation issues and try again.",
+  AI_HELP_LANGUAGE_UNAVAILABLE: "Vietnamese AI Help is not available here. Refresh to update your language choices.",
   EXERCISE_NOT_FOUND: "The selected programming problem was not found.",
   EXERCISE_VALIDATION_FAILED:
     "Complete the required problem fields and try again.",

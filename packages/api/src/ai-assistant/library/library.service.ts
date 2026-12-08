@@ -31,7 +31,7 @@ export class AiLibraryService {
   async updateItem(identity: SupabaseIdentity, input: UpdateAiLibraryItemInput): Promise<AiLibraryView> {
     const actor = await this.access.requirePermission(identity.authUserId, input.academyId, "exercises.manage");
     await this.requireExercise(input);
-    for (const [locale, text] of [["ko", input.textKo], ["en", input.textEn]] as const) {
+    for (const [locale, text] of [["ko", input.textKo], ["en", input.textEn], ["vi", input.textVi]] as const) {
       // Staff may write what they like, within what a hint may be. Their own
       // words are trusted, so a solution line is theirs to judge.
       if (text !== undefined && checkReply({ text, locale, max: AI_LIBRARY_TEXT_MAX, solutions: [], visible: text }) === "SIZE")
@@ -41,13 +41,22 @@ export class AiLibraryService {
     await this.prisma.$transaction(async (tx) => {
       const before = await tx.aiLibraryItem.findFirst({
         where: { id: input.itemId, materialId: input.materialId, state: { in: ["ACTIVE", "HIDDEN"] } },
-        select: { textKo: true, textEn: true, state: true, origin: true, version: true },
+        select: { textKo: true, textEn: true, textVi: true, state: true, origin: true, version: true },
       });
       if (!before) throw new AppException("EXERCISE_NOT_FOUND", HttpStatus.NOT_FOUND);
       const changed = await tx.aiLibraryItem.updateMany({
-        where: { id: input.itemId, materialId: input.materialId, version: input.expectedVersion, state: { in: ["ACTIVE", "HIDDEN"] } },
+        where: {
+          id: input.itemId, materialId: input.materialId, version: input.expectedVersion, state: { in: ["ACTIVE", "HIDDEN"] },
+          ...(input.textVi !== undefined ? { library: { exercise: { material: { lecture: { courseModule: { course: {
+            academy: { id: input.academyId, status: "ACTIVE", AND: [
+              { featureFlags: { some: { feature: "VIETNAMESE_LANGUAGE", isEnabled: true } } },
+              { featureFlags: { some: { feature: "AI_ASSISTANT", isEnabled: true } } },
+            ] },
+          } } } } } } } : {}),
+        },
         data: {
           ...(input.textKo !== undefined ? { textKo: input.textKo } : {}), ...(input.textEn !== undefined ? { textEn: input.textEn } : {}),
+          ...(input.textVi !== undefined ? { textVi: input.textVi } : {}),
           ...(input.state ? { state: input.state, rejectReason: input.state === "HIDDEN" ? "STAFF" : null } : {}),
           // What staff wrote is theirs: kept when the problem changes.
           ...(edited ? { origin: "STAFF" as const } : {}),
@@ -59,7 +68,8 @@ export class AiLibraryService {
       if (input.state === "ACTIVE") await tx.aiLibraryReport.deleteMany({ where: { itemId: input.itemId } });
       await this.audit.write(tx, {
         actorUserId: actor.userId, academyId: input.academyId, action: "ai.library_item.updated", targetType: "AiLibraryItem", targetId: input.itemId,
-        before: { ...before }, after: { textKo: input.textKo ?? before.textKo, textEn: input.textEn ?? before.textEn, state: input.state ?? before.state },
+        before: { ...before }, after: { textKo: input.textKo ?? before.textKo, textEn: input.textEn ?? before.textEn,
+          textVi: input.textVi ?? before.textVi, state: input.state ?? before.state },
       });
     });
     return this.read(input);
@@ -96,8 +106,10 @@ export class AiLibraryService {
     const library = exercise.aiLibrary;
     const [[place], items, errors, totals, matched] = await Promise.all([
       // The switches and kinds the AI teacher needs, in one statement.
-      this.prisma.$queryRaw<{ feature_on: boolean; course_on: boolean; lecture_kind: string; project: boolean; has_example: boolean }[]>`
+      this.prisma.$queryRaw<{ feature_on: boolean; vietnamese_enabled: boolean; course_on: boolean; lecture_kind: string; project: boolean; has_example: boolean }[]>`
         SELECT EXISTS (SELECT 1 FROM academy_feature_flags f WHERE f.academy_id = c.academy_id AND f.feature = 'AI_ASSISTANT' AND f.is_enabled) AS feature_on,
+          EXISTS (SELECT 1 FROM academy_feature_flags f WHERE f.academy_id = c.academy_id AND f.feature = 'VIETNAMESE_LANGUAGE' AND f.is_enabled)
+            AND EXISTS (SELECT 1 FROM academies a WHERE a.id = c.academy_id AND a.status = 'ACTIVE') AS vietnamese_enabled,
           c.ai_teacher_enabled AS course_on, l.kind::text AS lecture_kind, pe.source_project IS NOT NULL AS project,
           EXISTS (SELECT 1 FROM exercise_test_cases s WHERE s.exercise_material_id = pe.material_id AND s.visibility = 'SAMPLE') AS has_example
         FROM programming_exercises pe JOIN materials m ON m.id = pe.material_id JOIN lectures l ON l.id = m.lecture_id
@@ -131,14 +143,17 @@ export class AiLibraryService {
       : place.project ? "PROJECT"
       : place.lecture_kind !== "STANDARD" ? "EXAM"
       : !place.has_example ? "NO_EXAMPLE" : null;
+    const vietnameseEnabled = Boolean(place?.feature_on && place.vietnamese_enabled);
     return {
       enabled: aiSettings(this.config).help.enabled && blocked === null,
+      ...(vietnameseEnabled ? { vietnameseEnabled: true } : {}),
       blocked,
       state: library?.state ?? "NONE",
       errorCode: library?.lastErrorCode ?? null,
       current: library?.gradingRevision === exercise.gradingRevision,
       items: items.map((item) => ({
         id: item.id, kind: item.kind, position: item.position, label: item.label, textKo: item.textKo, textEn: item.textEn,
+        ...(vietnameseEnabled ? { textVi: item.textVi } : {}),
         wrongProgram: item.wrongProgram, origin: item.origin, state: item.state, rejectReason: item.rejectReason, reports: item._count.reports, version: item.version,
       })),
       correctPrograms: (library?.correctPrograms as { approach: string; code: string }[] | undefined) ?? [],

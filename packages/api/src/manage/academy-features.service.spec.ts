@@ -98,16 +98,16 @@ describe("AcademyFeaturesService", () => {
     ]);
   });
 
-  it("lets only a platform operator switch a feature Cove pays for", async () => {
+  it.each(["AI_ASSISTANT", "VIETNAMESE_LANGUAGE"] as const)("lets only a platform operator switch %s", async (feature) => {
     const { service, upserts, platform } = createService();
-    const change = { academyId, feature: "AI_ASSISTANT" as const, isEnabled: true };
+    const change = { academyId, feature, isEnabled: true };
 
     await expect(service.setEnabled(identity, change)).rejects.toThrow("PLATFORM_ACCESS_DENIED");
     expect(upserts).toEqual([]);
 
     platform.mockResolvedValue({ userId: "u1" });
     await service.setEnabled(identity, change);
-    expect(upserts).toEqual([{ feature: "AI_ASSISTANT", isEnabled: true }]);
+    expect(upserts).toEqual([{ feature, isEnabled: true }]);
     expect(platform).toHaveBeenCalledWith("auth-1", "platform.features.manage");
   });
 });

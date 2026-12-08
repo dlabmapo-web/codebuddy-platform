@@ -32,6 +32,7 @@ export const lobbyContract = {
          * approval is worse than one that was never there.
          */
         hasPoints: z.boolean(),
+        vietnameseEnabled: z.boolean().optional(),
         application: z.object({
           id: z.uuid(),
           requestedKind: joinRequestKindSchema,

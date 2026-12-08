@@ -8,7 +8,7 @@ import type {
 import { academyFeatureNames, academyFeatureRequires } from '@cove/shared';
 import type { ColumnDef } from '@tanstack/react-table';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ClipboardCheck, BadgeCheck, Coins, Eye, Sparkles, Trophy, Users } from 'lucide-react';
+import { ClipboardCheck, BadgeCheck, Coins, Eye, Languages, Sparkles, Trophy, Users } from 'lucide-react';
 import Link from 'next/link';
 import * as React from 'react';
 import { useTranslation } from 'react-i18next';
@@ -59,6 +59,7 @@ const featureStyles: Record<
   SERVER_SAMPLE_CHECKS: { ...brandStyle, icon: ClipboardCheck },
   EXAMS: { ...brandStyle, icon: BadgeCheck },
   AI_ASSISTANT: { ...brandStyle, icon: Sparkles },
+  VIETNAMESE_LANGUAGE: { ...brandStyle, icon: Languages },
 };
 
 /**
@@ -190,6 +191,7 @@ export function FeatureBoard({
               row.features.find((state) => state.feature === feature)
                 ?.isEnabled ?? false,
             enableSorting: false,
+            meta: { hideable: true, label },
             header: () => (
               <span className="flex items-center justify-center gap-1.5 whitespace-nowrap">
                 <span

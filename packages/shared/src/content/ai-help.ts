@@ -6,7 +6,7 @@ import { z } from "zod";
  * See the Cove AI learning assistant data document, §4. Nothing here can carry
  * a prompt, a solution, a hidden case or another student.
  */
-export const aiHelpLocaleSchema = z.enum(["ko", "en"]);
+export const aiHelpLocaleSchema = z.enum(["ko", "en", "vi"]);
 export type AiHelpLocale = z.infer<typeof aiHelpLocaleSchema>;
 
 /** Why a student can or cannot ask now. `OFF` never says which switch. */
@@ -54,6 +54,7 @@ export type AiHelpMode = z.infer<typeof aiHelpModeSchema>;
 export const aiHelpReplySchema = z.object({
   id: z.uuid(),
   level: z.number().int().min(1).max(9),
+  locale: aiHelpLocaleSchema,
   text: z.string().min(1).max(AI_HELP_REPLY_MAX),
   /** Null on a reply written before analyses. */
   analysis: aiAnalysisSchema.nullable(),
@@ -140,6 +141,7 @@ export const aiLibraryItemSchema = z.object({
   label: z.string(),
   textKo: z.string(),
   textEn: z.string(),
+  textVi: z.string().nullable().optional(),
   wrongProgram: z.string().nullable(),
   origin: z.enum(["AI", "COPY", "GROWN", "STAFF"]),
   state: z.enum(["CHECKING", "ACTIVE", "HIDDEN", "REJECTED"]),
@@ -163,6 +165,7 @@ export type AiLibraryBlocker = z.infer<typeof aiLibraryBlockerSchema>;
 export const aiLibraryViewSchema = z.object({
   /** The switches this exercise needs, so staff see why there is no library. */
   enabled: z.boolean(),
+  vietnameseEnabled: z.boolean().optional(),
   /** The first thing that keeps the AI teacher from this problem, or null. */
   blocked: aiLibraryBlockerSchema.nullable().default(null),
   state: aiLibraryStateSchema,
@@ -186,6 +189,7 @@ export const updateAiLibraryItemInputSchema = aiLibraryInputSchema.extend({
   expectedVersion: z.number().int().positive(),
   textKo: z.string().trim().min(1).max(AI_LIBRARY_TEXT_MAX).optional(),
   textEn: z.string().trim().min(1).max(AI_LIBRARY_TEXT_MAX).optional(),
+  textVi: z.string().trim().min(1).max(AI_LIBRARY_TEXT_MAX).optional(),
   state: z.enum(["ACTIVE", "HIDDEN"]).optional(),
 });
 export type UpdateAiLibraryItemInput = z.infer<typeof updateAiLibraryItemInputSchema>;
@@ -238,5 +242,6 @@ export type TeacherAiReply = z.infer<typeof teacherAiReplySchema>;
 export const teacherAiCodeReplySchema = teacherAiReplySchema.extend({
   source: z.enum(["TEST_RUN", "RUN"]),
   code: z.string(),
+  subjectId: z.uuid().optional(),
 }).strict();
 export type TeacherAiCodeReply = z.infer<typeof teacherAiCodeReplySchema>;

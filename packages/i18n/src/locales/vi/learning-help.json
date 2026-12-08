@@ -40,7 +40,7 @@
     }
   },
   "ai": {
-    "reply_language": "Hiện câu trả lời của AI được viết bằng tiếng Anh.",
+    "language_unavailable": "Học viện này không hỗ trợ trợ giúp AI bằng tiếng Việt. Hãy tải lại trang để cập nhật tùy chọn ngôn ngữ.",
     "label": "AI Giáo viên",
     "invite": "Bạn có muốn giáo viên AI xem mã của bạn không?",
     "analyze": "Phân tích code của tôi",

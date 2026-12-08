@@ -1,7 +1,6 @@
-'use client';
-
 import { SkeletonChrome, SkeletonColumn } from '@/components/studio/skeletons';
-import { useLayoutTranslation } from '@/i18n';
+import { initTranslations } from '@/i18n/init-translations';
+import { getBaseLocale } from '@/i18n/server/get-locale';
 
 /**
  * Cold entry into the studio: a refresh, or a first arrival from outside it.
@@ -15,8 +14,9 @@ import { useLayoutTranslation } from '@/i18n';
  * it, so every navigation from here on keeps the real sidebar and falls to a
  * content-only skeleton instead.
  */
-export default function StudioLoading() {
-  const { t } = useLayoutTranslation('common');
+export default async function StudioLoading() {
+  // Above the academy provider, so this label must not inherit another route's language.
+  const { t } = await initTranslations(await getBaseLocale(), ['common'] as const);
 
   return (
     <SkeletonChrome label={t('state.loading')}>

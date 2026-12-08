@@ -6,7 +6,8 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenu
 import { LocaleFlag } from './locale-flag';
 import { useLayoutTranslation, useLocale } from '@/i18n';
 import { setBrowserLocale } from '@/i18n/client/set-locale';
-import { isStudioLocale, studioLocales } from '@/i18n/studio-locales';
+import { useVietnameseAcademyId } from '@/i18n/layout-translations-provider';
+import { isStudioLocale, studioLocalesFor } from '@/i18n/studio-locales';
 import { cn } from '@/lib/utils';
 
 const trigger = 'inline-flex h-9 items-center justify-center gap-1.5 rounded-lg px-2 text-sub outline-none transition-colors hover:bg-accent hover:text-ink focus-visible:ring-2 focus-visible:ring-brand/40 data-[state=open]:bg-accent data-[state=open]:text-ink';
@@ -30,6 +31,7 @@ const menu = 'min-w-[8.5rem] p-1.5';
 export function LanguageControl({ className }: { className?: string }) {
   const { t } = useLayoutTranslation('common');
   const current = useLocale();
+  const academyId = useVietnameseAcademyId();
   const [container, setContainer] = useState<HTMLElement | null>(null);
 
   return (
@@ -49,11 +51,11 @@ export function LanguageControl({ className }: { className?: string }) {
       <DropdownMenuContent align="end" className={menu} portalContainer={container}>
         <DropdownMenuRadioGroup
           onValueChange={(value) => {
-            if (value !== current && isStudioLocale(value)) setBrowserLocale(value);
+            if (value !== current && isStudioLocale(value, academyId)) setBrowserLocale(value, academyId);
           }}
           value={current}
         >
-          {studioLocales.map((locale) => (
+          {studioLocalesFor(academyId).map((locale) => (
             // `RadioItem` carries no gap of its own, unlike `MenuItem`.
             <DropdownMenuRadioItem className="gap-2" key={locale} value={locale}>
               <LocaleFlag locale={locale} />

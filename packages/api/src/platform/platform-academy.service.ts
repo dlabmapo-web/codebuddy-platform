@@ -32,6 +32,7 @@ import type { AcademyStatus, Prisma } from "../generated/prisma/client.js";
 import {
   toAcademyDetail,
   toAcademySummary,
+  type AcademyRecord,
   type AcademyDetailRecord,
 } from "./platform-academy.mapper.js";
 import {
@@ -144,19 +145,38 @@ export class PlatformAcademyService {
   async getBySlug(
     identity: SupabaseIdentity,
     academySlug: string,
-  ): Promise<PlatformAcademySummary> {
+  ): Promise<PlatformAcademySummary & { vietnameseEnabled: boolean }> {
     await this.access.requirePermission(
       identity.authUserId,
       "platform.academies.read",
     );
-    const record = await this.prisma.academy.findFirst({
-      where: { slug: academySlug },
-      select: academySummarySelect,
-    });
+    type Row = Omit<AcademyRecord, "invitations"> & {
+      vietnameseEnabled: boolean;
+      invitations: Array<Omit<AcademyRecord["invitations"][number], "expiresAt"> & { expiresAt: string }>;
+    };
+    // Resolve the route and its locale policy together. The directory's Prisma
+    // select would need a separate statement for each of these relations.
+    const [record] = await this.prisma.$queryRaw<Row[]>`
+      SELECT a.id, a.name, a.slug, a.status, a.time_zone AS "timeZone",
+        a.created_at AS "createdAt", a.status_changed_at AS "statusChangedAt",
+        EXISTS (SELECT 1 FROM academy_feature_flags f WHERE f.academy_id = a.id
+          AND f.feature = 'VIETNAMESE_LANGUAGE' AND f.is_enabled) AS "vietnameseEnabled",
+        COALESCE((SELECT jsonb_agg(jsonb_build_object('role', m.role, 'status', m.status))
+          FROM academy_memberships m WHERE m.academy_id = a.id), '[]'::jsonb) AS memberships,
+        COALESCE((SELECT jsonb_agg(jsonb_build_object('email', i.email, 'expiresAt', i.expires_at,
+          'role', i.role, 'status', i.status) ORDER BY i.created_at DESC)
+          FROM academy_invitations i WHERE i.academy_id = a.id AND i.role = 'MANAGER'), '[]'::jsonb) AS invitations
+      FROM academies a WHERE a.slug = ${academySlug} LIMIT 1`;
     if (!record) {
       throw new AppException("ACADEMY_NOT_FOUND", HttpStatus.NOT_FOUND);
     }
-    return toAcademySummary(record, new Date());
+    return {
+      ...toAcademySummary({
+        ...record,
+        invitations: record.invitations.map((invite) => ({ ...invite, expiresAt: new Date(invite.expiresAt) })),
+      }),
+      vietnameseEnabled: record.vietnameseEnabled,
+    };
   }
 
   /**

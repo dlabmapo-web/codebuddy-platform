@@ -20,7 +20,7 @@ class AiGates(unittest.TestCase):
         (self.root / 'deployment.env').write_text(self.current)
         (self.root / 'state/previous-deployment.env').write_text(f'API_IMAGE="{TARGET}"\n')
         self.log = self.root / 'events'
-        self.env = dict(os.environ, COVE_DEPLOY_ROOT=str(self.root), EVENTS=str(self.log), ROWS='0', CLEARED='0', HAS_AI='0')
+        self.env = dict(os.environ, COVE_DEPLOY_ROOT=str(self.root), EVENTS=str(self.log), ROWS='0', CLEARED='0', HAS_AI='0', VI_ROWS='0', VI_CLEARED='0', HAS_VI='0')
         self.env.pop('COVE_ROLLBACK_PAST_AI_ASSISTANT', None)
         self.env['PATH'] = str(self.root / 'bin') + os.pathsep + self.env['PATH']
         # Only the AI guard's queries see ROWS; the other floors count nothing.
@@ -30,12 +30,15 @@ import json, os, sys
 args = sys.argv[1:]
 with open(os.environ['EVENTS'], 'a') as f: f.write(json.dumps(args) + '\\n')
 if 'exec' in args:
+    if 'VIETNAMESE_LANGUAGE' in args:
+        print(os.environ['VI_CLEARED' if args[-1] == 'clear' else 'VI_ROWS']); sys.exit(0)
     if not any('AI_ASSISTANT' in arg for arg in args): print('0'); sys.exit(0)
     clear = args[-1] == 'clear'
     if os.environ.get('FAIL_' + ('CLEAR' if clear else 'COUNT')) == '1': sys.exit(2)
     print(os.environ['CLEARED' if clear else 'ROWS'])
 elif args[0] == 'run':
-    sys.exit(0 if os.environ['HAS_AI'] == '1' else 1)
+    key = 'HAS_VI' if any('VIETNAMESE_LANGUAGE' in arg for arg in args) else 'HAS_AI'
+    sys.exit(0 if os.environ[key] == '1' else 1)
 '''); docker.chmod(0o700)
 
     def tearDown(self): self.tmp.cleanup()
@@ -76,6 +79,19 @@ elif args[0] == 'run':
         result = self.guard(ROWS='1', FAIL_CLEAR='1')
         self.assertEqual(result.returncode, 1)
         self.assertIn('Refusing rollback', result.stderr)
+
+    def test_older_target_clears_vietnamese_but_keeps_supported_ai(self):
+        result = self.guard(ROWS='1', HAS_AI='1', VI_ROWS='2', VI_CLEARED='2')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(len(self.cleared()), 1)
+        self.assertIn('VIETNAMESE_LANGUAGE', self.cleared()[0])
+        self.assertIn('Switched the Vietnamese language off (2 academy rows)', result.stderr)
+        self.assertEqual(len([e for e in self.events() if e[0] == 'pull']), 1)
+
+    def test_supported_vietnamese_rows_survive(self):
+        result = self.guard(VI_ROWS='1', HAS_VI='1')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.cleared(), [])
 
     def test_an_unreadable_count_refuses_unless_the_operator_checked(self):
         refused = self.guard(FAIL_COUNT='1')

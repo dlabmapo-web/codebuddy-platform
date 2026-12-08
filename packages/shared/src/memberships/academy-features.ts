@@ -7,7 +7,7 @@ import { z } from "zod";
  * for every academy — the failure a string key produces is a feature that
  * quietly never appears, which is the hardest kind to notice.
  *
- * Every feature is on for a new academy. They began as rollout gates, default
+ * Features outside the rollout set are on for a new academy. They began as rollout gates, default
  * off, from a time when each was reaching its first academy; that time has
  * passed, and the gates outlived it — an academy created today would find
  * monitoring and ranking dead with no way to revive them, because nothing in
@@ -22,6 +22,7 @@ export const academyFeatureNames = [
   "SERVER_SAMPLE_CHECKS",
   "EXAMS",
   "AI_ASSISTANT",
+  "VIETNAMESE_LANGUAGE",
 ] as const;
 
 export const academyFeatureNameSchema = z.enum(academyFeatureNames);
@@ -33,22 +34,21 @@ export type AcademyFeatureName = z.infer<typeof academyFeatureNameSchema>;
  * Tests (exams) and server-checked samples left this set in v2.0.73: they are
  * on for every academy by default, like the rest, and migration 20261124100000
  * turned them on for the academies that already existed. The AI assistant
- * starts here, switched on academy by academy.
+ * and Vietnamese language start here, switched on academy by academy.
  *
  * Server-checked samples send to the judge only the Python problems the browser
  * cannot judge itself (`comparesSampleLocally`): weighted grading and ignored
  * input prompts. Python samples run there one at a time, and the slot reserved
  * for submissions keeps official grading safe.
  */
-export const academyRolloutFeatures: ReadonlySet<AcademyFeatureName> = new Set<AcademyFeatureName>(["AI_ASSISTANT"]);
+export const academyRolloutFeatures: ReadonlySet<AcademyFeatureName> = new Set<AcademyFeatureName>(["AI_ASSISTANT", "VIETNAMESE_LANGUAGE"]);
 
 /**
  * Features only a platform operator may switch.
  *
- * Cove pays for every AI call, so an academy's own manager neither sees nor
- * changes this one; the console's feature board does.
+ * Cove controls paid AI and the Vietnamese rollout from the platform board.
  */
-export const academyOperatorFeatures: ReadonlySet<AcademyFeatureName> = new Set<AcademyFeatureName>(["AI_ASSISTANT"]);
+export const academyOperatorFeatures: ReadonlySet<AcademyFeatureName> = new Set<AcademyFeatureName>(["AI_ASSISTANT", "VIETNAMESE_LANGUAGE"]);
 
 /**
  * The named class board is computed from the point ledger, so it cannot stand

@@ -46,6 +46,10 @@
       "AI_ASSISTANT": {
         "title": "AI trợ lý học tập",
         "body": "AI dấu hiệu và phản hồi cá nhân. Cove trả tiền cho mỗi yêu cầu, vì vậy chỉ có Cove nhà khai thác có thể thay đổi nó."
+      },
+      "VIETNAMESE_LANGUAGE": {
+        "title": "Tiếng Việt",
+        "body": "Cho phép chọn tiếng Việt tại học viện này. Khi bật cả trợ lý AI, trợ lý có thể giải thích mã và chuẩn bị ghi chú bằng tiếng Việt."
       }
     }
   },

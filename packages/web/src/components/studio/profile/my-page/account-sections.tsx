@@ -17,7 +17,8 @@ import { Input } from '@/components/studio/primitives';
 import { useLocale } from '@/i18n';
 import { useTranslation } from 'react-i18next';
 import { setBrowserLocale } from '@/i18n/client/set-locale';
-import { isStudioLocale, studioLocales } from '@/i18n/studio-locales';
+import { useVietnameseAcademyId } from '@/i18n/layout-translations-provider';
+import { isStudioLocale, studioLocalesFor } from '@/i18n/studio-locales';
 import { orpc } from '@/lib/orpc';
 import { createClient } from '@/lib/supabase/client';
 import { themes, type Theme } from '@/lib/theme/settings';
@@ -218,29 +219,32 @@ function PreferencesSection({
   const { t } = useTranslation('profile');
   const { theme, setTheme } = useTheme();
   const activeLocale = useLocale();
+  const academyId = useVietnameseAcademyId();
+  const savedLocale = profile.profile.preferredLocale;
+  const displayedLocale = academyId || !isStudioLocale(savedLocale, null) ? activeLocale : savedLocale;
 
   const section = useProfileSection(
     {
-      preferredLocale: profile.profile.preferredLocale,
+      preferredLocale: displayedLocale,
       timezone: profile.profile.timezone ?? '',
     },
     profile.profile.updatedAt,
     useCallback(
       async (draft, expectedUpdatedAt) => {
+        const chosen = draft.preferredLocale !== displayedLocale && isStudioLocale(draft.preferredLocale, academyId)
+          ? draft.preferredLocale : null;
         const response = await orpc.profile.updatePreferences({
-          preferredLocale: draft.preferredLocale,
+          preferredLocale: chosen ?? savedLocale,
           timezone: draft.timezone,
           expectedUpdatedAt: expectedUpdatedAt!,
         });
         // The stored preference and the browser's cookie are two different
         // things; saving one without the other would leave the reader on a
         // language they just changed away from.
-        if (isStudioLocale(draft.preferredLocale)) {
-          setBrowserLocale(draft.preferredLocale, draft.preferredLocale !== activeLocale);
-        }
         onSaved(response);
+        if (chosen) setBrowserLocale(chosen, academyId, chosen !== activeLocale);
       },
-      [activeLocale, onSaved],
+      [academyId, activeLocale, displayedLocale, onSaved, savedLocale],
     ),
   );
 
@@ -266,12 +270,7 @@ function PreferencesSection({
               })}
             value={section.draft.preferredLocale}
           >
-            {!isStudioLocale(section.draft.preferredLocale) ? (
-              <option disabled lang={section.draft.preferredLocale} value={section.draft.preferredLocale}>
-                {localeNames[section.draft.preferredLocale]}
-              </option>
-            ) : null}
-            {studioLocales.map((locale) => (
+            {studioLocalesFor(academyId).map((locale) => (
               <option key={locale} lang={locale} value={locale}>
                 {localeNames[locale]}
               </option>

@@ -346,7 +346,7 @@ function SampleCase({ item }: { item: TeacherReviewCase }) {
   );
 }
 
-type ReviewAiReply = NonNullable<TeacherSubmissionReview['aiReplies']>[number] & { source?: 'RUN' | 'TEST_RUN'; code?: string };
+type ReviewAiReply = NonNullable<TeacherSubmissionReview['aiReplies']>[number] & { source?: 'RUN' | 'TEST_RUN'; code?: string; subjectId?: string };
 
 type AnswerGroup = { key: string; analysis: ReviewAiReply; simpler: ReviewAiReply | null };
 
@@ -361,7 +361,9 @@ function groupAnswers(replies: readonly ReviewAiReply[]): AnswerGroup[] {
     let owner: AnswerGroup | undefined;
     for (let at = groups.length - 1; reply.level !== 1 && !owner && at >= 0; at -= 1) {
       const group = groups[at]!;
-      if (!group.simpler && (group.analysis.code ?? null) === (reply.code ?? null)) owner = group;
+      const sameSubject = reply.subjectId ? group.analysis.subjectId === reply.subjectId
+        : (group.analysis.code ?? null) === (reply.code ?? null);
+      if (group.analysis.level === 1 && !group.simpler && sameSubject && group.analysis.locale === reply.locale) owner = group;
     }
     if (owner) owner.simpler = reply;
     else groups.push({ key: `${reply.createdAt}:${index}`, analysis: reply, simpler: null });

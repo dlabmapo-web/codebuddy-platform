@@ -102,6 +102,7 @@ export function AiLibraryPanel({ academyId, courseId, materialId, editable }: Ta
                       onConflict={() => void query.refetch()}
                       onSaved={replace}
                       target={target}
+                      vietnameseEnabled={view.vietnameseEnabled ?? false}
                     />
                   ))}
                 </ol>
@@ -136,19 +137,20 @@ function LibraryError({ code, ready }: { code: string | null; ready: boolean }) 
   return ready ? null : <p className="text-sub">{t('error.other', { code })}</p>;
 }
 
-function LibraryItem({ item, editable, target, onSaved, onConflict }: {
+function LibraryItem({ item, editable, target, onSaved, onConflict, vietnameseEnabled }: {
   item: AiLibraryItemView;
   editable: boolean;
   target: Target;
   onSaved: (view: AiLibraryView) => void;
   onConflict: () => void;
+  vietnameseEnabled: boolean;
 }) {
   const { t } = useTranslation('ai-library');
-  const [draft, setDraft] = React.useState<{ ko: string; en: string } | null>(null);
+  const [draft, setDraft] = React.useState<{ ko: string; en: string; vi: string } | null>(null);
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<'conflict' | 'save_failed' | null>(null);
   const hidden = item.state === 'HIDDEN';
-  const save = async (change: { textKo?: string; textEn?: string; state?: 'ACTIVE' | 'HIDDEN' }) => {
+  const save = async (change: { textKo?: string; textEn?: string; textVi?: string; state?: 'ACTIVE' | 'HIDDEN' }) => {
     setBusy(true);
     setError(null);
     try {
@@ -164,6 +166,11 @@ function LibraryItem({ item, editable, target, onSaved, onConflict }: {
     } finally {
       setBusy(false);
     }
+  };
+  const changes = draft && {
+    ...(draft.ko.trim() !== item.textKo ? { textKo: draft.ko.trim() } : {}),
+    ...(draft.en.trim() !== item.textEn ? { textEn: draft.en.trim() } : {}),
+    ...(vietnameseEnabled && draft.vi.trim() && draft.vi.trim() !== item.textVi ? { textVi: draft.vi.trim() } : {}),
   };
 
   return (
@@ -183,11 +190,16 @@ function LibraryItem({ item, editable, target, onSaved, onConflict }: {
             {t('en')}
             <textarea className={fieldClass} lang="en" maxLength={AI_LIBRARY_TEXT_MAX} onChange={(event) => setDraft({ ...draft, en: event.target.value })} rows={2} value={draft.en} />
           </label>
+          {vietnameseEnabled ? <label className="block text-[12.5px] font-semibold">
+            {t('vi')}
+            <textarea className={fieldClass} lang="vi" maxLength={AI_LIBRARY_TEXT_MAX} onChange={(event) => setDraft({ ...draft, vi: event.target.value })} rows={2} value={draft.vi} />
+          </label> : null}
         </div>
       ) : (
         <div className="mt-1 space-y-1 text-[14px] leading-6">
           <p lang="ko">{item.textKo}</p>
           <p className="text-sub" lang="en">{item.textEn}</p>
+          {vietnameseEnabled && item.textVi ? <p className="text-sub" data-testid="ai-library-vietnamese" lang="vi">{item.textVi}</p> : null}
         </div>
       )}
       {item.wrongProgram ? (
@@ -201,14 +213,14 @@ function LibraryItem({ item, editable, target, onSaved, onConflict }: {
         <div className="mt-2 flex flex-wrap gap-2">
           {draft ? (
             <>
-              <button className={secondaryButtonClass} disabled={busy || !draft.ko.trim() || !draft.en.trim()} onClick={() => void save({ textKo: draft.ko.trim(), textEn: draft.en.trim() })} type="button">
+              <button className={secondaryButtonClass} disabled={busy || !draft.ko.trim() || !draft.en.trim() || (vietnameseEnabled && !!item.textVi && !draft.vi.trim()) || !changes || !Object.keys(changes).length} onClick={() => changes && void save(changes)} type="button">
                 {t(busy ? 'saving' : 'save')}
               </button>
               <button className={secondaryButtonClass} disabled={busy} onClick={() => { setDraft(null); setError(null); }} type="button">{t('cancel')}</button>
             </>
           ) : (
             <>
-              <button className={secondaryButtonClass} disabled={busy} onClick={() => setDraft({ ko: item.textKo, en: item.textEn })} type="button">{t('edit')}</button>
+              <button className={secondaryButtonClass} disabled={busy} onClick={() => setDraft({ ko: item.textKo, en: item.textEn, vi: item.textVi ?? '' })} type="button">{t('edit')}</button>
               <button className={secondaryButtonClass} disabled={busy} onClick={() => void save({ state: hidden ? 'ACTIVE' : 'HIDDEN' })} type="button">{t(hidden ? 'restore' : 'hide')}</button>
             </>
           )}

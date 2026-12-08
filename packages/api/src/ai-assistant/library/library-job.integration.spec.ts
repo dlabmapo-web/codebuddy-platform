@@ -28,6 +28,8 @@ describe.skipIf(!databaseUrl)("AI libraries, end to end", () => {
   let write: () => unknown;
   let review: (request: AiModelRequest) => unknown;
   let grow: () => unknown;
+  let translate: (request: AiModelRequest) => unknown;
+  let reviewVietnamese: (request: AiModelRequest) => unknown;
   let model: FakeModelClient;
   let jobs: AiLibraryJobService;
 
@@ -39,6 +41,12 @@ describe.skipIf(!databaseUrl)("AI libraries, end to end", () => {
   /** Write, run every check, judge, review. */
   const cycle = async () => { await jobs.pass(); await f.runChecks(); await jobs.pass(); };
   const due = (materialId: string) => f.prisma.aiLibrary.update({ where: { materialId }, data: { nextAttemptAt: new Date(0) } });
+  const setFlag = (feature: "AI_ASSISTANT" | "VIETNAMESE_LANGUAGE", isEnabled: boolean) => {
+    const key = { academyId: f.ids.academy, feature };
+    return f.prisma.academyFeatureFlag.upsert({ where: { academyId_feature: key }, create: { ...key, isEnabled }, update: { isEnabled } });
+  };
+  const viNotes = (request: AiModelRequest) => JSON.parse(request.content) as Array<{ id: string; en: string }>;
+  const goodVietnamese = "Bạn hãy so sánh hai số trước khi chọn số cần in.";
 
   beforeAll(async () => {
     f = await createAiFixture(databaseUrl!);
@@ -65,12 +73,87 @@ describe.skipIf(!databaseUrl)("AI libraries, end to end", () => {
     await f.prisma.aiLibrary.deleteMany({ where: { exercise: { material: { lectureId: f.ids.lecture } } } });
     await f.prisma.aiLibraryCheck.deleteMany({});
     await f.prisma.aiUsageMonth.deleteMany({});
+    await Promise.all([setFlag("AI_ASSISTANT", true), setFlag("VIETNAMESE_LANGUAGE", false)]);
     f.enqueued.length = 0;
     write = good;
     review = approve;
     grow = () => ({ mistakes: [] });
-    model = new FakeModelClient((request) => request.schema.name === "library" ? write() : request.schema.name === "grow" ? grow() : review(request));
+    translate = (request) => ({ notes: viNotes(request).map(({ id }) => ({ id, vi: goodVietnamese })) });
+    reviewVietnamese = (request) => ({ reviews: viNotes(request).map(({ id }) => ({ id, ok: true, reason: "" })) });
+    model = new FakeModelClient((request) => request.schema.name === "library" ? write() : request.schema.name === "grow" ? grow()
+      : request.schema.name === "library_vi" ? translate(request) : request.schema.name === "library_vi_review" ? reviewVietnamese(request) : review(request));
     jobs = new AiLibraryJobService(f.prisma, f.config, model, f.queue);
+  });
+
+  it("enriches an existing ready library and copies only bilingual text across academy boundaries", async () => {
+    const description = "<p>Cross-academy Vietnamese test. Print the larger value.</p>";
+    const other = await createAiFixture(databaseUrl!, {}, { alone: false });
+    try {
+      const outside = await other.createExercise({ description });
+      const ready = await f.createExercise();
+      await cycle();
+      const approved = await items(ready);
+      expect(approved).toHaveLength(10);
+      expect(approved.every((item) => item.textVi === null)).toBe(true);
+      await setFlag("VIETNAMESE_LANGUAGE", true);
+      const copiedIn = await f.createExercise({ description });
+      await jobs.pass();
+      await jobs.pass();
+      const enriched = await items(ready);
+      expect(enriched.map(({ id, textEn, fingerprint }) => ({ id, textEn, fingerprint })))
+        .toEqual(approved.map(({ id, textEn, fingerprint }) => ({ id, textEn, fingerprint })));
+      expect(enriched.every((item) => item.textVi === goodVietnamese)).toBe(true);
+      expect((await items(copiedIn)).every((item) => item.origin === "COPY" && item.textVi === goodVietnamese)).toBe(true);
+      await other.prisma.aiLibrary.delete({ where: { materialId: outside } });
+      const copiedOut = await other.createExercise({ description });
+      await jobs.pass();
+      const bilingual = await items(copiedOut);
+      expect(bilingual).toHaveLength(10);
+      expect(bilingual.every((item) => item.origin === "COPY" && item.textVi === null)).toBe(true);
+      expect(f.enqueued).toHaveLength(0);
+      expect(model.requests.filter((request) => request.schema.name === "library_vi").every(({ content }) =>
+        !/SOLUTION_SENTINEL|333444|wrongProgram/.test(content))).toBe(true);
+    } finally {
+      await other.close();
+    }
+  });
+
+  it.each(["AI_ASSISTANT", "VIETNAMESE_LANGUAGE"] as const)("keeps approved notes intact when %s goes off during Vietnamese review", async (feature) => {
+    const materialId = await f.createExercise();
+    await setFlag("VIETNAMESE_LANGUAGE", true);
+    reviewVietnamese = async (request) => {
+      await setFlag(feature, false);
+      return { reviews: viNotes(request).map(({ id }) => ({ id, ok: true, reason: "" })) };
+    };
+    await cycle();
+    const approved = await items(materialId);
+    expect(approved).toHaveLength(10);
+    expect(approved.every((item) => item.textVi === null)).toBe(true);
+    expect(await library(materialId)).toMatchObject({ state: "READY", leaseId: null });
+    const before = model.requests.length;
+    await jobs.pass();
+    expect(model.requests).toHaveLength(before);
+  });
+
+  it("does not publish invalid translations or overwrite a staff edit in flight", async () => {
+    const materialId = await f.createExercise();
+    await cycle();
+    const firstNote = (await f.prisma.aiLibraryItem.findMany({ where: { materialId, state: "ACTIVE" }, orderBy: [{ kind: "asc" }, { position: "asc" }] }))[0]!;
+    await setFlag("VIETNAMESE_LANGUAGE", true);
+    translate = (request) => ({ notes: viNotes(request).map(({ id }) => ({ id, vi: id === "N2" ? "Wrong language entirely." : goodVietnamese })) });
+    reviewVietnamese = async (request) => {
+      await f.prisma.aiLibraryItem.update({ where: { id: firstNote.id }, data: { textVi: "Giáo viên đã sửa ghi chú này.", version: { increment: 1 } } });
+      return { reviews: viNotes(request).map(({ id }) => ({ id, ok: true, reason: "" })) };
+    };
+    await jobs.pass();
+    const approved = await f.prisma.aiLibraryItem.findMany({ where: { materialId, state: "ACTIVE" }, orderBy: [{ kind: "asc" }, { position: "asc" }] });
+    expect(approved).toHaveLength(10);
+    expect(approved[0]?.textVi).toBe("Giáo viên đã sửa ghi chú này.");
+    expect(approved[1]?.textVi).toBeNull();
+    expect(approved[2]?.textVi).toBe(goodVietnamese);
+    const before = model.requests.length;
+    await jobs.pass();
+    expect(model.requests).toHaveLength(before);
   });
 
   it("writes, tests and publishes a library with no teacher work, and no student record", async () => {

@@ -29,7 +29,7 @@ const submissionId = '10000000-0000-4000-8000-000000000004';
 const materialId = '10000000-0000-4000-8000-000000000007';
 const code = 'n = int(input())\ntotal = 0\nfor i in range(1, n):\n    total += i\nprint(total)';
 const reply = (over: Partial<AiHelpReply> = {}): AiHelpReply => ({
-  id: '10000000-0000-4000-8000-000000000005', level: 1, text: 'joined', createdAt: '2026-11-25T01:00:00.000Z', reported: false,
+  id: '10000000-0000-4000-8000-000000000005', level: 1, locale: 'en', text: 'joined', createdAt: '2026-11-25T01:00:00.000Z', reported: false,
   analysis: { result: 'You passed 0 of 4 tests.', line: 3, why: 'The loop <b>stops</b> before n.', think: 'Where does it stop?', tryIt: 'Try 3 on paper.', alsoCheck: null },
   ...over,
 });
@@ -136,6 +136,18 @@ it('explains once more simply about the same code, then offers no more', async (
   expect(api.requestForCode.mock.calls[1]![0]).toMatchObject({ mode: 'simpler', code });
   expect(byId('ai-simpler')?.textContent).toContain('Simple.');
   expect(byId('ai-analysis')).not.toBeNull();
+  expect(byId('explain-simpler')).toBeNull();
+});
+
+it('keeps a legacy simpler reply in a different language separate and readable', async () => {
+  api.request.mockResolvedValueOnce(answer({ reply: reply({ locale: 'ko', analysis: null, text: '반복문을 확인해 보세요.' }) }))
+    .mockResolvedValueOnce(answer({ reply: reply({ id: crypto.randomUUID(), level: 2, analysis: null, text: 'Check when the loop stops.' }) }));
+  await show();
+  await press(byId('ai-help'));
+  await press(byId('explain-simpler'));
+  expect(byId('ai-analysis')?.getAttribute('data-reply-locale')).toBe('ko');
+  expect(byId('ai-simpler')?.getAttribute('data-reply-locale')).toBe('en');
+  expect(byId('ai-analysis')?.closest('li')).not.toBe(byId('ai-simpler')?.closest('li'));
   expect(byId('explain-simpler')).toBeNull();
 });
 

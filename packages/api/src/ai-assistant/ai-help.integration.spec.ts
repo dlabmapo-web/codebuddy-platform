@@ -22,6 +22,11 @@ const analysis = (over: Record<string, unknown> = {}) => ({
   why: "`print(min(a, b))` picks the smaller number, but the task asks for the bigger one.",
   think: "Which of the two numbers should be printed? What does your line choose?", tryIt: "Try 1 and 2 on paper.", alsoCheck: null, ...over,
 });
+const vietnameseAnalysis = () => analysis({
+  result: "Với đầu vào 2 và 5, chương trình in ra 2 thay vì 5.",
+  why: "Dòng này chọn số nhỏ hơn, trong khi đề bài yêu cầu số lớn hơn.",
+  think: "Bạn cần in ra số nào trong hai số này?", tryIt: "Hãy thử tính bằng tay với 1 và 2.",
+});
 
 describe.skipIf(!databaseUrl)("the AI teacher's analysis", () => {
   let f: AiFixture;
@@ -66,12 +71,17 @@ describe.skipIf(!databaseUrl)("the AI teacher's analysis", () => {
     from.request(who, { academyId: f.ids.academy, submissionId, locale: "en", requestId: randomUUID(), mode: "analyze", ...over } as never);
   const view = (submissionId: string, from = help) => from.get(student(), { academyId: f.ids.academy, submissionId });
   const code = (promise: Promise<unknown>) => promise.then(() => "ok", (error: { code?: string }) => error.code ?? String(error));
+  const languageFlag = (isEnabled: boolean) => {
+    const feature = { academyId: f.ids.academy, feature: "VIETNAMESE_LANGUAGE" as const };
+    return f.prisma.academyFeatureFlag.upsert({ where: { academyId_feature: feature }, create: { ...feature, isEnabled }, update: { isEnabled } });
+  };
 
   beforeAll(async () => { f = await createAiFixture(databaseUrl!); }, 180_000);
   afterAll(async () => { await f?.close(); });
   beforeEach(async () => {
     await f.prisma.aiHelpReply.deleteMany({ where: { academyId: f.ids.academy } });
     await f.prisma.aiUsageMonth.deleteMany({});
+    await languageFlag(false);
     answer = () => analysis();
     model = new FakeModelClient((request, signal) => answer(request, signal));
     help = service();
@@ -88,13 +98,39 @@ describe.skipIf(!databaseUrl)("the AI teacher's analysis", () => {
     } });
     expect(result.reply!.text.split("\n")).toHaveLength(4);
     const row = await f.prisma.aiHelpReply.findFirstOrThrow({ where: { submissionId: id } });
-    expect(row).toMatchObject({ status: "DONE", level: 1, locale: "en", classId: f.ids.klass, inputTokens: 100, outputTokens: 20, costMicros: 20, promptVersion: "v6", libraryItemId: null });
+    expect(row).toMatchObject({ status: "DONE", level: 1, locale: "en", classId: f.ids.klass, inputTokens: 100, outputTokens: 20, costMicros: 20, promptVersion: "v7", libraryItemId: null });
     expect(row.analysis).toMatchObject({ line: 3 });
     expect(await f.prisma.aiUsageMonth.findFirstOrThrow()).toMatchObject({ kind: "HELP", requests: 1, costMicros: 20n });
     // Asking again shows the same answer, and costs nothing.
     expect((await ask(id)).reply?.id).toBe(result.reply!.id);
     expect(model.requests).toHaveLength(1);
     expect(await view(id)).toMatchObject({ remainingForProblem: 2, replies: [{ id: result.reply!.id }] });
+  });
+
+  it("keeps a distinct Vietnamese version of a saved submission answer within the same limits", async () => {
+    const id = await submit(await f.createExercise());
+    const requestId = randomUUID();
+    const english = await ask(id, { requestId });
+    expect(await code(ask(id, { locale: "vi" }))).toBe("AI_HELP_LANGUAGE_UNAVAILABLE");
+    expect(model.requests).toHaveLength(1);
+
+    await languageFlag(true);
+    expect(await code(ask(id, { locale: "vi", requestId }))).toBe("CONTENT_EDIT_CONFLICT");
+    answer = vietnameseAnalysis;
+    const vi = await ask(id, { locale: "vi" });
+    expect(vi).toMatchObject({ reply: { locale: "vi", level: 1 }, remainingForProblem: 1 });
+    expect(vi.reply?.id).not.toBe(english.reply?.id);
+    expect(model.requests[1]?.instructions).toContain("bằng tiếng Việt");
+    expect((await ask(id, { locale: "vi" })).reply?.id).toBe(vi.reply?.id);
+    expect(await ask(id, { locale: "vi", mode: "simpler" })).toMatchObject({ reply: { locale: "vi", level: 2 }, state: "LIMIT_PROBLEM" });
+    expect(model.requests[2]?.instructions).toContain("chưa hiểu");
+    expect(model.requests[2]?.content).toContain("thay vì 5");
+    expect((await view(id)).replies.map((reply) => reply.locale)).toEqual(["en", "vi", "vi"]);
+
+    await languageFlag(false);
+    expect(await code(ask(id, { locale: "vi" }))).toBe("AI_HELP_LANGUAGE_UNAVAILABLE");
+    expect((await ask(id)).reply?.id).toBe(english.reply?.id);
+    expect(model.requests).toHaveLength(3);
   });
 
   it("explains it once more simply, from the analysis", async () => {
@@ -166,6 +202,24 @@ describe.skipIf(!databaseUrl)("the AI teacher's analysis", () => {
     expect(model.requests[2]!.content).not.toMatch(/MISTAKE|TEACHER'S PATH/);
     // An id that names nothing leaves the analysis standing, linked to nothing.
     expect((await f.prisma.aiHelpReply.findUniqueOrThrow({ where: { id: stale.reply!.id } })).libraryItemId).toBeNull();
+  });
+
+  it("uses approved Vietnamese knowledge when present and English context when it is missing", async () => {
+    await languageFlag(true);
+    const materialId = await f.createExercise();
+    await f.prisma.aiLibrary.create({ data: { materialId, contentDigest: "d", gradingRevision: 1, state: "READY", comparedAt: new Date() } });
+    await f.prisma.aiLibraryItem.createMany({ data: [
+      { materialId, kind: "HINT", position: 1, state: "ACTIVE", textKo: "힌트", textEn: "English hint", textVi: "Hãy so sánh hai số." },
+      { materialId, kind: "HINT", position: 2, state: "ACTIVE", textKo: "숫자", textEn: "Untranslated hint" },
+      { materialId, kind: "FEEDBACK", position: 1, state: "ACTIVE", label: "Smaller", fingerprint: "FPFS",
+        textKo: "힌트", textEn: "English mistake note", textVi: "Chương trình chọn số nhỏ hơn." },
+    ] });
+    answer = vietnameseAnalysis;
+    expect((await ask(await submit(materialId), { locale: "vi" })).reply?.locale).toBe("vi");
+    expect(model.requests[0]?.content).toContain("Hãy so sánh hai số.");
+    expect(model.requests[0]?.content).toContain("Chương trình chọn số nhỏ hơn.");
+    expect(model.requests[0]?.content).toContain("Untranslated hint");
+    expect(model.requests[0]?.content).not.toMatch(/English hint|English mistake note/);
   });
 
   it("allows three analyses a problem a day, then the teacher", async () => {
@@ -473,6 +527,23 @@ describe.skipIf(!databaseUrl)("the AI teacher's analysis", () => {
     beforeEach(async () => {
       f.helpEnqueued.length = 0;
       f.engine.programs.set(WRONG, (stdin) => `${Math.min(...f.numbers(stdin))}\n`);
+    });
+
+    it("checks the academy before running examples and reuses the check across reply languages", async () => {
+      const materialId = await f.createExercise();
+      expect(await code(askCode(materialId, WRONG, { locale: "vi" }))).toBe("AI_HELP_LANGUAGE_UNAVAILABLE");
+      expect(f.helpEnqueued).toEqual([]);
+      expect(model.requests).toEqual([]);
+      const english = await askCode(materialId, WRONG);
+      expect(english.reply?.locale).toBe("en");
+      expect(f.helpEnqueued).toHaveLength(1);
+      await languageFlag(true);
+      answer = vietnameseAnalysis;
+      const vietnamese = await askCode(materialId, WRONG, { locale: "vi" });
+      expect(vietnamese.reply?.locale).toBe("vi");
+      expect(f.helpEnqueued).toHaveLength(1);
+      expect(model.requests[1]?.instructions).toContain("Cove chỉ chạy các ví dụ.");
+      expect(model.requests[1]?.content).not.toContain("333444");
     });
 
     it("runs the editor's code on the examples on the server and explains a failure from them only", async () => {

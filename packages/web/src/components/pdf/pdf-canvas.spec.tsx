@@ -87,6 +87,45 @@ it('opens in Fit page and keeps the chosen fit mode when turning a page', async 
   }
 });
 
+it('keeps every reader control in one bar under the page, as in Elice', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+  vi.mocked(pdfApi.read).mockResolvedValue({ url: 'ready', pdf: { pageCount: 2, originalFilename: 'lesson.pdf' } } as never);
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
+  const host = document.createElement('div');
+  document.body.append(host);
+  const root = createRoot(host);
+  try {
+    await act(() => root.render(<QueryClientProvider client={queryClient}>
+      <PdfCanvas academyId="academy" materialId="pdf" />
+    </QueryClientProvider>));
+    await vi.waitFor(async () => {
+      await act(async () => { await Promise.resolve(); });
+      expect(host.textContent).toContain('PDF page 1');
+    });
+
+    const bars = host.querySelectorAll('[role="group"][aria-label="pdf.controls"]');
+    expect(bars).toHaveLength(1);
+    const bar = bars[0];
+    for (const control of ['pdf.zoom_out', 'pdf.zoom', 'pdf.zoom_in', 'pdf.previous_page', 'pdf.page', 'pdf.next_page', 'pdf.download', 'pdf.fullscreen'])
+      expect(bar.querySelector(`[aria-label="${control}"]`), control).not.toBeNull();
+    expect(bar.textContent).toContain('pdf.fit_width');
+    expect(bar.textContent).toContain('pdf.fit_page');
+    // Nothing sits above the page: the bar follows it and is the reader's last part.
+    const page = Array.from(host.querySelectorAll('div')).find((node) => node.textContent === 'PDF page 1')!;
+    expect(page.compareDocumentPosition(bar) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(host.querySelector('[data-testid="pdf-reader"]')!.lastElementChild).toBe(bar);
+    // Left to right: zoom and fit, then page turning, then download and fullscreen.
+    const order = ['pdf.zoom', 'pdf.page', 'pdf.download'].map((label) => bar.querySelector(`[aria-label="${label}"]`)!);
+    expect(order[0].compareDocumentPosition(order[1]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(order[1].compareDocumentPosition(order[2]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  } finally {
+    await act(() => root.unmount());
+    queryClient.clear();
+    host.remove();
+  }
+});
+
 it('renews a failed PDF without losing the surrounding code workspace', async () => {
   vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
   const pdf = { pageCount: 2, originalFilename: 'lesson.pdf' };

@@ -156,39 +156,6 @@ export function PdfCanvas({
       }
       data-testid="pdf-reader" {...surfaceProps('pdf')}
     >
-      <div className="flex flex-wrap items-center gap-2 border-b border-border bg-canvas/80 px-3 py-2.5" role="group" aria-label={t('pdf.controls')}>
-        <div className={group}>
-          <button type="button" className={button} title={t('pdf.zoom_out')} aria-label={t('pdf.zoom_out')}
-            disabled={shownZoom <= 25} onClick={() => changeZoom(shownZoom - 25)}>
-            <Minus aria-hidden className="size-4" />
-          </button>
-          <label className="relative flex h-9 items-center">
-            <input aria-label={t('pdf.zoom')} className={`${numberInput} w-[66px] pr-4`} type="number" min={25} max={300} value={shownZoom}
-              onChange={(e) => changeZoom(Number(e.target.value))} />
-            <span aria-hidden className="pointer-events-none absolute right-2 text-[11px] font-medium text-brand/70">%</span>
-          </label>
-          <button type="button" className={button} title={t('pdf.zoom_in')} aria-label={t('pdf.zoom_in')}
-            disabled={shownZoom >= 300} onClick={() => changeZoom(shownZoom + 25)}>
-            <Plus aria-hidden className="size-4" />
-          </button>
-        </div>
-        <div className={group}>
-          <button type="button" className={`${fitButton} ${fit === 'width' ? 'bg-brand text-on-brand shadow-sm' : 'text-sub hover:bg-brand-soft hover:text-brand'}`}
-            aria-pressed={fit === 'width'} onClick={() => setFit('width')}>
-            <MoveHorizontal aria-hidden className="size-3.5" />{t('pdf.fit_width')}
-          </button>
-          <button type="button" className={`${fitButton} ${fit === 'page' ? 'bg-brand text-on-brand shadow-sm' : 'text-sub hover:bg-brand-soft hover:text-brand'}`}
-            aria-pressed={fit === 'page'} onClick={() => setFit('page')}>
-            <Scan aria-hidden className="size-3.5" />{t('pdf.fit_page')}
-          </button>
-        </div>
-        <div className={`${group} ml-auto`}>
-          <button type="button" className={`${button} bg-brand-soft hover:bg-brand/15`} title={t('pdf.download')} aria-label={t('pdf.download')}
-            onClick={() => void download()}><Download aria-hidden className="size-4" /></button>
-          <button type="button" className={button} title={t('pdf.fullscreen')} aria-label={t('pdf.fullscreen')}
-            onClick={() => void fullscreen()}><Maximize aria-hidden className="size-4" /></button>
-        </div>
-      </div>
       {error ? (
         <p role="alert" className="p-2 text-danger">
           {t('pdf.unavailable')}
@@ -234,36 +201,75 @@ export function PdfCanvas({
           /></div>
         </Document>
       </div>
-      {/* Page turning sits under the page, where reading ends (QA S-09). It
-          stays inside the reader's frame, with icon arrows and the page
-          input, so it does not read as the lesson bar's 이전/다음 below. */}
-      <div className="flex shrink-0 flex-col items-center gap-1 border-t border-border bg-canvas/80 px-3 py-2" role="group" aria-label={t('pdf.page')}>
-        <div className={group}>
-          <button type="button" className={button} title={t('pdf.previous_page')} aria-label={t('pdf.previous_page')}
-            disabled={page <= 1} onClick={() => setPage((n) => n - 1)}>
-            <ChevronLeft aria-hidden className="size-4" />
-          </button>
-          <label className="flex h-9 items-center gap-1.5 pr-1 text-xs tabular-nums text-sub">
-            <span className="sr-only">{t('pdf.page')}</span>
-            <input aria-label={t('pdf.page')} className={`${numberInput} w-11`} type="number" min={1} max={data.pdf.pageCount} value={page}
-              onChange={(e) => {
-                const n = Number(e.target.value);
-                if (n >= 1 && n <= data.pdf.pageCount && Number.isInteger(n)) {
-                  setPage(n); setInputError(false);
-                } else setInputError(true);
-              }} />
-            <span className="whitespace-nowrap">/ {data.pdf.pageCount}</span>
-          </label>
-          <button type="button" className={button} title={t('pdf.next_page')} aria-label={t('pdf.next_page')}
-            disabled={page >= data.pdf.pageCount} onClick={() => setPage((n) => n + 1)}>
-            <ChevronRight aria-hidden className="size-4" />
-          </button>
+      {/* Every reader control sits in one bar under the page, as in Elice
+          (QA S-09): zoom and fit on the left, page turning in the middle,
+          download and fullscreen on the right. The page arrows are icons in
+          the reader's own frame, so they do not read as the lesson bar's
+          이전/다음 below. Narrow panes wrap the three groups, centred. */}
+      <div className="@container shrink-0 border-t border-border bg-canvas/80 px-3 py-2" role="group" aria-label={t('pdf.controls')}>
+        <div className="flex flex-wrap items-center justify-center gap-2 @2xl:grid @2xl:grid-cols-[1fr_auto_1fr]">
+          <div className="flex flex-wrap items-center justify-center gap-2 @2xl:justify-self-start">
+            <div className={group}>
+              <button type="button" className={button} title={t('pdf.zoom_out')} aria-label={t('pdf.zoom_out')}
+                disabled={shownZoom <= 25} onClick={() => changeZoom(shownZoom - 25)}>
+                <Minus aria-hidden className="size-4" />
+              </button>
+              <label className="relative flex h-9 items-center">
+                <input aria-label={t('pdf.zoom')} className={`${numberInput} w-[66px] pr-4`} type="number" min={25} max={300} value={shownZoom}
+                  onChange={(e) => changeZoom(Number(e.target.value))} />
+                <span aria-hidden className="pointer-events-none absolute right-2 text-[11px] font-medium text-brand/70">%</span>
+              </label>
+              <button type="button" className={button} title={t('pdf.zoom_in')} aria-label={t('pdf.zoom_in')}
+                disabled={shownZoom >= 300} onClick={() => changeZoom(shownZoom + 25)}>
+                <Plus aria-hidden className="size-4" />
+              </button>
+            </div>
+            <div className={group}>
+              <button type="button" className={`${fitButton} ${fit === 'width' ? 'bg-brand text-on-brand shadow-sm' : 'text-sub hover:bg-brand-soft hover:text-brand'}`}
+                aria-pressed={fit === 'width'} onClick={() => setFit('width')}>
+                <MoveHorizontal aria-hidden className="size-3.5" />{t('pdf.fit_width')}
+              </button>
+              <button type="button" className={`${fitButton} ${fit === 'page' ? 'bg-brand text-on-brand shadow-sm' : 'text-sub hover:bg-brand-soft hover:text-brand'}`}
+                aria-pressed={fit === 'page'} onClick={() => setFit('page')}>
+                <Scan aria-hidden className="size-3.5" />{t('pdf.fit_page')}
+              </button>
+            </div>
+          </div>
+          <div className="flex flex-col items-center gap-1" role="group" aria-label={t('pdf.page')}>
+            <div className={group}>
+              <button type="button" className={button} title={t('pdf.previous_page')} aria-label={t('pdf.previous_page')}
+                disabled={page <= 1} onClick={() => setPage((n) => n - 1)}>
+                <ChevronLeft aria-hidden className="size-4" />
+              </button>
+              <label className="flex h-9 items-center gap-1.5 pr-1 text-xs tabular-nums text-sub">
+                <span className="sr-only">{t('pdf.page')}</span>
+                <input aria-label={t('pdf.page')} className={`${numberInput} w-11`} type="number" min={1} max={data.pdf.pageCount} value={page}
+                  onChange={(e) => {
+                    const n = Number(e.target.value);
+                    if (n >= 1 && n <= data.pdf.pageCount && Number.isInteger(n)) {
+                      setPage(n); setInputError(false);
+                    } else setInputError(true);
+                  }} />
+                <span className="whitespace-nowrap">/ {data.pdf.pageCount}</span>
+              </label>
+              <button type="button" className={button} title={t('pdf.next_page')} aria-label={t('pdf.next_page')}
+                disabled={page >= data.pdf.pageCount} onClick={() => setPage((n) => n + 1)}>
+                <ChevronRight aria-hidden className="size-4" />
+              </button>
+            </div>
+            {inputError ? (
+              <p role="alert" className="text-xs text-danger">
+                {t('pdf.invalid_page', { total: data.pdf.pageCount })}
+              </p>
+            ) : null}
+          </div>
+          <div className={`${group} @2xl:justify-self-end`}>
+            <button type="button" className={`${button} bg-brand-soft hover:bg-brand/15`} title={t('pdf.download')} aria-label={t('pdf.download')}
+              onClick={() => void download()}><Download aria-hidden className="size-4" /></button>
+            <button type="button" className={button} title={t('pdf.fullscreen')} aria-label={t('pdf.fullscreen')}
+              onClick={() => void fullscreen()}><Maximize aria-hidden className="size-4" /></button>
+          </div>
         </div>
-        {inputError ? (
-          <p role="alert" className="text-xs text-danger">
-            {t('pdf.invalid_page', { total: data.pdf.pageCount })}
-          </p>
-        ) : null}
       </div>
     </div>
   );

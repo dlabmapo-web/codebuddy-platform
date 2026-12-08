@@ -1,6 +1,16 @@
 # S-09 — PDF page controls at the bottom
 
-> **Implemented on `qa-feedback` (2026-11-20).** Checked on localhost at desktop width, 390px, Korean dark and fullscreen. Elice compared: it keeps every reader control in one bar under the page (see the README); Cove keeps zoom, fit, download and fullscreen on top.
+> **Implemented on `qa-feedback` (2026-11-20)**, page turning only. **Completed 2026-12-08 on `feat/v2-academy-vietnamese`:** QA's screenshot boxes the whole toolbar, so every control now sits in one bar under the page, as in Elice (see "Revision" below).
+
+## Revision 2026-12-08: the whole toolbar under the page
+
+The first pass moved only page turning and kept zoom, fit, download and fullscreen on top. QA's screenshot boxes the entire toolbar with an arrow to the bottom, and Elice keeps every reader control in one bar under the page. Now:
+
+- **One bar** under the scrolling viewport, labelled "PDF controls / PDF 보기 도구": zoom and fit on the left, ‹ · page / total · › in the middle, download and fullscreen on the right. Nothing sits above the page.
+- **Narrow panes:** a container query switches the bar from three columns to centred, wrapping groups below 42rem, so the PDF + coding pane and phones get two rows, without overflow.
+- **Unchanged:** the invalid-page message stays under the page input; the page arrows stay icons in the reader's frame, so they do not read as the lesson bar's 이전/다음; all five screens change together; fullscreen keeps the bar.
+- **Test:** `pdf-canvas.spec.tsx` checks there is one control bar, holding all eight controls in left-to-right order, and that it is the reader's last part, after the page. It fails on the old layout.
+- **Localhost, as a student, on a freshly uploaded PDF:** at 1280px the bar is one row under the page with the page group centred; at 900px one row; at 390px two rows, no horizontal overflow; fullscreen and the invalid-page message keep the bar under the page.
 
 Registered 2026-11-05 · Sunny · P1
 

@@ -66,7 +66,8 @@ function ResizableImageView({ node, updateAttributes, selected }: NodeViewProps)
   return (
     <NodeViewWrapper
       as="span"
-      style={{ display: 'inline-block', position: 'relative', maxWidth: '100%', lineHeight: 0 }}
+      className="cove-editor-image"
+      style={{ display: 'inline-block', position: 'relative', maxWidth: '100%', lineHeight: 0, verticalAlign: 'middle' }}
       onMouseEnter={() => setHovering(true)}
       onMouseLeave={() => setHovering(false)}
     >
@@ -213,6 +214,10 @@ export function RichEditor({ value, onChange, onImageUpload, onImageUploadStateC
       Highlight.configure({ multicolor: true }),
       TextAlign.configure({ types: ['heading', 'paragraph'] }),
       ResizableImage.configure({
+        // Pictures flow with the text, as on Elice: two in a row sit side by
+        // side, and a picture can share a line with words. Stored top-level
+        // pictures are wrapped in a paragraph when they are next edited.
+        inline: true,
         // COEP `require-corp` needs cross-origin images to use CORS. Uploaded
         // problem assets are public Supabase Storage URLs, so anonymous is
         // both sufficient and avoids sending credentials to the asset host.
@@ -476,6 +481,7 @@ export function RichEditor({ value, onChange, onImageUpload, onImageUploadStateC
         .tiptap pre { background: #1E1E1E; color: #D4D4D4; padding: 12px 16px; border-radius: 8px; overflow-x: auto; }
         .tiptap pre code { background: none; color: inherit; }
         .tiptap hr { border: none; border-top: 1px solid #E5E8EC; margin: 1em 0; }
+        .tiptap .cove-editor-image:has(+ .cove-editor-image) { margin-right: 0.5em; }
         .tiptap p.is-editor-empty:first-child::before { content: attr(data-placeholder); color: var(--sub); pointer-events: none; float: left; height: 0; }
 
         /* ── table ─────────────────────────────────────── */

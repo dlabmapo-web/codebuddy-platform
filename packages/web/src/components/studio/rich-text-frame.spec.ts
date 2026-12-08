@@ -36,6 +36,19 @@ describe('previewDocument', () => {
       '<body><div id="cove-rich-text-root"><p>Echo the input</p></div></body>',
     );
   });
+
+  it('reads at the size Elice uses for problem text and headings', () => {
+    const shell = previewDocument('<p>A</p>');
+    expect(shell).toMatch(/body\{[^}]*font-size:16px/);
+    expect(shell).toContain('h1{font-size:1.75em}h2{font-size:1.5em}h3{font-size:1.25em}h4{font-size:1.125em}');
+  });
+
+  it('lets pictures flow with the text instead of taking a line each', () => {
+    const imageRule = /(?:^|\n)img\{([^}]*)\}/.exec(previewDocument('<p><img src="a.png"><img src="b.png"></p>'))?.[1];
+    expect(imageRule).toBeDefined();
+    expect(imageRule).not.toContain('display:block');
+    expect(imageRule).toContain('vertical-align:middle');
+  });
 });
 
 describe('withAnonymousImageCors', () => {

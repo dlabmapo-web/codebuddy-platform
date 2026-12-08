@@ -13,7 +13,7 @@
     "course_count_other": "코스 {{count}}개",
     "student_count_other": "학생 {{count}}명",
     "open": "실시간 반 열기",
-    "live_badge": "수업 중",
+    "live_badge": "실시간",
     "active_summary_other": "지금 수업 중인 반 {{count}}개",
     "stat_courses": "코스",
     "stat_students": "학생",

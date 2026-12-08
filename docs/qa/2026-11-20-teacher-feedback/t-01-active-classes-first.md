@@ -2,8 +2,16 @@
 
 > **Implemented 2026-11-20.**
 > - **Ordering:** `orderClassesByActivity` (`_lib/class-order.ts`, with a spec) puts active classes first.
-> - **Card (revised after review):** Cove blue only. No red (it read as an alarm) and no coloured left stripe. An icon tile, the description, four stat tiles (courses, students, online, solving), a blue "LIVE / 수업 중" pill with a pulsing dot, blue tiles only for live counts above zero, a solid blue "Open live class" action when active, and a header summary "N classes live now / 지금 수업 중인 반 N개". Idle cards stay grey with a soft-blue action.
+> - **Card (revised after review):** Cove blue only at first. No red (it read as an alarm) and no coloured left stripe. Reverted to red for the live marks on 2026-12-08 (below). An icon tile, the description, four stat tiles (courses, students, online, solving), a blue "LIVE / 수업 중" pill with a pulsing dot, blue tiles only for live counts above zero, a solid blue "Open live class" action when active, and a header summary "N classes live now / 지금 수업 중인 반 N개". Idle cards stay grey with a soft-blue action.
 > - **Strings:** new keys in `monitoring.json`; the unused `online_count` and `solving_count` were removed.
+>
+> **Revised 2026-12-08 on `feat/v2-academy-vietnamese`, to match QA's request:** the live marks are red, not blue.
+> - **Red:** the per-card pill, now "실시간" in Korean (was "수업 중"; English stays "Live"); the solving tile when above zero; the pulsing dots; the "지금 수업 중인 반 N개" summary; a faint red edge on active cards.
+> - **Still Cove blue:** the icon tile, the "실시간 반 열기" action and the online figure, because they are actions or presence, not the live alert QA asked for.
+> - **Idle cards:** still grey, so red appears only where a student is present and never covers the page.
+> - **Header badge:** the connection badge ("실시간" at the top right) keeps its blue: it reports the socket, and red there would read as a fault.
+> - **Test:** `teaching-classes.spec.tsx` checks a solving class (red pill, red solving figure, first), an online-only class (red pill, blue online, plain solving) and an idle class (no red at all).
+> - **Localhost:** a student typing in E2E Cohort turns that class's 풀이 중 tile red and moves it first. Checked in Korean and English, light and dark, and at 390px without overflow.
 >
 > **Verified on localhost:**
 > - **Mapo classes with a student in them:** they turn blue and the class with someone solving comes first; "solving" drops to 0 live when the student stops.

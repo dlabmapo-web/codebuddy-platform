@@ -26,10 +26,11 @@ import { isClassActive, orderClassesByActivity, type ClassLiveCounts } from '../
  * when realtime is unavailable. A degraded service must never make a class
  * look empty.
  *
- * Classes with students in them come first and are marked in Cove blue, so
- * the one a teacher should open next is the first thing they see (QA T-01).
- * Blue emphasis means "somebody is here right now" and nothing else: an idle
- * class stays calm. Not red: red reads as an alarm, and nothing is wrong.
+ * Classes with students in them come first, so the one a teacher should open
+ * next is the first thing they see (QA T-01). As QA asked, the live marks are
+ * red: the "실시간" pill and a solving count above zero. Red means "somebody
+ * is here right now" and nothing else, and it appears only then: an idle class
+ * stays calm and grey, so red never covers the whole page.
  */
 export function TeachingClasses({
   academyId,
@@ -83,7 +84,7 @@ export function TeachingClasses({
             })}
           </p>
           {activeCount > 0 ? (
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-brand-soft px-2.5 py-1 text-[12.5px] font-bold text-brand">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-danger/10 px-2.5 py-1 text-[12.5px] font-bold text-danger">
               <LiveDot />
               {t('classes.active_summary', { count: activeCount })}
             </span>
@@ -131,7 +132,7 @@ function ClassCard({
   return (
     <Link
       className={`group relative flex h-full flex-col overflow-hidden rounded-card border bg-card p-4 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40 motion-reduce:transition-none motion-reduce:hover:translate-y-0 ${
-        active ? 'border-brand/40 shadow-sm ring-1 ring-brand/15' : 'border-border hover:border-brand/40'
+        active ? 'border-danger/35 shadow-sm ring-1 ring-danger/10' : 'border-border hover:border-brand/40'
       }`}
       href={href}
     >
@@ -147,7 +148,7 @@ function ClassCard({
           ) : null}
         </div>
         {active ? (
-          <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-brand px-2.5 py-1 text-[11.5px] font-bold uppercase tracking-wide text-on-brand">
+          <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-danger px-2.5 py-1 text-[11.5px] font-bold uppercase tracking-wide text-on-danger">
             <LiveDot inverted />
             {t('classes.live_badge')}
           </span>
@@ -164,7 +165,7 @@ function ClassCard({
           value={live ? live.online : null}
         />
         <Stat
-          highlight={(live?.solving ?? 0) > 0}
+          alert={(live?.solving ?? 0) > 0}
           icon={PenLine}
           label={t('classes.stat_solving')}
           value={live ? live.solving : null}
@@ -183,26 +184,32 @@ function ClassCard({
   );
 }
 
-/** One figure on the card. A live figure above zero turns blue; zero stays calm. */
+/**
+ * One figure on the card. Online above zero turns blue, solving above zero
+ * red (QA T-01); zero stays calm.
+ */
 function Stat({
+  alert = false,
   highlight = false,
   icon: Icon,
   label,
   value,
 }: {
+  alert?: boolean;
   highlight?: boolean;
   icon: LucideIcon;
   label: string;
   /** Null while the live count is unknown: shown as a dash, never as 0. */
   value: number | null;
 }) {
+  const tone = alert ? 'bg-danger/10 text-danger' : highlight ? 'bg-brand-soft text-brand' : 'bg-surface text-sub';
   return (
-    <div className={`rounded-lg px-2.5 py-2 ${highlight ? 'bg-brand-soft text-brand' : 'bg-surface text-sub'}`}>
+    <div className={`rounded-lg px-2.5 py-2 ${tone}`}>
       <dt className="flex items-center gap-1.5 text-[11.5px] font-semibold">
         <Icon aria-hidden className="size-3.5 shrink-0" />
         {label}
       </dt>
-      <dd className={`mt-0.5 text-[17px] font-extrabold tabular-nums ${highlight ? 'text-brand' : 'text-ink'}`}>
+      <dd className={`mt-0.5 text-[17px] font-extrabold tabular-nums ${alert ? 'text-danger' : highlight ? 'text-brand' : 'text-ink'}`}>
         {value ?? '–'}
       </dd>
     </div>
@@ -210,7 +217,7 @@ function Stat({
 }
 
 function LiveDot({ inverted = false }: { inverted?: boolean }) {
-  const color = inverted ? 'bg-on-brand' : 'bg-brand';
+  const color = inverted ? 'bg-on-danger' : 'bg-danger';
   return (
     <span aria-hidden className="relative flex size-2">
       <span className={`absolute inline-flex size-full animate-ping rounded-full opacity-60 motion-reduce:hidden ${color}`} />

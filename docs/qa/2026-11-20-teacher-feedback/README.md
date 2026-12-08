@@ -5,7 +5,7 @@ Source: `QA_Feedback_선생님.pdf`, the teacher (선생님) sheet: two items, r
 | ID | Sev | Item | Status (2026-11-20) | Plan |
 | --- | --- | --- | --- | --- |
 | T-02 | P1 | After a student's submission passes, the progress icon in the teacher's live outline stays orange; F5 helps only sometimes | **Fixed**; checked live with the judge worker | [t-02-live-outline-progress.md](t-02-live-outline-progress.md) |
-| T-01 | P3 | On "내 반" (Enter My Classes) it is hard to see which classes have students online | **Fixed** with a redesigned class card; checked live | [t-01-active-classes-first.md](t-01-active-classes-first.md) |
+| T-01 | P3 | On "내 반" (Enter My Classes) it is hard to see which classes have students online | **Fixed** with a redesigned class card; checked live. **2026-12-08** on `feat/v2-academy-vietnamese`: "실시간" and "풀이 중 N명" in red, as QA asked | [t-01-active-classes-first.md](t-01-active-classes-first.md) |
 
 ## Checked so far
 

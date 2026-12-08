@@ -1,6 +1,6 @@
 # Student QA feedback (학생 시트) — 2026-11-20
 
-Source: `QA_Feedback_학생.pdf`, the student (학생) sheet. It holds eleven items, registered 2026-10-27 to 11-06 by Sunny and Jay, all marked "Brooks 검토 OK".
+Source: `QA_Feedback_학생.pdf`, the student (학생) sheet. It held eleven items, registered 2026-10-27 to 11-06 by Sunny and Jay, all marked "Brooks 검토 OK". S-12 to S-14 were added to the sheet later (2026-11-11 to 11-14) without that mark.
 
 This batch plans the seven UI items. S-06, S-07, S-10 and S-11 are features or realtime bugs and get their own plans later.
 
@@ -16,9 +16,10 @@ This batch plans the seven UI items. S-06, S-07, S-10 and S-11 are features or r
 | S-08 | P1 | "보충 자료" strip under the PDF reader | **Fixed on `qa-feedback`**; checked on localhost | [s-08-pdf-supplementary-strip.md](s-08-pdf-supplementary-strip.md) |
 | S-09 | P1 | PDF page controls sit above the document; wanted at the bottom | **Fixed on `qa-feedback`** (page turning); **completed 2026-12-08** on `feat/v2-academy-vietnamese`: every control in one bar under the page, as in Elice | [s-09-pdf-page-controls.md](s-09-pdf-page-controls.md) |
 | S-10 | P1 | Student's screen shrinks when a teacher joins it | **Fixed on `qa-feedback`**: the student's own layout is the shared canvas; the teacher mirrors the student's width. Checked on localhost with two sessions; pointers within 1px both ways | [s-10-s-11-live-monitoring.md](s-10-s-11-live-monitoring.md) |
-| S-11 | P1 | Student back from a break, without F5, shows as not connected | **Not reproduced** on current code (4 break scenarios recover); likely fixed by `0f74f813` / `e05775a2` (v2.0.64). QA to retest on production | [s-10-s-11-live-monitoring.md](s-10-s-11-live-monitoring.md) |
+| S-11 | P1 | Student back from a break, without F5, shows as not connected | **Fixed**: not reproduced after v2.0.64 (`0f74f813` / `e05775a2`), and the reconnect and login-renewal work in v2.0.78 kept 18 students online through a 31-minute idle class ([2026-11-30 report](../2026-11-30-live-monitoring-reconnect.md)) | [s-10-s-11-live-monitoring.md](s-10-s-11-live-monitoring.md) |
 | S-12 | P1 | Text smaller than Elice's (added to the sheet 2026-11-11) | **Fixed 2026-12-08** on `feat/v2-academy-vietnamese`: 16px text and Elice's heading sizes in every lesson view | [s-12-s-13-statement-text-and-pictures.md](s-12-s-13-statement-text-and-pictures.md) |
 | S-13 | P3 | Each picture takes its own line (added 2026-11-11) | **Fixed 2026-12-08** on `feat/v2-academy-vietnamese`: pictures flow with the text, in the editor too | [s-12-s-13-statement-text-and-pictures.md](s-12-s-13-statement-text-and-pictures.md) |
+| S-14 | P1 | Next from a coding problem to an explanation shows an error (added 2026-11-14) | **Fixed** in `292f5eb7` (2026-11-17, v2.0.66) | — |
 
 ## Groups
 

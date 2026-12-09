@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { cookies } from 'next/headers';
 
 import { publicConfig } from '@/lib/config';
-import { createClient } from '@/lib/supabase/server';
+import { getSessionAccessToken } from '@/lib/orpc-server';
 
 /**
  * The manual workspace read the client would make after hydration, made during
@@ -20,8 +20,8 @@ export async function readManualWorkspace(target: {
   classId?: string;
 }): Promise<{ workspace: ManualWorkspace; token: string } | null> {
   try {
-    const { data } = await (await createClient()).auth.getSession();
-    if (!data.session) return null;
+    const accessToken = await getSessionAccessToken();
+    if (!accessToken) return null;
     const base = (process.env.INTERNAL_API_RPC_URL?.trim() || publicConfig.apiUrl).replace(/\/rpc\/?$/, '/manual');
     const query = new URLSearchParams(
       Object.entries(target)
@@ -31,7 +31,7 @@ export async function readManualWorkspace(target: {
     const viewRole = (await cookies()).get('cove_view_role')?.value;
     const response = await fetch(`${base}?${query}`, {
       headers: {
-        Authorization: `Bearer ${data.session.access_token}`,
+        Authorization: `Bearer ${accessToken}`,
         ...(viewRole ? { 'X-Cove-View-Role': viewRole } : {}),
       },
       cache: 'no-store',

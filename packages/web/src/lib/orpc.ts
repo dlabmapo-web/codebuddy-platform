@@ -5,16 +5,15 @@ import { appContract, type AppContract } from '@cove/shared';
 
 import { publicConfig } from '@/lib/config';
 import { shouldForwardViewRole } from '@/lib/orpc-view-role';
-import { createClient } from '@/lib/supabase/client';
+import { browserAccessToken } from '@/lib/supabase/client';
 
 const link = new RPCLink({
   url: publicConfig.apiUrl,
   headers: async () => {
-    const { data } = await createClient().auth.getSession();
+    // Throws, failing the call, when Supabase could not renew the session.
+    const token = await browserAccessToken();
     const headers: Record<string, string> = {};
-    if (data.session?.access_token) {
-      headers.Authorization = `Bearer ${data.session.access_token}`;
-    }
+    if (token) headers.Authorization = `Bearer ${token}`;
     // Which academy role a platform operator is standing in.
     //
     // Academy-owned pages send this from both server and browser: a server

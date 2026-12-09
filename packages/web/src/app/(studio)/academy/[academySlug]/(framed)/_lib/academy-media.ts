@@ -2,7 +2,7 @@ import type { AcademyMedia } from '@cove/shared';
 
 import { ApiError, extractAppErrorCode } from '@/lib/api-errors';
 import { publicConfig } from '@/lib/config';
-import { createClient } from '@/lib/supabase/client';
+import { browserAccessToken } from '@/lib/supabase/client';
 
 export type AcademyMediaResponse = {
   cover: AcademyMedia | null;
@@ -55,8 +55,7 @@ function mediaUrl(academyId: string): URL {
 }
 
 async function accessToken(): Promise<string> {
-  const { data } = await createClient().auth.getSession();
-  const token = data.session?.access_token;
+  const token = await browserAccessToken();
   if (!token) throw new ApiError('No session', 401, [], 'AUTHENTICATION_REQUIRED');
   return token;
 }

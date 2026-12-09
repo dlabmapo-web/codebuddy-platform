@@ -8,7 +8,7 @@ import {
 
 import { ApiError, extractAppErrorCode } from '@/lib/api-errors';
 import { publicConfig } from '@/lib/config';
-import { createClient } from '@/lib/supabase/client';
+import { browserAccessToken } from '@/lib/supabase/client';
 
 /**
  * Posts a member workbook as the raw request body.
@@ -26,8 +26,7 @@ export async function uploadWorkbook(input: {
   academyId: string;
   file: File;
 }): Promise<ImportPreview> {
-  const { data } = await createClient().auth.getSession();
-  const token = data.session?.access_token;
+  const token = await browserAccessToken();
   if (!token) {
     throw new ApiError('No session', 401, [], 'AUTHENTICATION_REQUIRED');
   }

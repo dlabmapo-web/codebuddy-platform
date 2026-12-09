@@ -3,14 +3,14 @@ import { randomUUID } from 'node:crypto';
 import { cookies } from 'next/headers';
 import type { ExplanationDocument, ExplanationReadResult, ExplanationAuthorContext } from '@cove/shared';
 import { publicConfig } from './config';
-import { createClient } from './supabase/server';
+import { getSessionAccessToken } from './orpc-server';
 async function request<T>(path: string, query: URLSearchParams, forwardViewRole: boolean): Promise<T | null> {
   try {
-    const { data: { session } } = await (await createClient()).auth.getSession();
-    if (!session) return null;
+    const accessToken = await getSessionAccessToken();
+    if (!accessToken) return null;
     const base = (process.env.INTERNAL_API_RPC_URL?.trim() || publicConfig.apiUrl).replace(/\/rpc\/?$/, '/explanations');
     const role = forwardViewRole ? (await cookies()).get('cove_view_role')?.value : undefined;
-    const response = await fetch(`${base}${path}?${query}`, { cache: 'no-store', headers: { Authorization: `Bearer ${session.access_token}`, ...(role ? { 'X-Cove-View-Role': role } : {}) } });
+    const response = await fetch(`${base}${path}?${query}`, { cache: 'no-store', headers: { Authorization: `Bearer ${accessToken}`, ...(role ? { 'X-Cove-View-Role': role } : {}) } });
     return response.ok ? await response.json() as T : null;
   } catch { return null; }
 }

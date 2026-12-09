@@ -5,6 +5,7 @@ import type { AppContract, AuthMeResponse } from '@cove/shared';
 import { cookies } from 'next/headers';
 import { cache } from 'react';
 
+import { ApiError } from '@/lib/api-errors';
 import { publicConfig } from '@/lib/config';
 import { createClient } from '@/lib/supabase/server';
 
@@ -77,6 +78,9 @@ export function createPlatformServerORPCClient(): ContractRouterClient<AppContra
  *
  * Throws when there is no session, so a caller that treats an unreadable
  * account as signed-out keeps its existing `try`/`catch` or `.catch(() => null)`.
+ * That error carries `AUTHENTICATION_REQUIRED`, the code the API gives a
+ * request without a token, so a caller that must tell "signed out" from "the
+ * check failed" can ask `isExplicitAccessDeniedError` about either.
  */
 /**
  * An academy's feature switches, fetched once per request.
@@ -92,6 +96,8 @@ export const getAcademyFeatures = cache((academyId: string) =>
 
 export const getAccount = cache(async (): Promise<AuthMeResponse> => {
   const { data } = await (await createClient()).auth.getSession();
-  if (!data.session) throw new Error('No authenticated session');
+  if (!data.session) {
+    throw new ApiError('No authenticated session', 401, [], 'AUTHENTICATION_REQUIRED');
+  }
   return createServerORPCClient(data.session.access_token).auth.me({});
 });

@@ -41,8 +41,17 @@ export async function readAcademyLocalePolicy(identity: LocaleAcademy | Promise<
   };
 }
 
-/** The existing academy guard is request-cached and already carries the flag. */
-export const getAcademyLocalePolicy = cache((slug: string) => readAcademyLocalePolicy(resolveAcademyOrLobbyRoute(slug)));
+/**
+ * The existing academy guard is request-cached and already carries the flag.
+ *
+ * The root layout asks this for the document's language, so a guard that
+ * failed — rather than refused — must not fail the document with it. The
+ * academy layout reports that failure; the language falls back to the base
+ * one, as it does for a reader the guard refuses.
+ */
+export const getAcademyLocalePolicy = cache((slug: string) => readAcademyLocalePolicy(
+  resolveAcademyOrLobbyRoute(slug).catch(() => null),
+));
 
 export const getLocale = cache(async (): Promise<Locale> => {
   const slug = (await headers()).get(academyLocaleHeader);

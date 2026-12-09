@@ -44,4 +44,10 @@ describe('academy-scoped Studio language', () => {
     await expect(getAcademyLocalePolicy('disabled')).resolves.toEqual({ locale: 'en', vietnameseAcademyId: null });
     await expect(getAcademyLocalePolicy('denied')).resolves.toEqual({ locale: 'en', vietnameseAcademyId: null });
   });
+
+  it('keeps the base language when the academy check fails rather than refuses', async () => {
+    mock.academy.mockRejectedValueOnce(new Error('RATE_LIMITED'));
+    mock.headers.mockResolvedValue(new Headers({ [academyLocaleHeader]: 'dlab-mapo' }));
+    await expect(getLocale()).resolves.toBe('en');
+  });
 });

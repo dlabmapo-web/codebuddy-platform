@@ -10,6 +10,7 @@ import {
   getAccount,
 } from '@/lib/orpc-server';
 import { routes } from '@/lib/routes';
+import { isExplicitAccessDeniedError } from '@/lib/api-errors';
 import {
   academyIdentityFromAccount,
   type AcademyRouteIdentity,
@@ -66,8 +67,14 @@ export const resolveAcademyRoute = cache(
       const account = await getAccount();
       const membership = academyIdentityFromAccount(account, academySlug);
       if (membership) return membership;
-    } catch {
-      return null;
+    } catch (error) {
+      // Signed out, or an account the API refuses: nobody this route admits.
+      if (isExplicitAccessDeniedError(error)) return null;
+      // Anything else — the account check's rate limit, an API restart, a
+      // timeout — means the check never ran. Answering that with 404 told a
+      // member their academy did not exist; the error boundary says the page
+      // failed and offers a retry.
+      throw error;
     }
 
     const grant = await activeSupportGrant(academySlug);

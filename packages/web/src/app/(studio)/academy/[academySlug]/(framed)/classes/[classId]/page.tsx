@@ -9,6 +9,7 @@ import {
   canManageEnrollment,
 } from '@/lib/academy-access-state';
 import { isAccessDeniedError } from '@/lib/api-errors';
+import { resumeIfSessionEnded } from '@/lib/route-read';
 import { createServerORPCClient } from '@/lib/orpc-server';
 
 import { StudioPage } from '@/app/(studio)/academy/[academySlug]/(framed)/_components/studio-page';
@@ -47,6 +48,7 @@ export default async function ClassDetailPage({
     canAssignTeacher = canManageClassTeachers(roles);
     canSetSchedule = canManageClassSchedule(roles);
   } catch (error) {
+    await resumeIfSessionEnded(error);
     // A missing class and a server fault get different copy: only the first is
     // something the reader can act on by going back to the list.
     denied = isAccessDeniedError(error);

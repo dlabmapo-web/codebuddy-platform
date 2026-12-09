@@ -14,6 +14,7 @@ import {
   canManageExercises,
 } from '@/lib/academy-access-state';
 import { isAccessDeniedError } from '@/lib/api-errors';
+import { resumeIfSessionEnded } from '@/lib/route-read';
 import { CourseBuilder } from './course-builder';
 import { createContentPaths } from '@/components/studio/content-paths';
 
@@ -45,6 +46,7 @@ export async function StaffCoursePage({
     canEditExercises = canManageExercises(roles);
     canImport = canImportContent(roles);
   } catch (error) {
+    await resumeIfSessionEnded(error);
     // Only access denial gets the not-found state; anything else is a real
     // fault and would otherwise masquerade as a permissions problem.
     if (!isAccessDeniedError(error)) {

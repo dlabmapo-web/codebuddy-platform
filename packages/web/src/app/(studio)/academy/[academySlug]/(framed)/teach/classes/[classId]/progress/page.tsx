@@ -6,6 +6,7 @@ import type {
   TeacherStudentsResult,
 } from "@cove/shared";
 import { notFound } from "next/navigation";
+import { resumeIfSessionEnded } from '@/lib/route-read';
 
 import { getServerTranslation } from "@/i18n/server/get-server-translation";
 import { isExplicitAccessDeniedError } from "@/lib/api-errors";
@@ -63,6 +64,7 @@ export default async function ClassProgressPage({
     students = result.coding;
     reading = result.reading;
   } catch (error) {
+    await resumeIfSessionEnded(error);
     // Only an expected access/scope answer is a 404. Transport, validation,
     // and server faults belong to the route error boundary and observability.
     if (isExplicitAccessDeniedError(error)) notFound();

@@ -2,6 +2,7 @@ import type { ListPlatformRankingResult } from '@cove/shared';
 
 import { getServerTranslation } from '@/i18n/server/get-server-translation';
 import { isAccessDeniedError } from '@/lib/api-errors';
+import { resumeIfSessionEnded } from '@/lib/route-read';
 import { createPlatformServerORPCClient } from '@/lib/orpc-server';
 
 import { PlatformShell } from '../_components/platform-shell';
@@ -53,6 +54,7 @@ export default async function PlatformRankingPage({
       rankingListInput(query),
     );
   } catch (error) {
+    await resumeIfSessionEnded(error);
     // The two cases stay apart, as they do on every other console list.
     // Reporting a connection fault as "you do not have permission" sends an
     // operator hunting for a role they already hold.

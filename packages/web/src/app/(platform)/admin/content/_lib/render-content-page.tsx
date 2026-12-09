@@ -5,6 +5,7 @@ import {
 
 import { getServerTranslation } from '@/i18n/server/get-server-translation';
 import { isAccessDeniedError } from '@/lib/api-errors';
+import { resumeIfSessionEnded } from '@/lib/route-read';
 import { getAccount, createServerORPCClient } from '@/lib/orpc-server';
 
 import { PlatformShell } from '../../_components/platform-shell';
@@ -61,6 +62,7 @@ export async function renderContentPage({
       ? await client.platformContent.courses(query)
       : await client.platformContent.classes(query);
   } catch (error) {
+    await resumeIfSessionEnded(error);
     denied = isAccessDeniedError(error);
   }
 

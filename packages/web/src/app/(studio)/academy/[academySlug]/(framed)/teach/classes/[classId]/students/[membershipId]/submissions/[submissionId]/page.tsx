@@ -9,6 +9,7 @@ import { BackLink } from '@/components/studio/back-link';
 import { StudioPage } from '@/app/(studio)/academy/[academySlug]/(framed)/_components/studio-page';
 import { safeReturnTo } from '../../../../progress/_lib/progress-url';
 import { SubmissionReview } from './_components/submission-review';
+import { refuse } from '@/lib/route-read';
 
 /**
  * One attempt, reviewed.
@@ -47,8 +48,8 @@ export default async function SubmissionReviewPage({
       membershipId,
       submissionId,
     });
-  } catch {
-    notFound();
+  } catch (error) {
+    return refuse(error);
   }
   if (!review) notFound();
 

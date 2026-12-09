@@ -9,6 +9,7 @@ import { createServerORPCClient } from '@/lib/orpc-server';
 import { routes } from '@/lib/routes';
 
 import { PlatformShell } from '../../_components/platform-shell';
+import { readOrAbsent } from '@/lib/route-read';
 
 /**
  * One record, in full.
@@ -27,9 +28,9 @@ export default async function AuditEntryPage({
   const { t } = await getServerTranslation(['platform-audit']);
   const locale = await getLocale();
 
-  const entry = await createServerORPCClient()
-    .platformAudit.get({ entryId })
-    .catch(() => null);
+  const entry = await readOrAbsent(
+    createServerORPCClient().platformAudit.get({ entryId }),
+  );
   if (!entry) notFound();
 
   return (

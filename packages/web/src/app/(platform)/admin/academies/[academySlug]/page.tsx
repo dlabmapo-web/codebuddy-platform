@@ -14,13 +14,14 @@ import { destructiveNamespaces } from '@/i18n/namespaces';
 
 import { PlatformShell } from '../../_components/platform-shell';
 import { AcademyDetail } from './_components/academy-detail';
+import { readOrAbsent } from '@/lib/route-read';
 
 /**
  * One academy, read on the server so the page opens on its facts.
  *
- * A failed read is `notFound()` rather than an error panel: the two ways this
- * read fails are "no such academy" and "you may not see it", and the console
- * should not distinguish them any more than the API does.
+ * "No such academy" and "you may not see it" both answer `notFound()`: the
+ * console should not distinguish them any more than the API does. A read that
+ * failed is neither, and goes to the error page with a retry.
  */
 export default async function PlatformAcademyPage({
   params,
@@ -43,9 +44,7 @@ export default async function PlatformAcademyPage({
       .catch(() => null),
     academyPointsEnabled(academyId),
   ]);
-  const academy = await client.platformAcademies
-    .get({ academyId })
-    .catch(() => null);
+  const academy = await readOrAbsent(client.platformAcademies.get({ academyId }));
   if (!academy) notFound();
 
   const [courses, classes, pointsEnabled] = await panels;

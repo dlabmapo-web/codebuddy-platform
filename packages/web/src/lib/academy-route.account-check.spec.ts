@@ -12,15 +12,23 @@ const mocks = vi.hoisted(() => ({
   notFound: vi.fn(() => {
     throw new Error('NEXT_NOT_FOUND');
   }),
+  redirect: vi.fn((url: string) => {
+    throw new Error(`NEXT_REDIRECT ${url}`);
+  }),
 }));
 
 vi.mock('next/headers', () => ({
   cookies: async () => ({ get: () => undefined }),
+  headers: async () => new Headers({ 'x-cove-path': '/academy/mapo/learn/courses?view=all' }),
 }));
 vi.mock('next/navigation', () => ({
   notFound: mocks.notFound,
-  redirect: vi.fn(),
+  redirect: mocks.redirect,
   RedirectType: { replace: 'replace' },
+  // Next's own control flow passes through; nothing else does.
+  unstable_rethrow: (error: unknown) => {
+    if (error instanceof Error && error.message.startsWith('NEXT_')) throw error;
+  },
 }));
 vi.mock('@/lib/orpc-server', () => ({
   getAccount: mocks.getAccount,
@@ -88,10 +96,46 @@ describe('the academy guard when the account check fails', () => {
     expect(mocks.notFound).not.toHaveBeenCalled();
   });
 
-  it('still answers 404 to somebody signed out', async () => {
+  it('sends somebody signed out to sign in and back to this page', async () => {
     mocks.getAccount.mockRejectedValue(
       new ApiError('No authenticated session', 401, [], 'AUTHENTICATION_REQUIRED'),
     );
+
+    await expect(requireAcademyOrLobbyRoute('mapo')).rejects.toThrow(
+      'NEXT_REDIRECT /auth/resume?to=%2Facademy%2Fmapo%2Flearn%2Fcourses%3Fview%3Dall',
+    );
+    expect(mocks.notFound).not.toHaveBeenCalled();
+  });
+
+  it('sends a DLab session the API ended to sign in, not to 404', async () => {
+    mocks.getAccount.mockRejectedValue(new ORPCError('TOKEN_INVALID', { status: 401 }));
+
+    await expect(requireAcademyOrLobbyRoute('mapo')).rejects.toThrow(
+      'NEXT_REDIRECT /auth/resume?to=',
+    );
+    expect(mocks.notFound).not.toHaveBeenCalled();
+  });
+
+  it('does not call a failed support-grant lookup a missing page', async () => {
+    mocks.getAccount.mockResolvedValue({ user: { memberships: [] } });
+    const outage = new ORPCError('INTERNAL_SERVER_ERROR', { status: 500 });
+    mocks.active.mockRejectedValue(outage);
+
+    await expect(requireAcademyOrLobbyRoute('mapo')).rejects.toBe(outage);
+    expect(mocks.notFound).not.toHaveBeenCalled();
+  });
+
+  it('does not call a failed operator lookup a missing page', async () => {
+    mocks.getAccount.mockResolvedValue({ user: { memberships: [] } });
+    const outage = new TypeError('fetch failed');
+    mocks.getBySlug.mockRejectedValue(outage);
+
+    await expect(requireAcademyOrLobbyRoute('mapo')).rejects.toBe(outage);
+    expect(mocks.notFound).not.toHaveBeenCalled();
+  });
+
+  it('still answers 404 to an account with no way into this academy', async () => {
+    mocks.getAccount.mockResolvedValue({ user: { memberships: [] } });
 
     await expect(requireAcademyOrLobbyRoute('mapo')).rejects.toThrow('NEXT_NOT_FOUND');
   });

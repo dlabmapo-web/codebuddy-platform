@@ -1,6 +1,7 @@
 import { platformRoleHasPermission } from '@cove/shared';
 import { getServerTranslation } from '@/i18n/server/get-server-translation';
 import { isAccessDeniedError } from '@/lib/api-errors';
+import { resumeIfSessionEnded } from '@/lib/route-read';
 import { createPlatformServerORPCClient, getAccount } from '@/lib/orpc-server';
 
 import { PlatformShell } from '../../_components/platform-shell';
@@ -47,6 +48,7 @@ export default async function PlatformLibraryPage({
       client.platformLibrary.academy({}),
     ]);
   } catch (error) {
+    await resumeIfSessionEnded(error);
     // The two stay apart on every console list: reporting a connection fault
     // as "you do not have permission" sends an operator hunting for a role
     // they already hold.

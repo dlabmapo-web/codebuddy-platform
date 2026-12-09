@@ -2,6 +2,7 @@ import type { ListPlatformInvitationsResult } from '@cove/shared';
 
 import { getServerTranslation } from '@/i18n/server/get-server-translation';
 import { isAccessDeniedError } from '@/lib/api-errors';
+import { resumeIfSessionEnded } from '@/lib/route-read';
 import { createServerORPCClient } from '@/lib/orpc-server';
 
 import { PlatformShell } from '../_components/platform-shell';
@@ -58,6 +59,7 @@ export default async function PlatformInvitationsPage({
   try {
     initialData = await createServerORPCClient().platformInvitations.list(query);
   } catch (error) {
+    await resumeIfSessionEnded(error);
     denied = isAccessDeniedError(error);
   }
 

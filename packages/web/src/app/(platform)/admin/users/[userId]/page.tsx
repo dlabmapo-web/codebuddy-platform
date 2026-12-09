@@ -7,14 +7,15 @@ import { createServerORPCClient } from '@/lib/orpc-server';
 import { PlatformShell } from '../../_components/platform-shell';
 import { userDisplayName } from '../../_lib/user-view';
 import { UserDetail } from './_components/user-detail';
+import { readOrAbsent } from '@/lib/route-read';
 
 /**
  * One account.
  *
- * `notFound()` for an unreadable account rather than an error panel: an
- * operator arrives here from a row they just clicked, so the only realistic
- * ways to fail are a stale link and an id typed by hand — and both of those are
- * a missing page rather than a fault worth explaining.
+ * `notFound()` when the API says there is no such account: an operator
+ * arrives here from a row they just clicked, so that is a stale link or an id
+ * typed by hand. A read that failed is not that answer and goes to the error
+ * page with a retry.
  */
 export default async function PlatformUserPage({
   params,
@@ -24,9 +25,9 @@ export default async function PlatformUserPage({
   const { userId } = await params;
   const { t } = await getServerTranslation(['platform-users']);
 
-  const person = await createServerORPCClient()
-    .platformUsers.get({ userId })
-    .catch(() => null);
+  const person = await readOrAbsent(
+    createServerORPCClient().platformUsers.get({ userId }),
+  );
   if (!person) notFound();
 
   return (

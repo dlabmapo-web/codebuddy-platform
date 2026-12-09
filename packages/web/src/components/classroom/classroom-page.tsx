@@ -17,13 +17,15 @@ import { ExplanationLesson } from '@/components/explanation/explanation-lesson';
 import { PdfLesson } from '@/components/pdf/pdf-lesson';
 import { VideoLesson } from '@/components/video/video-lesson';
 import { ClassroomProvider, EmptyClassroom, type ClassroomLabels } from './classroom-context';
+import { readOrAbsent } from '@/lib/route-read';
 
 export async function ClassroomPage({ academySlug, classId, materialId }: {
   academySlug: string; classId: string; materialId?: string;
 }) {
   const { academyId } = await requireAcademyRoute(academySlug);
   const [classroom, { t }, locale] = await Promise.all([
-    createServerORPCClient().academyClasses.getClassroom({ academyId, classId }).catch(() => null),
+    // Only an answer that the class is not there is 404; a failed read is not.
+    readOrAbsent(createServerORPCClient().academyClasses.getClassroom({ academyId, classId })),
     getServerTranslation(['classroom']), getLocale(),
   ]);
   if (!classroom) notFound();
@@ -47,30 +49,31 @@ async function ClassroomMaterial({ academyId, materialId, type, locale }: {
     switch (type) {
       case 'PROGRAMMING_EXERCISE': {
         const [bootstrap, { user }] = await Promise.all([
-          createServerORPCClient().learn.getExerciseBootstrap({ academyId, materialId }).catch(() => null), getAccount(),
+          readOrAbsent(createServerORPCClient().learn.getExerciseBootstrap({ academyId, materialId })), getAccount(),
         ]);
         if (!bootstrap || bootstrap.access?.mode !== 'staff-practice') notFound();
         return <ExerciseImageProvider academyId={academyId} materialId={materialId} preview={false}><StaffWorkspace academyId={academyId} bootstrap={bootstrap} userId={user.id} /></ExerciseImageProvider>;
       }
       case 'TURTLE_EXERCISE': case 'WRITTEN_RESPONSE': case 'MULTIPLE_CHOICE': {
         const [initialWorkspace, { user }] = await Promise.all([readManualWorkspace({ academyId, materialId }), getAccount()]);
-        if (!initialWorkspace || !initialWorkspace.workspace.practice) notFound();
+        // The server read gives no reason when it fails, so only the answer it
+        // did give can refuse; without one, the workspace reads in the browser.
+        if (initialWorkspace && !initialWorkspace.workspace.practice) notFound();
         return <ManualWorkspace userId={user.id} academyId={academyId} materialId={materialId} initialWorkspace={initialWorkspace} />;
       }
       case 'EXPLANATION': {
+        // Without a server read the lesson reads in the browser, with its own
+        // error state, rather than calling a failed read "not found".
         const initial = await readExplanation(academyId, materialId);
-        if (!initial) notFound();
         return <ExplanationLesson academyId={academyId} materialId={materialId} initial={initial} canAuthor={false} staff />;
       }
       case 'PDF_DOCUMENT': {
         const initial = await readLessonMedia('documents', academyId, materialId);
-        if (!initial) notFound();
-        return <PdfLesson academyId={academyId} materialId={materialId} initial={initial} permissions={{ canAuthor: false, canTutor: true }} />;
+        return <PdfLesson academyId={academyId} materialId={materialId} initial={initial ?? undefined} permissions={{ canAuthor: false, canTutor: true }} />;
       }
       case 'VIDEO_LESSON': {
         const initial = await readLessonMedia('videos', academyId, materialId);
-        if (!initial) notFound();
-        return <VideoLesson academyId={academyId} materialId={materialId} initial={initial} permissions={{ canAuthor: false, canTutor: true }} />;
+        return <VideoLesson academyId={academyId} materialId={materialId} initial={initial ?? undefined} permissions={{ canAuthor: false, canTutor: true }} />;
       }
     }
   }

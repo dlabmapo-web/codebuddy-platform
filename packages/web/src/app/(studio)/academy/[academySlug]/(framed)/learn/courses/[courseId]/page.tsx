@@ -1,5 +1,6 @@
 import { MaterialReadFailure } from '@/components/workspace/material-read-failure';
 import { isMaterialUnavailable } from '@/lib/material-read';
+import { refuse } from '@/lib/route-read';
 import { rolesHavePermission } from '@cove/shared';
 import { StaffCoursePage } from '../../../content/courses/[courseId]/_components/staff-course-page';
 import { canManageExercises } from '@/lib/academy-access-state';
@@ -46,7 +47,7 @@ export default async function LearnCoursePage({
     });
   } catch (error) {
     if (isMaterialUnavailable(error)) return <MaterialReadFailure unavailable backHref={routes.academyLearnClasses(academySlug)} />;
-    throw error;
+    return refuse(error);
   }
   if (!outline) notFound();
 

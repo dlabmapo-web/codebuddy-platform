@@ -13,6 +13,7 @@ import { routes } from '@/lib/routes';
 import { backTo } from '@/lib/back-to';
 import { LiveRoster } from './_components/live-roster';
 import { ClassManagementLink } from './_components/class-management-link';
+import { refuse } from '@/lib/route-read';
 
 /**
  * One assigned class, live.
@@ -37,8 +38,8 @@ export default async function LiveClassPage({
       academyId,
       classId,
     });
-  } catch {
-    notFound();
+  } catch (error) {
+    return refuse(error);
   }
   if (!roster) notFound();
 

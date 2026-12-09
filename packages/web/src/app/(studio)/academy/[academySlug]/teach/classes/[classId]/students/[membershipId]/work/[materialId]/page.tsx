@@ -1,6 +1,7 @@
 import { routes } from '@/lib/routes';
 import { MaterialReadFailure } from '@/components/workspace/material-read-failure';
 import { isMaterialUnavailable } from '@/lib/material-read';
+import { refuse } from '@/lib/route-read';
 import { requireAcademyRoute } from "@/lib/academy-route";
 import { createServerORPCClient } from "@/lib/orpc-server";
 import { StudentWorkPage } from "@/components/student-history/student-work-page";
@@ -50,7 +51,7 @@ export default async function SavedStudentWorkPage({
     }
   } catch (error) {
     if (isMaterialUnavailable(error)) return <MaterialReadFailure unavailable backHref={routes.academyTeachClasses(academySlug)} />;
-    throw error;
+    return refuse(error);
   }
   if (name === undefined)
     return <MaterialReadFailure unavailable backHref={routes.academyTeachClasses(academySlug)} />;

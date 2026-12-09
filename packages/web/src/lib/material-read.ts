@@ -1,7 +1,15 @@
 import { ApiError, extractAppErrorCode, isExplicitAccessDeniedError, toApiError } from './api-errors';
+import { isSessionEnded } from './session/expired-session';
 
-/** An unavailable activity is not evidence that its academy disappeared. */
+/**
+ * An unavailable activity is not evidence that its academy disappeared.
+ *
+ * A session that ended is not an unavailable activity either: the reader goes
+ * to sign in (`refuse` on the server, `endSession` in the browser), not to a
+ * "not available" card.
+ */
 export function isMaterialUnavailable(error: unknown): boolean {
+  if (isSessionEnded(error)) return false;
   const { code, status } = toApiError(error);
   return isExplicitAccessDeniedError(error) || code === 'EXERCISE_NOT_AVAILABLE' ||
     code === 'PDF_NOT_AVAILABLE' || status === 401 || status === 403;

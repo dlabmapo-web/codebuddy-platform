@@ -13,6 +13,7 @@ import { createServerORPCClient } from '@/lib/orpc-server';
 import { routes } from '@/lib/routes';
 
 import { StudentDetailView } from './_components/student-detail-view';
+import { readOrAbsent } from '@/lib/route-read';
 
 /**
  * One student, for a Manager, a Team Lead, or the teacher who teaches them.
@@ -48,9 +49,9 @@ export default async function StudentMemberPage({
     initTranslations(locale, memberDetailNamespaces),
   ]);
 
-  const detail = await createServerORPCClient()
-    .academyPeople.student({ academyId, membershipId })
-    .catch(() => null);
+  const detail = await readOrAbsent(
+    createServerORPCClient().academyPeople.student({ academyId, membershipId }),
+  );
   if (!detail) notFound();
 
   return (

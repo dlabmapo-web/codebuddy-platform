@@ -9,6 +9,14 @@ describe('material read failures', () => {
       expect(isMaterialUnavailable(new ORPCError('NOT_FOUND', {status: 404, data: {code}}))).toBe(true);
     },
   );
+  it.each(['AUTHENTICATION_REQUIRED', 'TOKEN_INVALID', 'STUDENT_SESSION_EXPIRED'])(
+    'does not mistake an ended session (%s) for an unavailable activity', code => {
+      expect(isMaterialUnavailable(new ORPCError('UNAUTHORIZED', {status: 401, data: {code}}))).toBe(false);
+    },
+  );
+  it('keeps any other 401 an unavailable activity', () => {
+    expect(isMaterialUnavailable(new ORPCError('UNAUTHORIZED', {status: 401}))).toBe(true);
+  });
   it('keeps schema, network and untyped gateway failures recoverable', () => {
     for (const error of [new Error('private SQL detail'), new ORPCError('INTERNAL_SERVER_ERROR', {status: 500}), new ApiError('proxy', 404)])
       expect(isMaterialUnavailable(error)).toBe(false);

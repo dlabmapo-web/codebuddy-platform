@@ -1,4 +1,3 @@
-import { notFound } from 'next/navigation';
 
 import { StudioPage } from '@/app/(studio)/academy/[academySlug]/(framed)/_components/studio-page';
 import { BackLink } from '@/components/studio/back-link';
@@ -9,6 +8,7 @@ import { routes } from '@/lib/routes';
 
 import { ClassTestList } from './_components/class-test-list';
 import { ExamTeachTranslations } from './_components/exam-teach-page';
+import { refuse } from '@/lib/route-read';
 
 /** The tests a class sits, with their period and how many have taken them. */
 export default async function ClassTestsPage({ params }: { params: Promise<{ academySlug: string; classId: string }> }) {
@@ -18,8 +18,8 @@ export default async function ClassTestsPage({ params }: { params: Promise<{ aca
   let tests;
   try {
     ({ tests } = await createServerORPCClient().exam.classTests({ academyId, classId }));
-  } catch {
-    notFound();
+  } catch (error) {
+    return refuse(error);
   }
   return (
     <ExamTeachTranslations>

@@ -11,6 +11,8 @@ import {
 } from '@/lib/orpc-server';
 import { routes } from '@/lib/routes';
 import { isExplicitAccessDeniedError } from '@/lib/api-errors';
+import { readOrAbsent, refuse } from '@/lib/route-read';
+import { isSessionEnded } from '@/lib/session/expired-session';
 import {
   academyIdentityFromAccount,
   type AcademyRouteIdentity,
@@ -37,17 +39,13 @@ export const platformViewRole = cache(async (): Promise<PlatformViewRole> => {
   return isPlatformViewRole(value) ? value : 'MANAGER';
 });
 
-export const activeSupportGrant = cache(async (academySlug: string) => {
-  try {
-    return await createServerORPCClient().platformSupport.active({
-      academySlug,
-    });
-  } catch {
-    // A failed lookup is not authority. An outage must leave an operator
-    // outside the academy, not inside it without a banner.
-    return null;
-  }
-});
+export const activeSupportGrant = cache(async (academySlug: string) =>
+  // A refused lookup is no grant. A failed one is not an answer either way:
+  // it must neither admit an operator nor tell them the academy is missing, so
+  // it goes to the error boundary with a retry.
+  readOrAbsent(
+    createServerORPCClient().platformSupport.active({ academySlug }),
+  ));
 
 /**
  * Who this person is inside this academy, from either source of authority.
@@ -68,7 +66,9 @@ export const resolveAcademyRoute = cache(
       const membership = academyIdentityFromAccount(account, academySlug);
       if (membership) return membership;
     } catch (error) {
-      // Signed out, or an account the API refuses: nobody this route admits.
+      // Signed out, or a session the API has ended: sign in, then come back.
+      if (isSessionEnded(error)) return refuse(error);
+      // An account the API refuses: nobody this route admits.
       if (isExplicitAccessDeniedError(error)) return null;
       // Anything else — the account check's rate limit, an API restart, a
       // timeout — means the check never ran. Answering that with 404 told a
@@ -186,13 +186,8 @@ export const applicantRoute = cache(
  * itself, so the guard and the shell share one memoised request instead of
  * making the same one twice per render.
  */
-export const lobbyAcademy = cache(async (academySlug: string) => {
-  try {
-    return await createServerORPCClient().lobby.academy({ academySlug });
-  } catch {
-    return null;
-  }
-});
+export const lobbyAcademy = cache(async (academySlug: string) =>
+  readOrAbsent(createServerORPCClient().lobby.academy({ academySlug })));
 
 /**
  * The academy an operator is looking at, resolved through their own seam.
@@ -203,20 +198,18 @@ export const lobbyAcademy = cache(async (academySlug: string) => {
  */
 export const inspectAcademyRoute = cache(
   async (academySlug: string) => {
-    try {
-      const academy =
-        await createPlatformServerORPCClient().platformAcademies.getBySlug({
-          academySlug,
-        });
-      return {
-        academyId: academy.id,
-        academySlug: academy.slug,
-        academyName: academy.name,
-        ...(academy.vietnameseEnabled ? { vietnameseEnabled: true } : {}),
-      };
-    } catch {
-      return null;
-    }
+    const academy = await readOrAbsent(
+      createPlatformServerORPCClient().platformAcademies.getBySlug({
+        academySlug,
+      }),
+    );
+    if (!academy) return null;
+    return {
+      academyId: academy.id,
+      academySlug: academy.slug,
+      academyName: academy.name,
+      ...(academy.vietnameseEnabled ? { vietnameseEnabled: true } : {}),
+    };
   },
 );
 
@@ -244,14 +237,10 @@ export async function requireAcademyRoute(
 }
 
 const currentSlugFor = cache(async (academySlug: string) => {
-  try {
-    const { slug } = await createServerORPCClient().platformAcademies.resolveSlug(
-      { slug: academySlug },
-    );
-    return slug;
-  } catch {
-    return null;
-  }
+  const resolved = await readOrAbsent(
+    createServerORPCClient().platformAcademies.resolveSlug({ slug: academySlug }),
+  );
+  return resolved?.slug ?? null;
 });
 
 /**
@@ -265,25 +254,23 @@ const currentSlugFor = cache(async (academySlug: string) => {
  */
 export const resolvePlatformAcademyRoute = cache(
   async (academySlug: string): Promise<AcademyRouteIdentity | null> => {
-    try {
-      const academy =
-        await createPlatformServerORPCClient().platformAcademies.getBySlug({
-          academySlug,
-        });
-      return {
-        academyId: academy.id,
-        academySlug: academy.slug,
-        via: 'platform',
-        // A platform operator holds no academy membership, so there is no
-        // academy role to report. The reported Manager role is the platform
-        // view's permission set, not a membership, and these fields only
-        // satisfy the shared identity type.
-        role: 'MANAGER' as const,
-        roles: ['MANAGER'] as const,
-      };
-    } catch {
-      return null;
-    }
+    const academy = await readOrAbsent(
+      createPlatformServerORPCClient().platformAcademies.getBySlug({
+        academySlug,
+      }),
+    );
+    if (!academy) return null;
+    return {
+      academyId: academy.id,
+      academySlug: academy.slug,
+      via: 'platform',
+      // A platform operator holds no academy membership, so there is no
+      // academy role to report. The reported Manager role is the platform
+      // view's permission set, not a membership, and these fields only
+      // satisfy the shared identity type.
+      role: 'MANAGER' as const,
+      roles: ['MANAGER'] as const,
+    };
   },
 );
 

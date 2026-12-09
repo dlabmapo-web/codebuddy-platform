@@ -8,6 +8,7 @@ import { teachingNamespaces } from '@/i18n/namespaces';
 import { getLocale } from '@/i18n/server/get-locale';
 import { getServerTranslation } from '@/i18n/server/get-server-translation';
 import { isExplicitAccessDeniedError } from '@/lib/api-errors';
+import { resumeIfSessionEnded } from '@/lib/route-read';
 import { createServerORPCClient } from '@/lib/orpc-server';
 
 import { StudioPage } from '@/app/(studio)/academy/[academySlug]/(framed)/_components/studio-page';
@@ -65,6 +66,7 @@ export default async function StudentAnalyticsPage({
       pageSize: query.pageSize,
     });
   } catch (error) {
+    await resumeIfSessionEnded(error);
     // Only an expected access answer is a 404. Transport, validation, and
     // server faults belong to the route error boundary and observability, and
     // the client retries with a message rather than an empty table.

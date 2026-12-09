@@ -5,6 +5,7 @@ import { destructiveNamespaces } from '@/i18n/namespaces';
 import { getLocale } from '@/i18n/server/get-locale';
 import { getServerTranslation } from '@/i18n/server/get-server-translation';
 import { isAccessDeniedError } from '@/lib/api-errors';
+import { resumeIfSessionEnded } from '@/lib/route-read';
 import { createServerORPCClient } from '@/lib/orpc-server';
 
 import { StudioPage } from '@/app/(studio)/academy/[academySlug]/(framed)/_components/studio-page';
@@ -34,6 +35,7 @@ export default async function ClassesPage({
     });
     classes = result.classes;
   } catch (error) {
+    await resumeIfSessionEnded(error);
     denied = isAccessDeniedError(error);
   }
 

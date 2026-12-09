@@ -8,6 +8,7 @@ import { BackLink } from '@/components/studio/back-link';
 import { getServerTranslation } from '@/i18n/server/get-server-translation';
 import { requirePlatformAcademyRoute } from '@/lib/academy-route';
 import { createPlatformServerORPCClient } from '@/lib/orpc-server';
+import { refuse } from '@/lib/route-read';
 
 /**
  * One student's points, read by an operator.
@@ -53,8 +54,8 @@ export default async function PlatformStudentPointsPage({
       academyId,
       membershipId,
     });
-  } catch {
-    notFound();
+  } catch (error) {
+    return refuse(error);
   }
   if (!page) notFound();
 

@@ -14,10 +14,10 @@
  * honest offer is to try building it again.
  */
 export default function GlobalError({
-  reset,
+  retry,
 }: {
   error: Error & { digest?: string };
-  reset: () => void;
+  retry: () => void;
 }) {
   return (
     <html lang="ko">
@@ -45,7 +45,7 @@ export default function GlobalError({
             This page could not be loaded. Try again in a moment.
           </p>
           <button
-            onClick={reset}
+            onClick={retry}
             style={{
               background: '#E8461C',
               border: 0,

@@ -11,6 +11,7 @@ import { getServerTranslation } from '@/i18n/server/get-server-translation';
 import { createServerORPCClient } from '@/lib/orpc-server';
 import { canImportContent } from '@/lib/academy-access-state';
 import { isAccessDeniedError } from '@/lib/api-errors';
+import { resumeIfSessionEnded } from '@/lib/route-read';
 import { CourseImportWizard } from '../_components/course-import-wizard';
 
 /**
@@ -66,6 +67,7 @@ export default async function NewCourseImportPage({
     );
     allowed = canImportContent(roles);
   } catch (error) {
+    await resumeIfSessionEnded(error);
     // Only access denial gets the unavailable state; anything else is a real
     // fault and would otherwise masquerade as a permissions problem.
     if (!isAccessDeniedError(error)) {

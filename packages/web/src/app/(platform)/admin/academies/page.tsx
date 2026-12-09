@@ -2,6 +2,7 @@ import type { PlatformAcademySummary } from '@cove/shared';
 
 import { getServerTranslation } from '@/i18n/server/get-server-translation';
 import { isAccessDeniedError } from '@/lib/api-errors';
+import { resumeIfSessionEnded } from '@/lib/route-read';
 import { createServerORPCClient } from '@/lib/orpc-server';
 
 import { AcademyRollCall } from '../_components/academy-roll-call';
@@ -32,6 +33,7 @@ export default async function PlatformPage() {
     const result = await createServerORPCClient().platformAcademies.list({});
     academies = result.academies;
   } catch (error) {
+    await resumeIfSessionEnded(error);
     denied = isAccessDeniedError(error);
   }
 

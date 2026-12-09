@@ -13,6 +13,7 @@ import { createServerORPCClient } from '@/lib/orpc-server';
 import { routes } from '@/lib/routes';
 
 import { StaffDetailView } from './_components/staff-detail-view';
+import { readOrAbsent } from '@/lib/route-read';
 
 /**
  * One staff member, for a Manager or a Team Lead.
@@ -40,9 +41,9 @@ export default async function StaffMemberPage({
     initTranslations(locale, memberDetailNamespaces),
   ]);
 
-  const detail = await createServerORPCClient()
-    .academyPeople.staffMember({ academyId, membershipId })
-    .catch(() => null);
+  const detail = await readOrAbsent(
+    createServerORPCClient().academyPeople.staffMember({ academyId, membershipId }),
+  );
   if (!detail) notFound();
 
   return (

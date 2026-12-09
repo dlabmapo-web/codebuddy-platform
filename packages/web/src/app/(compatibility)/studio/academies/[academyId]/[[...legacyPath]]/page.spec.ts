@@ -15,6 +15,15 @@ vi.mock('next/navigation', () => ({
   notFound,
   redirect,
   RedirectType: { replace: 'replace' },
+  unstable_rethrow: (error: unknown) => {
+    if (error instanceof Error && error.message.startsWith('NEXT_')) throw error;
+  },
+}));
+
+vi.mock('next/headers', () => ({
+  headers: async () => new Headers({
+    'x-cove-path': '/studio/academies/20000000-0000-4000-8000-000000000001/content',
+  }),
 }));
 
 vi.mock('@/lib/orpc-server', () => ({
@@ -23,6 +32,8 @@ vi.mock('@/lib/orpc-server', () => ({
   // spec drives the same `authMe` mock through it.
   getAccount: () => authMe(),
 }));
+
+import { ApiError } from '@/lib/api-errors';
 
 import LegacyAcademyPage from './page';
 
@@ -74,14 +85,31 @@ describe('legacy academy compatibility page', () => {
     );
   });
 
-  it('replacement-redirects an unauthenticated visit to login', async () => {
-    authMe.mockResolvedValue(null);
+  it('sends a signed-out visit to sign in and back to this link', async () => {
+    authMe.mockRejectedValue(
+      new ApiError('No authenticated session', 401, [], 'AUTHENTICATION_REQUIRED'),
+    );
 
     await expect(LegacyAcademyPage({
       params: Promise.resolve({ academyId: academy.id }),
     })).rejects.toThrow('NEXT_REDIRECT');
 
-    expect(redirect).toHaveBeenCalledWith('/login', 'replace');
+    expect(redirect).toHaveBeenCalledWith(
+      `/auth/resume?to=${encodeURIComponent('/studio/academies/20000000-0000-4000-8000-000000000001/content')}`,
+      'replace',
+    );
+  });
+
+  it('shows the error page, not the login form, when the account read fails', async () => {
+    const outage = new TypeError('fetch failed');
+    authMe.mockRejectedValue(outage);
+
+    await expect(LegacyAcademyPage({
+      params: Promise.resolve({ academyId: academy.id }),
+    })).rejects.toBe(outage);
+
+    expect(redirect).not.toHaveBeenCalled();
+    expect(notFound).not.toHaveBeenCalled();
   });
 
   it('returns not-found for an academy outside the active memberships', async () => {

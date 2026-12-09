@@ -12,6 +12,7 @@ import { redirectIfExerciseMoved } from '@/app/(studio)/academy/[academySlug]/(f
 import { createPlatformServerORPCClient } from '@/lib/orpc-server';
 
 import { requireLibraryAcademyId } from '../../../../../_lib/require-library';
+import { readOrAbsent } from '@/lib/route-read';
 
 /**
  * One master problem: its statement, its solution, and its test cases.
@@ -71,18 +72,22 @@ export default async function LibraryExercisePage({
       material: null,
     };
   } else {
-    context = await client.academyCourses
-      .getExercise({ academyId, courseId, lectureId, materialId })
-      .catch(async () => {
-        await redirectIfExerciseMoved({
-          exercisePath: (currentLectureId) =>
-            createContentPaths('', 'library').exercise(courseId, currentLectureId, materialId),
-          lectureId,
-          loadTree: () => client.academyCourses.getOutline({ academyId, courseId }),
-          materialId,
-        });
-        return notFound();
+    // Only an answer that the exercise is not there looks for where it moved;
+    // a failed read goes to the error page.
+    const found = await readOrAbsent(
+      client.academyCourses.getExercise({ academyId, courseId, lectureId, materialId }),
+    );
+    if (!found) {
+      await redirectIfExerciseMoved({
+        exercisePath: (currentLectureId) =>
+          createContentPaths('', 'library').exercise(courseId, currentLectureId, materialId),
+        lectureId,
+        loadTree: () => client.academyCourses.getOutline({ academyId, courseId }),
+        materialId,
       });
+      notFound();
+    }
+    context = found;
     solutions = await client.academyCourses
       .getExerciseSolution({ academyId, courseId, lectureId, materialId })
       .then((solution) => solution.solutions);

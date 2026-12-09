@@ -3,6 +3,7 @@ import type { MonitoringClassSummary } from '@cove/shared';
 
 import { getServerTranslation } from '@/i18n/server/get-server-translation';
 import { isAccessDeniedError } from '@/lib/api-errors';
+import { resumeIfSessionEnded } from '@/lib/route-read';
 import { createServerORPCClient } from '@/lib/orpc-server';
 
 import { StudioPage } from '@/app/(studio)/academy/[academySlug]/(framed)/_components/studio-page';
@@ -36,6 +37,7 @@ export default async function TeachingClassesPage({
     classes = result.classes;
     featureEnabled = result.featureEnabled;
   } catch (error) {
+    await resumeIfSessionEnded(error);
     denied = isAccessDeniedError(error);
   }
 

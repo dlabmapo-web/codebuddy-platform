@@ -11,6 +11,7 @@ import { getServerTranslation } from '@/i18n/server/get-server-translation';
 import { canManageContent } from '@/lib/academy-access-state';
 import { requireAcademyRoute } from '@/lib/academy-route';
 import { isAccessDeniedError } from '@/lib/api-errors';
+import { resumeIfSessionEnded } from '@/lib/route-read';
 import { createServerORPCClient } from '@/lib/orpc-server';
 import { routes } from '@/lib/routes';
 
@@ -46,6 +47,7 @@ export default async function LibraryUpdatesPage({
     });
     initial = updates.sync ? updates : null;
   } catch (error) {
+    await resumeIfSessionEnded(error);
     if (isAccessDeniedError(error)) notFound();
     initial = null;
   }

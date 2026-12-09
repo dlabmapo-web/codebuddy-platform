@@ -9,6 +9,7 @@ import { BackLink } from '@/components/studio/back-link';
 import { StudioPage } from '@/app/(studio)/academy/[academySlug]/(framed)/_components/studio-page';
 import { backTo } from '@/lib/back-to';
 import { StudentPointsLedger } from '../../_components/student-points-ledger';
+import { refuse } from '@/lib/route-read';
 
 /**
  * One student's points, read by their teacher, team lead, or manager.
@@ -41,8 +42,8 @@ export default async function StudentPointsPage({
       academyId,
       membershipId,
     });
-  } catch {
-    notFound();
+  } catch (error) {
+    return refuse(error);
   }
   if (!page) notFound();
 

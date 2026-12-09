@@ -11,6 +11,7 @@ import { createServerORPCClient } from '@/lib/orpc-server';
 import { routes } from '@/lib/routes';
 import { redirectIfExerciseMoved } from '../../../../_lib/moved-exercise';
 import { ExerciseWorkspace } from '../_components/exercise-workspace';
+import { readOrAbsent } from '@/lib/route-read';
 
 export default async function ExercisePage({
   params,
@@ -39,18 +40,15 @@ export default async function ExercisePage({
         (error: unknown) => ({ error }),
       )
     : null;
-  let context;
   let solutions: ExerciseSolutionEntry[] = [];
-  try {
-    context = await client.academyCourses.getExercise({
-      academyId,
-      courseId,
-      lectureId,
-      materialId,
-    });
-  } catch {
-    context = null;
-  }
+  // Only an answer that the exercise is not there looks for where it moved;
+  // a failed read goes to the error page rather than to "not found".
+  const context = await readOrAbsent(client.academyCourses.getExercise({
+    academyId,
+    courseId,
+    lectureId,
+    materialId,
+  }));
   if (!context) {
     await redirectIfExerciseMoved({
       exercisePath: (currentLectureId) =>

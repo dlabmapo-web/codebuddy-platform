@@ -5,7 +5,7 @@ import {
   legacyAcademySlug,
 } from '@/lib/legacy-academy-route';
 import { getAccount } from '@/lib/orpc-server';
-import { routes } from '@/lib/routes';
+import { readOrRefuse } from '@/lib/route-read';
 
 export default async function LegacyAcademyPage({
   params,
@@ -13,11 +13,9 @@ export default async function LegacyAcademyPage({
   params: Promise<{ academyId: string; legacyPath?: string[] }>;
 }) {
   const { academyId, legacyPath } = await params;
-  const account = await getAccount().catch(() => null);
-
-  if (!account) {
-    redirect(routes.login, RedirectType.replace);
-  }
+  // Session ended: sign in and come back to this link. A failed read is the
+  // error page, not the login form.
+  const account = await readOrRefuse(getAccount());
 
   const academySlug = legacyAcademySlug(account, academyId);
   if (!academySlug) {

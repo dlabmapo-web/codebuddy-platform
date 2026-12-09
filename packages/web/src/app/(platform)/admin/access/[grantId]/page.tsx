@@ -6,6 +6,7 @@ import { createServerORPCClient } from '@/lib/orpc-server';
 
 import { PlatformShell } from '../../_components/platform-shell';
 import { GrantDetail } from './_components/grant-detail';
+import { readOrAbsent } from '@/lib/route-read';
 
 export default async function SupportGrantPage({
   params,
@@ -16,7 +17,7 @@ export default async function SupportGrantPage({
   const { t } = await getServerTranslation(['platform-support']);
   const client = createServerORPCClient();
 
-  const grant = await client.platformSupport.get({ grantId }).catch(() => null);
+  const grant = await readOrAbsent(client.platformSupport.get({ grantId }));
   if (!grant) notFound();
 
   // What was actually done under this grant. The whole point of the page, so

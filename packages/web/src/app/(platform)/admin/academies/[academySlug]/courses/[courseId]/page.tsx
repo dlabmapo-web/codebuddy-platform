@@ -12,6 +12,7 @@ import { createPlatformServerORPCClient } from '@/lib/orpc-server';
 import { PlatformShell } from '../../../../_components/platform-shell';
 import { consoleBackTarget } from '../../../../_lib/back-target';
 import { contentNamespaces } from '@/i18n/namespaces';
+import { readOrAbsent, resumeIfSessionEnded } from '@/lib/route-read';
 
 export default async function PlatformCourseBuilderPage({
   params,
@@ -27,17 +28,17 @@ export default async function PlatformCourseBuilderPage({
   // Requested beside the academy read rather than after it; consulted only
   // once the academy is known to exist.
   const treeRequest = client.academyCourses.getOutline({ academyId, courseId }).then(
-    (tree) => ({ tree, loadFailed: false }),
-    (error: unknown) => ({ tree: null, loadFailed: !isAccessDeniedError(error) }),
+    (tree) => ({ tree, loadFailed: false, failure: null }),
+    (failure: unknown) => ({ tree: null, loadFailed: !isAccessDeniedError(failure), failure }),
   );
-  const academy = await client.platformAcademies
-    .get({ academyId })
-    .catch(() => null);
+  const academy = await readOrAbsent(client.platformAcademies.get({ academyId }));
   if (!academy) notFound();
 
   const { t } = await getServerTranslation(['content', 'platform-content']);
   const contentPaths = createContentPaths(academySlug, 'console');
-  const { tree: initialTree, loadFailed } = await treeRequest;
+  const { tree: initialTree, loadFailed, failure } = await treeRequest;
+  // Checked here, not in the handler, so the read never rejects unawaited.
+  await resumeIfSessionEnded(failure);
 
   const back = consoleBackTarget(
     from,

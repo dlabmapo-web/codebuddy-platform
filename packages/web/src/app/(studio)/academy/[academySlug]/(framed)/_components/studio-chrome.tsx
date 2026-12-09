@@ -1,7 +1,6 @@
 import type { AcademyRole, PlatformViewRole } from '@cove/shared';
 import { isPlatformViewRole } from '@cove/shared';
 import { cookies } from 'next/headers';
-import { redirect } from 'next/navigation';
 
 import { HeaderControls } from '@/components/studio/header-controls';
 import { NotificationsMount } from '@/components/studio/notifications/notifications-mount';
@@ -30,6 +29,7 @@ import { getLocale } from '@/i18n/server/get-locale';
 import { activeSupportGrant, inspectAcademyRoute } from '@/lib/academy-route';
 import { heldRoles } from '@/lib/academy-view-role';
 import { getAcademyFeatures, getAccount } from '@/lib/orpc-server';
+import { refuse } from '@/lib/route-read';
 import { StudioSidebar, type StudioAcademy } from './studio-sidebar';
 
 /**
@@ -123,13 +123,19 @@ export async function StudioChrome({
       avatarUrl: account.user.avatarUrl,
       name: account.user.displayName ?? account.user.username,
     };
-  } catch {
-    redirect('/login');
+  } catch (error) {
+    // Session ended: sign in and come back. An outage is not a sign-out.
+    await refuse(error);
   }
 
   // Memoised per request: the route guard already asked, so this is a map
-  // lookup rather than a second round trip.
-  const support = await activeSupportGrant(academySlug);
+  // lookup rather than a second round trip. A member's page does not depend on
+  // the banner, so for them a failed lookup only hides it; for anyone else the
+  // guard has already answered the same failure.
+  const support = await activeSupportGrant(academySlug).catch((error: unknown) => {
+    if (selectedMembershipFound) return null;
+    throw error;
+  });
   if (!selectedMembershipFound) {
     // Feature flags belong to the *academy*, not to a membership — an operator
     // has none, so reading them from one left every flagged surface hidden.

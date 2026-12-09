@@ -8,6 +8,7 @@ import { BackLink } from '@/components/studio/back-link';
 import { getServerTranslation } from '@/i18n/server/get-server-translation';
 import { contentNamespaces } from '@/i18n/namespaces';
 import { isAccessDeniedError } from '@/lib/api-errors';
+import { resumeIfSessionEnded } from '@/lib/route-read';
 import { createPlatformServerORPCClient } from '@/lib/orpc-server';
 import { routes } from '@/lib/routes';
 
@@ -58,6 +59,7 @@ export default async function LibraryCourseBuilderPage({
     initialTree = tree;
     releaseDraft = draft;
   } catch (error) {
+    await resumeIfSessionEnded(error);
     loadFailed = !isAccessDeniedError(error);
   }
   if (!initialTree && !loadFailed) notFound();

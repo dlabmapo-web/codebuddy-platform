@@ -7,6 +7,7 @@ import { createContentPaths } from '@/components/studio/content-paths';
 import { contentImportNamespaces } from '@/i18n/namespaces';
 import { getServerTranslation } from '@/i18n/server/get-server-translation';
 import { isAccessDeniedError } from '@/lib/api-errors';
+import { resumeIfSessionEnded } from '@/lib/route-read';
 import { createPlatformServerORPCClient } from '@/lib/orpc-server';
 
 import { requireLibraryAcademyId } from '../../../_lib/require-library';
@@ -60,6 +61,7 @@ export default async function LibraryCourseImportPage({
       0,
     );
   } catch (error) {
+    await resumeIfSessionEnded(error);
     if (!isAccessDeniedError(error)) loadFailed = true;
   }
 

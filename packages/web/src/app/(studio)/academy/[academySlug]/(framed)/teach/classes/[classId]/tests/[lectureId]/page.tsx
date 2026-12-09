@@ -1,5 +1,4 @@
 import { rolesHavePermission } from '@cove/shared';
-import { notFound } from 'next/navigation';
 
 import { StudioPage } from '@/app/(studio)/academy/[academySlug]/(framed)/_components/studio-page';
 import { BackLink } from '@/components/studio/back-link';
@@ -10,6 +9,7 @@ import { routes } from '@/lib/routes';
 
 import { ExamTeachTranslations } from '../_components/exam-teach-page';
 import { TestResults } from '../_components/test-results';
+import { refuse } from '@/lib/route-read';
 
 /** One test's results for one class (Elice elice/23–24). One read on the server. */
 export default async function ClassTestResultsPage({ params }: { params: Promise<{ academySlug: string; classId: string; lectureId: string }> }) {
@@ -19,8 +19,8 @@ export default async function ClassTestResultsPage({ params }: { params: Promise
   let results;
   try {
     results = await createServerORPCClient().exam.results({ academyId, classId, lectureId });
-  } catch {
-    notFound();
+  } catch (error) {
+    return refuse(error);
   }
   return (
     <ExamTeachTranslations>

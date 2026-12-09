@@ -14,6 +14,7 @@ import { consoleBackTarget } from '@/app/(platform)/admin/_lib/back-target';
 import { requirePlatformAcademyRoute } from '@/lib/academy-route';
 import { isAccessDeniedError } from '@/lib/api-errors';
 import { createPlatformServerORPCClient } from '@/lib/orpc-server';
+import { readOrAbsent, resumeIfSessionEnded } from '@/lib/route-read';
 
 export default async function PlatformClassDetailPage({
   params,
@@ -29,17 +30,17 @@ export default async function PlatformClassDetailPage({
   // Requested beside the academy read rather than after it; consulted only
   // once the academy is known to exist.
   const detailRequest = client.academyClasses.get({ academyId, classId }).then(
-    (detail) => ({ detail, denied: false }),
-    (error: unknown) => ({ detail: null, denied: isAccessDeniedError(error) }),
+    (detail) => ({ detail, denied: false, failure: null }),
+    (failure: unknown) => ({ detail: null, denied: isAccessDeniedError(failure), failure }),
   );
-  const academy = await client.platformAcademies
-    .get({ academyId })
-    .catch(() => null);
+  const academy = await readOrAbsent(client.platformAcademies.get({ academyId }));
   if (!academy) notFound();
 
   const { t } = await getServerTranslation(['classes', 'platform-content']);
   const contentPaths = createContentPaths(academySlug, 'console');
-  const { detail, denied } = await detailRequest;
+  const { detail, denied, failure } = await detailRequest;
+  // Checked here, not in the handler, so the read never rejects unawaited.
+  await resumeIfSessionEnded(failure);
 
   const locale = await getLocale();
   const { resources } = await initTranslations(locale, pointsNamespaces);

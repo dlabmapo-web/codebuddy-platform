@@ -1,6 +1,7 @@
 import { notFound } from 'next/navigation';
 
 import { getAccount } from '@/lib/orpc-server';
+import { readOrAbsent } from '@/lib/route-read';
 
 /**
  * The platform console's boundary.
@@ -29,15 +30,10 @@ export default async function PlatformLayout({
 }
 
 async function readPlatformRole(): Promise<boolean> {
-  try {
-    // `getAccount` reads the session itself and throws when there is none, so
-    // an absent session lands in the same `catch` an unreachable API does —
-    // which is the answer this function wants for both.
-    const account = await getAccount();
-    return account.user.platformRole === 'ADMIN';
-  } catch {
-    // A failed lookup is not permission. This is the one surface where an
-    // outage must not fail open.
-    return false;
-  }
+  // Signed out: sign in, then come back. A refused account is no admin. A
+  // failed lookup is not permission either, so this still fails closed — but
+  // on the error page with a retry, not on a 404 telling an operator their
+  // console does not exist.
+  const account = await readOrAbsent(getAccount());
+  return account?.user.platformRole === 'ADMIN';
 }

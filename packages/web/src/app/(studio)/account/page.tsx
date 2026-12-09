@@ -15,6 +15,7 @@ import { redirectSlugFor } from '@/components/studio/profile/my-page/academy-sel
 import { MyPageWorkspace } from '@/components/studio/profile/my-page/my-page-workspace';
 
 import { MyPageShell } from './_components/my-page-shell';
+import { refuse } from '@/lib/route-read';
 
 /**
  * My Page for a reader who is not standing in an academy.
@@ -61,8 +62,10 @@ export default async function MyPage({
       })),
       requested ?? null,
     );
-  } catch {
-    redirect('/login');
+  } catch (error) {
+    // Session ended: sign in and come back. An outage is not a sign-out, and
+    // sending a signed-in reader to the login form for one was.
+    return refuse(error);
   }
 
   /*

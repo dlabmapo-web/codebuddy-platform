@@ -1,5 +1,6 @@
 import { getServerTranslation } from '@/i18n/server/get-server-translation';
 import { isAccessDeniedError } from '@/lib/api-errors';
+import { resumeIfSessionEnded } from '@/lib/route-read';
 import { createServerORPCClient } from '@/lib/orpc-server';
 
 import { PlatformShell } from '../_components/platform-shell';
@@ -21,6 +22,7 @@ export default async function PlatformAccessPage() {
   try {
     result = await createServerORPCClient().platformSupport.list({});
   } catch (error) {
+    await resumeIfSessionEnded(error);
     denied = isAccessDeniedError(error);
   }
 

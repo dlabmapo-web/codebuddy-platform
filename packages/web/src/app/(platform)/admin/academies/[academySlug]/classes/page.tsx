@@ -11,6 +11,7 @@ import { getServerTranslation } from '@/i18n/server/get-server-translation';
 import { requirePlatformAcademyRoute } from '@/lib/academy-route';
 import { createPlatformServerORPCClient } from '@/lib/orpc-server';
 import { routes } from '@/lib/routes';
+import { readOrAbsent } from '@/lib/route-read';
 
 export default async function PlatformAcademyClassesPage({
   params,
@@ -21,7 +22,7 @@ export default async function PlatformAcademyClassesPage({
   const { academyId } = await requirePlatformAcademyRoute(academySlug);
   const client = createPlatformServerORPCClient();
   const [academy, classesResult] = await Promise.all([
-    client.platformAcademies.get({ academyId }).catch(() => null),
+    readOrAbsent(client.platformAcademies.get({ academyId })),
     client.academyClasses.list({ academyId }).catch(() => null),
   ]);
   if (!academy) notFound();

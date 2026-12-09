@@ -1,5 +1,6 @@
 import { MaterialReadFailure } from '@/components/workspace/material-read-failure';
 import { isMaterialUnavailable, settleMaterialRead } from '@/lib/material-read';
+import { refuse } from '@/lib/route-read';
 import { StaffWorkspace } from "./_components/staff-workspace";
 import { ExerciseImageProvider } from '@/components/studio/lesson-image-providers';
 import { routes } from '@/lib/routes';
@@ -55,7 +56,7 @@ export default async function ExerciseWorkspacePage({
       });
     } catch (error) {
       if (isMaterialUnavailable(error)) return <MaterialReadFailure unavailable backHref={routes.academyLearnClasses(academySlug)} />;
-      throw error;
+      return refuse(error);
     }
     if (destination) redirect(destination);
   }
@@ -74,7 +75,7 @@ export default async function ExerciseWorkspacePage({
   const result = await bootstrapRequest;
   if (!result.ok) {
     if (isMaterialUnavailable(result.error)) return <MaterialReadFailure unavailable backHref={routes.academyLearnClasses(academySlug)} />;
-    throw result.error;
+    return refuse(result.error);
   }
   const bootstrap: LearnExerciseBootstrap = result.data;
 

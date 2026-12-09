@@ -13,6 +13,7 @@ import { redirectIfExerciseMoved } from '@/app/(studio)/academy/[academySlug]/(f
 import { getServerTranslation } from '@/i18n/server/get-server-translation';
 import { requirePlatformAcademyRoute } from '@/lib/academy-route';
 import { createPlatformServerORPCClient } from '@/lib/orpc-server';
+import { readOrAbsent } from '@/lib/route-read';
 
 export default async function PlatformExercisePage({
   params,
@@ -30,17 +31,15 @@ export default async function PlatformExercisePage({
   const { from } = await searchParams;
   const { academyId } = await requirePlatformAcademyRoute(academySlug);
   const client = createPlatformServerORPCClient();
-  const academy = await client.platformAcademies
-    .get({ academyId })
-    .catch(() => null);
+  const academy = await readOrAbsent(client.platformAcademies.get({ academyId }));
   if (!academy) notFound();
 
   let context: ExerciseAuthoringContext;
   let solutions: ExerciseSolutionEntry[] = [];
   if (materialId === 'new') {
-    const tree = await client.academyCourses
-      .getOutline({ academyId, courseId })
-      .catch(() => null);
+    const tree = await readOrAbsent(
+      client.academyCourses.getOutline({ academyId, courseId }),
+    );
     const courseModule = tree?.modules.find((item) =>
       item.lectures.some((lecture) => lecture.id === lectureId),
     );
@@ -55,18 +54,22 @@ export default async function PlatformExercisePage({
       material: null,
     };
   } else {
-    context = await client.academyCourses
-      .getExercise({ academyId, courseId, lectureId, materialId })
-      .catch(async () => {
-        await redirectIfExerciseMoved({
-          exercisePath: (currentLectureId) =>
-            createContentPaths(academySlug, 'console').exercise(courseId, currentLectureId, materialId),
-          lectureId,
-          loadTree: () => client.academyCourses.getOutline({ academyId, courseId }),
-          materialId,
-        });
-        return notFound();
+    // Only an answer that the exercise is not there looks for where it moved;
+    // a failed read goes to the error page.
+    const found = await readOrAbsent(
+      client.academyCourses.getExercise({ academyId, courseId, lectureId, materialId }),
+    );
+    if (!found) {
+      await redirectIfExerciseMoved({
+        exercisePath: (currentLectureId) =>
+          createContentPaths(academySlug, 'console').exercise(courseId, currentLectureId, materialId),
+        lectureId,
+        loadTree: () => client.academyCourses.getOutline({ academyId, courseId }),
+        materialId,
       });
+      notFound();
+    }
+    context = found;
     solutions = await client.academyCourses
       .getExerciseSolution({ academyId, courseId, lectureId, materialId })
       .then((solution) => solution.solutions);

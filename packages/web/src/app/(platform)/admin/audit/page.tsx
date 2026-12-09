@@ -1,6 +1,7 @@
 import { parseAuditQuery } from '@/app/(platform)/admin/_lib/audit-query';
 import { getServerTranslation } from '@/i18n/server/get-server-translation';
 import { isAccessDeniedError } from '@/lib/api-errors';
+import { resumeIfSessionEnded } from '@/lib/route-read';
 import { createServerORPCClient } from '@/lib/orpc-server';
 
 import { PlatformShell } from '../_components/platform-shell';
@@ -29,6 +30,7 @@ export default async function PlatformAuditPage({
   try {
     result = await createServerORPCClient().platformAudit.list(query);
   } catch (error) {
+    await resumeIfSessionEnded(error);
     denied = isAccessDeniedError(error);
   }
 

@@ -1,6 +1,6 @@
 import { requireAcademyRoute } from '@/lib/academy-route';
 import { isSessionEnded } from '@/lib/session/expired-session';
-import { logoutAction } from '@/app/(auth)/actions';
+import { refuse } from '@/lib/route-read';
 
 import { getServerTranslation } from '@/i18n/server/get-server-translation';
 import { createServerORPCClient } from '@/lib/orpc-server';
@@ -23,15 +23,17 @@ export default async function LearnClassesPage({
 }) {
   const { academySlug } = await params;
   const { academyId } = await requireAcademyRoute(academySlug);
-  const { t } = await getServerTranslation(['learn', 'errors', 'auth']);
+  const { t } = await getServerTranslation(['learn']);
   const client = createServerORPCClient();
   const [classRead, draftRead] = await Promise.allSettled([
     client.learn.listClasses({ academyId }), client.learn.listDrafts({ academyId }),
   ]);
   const classes = classRead.status === 'fulfilled' ? classRead.value.classes : null;
   const drafts = draftRead.status === 'fulfilled' ? draftRead.value.drafts : null;
-  const sessionEnded = [classRead, draftRead].some(read => read.status === 'rejected' &&
+  // An ended session signs in again and comes back here, like every page.
+  const ended = [classRead, draftRead].find(read => read.status === 'rejected' &&
     isSessionEnded(read.reason));
+  if (ended?.status === 'rejected') await refuse(ended.reason);
 
   return (
     <StudioPage
@@ -39,10 +41,7 @@ export default async function LearnClassesPage({
       description={t('classes.description')}
       title={t('classes.title')}
     >
-      {sessionEnded ? <div className="rounded-card border border-border bg-card p-5">
-        <p className="text-sm text-sub">{t('errors:STUDENT_SESSION_EXPIRED')}</p>
-        <form action={logoutAction}><button type="submit" className="mt-3 rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-on-brand">{t('auth:login.submit')}</button></form>
-      </div> : <div className="flex flex-col gap-6">
+      <div className="flex flex-col gap-6">
       <ContinueLearning academyId={academyId} initialDrafts={drafts} serverReadToken={crypto.randomUUID()} />
       {classes ? (
         <ClassList classes={classes} />
@@ -56,7 +55,7 @@ export default async function LearnClassesPage({
           </p>
         </div>
       )}
-      </div>}
+      </div>
     </StudioPage>
   );
 }

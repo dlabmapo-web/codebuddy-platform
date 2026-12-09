@@ -7,6 +7,7 @@ import { routes } from '@/lib/routes';
 
 import { PlatformShell } from '../../_components/platform-shell';
 import { OpenGrantForm } from './_components/open-grant-form';
+import { readOrAbsent } from '@/lib/route-read';
 
 /**
  * Opening a support session for one academy.
@@ -30,9 +31,9 @@ export default async function NewSupportGrantPage({
 
   const { t } = await getServerTranslation(['platform-support']);
 
-  const academy = await createServerORPCClient()
-    .platformAcademies.get({ academyId })
-    .catch(() => null);
+  const academy = await readOrAbsent(
+    createServerORPCClient().platformAcademies.get({ academyId }),
+  );
   if (!academy) notFound();
 
   return (

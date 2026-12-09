@@ -8,7 +8,7 @@ const reads = vi.hoisted(() => ({ classes: vi.fn(), drafts: vi.fn() }));
 vi.mock('@/lib/academy-route', () => ({ requireAcademyRoute: async () => ({ academyId: 'academy' }) }));
 vi.mock('@/lib/orpc-server', () => ({ createServerORPCClient: () => ({ learn: { listClasses: reads.classes, listDrafts: reads.drafts } }) }));
 vi.mock('@/i18n/server/get-server-translation', () => ({ getServerTranslation: async () => ({ t: (key: string) => key }) }));
-vi.mock('@/app/(auth)/actions', () => ({ logoutAction: vi.fn() }));
+vi.mock('@/lib/route-read', () => ({ refuse: async (error: unknown) => { throw Object.assign(new Error('NEXT_REDIRECT'), { cause: error }); } }));
 vi.mock('@/app/(studio)/academy/[academySlug]/(framed)/_components/studio-page', () => ({ StudioPage: ({ children }: { children: React.ReactNode }) => <div>{children}</div> }));
 vi.mock('./_components/class-list', () => ({ ClassList: () => <div>Loaded classes</div> }));
 vi.mock('./_components/continue-learning', () => ({ ContinueLearning: ({ initialDrafts }: { initialDrafts: unknown }) => <div>{initialDrafts === null ? 'Drafts unavailable' : 'Loaded drafts'}</div> }));
@@ -27,9 +27,10 @@ it('keeps saved work accessible while a class-list failure remains an error', as
   expect(html).toContain('Loaded drafts'); expect(html).toContain('classes.unavailable_title');
   expect(html).not.toContain('Loaded classes');
 });
-it('uses the existing sign-out action for an ended learning session', async () => {
-  reads.drafts.mockRejectedValue(new ApiError('expired', 401, [], 'STUDENT_SESSION_EXPIRED'));
-  const html = renderToStaticMarkup(await Page({ params: Promise.resolve({ academySlug: 'academy' }) }));
-  expect(html).toContain('errors:STUDENT_SESSION_EXPIRED'); expect(html).toContain('<form');
-  expect(html).not.toContain('Loaded classes');
+it('sends an ended learning session to sign in and back, like every page', async () => {
+  const ended = new ApiError('expired', 401, [], 'STUDENT_SESSION_EXPIRED');
+  reads.drafts.mockRejectedValue(ended);
+  await expect(Page({ params: Promise.resolve({ academySlug: 'academy' }) })).rejects.toMatchObject({
+    message: 'NEXT_REDIRECT', cause: ended,
+  });
 });

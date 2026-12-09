@@ -1,6 +1,6 @@
 import type { ORPCDeps, ORPCImplementer } from "../orpc/context.js";
 import { createAccess } from "../orpc/access.js";
-import { requestAddress } from "../orpc/context.js";
+import { isTrustedBffRequest, requestAddress } from "../orpc/context.js";
 import { HttpStatus } from "@nestjs/common";
 
 import { AppException } from "../common/app-exception.js";
@@ -155,11 +155,29 @@ export function createAuthRouter(os: ORPCImplementer, deps: ORPCDeps) {
     me: os.auth.me
       .use(access.authenticated)
       .handler(({ context }) => {
-        deps.rateLimitService.assert(
-          `auth:me:${context.identity.authUserId}:${requestAddress(context.req)}`,
-          60,
-          60_000,
-        );
+        /*
+         * The web server reads the account on every server render, and one
+         * page load renders for the page and again for the links Next
+         * prefetches: a Manager's Courses page fires 24 prefetches a load.
+         * Sharing the sixty a browser is allowed, six quick refreshes spent
+         * them and the seventh answered "Page not found". Renders get their
+         * own budget, sized for a page full of links refreshed every few
+         * seconds; it still stops a render loop. A browser calling directly
+         * keeps sixty.
+         */
+        if (isTrustedBffRequest(context.req)) {
+          deps.rateLimitService.assert(
+            `auth:me:render:${context.identity.authUserId}`,
+            1_200,
+            60_000,
+          );
+        } else {
+          deps.rateLimitService.assert(
+            `auth:me:${context.identity.authUserId}:${requestAddress(context.req)}`,
+            60,
+            60_000,
+          );
+        }
         return deps.authService.me(context.identity);
       }),
   };

@@ -2,12 +2,13 @@ import { createORPCClient } from '@orpc/client';
 import { RPCLink } from '@orpc/client/fetch';
 import type { ContractRouterClient } from '@orpc/contract';
 import type { AppContract, AuthMeResponse } from '@cove/shared';
-import { cookies } from 'next/headers';
+import { cookies, headers } from 'next/headers';
 import { cache } from 'react';
 
 import { ApiError } from '@/lib/api-errors';
 import { publicConfig } from '@/lib/config';
-import { createClient } from '@/lib/supabase/server';
+import { createClient, createSessionReader } from '@/lib/supabase/server';
+import { SESSION_RENEWAL_HEADER, isAuthSessionGone } from '@/lib/supabase/session-state';
 
 export function createServerORPCClient(
   accessToken?: string,
@@ -20,14 +21,8 @@ export function createServerORPCClient(
     url: process.env.INTERNAL_API_RPC_URL?.trim() || publicConfig.apiUrl,
     headers: async () => {
       const headers: Record<string, string> = {};
-      if (accessToken) {
-        headers.Authorization = `Bearer ${accessToken}`;
-      } else {
-        const { data } = await (await createClient()).auth.getSession();
-        if (data.session?.access_token) {
-          headers.Authorization = `Bearer ${data.session.access_token}`;
-        }
-      }
+      const token = accessToken ?? await getSessionAccessToken();
+      if (token) headers.Authorization = `Bearer ${token}`;
       // Which academy role a platform operator is viewing as. Console-owned
       // administration opts out below; academy-owned diagnostic routes keep
       // forwarding it so server render and browser refetch agree.
@@ -95,9 +90,40 @@ export const getAcademyFeatures = cache((academyId: string) =>
 );
 
 export const getAccount = cache(async (): Promise<AuthMeResponse> => {
-  const { data } = await (await createClient()).auth.getSession();
-  if (!data.session) {
+  const token = await getSessionAccessToken();
+  if (!token) {
     throw new ApiError('No authenticated session', 401, [], 'AUTHENTICATION_REQUIRED');
   }
-  return createServerORPCClient(data.session.access_token).auth.me({});
+  return createServerORPCClient(token).auth.me({});
+});
+
+/**
+ * This request's access token, or null when nobody is signed in.
+ *
+ * Throws when Supabase could not answer while renewing the session (a 5xx, a
+ * rate limit, a network failure). Going on without the token would have the
+ * API answer "authentication required", which reads as a session that ended
+ * and sends the person to sign in again over a passing outage. The error is a
+ * 503 without a code, which the route-read helper passes to the error page
+ * and its Try again.
+ *
+ * When the proxy's renewal for this request went unanswered, the session is
+ * read without renewing it again (see `SESSION_RENEWAL_HEADER`): a token that
+ * is still valid is used, an expired one is that 503. Otherwise it is read
+ * once per request: every API read of a page asks for it, and each new
+ * Supabase client renews an expired session by itself, retrying a failed
+ * renewal for up to 25 seconds.
+ *
+ * Every server read that sends the session to the API takes its token from
+ * here, so none of them renews behind the proxy's back.
+ */
+export const getSessionAccessToken = cache(async (): Promise<string | null> => {
+  const unanswered = (await headers()).get(SESSION_RENEWAL_HEADER) === 'unanswered';
+  const supabase = unanswered ? await createSessionReader() : await createClient();
+  const { data, error } = await supabase.auth.getSession();
+  if (data.session?.access_token) return data.session.access_token;
+  if (error && !isAuthSessionGone(error)) {
+    throw new ApiError('The session could not be renewed', 503);
+  }
+  return null;
 });

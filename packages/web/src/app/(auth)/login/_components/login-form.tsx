@@ -22,6 +22,7 @@ export function LoginForm({
   dlabEnabled = false,
   initialError,
   passwordReset = false,
+  sessionEnded = false,
   signupComplete = false,
 }: {
   /** DLAB sign-in sits beside Google below the divider (QA-01). */
@@ -30,6 +31,8 @@ export function LoginForm({
   signupComplete?: boolean;
   /** Arrived here from a completed password reset, which requires a fresh sign-in. */
   passwordReset?: boolean;
+  /** Sent here because the session ended; signing in returns to that page. */
+  sessionEnded?: boolean;
 }) {
   const { t } = useTranslation('auth');
   const [state, action, pending] = useActionState(loginAction, initialState);
@@ -80,6 +83,11 @@ export function LoginForm({
             </p>
           </div>
         </div>
+      ) : null}
+      {sessionEnded && !passwordReset && !signupComplete ? (
+        <p role="status" className="mb-6 rounded-xl border border-border bg-card p-4 text-sm text-sub">
+          {t('login.session_ended')}
+        </p>
       ) : null}
 
       <form action={submit} className="space-y-5">

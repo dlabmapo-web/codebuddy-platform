@@ -17,6 +17,11 @@ import { authDestination } from '@/lib/academy-access-state';
 import { toApiError } from '@/lib/api-errors';
 import { publicConfig } from '@/lib/config';
 import { createServerORPCClient } from '@/lib/orpc-server';
+import {
+  SIGN_IN_VIA_COOKIE,
+  clearSignInHints,
+  consumeReturnPath,
+} from '@/lib/session/return-cookie';
 import { createClient } from '@/lib/supabase/server';
 
 import { isSocialProviderAvailable } from './_components/social-providers';
@@ -148,10 +153,14 @@ export async function loginAction(
   }
 
   if (!data.session) {
-    await supabase.auth.signOut();
+    await supabase.auth.signOut({ scope: 'local' });
     return { message: t('error.sign_in_failed') };
   }
-  if ((await cookies()).has('cove_invitation')) {
+  const jar = await cookies();
+  // A password sign-in: the next ended session comes back to this form, not
+  // to DLab OS.
+  if (jar.has(SIGN_IN_VIA_COOKIE)) jar.delete(SIGN_IN_VIA_COOKIE);
+  if (jar.has('cove_invitation')) {
     redirect('/invite', RedirectType.replace);
   }
   redirect(await landingPath(data.session.access_token), RedirectType.replace);
@@ -499,10 +508,22 @@ export async function setUsernameAction(
   redirect('/welcome');
 }
 
+/**
+ * Sign out of this browser.
+ *
+ * `scope: 'local'` because auth-js defaults to `'global'`, which ended the
+ * account's session in every browser. Staff share accounts across devices, so
+ * one person signing out made the others' pages fail up to an hour later, when
+ * their access token next refreshed. Password reset and password change end
+ * other sessions on purpose, and say so where they do it.
+ */
 export async function logoutAction(): Promise<void> {
   const supabase = await createClient();
-  const { error } = await supabase.auth.signOut();
+  const { error } = await supabase.auth.signOut({ scope: 'local' });
   if (error) throw error;
+  // After choosing to sign out, the next visit asks how to sign in rather than
+  // starting a DLab OS sign-in by itself.
+  await clearSignInHints();
   redirect('/login', RedirectType.replace);
 }
 
@@ -517,12 +538,15 @@ export async function logoutAction(): Promise<void> {
  * academy) and for any failure, where it shows its unavailable card as before.
  */
 async function landingPath(accessToken: string): Promise<string> {
+  let account;
   try {
-    return authDestination(
-      await createServerORPCClient(accessToken, await clientAddress())
-        .auth.bootstrap({}),
-    );
+    account = await createServerORPCClient(accessToken, await clientAddress())
+      .auth.bootstrap({});
   } catch {
     return '/welcome';
   }
+  // Choosing a username comes before any page, the one they opened included.
+  if (!account.user.username) return authDestination(account);
+  // The page a signed-out visit opened, when this account may see it.
+  return (await consumeReturnPath(account)) ?? authDestination(account);
 }

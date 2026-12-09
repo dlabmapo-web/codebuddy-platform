@@ -16,13 +16,15 @@ const mocks = vi.hoisted(() => ({
   signInWithOAuth: vi.fn(),
   signUp: vi.fn(),
   signUpStudent: vi.fn(),
+  jar: new Map<string, string>(),
 }));
 
 vi.mock('next/headers', () => ({
   cookies: () => Promise.resolve({
-    delete: vi.fn(),
-    has: () => false,
-    set: vi.fn(),
+    delete: (name: string) => mocks.jar.delete(name),
+    get: (name: string) => mocks.jar.has(name) ? { name, value: mocks.jar.get(name) } : undefined,
+    has: (name: string) => mocks.jar.has(name),
+    set: (name: string, value: string) => mocks.jar.set(name, value),
   }),
 }));
 
@@ -113,6 +115,7 @@ const signupFields = {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.jar.clear();
   mocks.config.turnstileSiteKey = 'test-site-key';
   mocks.signOut.mockResolvedValue({ error: null });
   mocks.resolveSignInEmail.mockResolvedValue({ email: 'minsu@example.com' });
@@ -554,6 +557,19 @@ describe('logoutAction', () => {
     expect(mocks.redirect).toHaveBeenCalledWith('/login', 'replace');
   });
 
+  it('ends only this browser\'s session, not the account\'s other sessions', async () => {
+    await logoutAction();
+    expect(mocks.signOut).toHaveBeenCalledWith({ scope: 'local' });
+  });
+
+  it('forgets how this browser signed in and where it was going', async () => {
+    mocks.jar.set('cove_sign_in_via', 'dlab');
+    mocks.jar.set('cove_return_to', '/academy/mapo/learn/courses');
+    mocks.jar.set('cove_resume_attempt', 'abc');
+    await logoutAction();
+    expect([...mocks.jar.keys()]).toEqual([]);
+  });
+
   it('does not report success or redirect when the provider rejects logout', async () => {
     const error = new Error('Sign-out failed');
     mocks.signOut.mockResolvedValue({ error });
@@ -582,6 +598,59 @@ describe('sign-in landing', () => {
     await signupAction({}, formData({ ...signupFields, captchaToken: 'turnstile-token' }));
 
     expect(mocks.redirect).toHaveBeenCalledWith('/academy/mapo/learn/classes', 'replace');
+  });
+
+  it('returns to the page a signed-out visit opened, query included', async () => {
+    mocks.signInWithPassword.mockResolvedValue({ data: { session: { access_token: 'access-token' } }, error: null });
+    mocks.bootstrap.mockResolvedValue(accountWith([{ academy }]));
+    mocks.jar.set('cove_return_to', '/academy/mapo/learn/exercises/7bf8?classId=c1');
+
+    await loginAction({}, formData({ ...loginFields, captchaToken: 'turnstile-token' }));
+
+    expect(mocks.redirect).toHaveBeenCalledWith('/academy/mapo/learn/exercises/7bf8?classId=c1', 'replace');
+    expect(mocks.jar.has('cove_return_to')).toBe(false);
+  });
+
+  it('ignores a stored page in an academy this account does not belong to', async () => {
+    mocks.signInWithPassword.mockResolvedValue({ data: { session: { access_token: 'access-token' } }, error: null });
+    mocks.bootstrap.mockResolvedValue(accountWith([{ academy }]));
+    mocks.jar.set('cove_return_to', '/academy/gangnam/learn/courses');
+
+    await loginAction({}, formData({ ...loginFields, captchaToken: 'turnstile-token' }));
+
+    expect(mocks.redirect).toHaveBeenCalledWith('/academy/mapo/learn/classes', 'replace');
+    expect(mocks.jar.has('cove_return_to')).toBe(false);
+  });
+
+  it('ignores a stored page that would leave the site', async () => {
+    mocks.signInWithPassword.mockResolvedValue({ data: { session: { access_token: 'access-token' } }, error: null });
+    mocks.bootstrap.mockResolvedValue(accountWith([{ academy }]));
+    mocks.jar.set('cove_return_to', '//evil.example/academy/mapo');
+
+    await loginAction({}, formData({ ...loginFields, captchaToken: 'turnstile-token' }));
+
+    expect(mocks.redirect).toHaveBeenCalledWith('/academy/mapo/learn/classes', 'replace');
+  });
+
+  it('lets a pending invitation win over the stored page', async () => {
+    mocks.signInWithPassword.mockResolvedValue({ data: { session: { access_token: 'access-token' } }, error: null });
+    mocks.bootstrap.mockResolvedValue(accountWith([{ academy }]));
+    mocks.jar.set('cove_invitation', 'token');
+    mocks.jar.set('cove_return_to', '/academy/mapo/learn/courses');
+
+    await loginAction({}, formData({ ...loginFields, captchaToken: 'turnstile-token' }));
+
+    expect(mocks.redirect).toHaveBeenCalledWith('/invite', 'replace');
+  });
+
+  it('marks a password sign-in, so an ended session returns to this form', async () => {
+    mocks.signInWithPassword.mockResolvedValue({ data: { session: { access_token: 'access-token' } }, error: null });
+    mocks.bootstrap.mockResolvedValue(accountWith([{ academy }]));
+    mocks.jar.set('cove_sign_in_via', 'dlab');
+
+    await loginAction({}, formData({ ...loginFields, captchaToken: 'turnstile-token' }));
+
+    expect(mocks.jar.has('cove_sign_in_via')).toBe(false);
   });
 
   it('falls back to /welcome, which explains the failure, when the account cannot be read', async () => {

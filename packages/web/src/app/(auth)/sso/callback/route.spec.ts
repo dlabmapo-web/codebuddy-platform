@@ -3,9 +3,16 @@ import { NextRequest, NextResponse } from 'next/server';
 
 const mocks = vi.hoisted(() => ({
   post: vi.fn(), account: vi.fn(), begin: vi.fn(), signOut: vi.fn(),
+  stored: undefined as string | undefined,
 }));
 const authUserId = '40000000-0000-4000-8000-000000000001';
-vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => ({ value: 'attempt' }) }) }));
+vi.mock('next/headers', () => ({
+  cookies: async () => ({
+    get: (name: string) => name === 'cove_return_to'
+      ? (mocks.stored === undefined ? undefined : { value: mocks.stored })
+      : { value: 'attempt' },
+  }),
+}));
 vi.mock('@/lib/dlab-sso', () => ({
   dlabEnabled: () => true,
   dlabCookieName: () => 'attempt',
@@ -31,6 +38,7 @@ import { GET } from './route';
 
 beforeEach(() => {
   vi.resetAllMocks();
+  mocks.stored = undefined;
   mocks.signOut.mockResolvedValue({});
 });
 
@@ -69,6 +77,27 @@ describe('SSO academy entry', () => {
     expect(response.cookies.get('cove-dlab-student-restoration')).toMatchObject({
       value: 'classes_unavailable', path: '/academy/dlab-mapo', maxAge: 90,
     });
+  });
+
+  it('marks this browser as signed in through DLab OS', async () => {
+    const response = await complete('/academy/dlab-mapo', 'TEACHER');
+    expect(response.cookies.get('cove_sign_in_via')).toMatchObject({
+      value: 'dlab', httpOnly: true, maxAge: 180 * 24 * 60 * 60,
+    });
+    expect(response.cookies.get('cove_return_to')).toMatchObject({ value: '', maxAge: 0, expires: new Date(0) });
+  });
+
+  it('restores the query of the page a signed-out visit opened', async () => {
+    const page = '/academy/dlab-mapo/learn/exercises/7bf88619-159c-4a24-abee-211954ce1ab3';
+    mocks.stored = `${page}?classId=c1`;
+    const response = await complete(page, 'TEACHER');
+    expect(response.headers.get('location')).toBe(`https://cove.test${page}?classId=c1`);
+  });
+
+  it('keeps DLab\'s approved page when the stored one is somewhere else', async () => {
+    mocks.stored = '/academy/dlab-mapo/learn/courses?x=1';
+    const response = await complete('/academy/dlab-mapo/learn/courses/course-1', 'STUDENT');
+    expect(response.headers.get('location')).toBe('https://cove.test/academy/dlab-mapo/learn/courses/course-1');
   });
 
   it('still rejects destinations belonging to another academy', async () => {

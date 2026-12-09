@@ -19,6 +19,13 @@ vi.mock('@/lib/orpc-server', () => ({
 vi.mock('@/lib/academy-access-state', () => ({ authDestination: () => '/academy/test' }));
 import { GET } from './route';
 
+const member = {
+  user: {
+    username: 'minsu', platformRole: 'USER',
+    memberships: [{ status: 'ACTIVE', academy: { id: 'a-1', slug: 'mapo' } }],
+  },
+};
+
 beforeEach(() => {
   vi.resetAllMocks();
   mocks.exchange.mockResolvedValue({ data: { session: { access_token: 'test-token' } }, error: null });
@@ -33,7 +40,9 @@ describe('social login callback', () => {
     mocks.complete.mockRejectedValue({ code: 'OAUTH_ONBOARDING_INTENT_REQUIRED' });
     const response = await GET(new NextRequest('https://internal.test/auth/callback?code=test'));
     expect(response.headers.get('location')).toBe('https://cove.test/signup?kind=staff');
-    expect(mocks.signOut).toHaveBeenCalledOnce();
+    // Only this browser's provider session; a global sign-out would end the
+    // account's sessions everywhere else.
+    expect(mocks.signOut).toHaveBeenCalledWith({ scope: 'local' });
     expect(mocks.delete).toHaveBeenCalledWith('cove_oauth_intent');
     expect(mocks.begin).not.toHaveBeenCalled();
   });
@@ -42,13 +51,31 @@ describe('social login callback', () => {
     mocks.exchange.mockResolvedValue({
       data: { session: { access_token: 'test-token', user: { app_metadata: { provider } } } }, error: null,
     });
-    mocks.complete.mockResolvedValue({});
+    mocks.complete.mockResolvedValue(member);
     const response = await GET(new NextRequest('https://internal.test/auth/callback?code=test'));
     expect(response.headers.get('location')).toBe('https://cove.test/academy/test');
     expect(mocks.signOut).not.toHaveBeenCalled();
     expect(mocks.begin).not.toHaveBeenCalled();
     expect(mocks.complete).toHaveBeenCalledWith({});
     expect(mocks.exchange).toHaveBeenCalledWith('test');
+  });
+
+  it('returns to the page a signed-out visit opened', async () => {
+    mocks.complete.mockResolvedValue(member);
+    mocks.get.mockImplementation((name: string) => name === 'cove_return_to'
+      ? { name, value: '/academy/mapo/learn/exercises/7bf8?classId=c1' }
+      : undefined);
+    mocks.has.mockImplementation((name: string) => name === 'cove_return_to');
+    const response = await GET(new NextRequest('https://internal.test/auth/callback?code=test'));
+    expect(response.headers.get('location')).toBe('https://cove.test/academy/mapo/learn/exercises/7bf8?classId=c1');
+    expect(mocks.delete).toHaveBeenCalledWith('cove_return_to');
+  });
+
+  it('marks a provider sign-in, so an ended session returns to the login form', async () => {
+    mocks.complete.mockResolvedValue(member);
+    mocks.has.mockImplementation((name: string) => name === 'cove_sign_in_via');
+    await GET(new NextRequest('https://internal.test/auth/callback?code=test'));
+    expect(mocks.delete).toHaveBeenCalledWith('cove_sign_in_via');
   });
 
   it('preserves invitation routing', async () => {

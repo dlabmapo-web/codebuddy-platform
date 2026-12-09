@@ -7,13 +7,16 @@ import { createClient } from '@/lib/supabase/server';
 import { createServerORPCClient } from '@/lib/orpc-server';
 import { routes } from '@/lib/routes';
 import { academyEntryPath } from '@/lib/academy-entry';
+import { RETURN_COOKIE, expiredCookie, returnCookie, signInViaDlabCookie } from '@/lib/session/return-cookie';
+import { pathnameOf, resumeTarget } from '@/lib/session/resume-path';
 
 export async function GET(request: NextRequest) {
   let issuedSession = false;
   const supabase = await createClient();
   try {
     if (!dlabEnabled()) return dlabFailure();
-    const attempt = parseAttempt((await cookies()).get(dlabCookieName())?.value);
+    const jar = await cookies();
+    const attempt = parseAttempt(jar.get(dlabCookieName())?.value);
     const params = request.nextUrl.searchParams;
     if (!attempt || params.getAll('state').length !== 1 || params.get('state') !== attempt.state || params.getAll('code').length > 1 || params.getAll('error').length > 1) return dlabFailure();
     const bridge = z.object({ tokenHash: z.string().min(1).max(2048), authUserId: z.uuid(), ticket: z.string().regex(/^[a-f0-9]{64}$/) }).parse(await dlabPost<unknown>('complete', { binding: attempt.binding, state: attempt.state, ...(params.has('code') ? { code: params.get('code') } : {}), ...(params.has('error') ? { error: params.get('error') } : {}) }));
@@ -39,12 +42,21 @@ export async function GET(request: NextRequest) {
     if (adminDestination) {
       if (account.user.platformRole !== 'ADMIN') throw new Error('Invalid admin session');
     } else if (!target || account.user.platformRole === 'ADMIN' || (target.role === 'STUDENT') !== activated.requiresStudentSession) throw new Error('Invalid academy session');
+    // The page a signed-out visit opened, with the query DLab's return path
+    // cannot carry, when DLab approved that same page.
+    const stored = resumeTarget(jar.get(RETURN_COOKIE)?.value);
+    const restored = stored && !adminDestination && stored !== destination && pathnameOf(stored) === destination
+      ? stored
+      : null;
     await clearDlabContext();
     // Keep explicit lesson/class deep links; only replace the academy root.
-    const response = authResponse(target && destination === routes.academy(target.academy.slug)
+    const response = authResponse(restored ?? (target && destination === routes.academy(target.academy.slug)
       ? academyEntryPath(target.academy.slug, target.role)
-      : destination);
+      : destination));
     response.cookies.set({ ...dlabCookie(''), maxAge: 0 });
+    response.cookies.set(expiredCookie(returnCookie('')));
+    // An ended session in this browser goes back through DLab OS by itself.
+    response.cookies.set(signInViaDlabCookie());
     if (target) {
       const notice = target.role === 'STUDENT' ? activated.studentRestoration : undefined;
       response.cookies.set({

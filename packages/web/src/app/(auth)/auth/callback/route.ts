@@ -4,6 +4,10 @@ import { cookies } from 'next/headers';
 import { authDestination } from '@/lib/academy-access-state';
 import { publicConfig } from '@/lib/config';
 import { createServerORPCClient } from '@/lib/orpc-server';
+import {
+  SIGN_IN_VIA_COOKIE,
+  consumeReturnPath,
+} from '@/lib/session/return-cookie';
 import { createClient } from '@/lib/supabase/server';
 
 // Redirects resolve against the public site URL, never `request.url`. The
@@ -35,6 +39,8 @@ export async function GET(request: NextRequest) {
   }
 
   const cookieStore = await cookies();
+  // A provider sign-in: an ended session later comes back to the login form.
+  if (cookieStore.has(SIGN_IN_VIA_COOKIE)) cookieStore.delete(SIGN_IN_VIA_COOKIE);
   if (cookieStore.has('cove_invitation')) {
     cookieStore.delete('cove_oauth_intent');
     return NextResponse.redirect(new URL('/invite', publicConfig.siteUrl));
@@ -48,14 +54,19 @@ export async function GET(request: NextRequest) {
       });
     cookieStore.delete('cove_oauth_intent');
 
-    return NextResponse.redirect(
-      new URL(authDestination(account), publicConfig.siteUrl),
-    );
+    // A username comes first; then the page a signed-out visit opened, when
+    // this account may see it.
+    const destination = account.user.username
+      ? (await consumeReturnPath(account)) ?? authDestination(account)
+      : authDestination(account);
+    return NextResponse.redirect(new URL(destination, publicConfig.siteUrl));
   } catch (completionError) {
     cookieStore.delete('cove_oauth_intent');
     // Clear the provider-only session before signup so auth.me cannot
-    // bootstrap an account before the visitor selects their academy.
-    await supabase.auth.signOut();
+    // bootstrap an account before the visitor selects their academy. Only this
+    // browser's: the default global scope would end the account's sessions
+    // everywhere else as well.
+    await supabase.auth.signOut({ scope: 'local' });
     const code = getErrorCode(completionError);
     if (code === 'OAUTH_ONBOARDING_INTENT_REQUIRED') {
       // Raised from the no-existing-user branch: authenticated by a provider,

@@ -55,4 +55,4 @@ if [[ "${COVE_WEB_COURSES_PRODUCTION:-0}" == "1" ]]; then
   export NEXT_PUBLIC_MULTIPLE_CHOICE_ENABLED=true NEXT_PUBLIC_VIDEO_LESSONS_ENABLED=true
   pnpm --filter @cove/web build
 fi
-pnpm exec playwright test --config e2e/web-courses.playwright.config.ts "$@"
+pnpm exec playwright test --config "${COVE_E2E_CONFIG:-e2e/web-courses.playwright.config.ts}" "$@"

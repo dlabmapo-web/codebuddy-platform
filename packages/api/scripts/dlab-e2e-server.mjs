@@ -71,6 +71,10 @@ function claims(token) {
 }
 // Short test tokens exercise consecutive real browser renewals.
 const initialTokenLifetimes = new Map();
+// Session renewals Supabase cannot answer for now (a 503, a rate limit), by
+// auth user id: the status each renewal gets until it is cleared, and how
+// many renewals Cove's server and the browser sent meanwhile.
+const renewalFailures = new Map();
 function session(user, previous) {
   const lifetimes = initialTokenLifetimes.get(user.id);
   const lifetime = lifetimes?.shift() ?? 86400;
@@ -613,6 +617,26 @@ const server = createServer(async (req, res) => {
       }
       return json(res, { ok: true });
     }
+    // An ended DLab session without an HQ change: Cove's session registry no
+    // longer has the browser's sessions, as after a lost Redis record.
+    if (/^\/fixtures\/[^/]+\/end-dlab-session$/.test(path) && req.method === 'POST' && process.env.COVE_WEB_COURSES_E2E === '1') {
+      const identity = await db.dlabIdentity.findUnique({ where: { externalUserId: path.split('/')[2] }, include: { user: true } });
+      if (!identity?.user) return json(res, { error: 'unknown_fixture' }, 404);
+      const ended = [...sessions].filter(([, userId]) => userId === identity.user.authUserId).map(([id]) => id);
+      if (ended.length) await redis.del(...ended.map(id => 'cove:dlab:session:' + id));
+      return json(res, { ended: ended.length });
+    }
+    // Supabase failing this account's session renewals with `status` (0
+    // clears); GET reads how many renewals each side sent since it was set.
+    if (/^\/fixtures\/[^/]+\/renewal-failure$/.test(path) && ['POST', 'GET'].includes(req.method) && process.env.COVE_WEB_COURSES_E2E === '1') {
+      const identity = await db.dlabIdentity.findUnique({ where: { externalUserId: path.split('/')[2] }, include: { user: true } });
+      if (!identity?.user) return json(res, { error: 'unknown_fixture' }, 404);
+      const userId = identity.user.authUserId;
+      if (req.method === 'GET') return json(res, renewalFailures.get(userId) ?? { status: 0, server: 0, browser: 0 });
+      const { status } = await body(req);
+      if (status) renewalFailures.set(userId, { status, server: 0, browser: 0 }); else renewalFailures.delete(userId);
+      return json(res, { ok: true });
+    }
     if (path.startsWith('/fixtures/') && req.method === 'PUT') {
       const id = path.split('/')[2], fixture = fixtures.get(id), input = await body(req);
       if (!fixture) return json(res, { error: 'unknown_fixture' }, 404);
@@ -675,10 +699,23 @@ const server = createServer(async (req, res) => {
         return user && input.password === 'LocalLegacyTest123!' ? json(res, session(user)) : json(res, { code: 'invalid_credentials', msg: 'Invalid credentials' }, 400);
       }
       const saved = refreshes.get(input.refresh_token);
+      const failure = saved && renewalFailures.get(saved.user.id);
+      if (failure) {
+        // @supabase/ssr names its client: createServerClient or createBrowserClient.
+        failure[/createBrowserClient/.test(req.headers['x-client-info'] ?? '') ? 'browser' : 'server'] += 1;
+        return json(res, failure.status === 429 ? { code: 'over_request_rate_limit', msg: 'Request rate limit reached' } : { code: 'unexpected_failure', msg: 'Service unavailable' }, failure.status);
+      }
       return saved && sessions.has(saved.id) ? json(res, session(saved.user, saved.id)) : json(res, { msg: 'Invalid refresh' }, 400);
     }
     if (path === '/auth/v1/logout') {
-      const token = claims(req.headers.authorization?.replace(/^Bearer /, '')); if (token) sessions.delete(token.session_id);
+      // Supabase's scopes: `local` ends this session, `others` every other
+      // session of the user, and `global` — the default — all of them.
+      const token = claims(req.headers.authorization?.replace(/^Bearer /, ''));
+      const scope = url.searchParams.get('scope') ?? 'global';
+      if (token) for (const [id, userId] of [...sessions]) {
+        const own = userId === token.sub, current = id === token.session_id;
+        if (scope === 'local' ? current : scope === 'others' ? own && !current : own) sessions.delete(id);
+      }
       res.writeHead(204); return res.end();
     }
     return json(res, { error: 'unhandled_fixture_route', path }, 404);

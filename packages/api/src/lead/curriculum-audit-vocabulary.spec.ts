@@ -1,7 +1,11 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-import { curriculumAuditActions } from "@cove/shared";
+import {
+  curriculumAuditActions,
+  historicalCurriculumAuditActions,
+  isCurriculumAuditAction,
+} from "@cove/shared";
 import { describe, expect, it } from "vitest";
 
 /**
@@ -20,7 +24,12 @@ import { describe, expect, it } from "vitest";
  * raw dotted code with nothing in the type system able to notice.
  */
 
-const source = ["../content/course.service.ts", "../documents/pdf-document.service.ts", "../explanations/explanation.service.ts"]
+const source = [
+  "../content/course.service.ts",
+  "../content/material-trash.ts",
+  "../documents/pdf-document.service.ts",
+  "../explanations/explanation.service.ts",
+]
   .map((path) => readFileSync(fileURLToPath(new URL(path, import.meta.url)), "utf8"))
   .join("\n");
 
@@ -42,10 +51,21 @@ describe("curriculum audit vocabulary", () => {
     expect(unnamed).toEqual([]);
   });
 
-  it("does not name an action nothing writes", () => {
+  it("does not name unwritten actions except those kept for audit history", () => {
     const stale = curriculumAuditActions
       .filter((action) => !written.has(action))
       .sort();
-    expect(stale).toEqual([]);
+    expect(stale).toEqual([...historicalCurriculumAuditActions].sort());
+  });
+
+  it("recognizes new Trash actions and historical deletions", () => {
+    const actions = [
+      "content.material.trashed",
+      "content.material.restored",
+      "content.programming_exercise.deleted",
+      "content.explanation.deleted",
+      "content.pdf.deleted",
+    ];
+    expect(actions.every(isCurriculumAuditAction)).toBe(true);
   });
 });

@@ -116,6 +116,8 @@
       "content.programming_exercise.deleted": "Tập thể dục xóa",
       "content.programming_exercise.reordered": "Các bài tập được lặp lại",
       "content.programming_exercise.moved": "Tập thể dục di chuyển",
+      "content.material.trashed": "Đã chuyển tài liệu vào thùng rác",
+      "content.material.restored": "Đã khôi phục tài liệu từ thùng rác",
       "content.pdf.created": "PDF thêm",
       "content.pdf.updated": "PDF sửa đổi",
       "content.pdf.visibility": "PDF hiển thị hoặc ẩn",

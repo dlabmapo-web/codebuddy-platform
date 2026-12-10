@@ -153,6 +153,10 @@
         "updated": "Problem updated",
         "visibility_changed": "Problem shown or hidden"
       },
+      "material": {
+        "trashed": "Material moved to Trash",
+        "restored": "Material restored from Trash"
+      },
       "pdf": {
         "created": "PDF created",
         "updated": "PDF updated",

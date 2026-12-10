@@ -16,8 +16,8 @@ type StoredDocument = {
 };
 
 /**
- * Postgres reduced to the two rows this service writes, so the Yjs behaviour
- * under test is real and only the storage is a stand-in.
+ * Postgres reduced to the two rows this service writes and the material
+ * availability check, so the Yjs behaviour under test is real.
  */
 function createService(options?: {
   draftCode?: string;
@@ -37,7 +37,8 @@ function createService(options?: {
     updatedAt: new Date("2026-09-14T00:00:00.000Z"),
   };
 
-  const prisma = {
+  const db = {
+    $queryRaw: vi.fn(async (_sql: TemplateStringsArray, materialId: string, _courseId: string) => [{ id: materialId }]),
     $queryRawUnsafe: vi.fn(async (_sql, _draftId, yjsState: Buffer, expected: bigint | null, codeHash: string, code: string) => {
       if (options?.concurrentWrite) {
         state.document = options.concurrentWrite();
@@ -67,7 +68,12 @@ function createService(options?: {
         updatedAt: state.updatedAt,
       })),
     },
-  } as unknown as PrismaService;
+  };
+  const fixture = {
+    ...db,
+    $transaction: vi.fn(async (run: (tx: typeof db) => unknown) => run(db)),
+  };
+  const prisma = fixture as unknown as PrismaService;
 
   // The real coordinator, against the same stand-in Postgres: the service
   // registers itself with it as the live authority, and the registration is
@@ -82,9 +88,7 @@ function createService(options?: {
     service,
     drafts,
     state,
-    prisma: prisma as unknown as {
-      $queryRawUnsafe: ReturnType<typeof vi.fn>;
-    },
+    prisma: fixture,
   };
 }
 
@@ -596,12 +600,13 @@ describe("releasing a document that is still being edited", () => {
 
 describe("watch authority handoff", () => {
   it("allows ordinary autosave after the final teacher leaves", async () => {
-    const { service, drafts, state } = createService({ draftCode: "watched" });
+    const { service, drafts, state, prisma } = createService({ draftCode: "watched" });
     service.beginWatch(draftId, "visit");
     await service.load(draftId);
     const snapshot = await service.endWatch(draftId, "visit");
     expect(snapshot?.code).toBe("watched");
     expect(await drafts.save({ userId: "u", materialId: "m", sourceMaterialId: "m", courseId: "c", code: "unwatched edit", baseUpdatedAt: new Date(snapshot!.updatedAt) })).toMatchObject({ outcome: "SAVED" });
+    expect(prisma.$queryRaw).toHaveBeenCalledWith(expect.any(Array), "m", "c");
     expect(state.draftCode).toBe("unwatched edit");
   });
 

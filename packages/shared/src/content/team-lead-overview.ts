@@ -290,6 +290,13 @@ export function buildBlockerGroups(
 
 /* ----------------------------------------------------------------- changes */
 
+/** Older material deletions remain in audit history after the switch to Trash. */
+export const historicalCurriculumAuditActions = [
+  "content.programming_exercise.deleted",
+  "content.explanation.deleted",
+  "content.pdf.deleted",
+] as const;
+
 /**
  * §9.3 — every audited content action the changes panel can name.
  *
@@ -320,19 +327,19 @@ export const curriculumAuditActions = [
   "content.programming_exercise.created",
   "content.programming_exercise.updated",
   "content.programming_exercise.visibility_changed",
-  "content.programming_exercise.deleted",
   "content.programming_exercise.reordered",
   "content.programming_exercise.moved",
   "content.explanation.created",
   "content.explanation.updated",
   "content.explanation.visibility",
-  "content.explanation.deleted",
   "content.explanation.moved",
   "content.pdf.created",
   "content.pdf.updated",
   "content.pdf.visibility",
-  "content.pdf.deleted",
   "content.pdf.moved",
+  "content.material.trashed",
+  "content.material.restored",
+  ...historicalCurriculumAuditActions,
 ] as const;
 export const curriculumAuditActionSchema = z.enum(curriculumAuditActions);
 export type CurriculumAuditAction = z.infer<typeof curriculumAuditActionSchema>;

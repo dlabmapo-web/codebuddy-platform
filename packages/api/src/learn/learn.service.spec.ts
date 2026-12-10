@@ -187,7 +187,12 @@ function createService(options?: {
   const course = options?.course === undefined ? visibleCourse() : options.course;
   const material =
     options?.material === undefined ? workspaceMaterial() : options.material;
-  const prisma = {
+  const db = {
+    $queryRaw: vi.fn(async (_sql: TemplateStringsArray, lockedMaterialId: string, lockedCourseId: string) =>
+      material?.id === lockedMaterialId && material.lecture.courseModule.course.id === lockedCourseId
+        ? [{ id: lockedMaterialId }]
+        : [],
+    ),
     manualSubmission:{findMany:vi.fn().mockResolvedValue([])},
     videoWatchProgress:{findMany:vi.fn().mockResolvedValue([])},
     academyFeatureFlag: { findUnique: vi.fn().mockResolvedValue(null) },
@@ -222,6 +227,10 @@ function createService(options?: {
         startedAt: options?.solveSessionStartedAt ?? new Date("2026-08-12T09:00:00Z"),
       }),
     },
+  };
+  const prisma = {
+    ...db,
+    $transaction: vi.fn(async (run: (tx: typeof db) => unknown) => run(db)),
   } as unknown as PrismaService;
   const access = {
     requirePermission: vi.fn().mockResolvedValue({
@@ -455,6 +464,21 @@ describe("LearnService visible curriculum", () => {
         }),
       }),
     );
+  });
+
+  it("does not write a draft if the exercise becomes unavailable after admission", async () => {
+    const { service, prisma } = createService();
+    vi.mocked(prisma.$queryRaw).mockResolvedValueOnce([]);
+
+    await expect(service.saveDraft(identity, {
+      academyId,
+      materialId,
+      code: "print(3)",
+    })).rejects.toMatchObject({ code: "EXERCISE_NOT_AVAILABLE" });
+
+    expect(prisma.material.findFirst).toHaveBeenCalledOnce();
+    expect(prisma.$queryRaw).toHaveBeenCalledWith(expect.any(Array), materialId, courseId);
+    expect(prisma.exerciseDraft.create).not.toHaveBeenCalled();
   });
 });
 

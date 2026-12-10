@@ -126,6 +126,8 @@
       "content.programming_exercise.deleted": "exercise deleted",
       "content.programming_exercise.reordered": "exercises reordered",
       "content.programming_exercise.moved": "exercise moved",
+      "content.material.trashed": "material moved to Trash",
+      "content.material.restored": "material restored from Trash",
       "content.pdf.created": "PDF added",
       "content.pdf.updated": "PDF edited",
       "content.pdf.visibility": "PDF shown or hidden",

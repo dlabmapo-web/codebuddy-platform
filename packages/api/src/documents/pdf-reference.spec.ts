@@ -6,6 +6,11 @@ const pdf = () => ({ materialId: 'pdf', revision: 2, placement: 'BOTH',
   material: { title: 'Theory', isVisible: true, lecture: { isVisible: true, courseModule: { courseId: "course", isVisible: true } } },
   asset: { state: 'READY', originalFilename: 'theory.pdf', pageCount: 3, byteSize: 1234, objectKey: 'private-secret-key' } });
 
+const referenceTransaction = (reference: ReturnType<typeof pdf>, archived = false) => ({
+  pdfDocument: { findFirst: vi.fn().mockResolvedValue(reference) },
+  $queryRaw: vi.fn().mockResolvedValue(archived ? [{ found: 1 }] : []),
+});
+
 describe('PDF practice reference boundaries', () => {
   it('supports an unlinked exercise without a document read', async () => {
     const findFirst = vi.fn();
@@ -27,13 +32,18 @@ describe('PDF practice reference boundaries', () => {
   });
   it('allows hidden references for drafts but refuses to publish them', async () => {
     const hidden = pdf(); hidden.material.isVisible = false;
-    const tx = { pdfDocument: { findFirst: vi.fn().mockResolvedValue(hidden) } };
+    const tx = referenceTransaction(hidden);
     await validatePdfReference(tx as never, target, 'pdf');
     await expect(validatePdfReference(tx as never, target, 'pdf', true)).rejects.toMatchObject({ code: 'PDF_REFERENCE_NOT_READY' });
   });
   it('does not publish through a hidden parent', async () => {
     const hidden = pdf(); hidden.material.lecture.courseModule.isVisible = false;
-    await expect(validatePdfReference({ pdfDocument: { findFirst: vi.fn().mockResolvedValue(hidden) } } as never, target, 'pdf', true)).rejects.toMatchObject({ code: 'PDF_REFERENCE_NOT_READY' });
+    await expect(validatePdfReference(referenceTransaction(hidden) as never, target, 'pdf', true)).rejects.toMatchObject({ code: 'PDF_REFERENCE_NOT_READY' });
+  });
+  it('rejects an archived reference even for drafts', async () => {
+    const tx = referenceTransaction(pdf(), true);
+    await expect(validatePdfReference(tx as never, target, 'pdf')).rejects.toMatchObject({ code: 'CONTENT_VALIDATION_FAILED' });
+    expect(tx.$queryRaw).toHaveBeenCalledTimes(1);
   });
   it('emits only safe reader metadata', () => {
     expect(referencePdfMetadata(pdf(), "course")).toEqual({ materialId: 'pdf', title: 'Theory', revision: 2,

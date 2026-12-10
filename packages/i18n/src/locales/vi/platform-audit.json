@@ -151,6 +151,10 @@
         "updated": "Vấn đề cập nhật",
         "visibility_changed": "Vấn đề hiển thị hoặc ẩn"
       },
+      "material": {
+        "trashed": "Đã chuyển tài liệu vào thùng rác",
+        "restored": "Đã khôi phục tài liệu từ thùng rác"
+      },
       "pdf": {
         "created": "PDF thành lập",
         "updated": "PDF cập nhật",

@@ -126,6 +126,8 @@
       "content.programming_exercise.deleted": "문제 삭제",
       "content.programming_exercise.reordered": "문제 순서 변경",
       "content.programming_exercise.moved": "문제 이동",
+      "content.material.trashed": "자료를 휴지통으로 이동",
+      "content.material.restored": "휴지통에서 자료 복원",
       "content.pdf.created": "PDF 추가",
       "content.pdf.updated": "PDF 수정",
       "content.pdf.visibility": "PDF 공개 또는 숨김",

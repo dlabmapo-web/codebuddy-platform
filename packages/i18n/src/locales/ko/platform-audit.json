@@ -153,6 +153,10 @@
         "updated": "문제 수정",
         "visibility_changed": "문제 공개 여부 변경"
       },
+      "material": {
+        "trashed": "자료를 휴지통으로 이동",
+        "restored": "휴지통에서 자료 복원"
+      },
       "pdf": {
         "created": "PDF 생성",
         "updated": "PDF 수정",

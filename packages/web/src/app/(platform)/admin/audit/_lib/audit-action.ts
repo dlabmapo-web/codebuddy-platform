@@ -249,6 +249,8 @@ export const auditActionLabels: Record<
   'content.explanation.deleted': 'action.content.explanation.deleted',
   'content.explanation.moved': 'action.content.explanation.moved',
   'content.explanation.visibility': 'action.content.explanation.visibility',
+  'content.material.trashed': 'action.content.material.trashed',
+  'content.material.restored': 'action.content.material.restored',
   'content.pdf.created': 'action.content.pdf.created',
   'content.pdf.updated': 'action.content.pdf.updated',
   'content.pdf.deleted': 'action.content.pdf.deleted',

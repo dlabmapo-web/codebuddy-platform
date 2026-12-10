@@ -17,6 +17,10 @@ export function courseOutlineQueryKey(academyId: string, courseId: string) {
   return [...courseTreeQueryKey(academyId, courseId), 'outline'] as const;
 }
 
+export function courseTrashQueryKey(academyId: string, courseId: string) {
+  return [...courseTreeQueryKey(academyId, courseId), 'trash'] as const;
+}
+
 /**
  * The list with one item moved to another index.
  *

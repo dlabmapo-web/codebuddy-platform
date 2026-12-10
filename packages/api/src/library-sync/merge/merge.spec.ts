@@ -213,6 +213,82 @@ describe("planMerge — structure (design §9, §10)", () => {
     ).toContain("REMOVED_UPSTREAM_HAS_LOCAL_CONTENT");
   });
 
+  it("accepts Admin removal without pinning the campus's edits as the authored baseline", () => {
+    const old = node("B", "MATERIAL", "L", 0, {
+      "material.title": "old title",
+      "explanation.body": "old body",
+    });
+    const edited = ours({ ...old, unitHashes: { ...old.unitHashes, "material.title": "local title" } });
+    const source = tree([old]);
+    const archive = planMerge(input(source, tree([]), [
+      ...tree([]).map((view) => ours(view)), edited,
+    ], { acceptArchiveKey: old.key }));
+    expect(archive.archives).toEqual([old.key]);
+    const previous = new Map(archive.exceptions.filter((ref) => ref.nodeKey === old.key)
+      .map((ref) => [ref.unitKey, ref.base]));
+    expect(previous.get("material.title")).toEqual(valueRef("old title"));
+
+    const restore = planMerge(input(tree([]), tree([{
+      ...old, unitHashes: { ...old.unitHashes, "explanation.body": "new body" },
+    }]), [...tree([]).map((view) => ours(view)), { ...edited, linkState: "ARCHIVED" }], {
+      exceptions: new Map([[old.key, previous]]),
+    }));
+    expect(restore.adds).toEqual([]);
+    expect(restore.restores).toEqual([old.key]);
+    expect(restore.units).toEqual(expect.arrayContaining([
+      expect.objectContaining({ unitKey: "material.title", outcome: "KEPT" }),
+      expect.objectContaining({ unitKey: "explanation.body", outcome: "APPLIED" }),
+    ]));
+  });
+
+  it("keeps direct campus trash through Admin removal and reintroduction without losing its binding", () => {
+    const material = node("B", "MATERIAL", "L", 0, { "material.title": "old" });
+    const mine = [...tree([]).map((view) => ours(view)), {
+      ...ours(material), directTrash: { previousVisibility: true },
+    }];
+    const removed = planMerge(input(tree([material]), tree([]), mine));
+    expect(removed.archives).toEqual([]);
+    expect(removed.closes).toEqual([]);
+    expect(removed.nodeConflicts).toEqual([]);
+    const returned = planMerge(input(tree([]), tree([{
+      ...material, unitHashes: { "material.title": "new" },
+    }]), mine, {
+      exceptions: new Map([[material.key, new Map(removed.exceptions.map((ref) => [ref.unitKey, ref.base]))]]),
+    }));
+    expect(returned).toMatchObject({ adds: [], restores: [], nodeConflicts: [] });
+
+    const incoming = tree([{ ...material, unitHashes: { "material.title": "ordinary new edit" } }]);
+    const edit = planMerge(input(tree([material]), incoming, mine));
+    expect(edit.nodeConflicts).toEqual([{
+      nodeKey: material.key, kind: "EDITED_UPSTREAM_DELETED_LOCALLY", unitKey: "@presence",
+    }]);
+    const accept = planMerge(input(tree([material]), incoming, mine, { acceptDirectRestoreKey: material.key }));
+    expect(accept).toMatchObject({ adds: [], restores: [material.key], nodeConflicts: [] });
+  });
+
+  it("does not re-trash a campus that restored its row while the Admin version is absent", () => {
+    const material = node("B", "MATERIAL", "L", 0, { "material.title": "title" });
+    const base = tree([material]);
+    const plan = planMerge(input(base, tree([]), base.map((view) => ours(view)), {
+      localPresenceOverrides: new Set([material.key]),
+    }));
+    expect(plan).toMatchObject({ archives: [], adds: [], nodeConflicts: [] });
+    expect(plan.exceptions).toContainEqual(expect.objectContaining({ nodeKey: material.key, unitKey: "@presence" }));
+  });
+
+  it("does not treat a parked Trash row as a campus reorder", () => {
+    const a = node("A", "MATERIAL", "L", 0);
+    const b = node("B", "MATERIAL", "L", 1);
+    const c = node("C", "MATERIAL", "L", 2);
+    const plan = planMerge(input(tree([a, b, c]), tree([
+      { ...c, ordinal: 0 }, { ...a, ordinal: 1 }, { ...b, ordinal: 2 },
+    ]), [...tree([]).map((view) => ours(view)), ours(a), ours({ ...c, ordinal: 1 }), {
+      ...ours({ ...b, ordinal: 2 }), directTrash: { previousVisibility: true },
+    }]));
+    expect(plan.nodeConflicts).toEqual([]);
+    expect(plan.orders.get("L")).toEqual([c.key, a.key, b.key]);
+  });
+
   it("does not recreate a parent the academy deleted", () => {
     const base = tree([]);
     const theirs = [

@@ -25,6 +25,7 @@ export function RowMenu({
   kindLabel,
   label,
   onDelete,
+  deleteLabel,
   onMove,
   onRename,
   renameLabel,
@@ -34,7 +35,8 @@ export function RowMenu({
   /** "Lecture", "Problem" — shown above the actions. */
   kindLabel: string;
   label: string;
-  onDelete: () => void;
+  onDelete?: () => void;
+  deleteLabel?: string;
   /**
    * Absent when the row has no sibling to move among. A list offering one
    * destination — the place the item already occupies — is noise.
@@ -84,14 +86,18 @@ export function RowMenu({
             {t('row.move')}
           </DropdownMenuItem>
         ) : null}
-        <DropdownMenuSeparator />
-        <DropdownMenuItem
-          className="text-danger focus:bg-danger/10 focus:text-danger"
-          onSelect={onDelete}
-        >
-          <Trash2 />
-          {t('row.delete')}
-        </DropdownMenuItem>
+        {onDelete ? (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              className="text-danger focus:bg-danger/10 focus:text-danger"
+              onSelect={onDelete}
+            >
+              <Trash2 />
+              {deleteLabel ?? t('row.delete')}
+            </DropdownMenuItem>
+          </>
+        ) : null}
       </DropdownMenuContent>
     </DropdownMenu>
   );

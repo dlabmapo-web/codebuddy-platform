@@ -52,6 +52,7 @@ import {
 } from "./content-workbook-reader.js";
 import { writeWorkbook } from "../../common/workbook-writer.js";
 import { resolveWorkbookDescription } from "./description-html.js";
+import { archivedRows } from "../archived-content.js";
 
 /**
  * Authorization, previews, and the one transaction that changes a curriculum.
@@ -154,7 +155,8 @@ export class ContentImportService {
       };
     }
 
-    const projection = scopeProjection(toProjection(course), input);
+    const archived = await archivedRows(this.prisma, course.id);
+    const projection = scopeProjection(toProjection(course, archived), input);
     /*
      * §4.3 — Cove never offers a workbook its own importer would refuse.
      *
@@ -203,11 +205,14 @@ export class ContentImportService {
   ): Promise<ContentImportPreview> {
     const actor = await this.requireImporter(identity, input.academyId);
     const course = await this.requireCourse(input.academyId, input.courseId);
+    const archived = await archivedRows(this.prisma, course.id);
 
     if (
-      await this.prisma.videoLesson.count({where:{material:{lecture:{courseModule:{courseId:input.courseId}}}}}) || await this.prisma.manualMaterial.count({where:{material:{lecture:{courseModule:{courseId:input.courseId}}}}}) || await this.prisma.pdfDocument.count({
+      await this.prisma.material.count({
         where: {
-          material: { lecture: { courseModule: { courseId: input.courseId } } },
+          lecture: { courseModule: { courseId: input.courseId } },
+          id: { notIn: archived.materials },
+          OR: [{ videoLesson: { isNot: null } }, { manualMaterial: { isNot: null } }, { pdfDocument: { isNot: null } }],
         },
       })
     )
@@ -249,6 +254,7 @@ export class ContentImportService {
       course: projection,
       resolveDescription: resolveWorkbookDescription,
     });
+    assertPlanNotArchived(course, plan, archived);
 
     const expiresAt = new Date(Date.now() + CONTENT_IMPORT_PREVIEW_TTL_MS);
     const session = await this.prisma.contentImportSession.create({
@@ -453,6 +459,7 @@ export class ContentImportService {
             "locked_revision",
           );
         }
+        assertPlanNotArchived(current, plan, await archivedRows(tx, current.id));
 
         const entities = await this.applyPlan(tx, {
           plan,
@@ -1263,18 +1270,34 @@ export class ContentImportService {
  * one of those — projecting it would give the planner a problem with no key to
  * match on and no fields to compare.
  */
-function toProjection(course: CourseWithContent): CourseProjection {
+type ArchivedRows = Awaited<ReturnType<typeof archivedRows>>;
+
+function assertPlanNotArchived(course: CourseWithContent, plan: ContentImportPlan, archived: ArchivedRows) {
+  const unavailable = new Set([...archived.modules, ...archived.lectures, ...archived.materials]);
+  if (!unavailable.size) return;
+  const modules = new Map(course.modules.map((module) => [module.externalKey, module.id]));
+  const lectures = new Map(course.modules.flatMap((module) => module.lectures.map((lecture) => [lecture.externalKey, lecture.id] as const)));
+  const materials = new Map(course.modules.flatMap((module) => module.lectures.flatMap((lecture) => lecture.materials.flatMap((material) =>
+    material.programmingExercise ? [[material.programmingExercise.externalKey, material.id] as const] : []))));
+  if (plan.modules.some((module) => unavailable.has(modules.get(module.key) ?? "") || module.lectures.some((lecture) =>
+    unavailable.has(lectures.get(lecture.key) ?? "") || lecture.problems.some((material) => unavailable.has(materials.get(material.key) ?? ""))))) {
+    throw new AppException("CONTENT_IMPORT_VALIDATION_FAILED", HttpStatus.CONFLICT, "Restore the items in Trash before importing updates to them.");
+  }
+}
+
+function toProjection(course: CourseWithContent, archived?: ArchivedRows): CourseProjection {
+  const unavailable = new Set([...(archived?.modules ?? []), ...(archived?.lectures ?? []), ...(archived?.materials ?? [])]);
   return {
     contentRevision: course.contentRevision,
     isVisible: course.isVisible,
-    modules: course.modules.map((module) => ({
+    modules: course.modules.filter((module) => !unavailable.has(module.id)).map((module) => ({
       id: module.id,
       key: module.externalKey,
       title: module.title,
       description: module.description,
       position: module.position,
       isVisible: module.isVisible,
-      lectures: module.lectures.map((lecture) => ({
+      lectures: module.lectures.filter((lecture) => !unavailable.has(lecture.id)).map((lecture) => ({
         id: lecture.id,
         key: lecture.externalKey,
         title: lecture.title,
@@ -1282,7 +1305,7 @@ function toProjection(course: CourseWithContent): CourseProjection {
         position: lecture.position,
         isVisible: lecture.isVisible,
         problems: lecture.materials
-          .filter((material) => material.programmingExercise !== null)
+          .filter((material) => !unavailable.has(material.id) && material.programmingExercise !== null)
           .map((material) => {
             const exercise = material.programmingExercise!;
             return {

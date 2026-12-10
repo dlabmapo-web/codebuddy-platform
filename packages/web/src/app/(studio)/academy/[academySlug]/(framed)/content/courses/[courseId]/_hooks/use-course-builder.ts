@@ -15,6 +15,7 @@ import { claimServerRead } from '@/lib/server-read';
 import {
   countLectures,
   courseOutlineQueryKey,
+  courseTrashQueryKey,
   locateItem,
   moduleOfParent,
   movedTree,
@@ -276,14 +277,15 @@ export function useCourseBuilder({
   const isExplanation = (id: string) => tree.modules.some(m => m.lectures.some(l => l.materials.some(x => x.id === id && x.type === 'EXPLANATION')));
   const isVideo=(id:string)=>tree.modules.some(m=>m.lectures.some(l=>l.materials.some(x=>x.id===id&&x.type==='VIDEO_LESSON')));
   const isManual=(id:string)=>tree.modules.some(m=>m.lectures.some(l=>l.materials.some(x=>x.id===id&&(x.type==='TURTLE_EXERCISE'||x.type==='WRITTEN_RESPONSE'||x.type==='MULTIPLE_CHOICE'))));
-  const deleteExerciseMutation = useMutation({
-    mutationFn: (input: { lectureId: string; materialId: string }) =>
-      isExplanation(input.materialId) ? explanationApi.mutate({ ...target, ...input }).then(() => orpc.academyCourses.getOutline(target)) : isVideo(input.materialId) ? videoApi.mutate({...target,...input}).then(()=>orpc.academyCourses.getOutline(target)) : isManual(input.materialId) ? manualApi.remove({...target,...input}).then(()=>orpc.academyCourses.getOutline(target)) : isPdf(input.materialId)
-        ? pdfApi
-            .mutate({ ...target, ...input })
-            .then(() => orpc.academyCourses.getOutline(target))
-        : orpc.academyCourses.deleteExercise({ ...target, ...input }),
-    onSuccess: applyTree,
+  const trashMaterialMutation = useMutation({
+    mutationFn: (materialId: string) =>
+      orpc.academyCourses.trashMaterial({ ...target, materialId }),
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey, exact: true }),
+        queryClient.invalidateQueries({ queryKey: courseTrashQueryKey(academyId, courseId), exact: true }),
+      ]);
+    },
   });
   const moveExerciseMutation = useMutation({
     mutationFn: (input: {
@@ -474,8 +476,7 @@ export function useCourseBuilder({
       updateLectureMutation.mutate({ lectureId, isVisible }),
     deleteLecture: (lectureId: string) =>
       deleteLectureMutation.mutateAsync(lectureId),
-    deleteExercise: (lectureId: string, materialId: string) =>
-      deleteExerciseMutation.mutateAsync({ lectureId, materialId }),
+    trashMaterial: (materialId: string) => trashMaterialMutation.mutateAsync(materialId),
     /*
      * The three moves. Each rebuilds the whole sibling ordering from the tree
      * already in hand, because the endpoint verifies the set it receives

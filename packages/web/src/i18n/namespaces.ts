@@ -41,6 +41,10 @@ export const authNamespaces = ["auth"] as const;
  */
 export const contentNamespaces = ["solutions", "pdf-practice", "quiz", "content", "grading", "common", "courses", "material-picker", "exercise-files", "exam", "ai-library"] as const;
 
+/** Trash lives only in course builders. Adding its copy to content would put
+ * the Vietnamese namespace above the per-namespace size budget. */
+export const courseBuilderNamespaces = [...contentNamespaces, "course-trash"] as const;
+
 /**
  * The student exercise workspace.
  *

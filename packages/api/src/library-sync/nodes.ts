@@ -36,6 +36,7 @@ export function oursView(
     localId: node.localId,
     isVisible: node.isVisible,
     linkState,
+    directTrash: node.directTrash,
     orders,
   };
 }

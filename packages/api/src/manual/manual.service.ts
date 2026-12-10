@@ -1,6 +1,6 @@
 import { videoIsMain } from "../videos/video-metadata.js";
-import { assertNotArchived } from "../content/archived-content.js";
-import { deleteStudentWork } from "../content/student-work.js";
+import { assertMaterialNotInTrash, assertNotArchived } from "../content/archived-content.js";
+import { moveMaterialToTrash } from "../content/material-trash.js";
 import { AppException } from "../common/app-exception.js";
 import { ManualPracticeService } from "./manual-practice.service.js";
 import type { AcademyAccess } from "../authorization/academy-access.service.js";
@@ -57,7 +57,6 @@ import { academyTeachingClassWhere } from "../classes/assigned-class-access.js";
 import {
   bumpContentRevision,
   nextMaterialPosition,
-  compactMaterialPositions,
 } from "../content/content-positions.js";
 import type { SupabaseIdentity } from "../auth/auth.types.js";
 import { GuiClientService } from "./gui-client.service.js";
@@ -247,6 +246,8 @@ export class ManualService {
         solutionFiles,
         ...config
       } = input;
+      if (materialId) await assertMaterialNotInTrash(tx, courseId, materialId);
+      else await assertNotArchived(tx, courseId, { lectureIds: [lectureId] });
       const previous = materialId
         ? await tx.manualMaterial.findUnique({ where: { materialId } })
         : null;
@@ -385,19 +386,13 @@ export class ManualService {
     const { row } = await this.material(identity, input, true);
     return this.db.$transaction(async (tx) => {
       const courseId = row.lecture.courseModule.course.id;
+      if (visible === undefined) {
+        await moveMaterialToTrash(tx, { ...input, courseId, lectureId: row.lectureId, type: row.type, actorUserId: actor.userId }, this.audit);
+        return { ok: true };
+      }
       await tx.$queryRaw`SELECT id FROM courses WHERE id = ${courseId}::uuid FOR UPDATE`;
       if (visible === true) await assertNotArchived(tx, courseId, { materialIds: [row.id] });
-      if (visible === undefined) {
-        // Students' answers go with the material (QA-004): the confirm dialog
-        // has already said how many.
-        await deleteStudentWork(tx, { materialId: row.id });
-        await tx.material.delete({ where: { id: row.id } });
-        await compactMaterialPositions(tx, row.lectureId);
-      } else
-        await tx.material.update({
-          where: { id: row.id },
-          data: { isVisible: visible },
-        });
+      await tx.material.update({ where: { id: row.id }, data: { isVisible: visible } });
       await bumpContentRevision(tx, courseId);
       await this.audit.write(tx, {
         actorUserId: actor.userId,
@@ -719,6 +714,15 @@ export class ManualService {
     return this.db
       .$transaction(
         async (tx) => {
+          const [available] = await tx.$queryRaw<Array<{ id: string }>>`
+            SELECT m.id FROM materials m
+            JOIN manual_materials mm ON mm.material_id = m.id
+            JOIN lectures l ON l.id = m.lecture_id JOIN course_modules cm ON cm.id = l.course_module_id
+            JOIN courses c ON c.id = cm.course_id
+            WHERE m.id = ${input.materialId}::uuid AND c.academy_id = ${input.academyId}::uuid
+              AND mm.revision = ${config.revision} AND m.is_visible AND l.is_visible AND cm.is_visible AND c.is_visible
+            FOR SHARE OF m`;
+          if (!available) throw new ConflictException("Content changed; reload");
           const current = await tx.manualDraft.findUnique({
             where: {
               materialId_userId: {

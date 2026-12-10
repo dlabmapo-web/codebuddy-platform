@@ -1,5 +1,5 @@
 import { courseCounts, emptyCourseCounts } from "./course-counts.js";
-import type { CourseContentCounts, DeleteImpact, DeleteImpactInput } from "@cove/shared";
+import { materialTypes, type CourseContentCounts, type CourseTrashCursor, type DeleteImpact, type DeleteImpactInput, type MaterialType } from "@cove/shared";
 import { defaultExerciseLanguage, defaultExerciseTimeLimitMs, exerciseLanguagesFor, inferSubmissionPolicy, isCompiledLanguage, type CourseLanguage, type ExerciseLanguage, type SubmissionPolicy } from "@cove/shared";
 import { rolesHavePermission } from "@cove/shared";
 import { taughtMaterialWhere } from "../classes/assigned-course-access.js";
@@ -10,7 +10,8 @@ import type { ExerciseProject, ExerciseSolutionEntry } from "@cove/shared";
 import { exerciseProjectIssues, starterBundleFor } from "@cove/shared";
 import { storedExerciseProject } from "./exercise-project.js";
 import { validatePdfReference, assertPublishedPdfReferences, detachSubtreePdfReferences } from "../documents/pdf-reference.js";
-import { archivedRows, assertNotArchived } from "./archived-content.js";
+import { archivedRows, assertMaterialNotInTrash, assertNotArchived } from "./archived-content.js";
+import { assertNoTrashedMaterials, moveMaterialToTrash, readCourseTrash, restoreCourseTrash, rewriteLessonMaterialOrders } from "./material-trash.js";
 import { assertLessonImages } from "./lesson-images.js";
 import { countStudentWork, deleteStudentWork } from "./student-work.js";
 import { lockLibraryTitles, assertLibraryTitleAvailable } from "./library/library-title-lock.js";
@@ -48,7 +49,6 @@ import { AuditService } from "../academies/audit.service.js";
 import {
   bumpContentRevision,
   compactLecturePositions,
-  compactMaterialPositions,
   compactModulePositions,
   nextLecturePosition,
   nextMaterialPosition,
@@ -99,6 +99,11 @@ const sourceCourseInclude = {
   },
 } as const;
 
+const archivedLinkProjection = {
+  where: { state: "ARCHIVED", localId: { not: null } },
+  select: { localId: true, archivedAt: true, updatedAt: true },
+} as const;
+
 /**
  * The counts a course row prints, including the one that says whether it can
  * teach anything.
@@ -117,12 +122,13 @@ const courseSummaryInclude = {
         select: {
           id: true,
           isVisible: true,
-          materials: { select: { isVisible: true, type: true } },
+          materials: { where: { trash: null }, select: { id: true, isVisible: true, type: true } },
         },
       },
     },
   },
   ...sourceCourseInclude,
+  syncLinks: archivedLinkProjection,
 } as const satisfies Prisma.CourseInclude;
 
 const treeInclude = {
@@ -133,6 +139,7 @@ const treeInclude = {
         orderBy: [{ position: "asc" }, { id: "asc" }],
         include: {
           materials: {
+            where: { trash: null },
             orderBy: [{ position: "asc" }, { id: "asc" }],
             include: {
               videoLesson: { include: { asset: true } },
@@ -156,7 +163,7 @@ const treeInclude = {
   },
   ...sourceCourseInclude,
   // The builder disables showing and moving archived rows (archived-content.ts).
-  syncLinks: { where: { state: "ARCHIVED", localId: { not: null } }, select: { localId: true } },
+  syncLinks: archivedLinkProjection,
 } as const satisfies Prisma.CourseInclude;
 
 /** Explicit projection: do not fetch rich exercise/manual content for an outline. */
@@ -164,7 +171,7 @@ const outlineInclude = {
   ...sourceCourseInclude,
   syncState: { select: { ...sourceCourseInclude.syncState.select, reviewItems: true } },
   // The builder disables showing and moving archived rows (archived-content.ts).
-  syncLinks: { where: { state: "ARCHIVED", localId: { not: null } }, select: { localId: true } },
+  syncLinks: archivedLinkProjection,
   modules: {
     orderBy: [{ position: "asc" }, { id: "asc" }],
     select: {
@@ -174,6 +181,7 @@ const outlineInclude = {
         select: {
           id: true, title: true, description: true, position: true, isVisible: true, kind: true,
           materials: {
+            where: { trash: null },
             orderBy: [{ position: "asc" }, { id: "asc" }],
             select: {
               id: true, type: true, title: true, position: true,
@@ -535,11 +543,12 @@ export class CourseService {
     input: { academyId: string; courseId: string },
   ) {
     await this.access.requirePermission(identity.authUserId, input.academyId, "curriculum.review");
-    const course = await this.prisma.course.findFirst({
+    const found = await this.prisma.course.findFirst({
       where: { id: input.courseId, academyId: input.academyId },
       include: outlineInclude,
     });
-    if (!course) throw new AppException("COURSE_NOT_FOUND", HttpStatus.NOT_FOUND);
+    if (!found) throw new AppException("COURSE_NOT_FOUND", HttpStatus.NOT_FOUND);
+    const course = activeBuilderTree(found);
     return {
       course: toCourseSummary(course),
       modules: course.modules.map((module) => ({
@@ -566,6 +575,40 @@ export class CourseService {
       "curriculum.review",
     );
     return toCourseTree(await this.findCourseTree(input));
+  }
+
+  private async trashAccess(identity: SupabaseIdentity, academyId: string) {
+    const actor = await this.requireExerciseManager(identity, academyId);
+    // The write-capable library/support staff paths authorize the same
+    // roles as a direct authoring request. Restrict the row types in SQL.
+    const types: readonly MaterialType[] = rolesHavePermission(actor.roles, "curriculum.manage")
+      ? materialTypes : ["PROGRAMMING_EXERCISE"];
+    return { actor, types };
+  }
+
+  async listTrash(identity: SupabaseIdentity, input: { academyId: string; courseId: string; cursor?: CourseTrashCursor }) {
+    const { types } = await this.trashAccess(identity, input.academyId);
+    return readCourseTrash(this.prisma, input, types);
+  }
+
+  async trashMaterial(identity: SupabaseIdentity, input: { academyId: string; courseId: string; materialId: string }, context: ContentRequestContext = {}) {
+    const { actor, types } = await this.trashAccess(identity, input.academyId);
+    const target = await this.prisma.material.findFirst({
+      where: { id: input.materialId, lecture: { courseModule: { courseId: input.courseId, course: { academyId: input.academyId } } } },
+      select: { type: true },
+    });
+    if (!target) throw new AppException("CONTENT_PARENT_MISMATCH", HttpStatus.NOT_FOUND);
+    if (!types.includes(target.type)) throw new AppException("PERMISSION_DENIED", HttpStatus.FORBIDDEN);
+    const changed = await this.prisma.$transaction((tx) => moveMaterialToTrash(tx,
+      { ...input, ...context, type: target.type, actorUserId: actor.userId }, this.audit));
+    if (changed) await this.revokeCourseMonitoring(input.courseId);
+    return { materialId: input.materialId };
+  }
+
+  async restoreTrash(identity: SupabaseIdentity, input: { academyId: string; courseId: string; materialId?: string }, context: ContentRequestContext = {}) {
+    const { actor, types } = await this.trashAccess(identity, input.academyId);
+    return this.prisma.$transaction((tx) => restoreCourseTrash(tx,
+      { ...input, ...context, actorUserId: actor.userId }, types, this.audit));
   }
 
   async createModule(
@@ -771,6 +814,7 @@ export class CourseService {
     const current = await this.requireModule(input.courseId, input.moduleId);
     await this.prisma.$transaction(async (tx) => {
       await lockCourse(tx, input.courseId);
+      await assertNoTrashedMaterials(tx, input.courseId, { moduleId: current.id });
       const deletedStudentWork = await deleteStudentWork(tx, { moduleId: current.id });
       await detachSubtreePdfReferences(tx, { lecture: { courseModuleId: current.id } });
       await tx.courseModule.delete({ where: { id: current.id } });
@@ -943,6 +987,7 @@ export class CourseService {
     const current = await this.requireLecture(input.courseId, input.lectureId);
     await this.prisma.$transaction(async (tx) => {
       await lockCourse(tx, input.courseId);
+      await assertNoTrashedMaterials(tx, input.courseId, { lectureId: current.id });
       const deletedStudentWork = await deleteStudentWork(tx, { lectureId: current.id });
       await detachSubtreePdfReferences(tx, { lectureId: current.id });
       await tx.lecture.delete({ where: { id: current.id } });
@@ -1182,17 +1227,15 @@ export class CourseService {
           id: true,
           isVisible: true,
           courseModule: { select: { isVisible: true } },
-          materials: {
-            orderBy: { position: "asc" },
-            select: { id: true },
-          },
         },
       });
       if (!destination) {
         throw new AppException("CONTENT_PARENT_MISMATCH", HttpStatus.NOT_FOUND);
       }
 
-      const currentIds = destination.materials.map((item) => item.id);
+      await assertMaterialNotInTrash(tx, input.courseId, material.id);
+      const destOrder = await readLessonMaterialOrder(tx, input.courseId, destination.id);
+      const currentIds = destOrder.filter((item) => !item.inTrash).map((item) => item.id);
       const ordering = orderingWithItemAt(
         currentIds,
         material.id,
@@ -1207,6 +1250,7 @@ export class CourseService {
         : currentIds.indexOf(material.id);
       if (!reparenting && sameOrder(currentIds, ordering)) return false;
 
+      const lessonOrders = new Map<string, string[]>();
       if (reparenting) {
         if (material.type === "PROGRAMMING_EXERCISE" && material.programmingExercise?.referencePdfMaterialId) {
           await validatePdfReference(tx, { academyId: input.academyId, courseId: input.courseId,
@@ -1225,13 +1269,10 @@ export class CourseService {
           orderBy: { position: "asc" },
           select: { id: true },
         });
-        await rewritePositions(
-          tx,
-          "material",
-          remaining.map((item) => item.id),
-        );
+        lessonOrders.set(material.lectureId, remaining.map((item) => item.id));
       }
-      await rewritePositions(tx, "material", ordering);
+      lessonOrders.set(destination.id, [...ordering, ...destOrder.filter((item) => item.inTrash).map((item) => item.id)]);
+      await rewriteLessonMaterialOrders(tx, lessonOrders);
       await this.audit.write(tx, {
         actorUserId: actor.userId,
         academyId: input.academyId,
@@ -1480,6 +1521,7 @@ export class CourseService {
     const nextRevision = exercise.gradingRevision + (gradingChanged ? 1 : 0);
     const record = await this.prisma.$transaction(async (tx) => {
       await lockCourse(tx, input.courseId);
+      await assertMaterialNotInTrash(tx, input.courseId, current.id);
       if (input.isVisible) await assertNotArchived(tx, input.courseId, { materialIds: [current.id] });
       const latest = await tx.programmingExercise.findUniqueOrThrow({ where: { materialId: current.id } });
       await validatePdfReference(tx, input, input.referencePdfMaterialId === undefined ? latest.referencePdfMaterialId : input.referencePdfMaterialId, input.isVisible);
@@ -1668,26 +1710,9 @@ export class CourseService {
     context: ContentRequestContext = {},
   ) {
     const actor = await this.requireExerciseManager(identity, input.academyId);
-    const current = await this.requireExercise(input);
-    await this.prisma.$transaction(async (tx) => {
-      const deletedStudentWork = await deleteStudentWork(tx, { materialId: current.id });
-      await tx.material.delete({ where: { id: current.id } });
-      await compactMaterialPositions(tx, input.lectureId);
-      await this.audit.write(tx, {
-        actorUserId: actor.userId,
-        academyId: input.academyId,
-        action: "content.programming_exercise.deleted",
-        targetType: "Material",
-        targetId: current.id,
-        requestId: context.requestId,
-        before: exerciseRecordAudit(current),
-        after: { deletedStudentWork },
-      });
-      // §9.2 — the course's content moved, so any import preview taken
-      // against the old revision is now stale and will be refused.
-      await bumpContentRevision(tx, input.courseId);
-    });
-    await this.revokeCourseMonitoring(input.courseId);
+    const changed = await this.prisma.$transaction((tx) => moveMaterialToTrash(tx,
+      { ...input, ...context, type: "PROGRAMMING_EXERCISE", actorUserId: actor.userId }, this.audit));
+    if (changed) await this.revokeCourseMonitoring(input.courseId);
     return this.currentTree(input);
   }
 
@@ -1705,15 +1730,13 @@ export class CourseService {
     await this.requireCourse(input.academyId, input.courseId);
     await this.requireLecture(input.courseId, input.lectureId);
     if (await this.prisma.pdfDocument.count({where:{material:{lectureId:input.lectureId}}})) await this.requireCurriculumManager(identity,input.academyId);
-    await this.assertExactIds(
-      input.orderedMaterialIds,
-      await this.prisma.material.findMany({
-        where: { lectureId: input.lectureId },
-        select: { id: true },
-      }),
-    );
     await this.prisma.$transaction(async (tx) => {
-      await rewritePositions(tx, "material", input.orderedMaterialIds);
+      await lockCourse(tx, input.courseId);
+      const rows = await readLessonMaterialOrder(tx, input.courseId, input.lectureId);
+      await this.assertExactIds(input.orderedMaterialIds, rows.filter((item) => !item.inTrash));
+      await rewriteLessonMaterialOrders(tx, new Map([[input.lectureId,
+        [...input.orderedMaterialIds, ...rows.filter((item) => item.inTrash).map((item) => item.id)],
+      ]]));
       await this.audit.write(tx, {
         actorUserId: actor.userId,
         academyId: input.academyId,
@@ -2203,13 +2226,16 @@ export function toCourseSummary(course: {
     contentRevision: number;
     retiredAt: Date | null;
   } | null;
+  syncLinks?: ArchivedLink[];
   /** Complete trees supply flags; list reads supply explicit aggregate counts.
    * Missing both is a programming error, never a fake empty curriculum. */
   modules?: Array<{
+    id?: string;
     isVisible: boolean;
     lectures: Array<{
+      id?: string;
       isVisible: boolean;
-      materials: Array<{ isVisible: boolean; type?: string }>;
+      materials: Array<{ id?: string; isVisible: boolean; type?: string }>;
     }>;
   }>;
 }, counts?: CourseContentCounts) {
@@ -2222,24 +2248,26 @@ export function toCourseSummary(course: {
   let visibleExplanations = 0;
   let documents = 0;
   let visibleDocuments = 0;
+  const archived = archiveTimes(course.syncLinks);
   for (const courseModule of course.modules ?? []) {
     lectures += courseModule.lectures.length;
     for (const lecture of courseModule.lectures) {
-      exercises += lecture.materials.filter(
+      const materials = lecture.materials.filter((m) => !isIndividualArchive(archived, m.id, lecture.id, courseModule.id));
+      exercises += materials.filter(
         (m) => m.type !== "PDF_DOCUMENT" && m.type !== "EXPLANATION",
       ).length;
-      problems += lecture.materials.filter(
+      problems += materials.filter(
         (m) => m.type === "PROGRAMMING_EXERCISE",
       ).length;
-      explanations += lecture.materials.filter(m => m.type === "EXPLANATION").length;
-      documents += lecture.materials.filter(
+      explanations += materials.filter(m => m.type === "EXPLANATION").length;
+      documents += materials.filter(
         (m) => m.type === "PDF_DOCUMENT",
       ).length;
       // The same ancestor chain `effectivelyVisibleMaterialWhere` walks on the
       // student's side, so the number a Manager reads and the number a student
       // can reach are the one number.
       if (!courseModule.isVisible || !lecture.isVisible) continue;
-      for (const material of lecture.materials) {
+      for (const material of materials) {
         if (material.isVisible) {
           if (material.type === "PDF_DOCUMENT") visibleDocuments += 1;
           else if (material.type === "EXPLANATION") visibleExplanations += 1;
@@ -2280,7 +2308,39 @@ export function toCourseSummary(course: {
   };
 }
 
-function toCourseTree(course: CourseRecord) {
+type ArchivedLink = { localId: string | null; archivedAt: Date | null; updatedAt: Date };
+
+function archiveTimes(links: readonly ArchivedLink[] = []) {
+  return new Map(links.flatMap((link) => link.localId ? [[link.localId, (link.archivedAt ?? link.updatedAt).getTime()] as const] : []));
+}
+
+function isIndividualArchive(archives: ReadonlyMap<string, number>, id?: string, lessonId?: string, chapterId?: string) {
+  const entry = id ? archives.get(id) : undefined;
+  return entry !== undefined && [lessonId, chapterId].every((parent) => !parent || (archives.get(parent) ?? Infinity) > entry);
+}
+
+/** Container archives keep their current outline behavior. Individual archives
+ * belong to the course's Trash even though their material rows still exist. */
+function activeBuilderTree<T extends {
+  modules: Array<{ id: string; lectures: Array<{ id: string; materials: Array<{ id: string }> }> }>;
+  syncLinks?: ArchivedLink[];
+}>(course: T): T {
+  if (!course.syncLinks?.length) return course;
+  const archived = archiveTimes(course.syncLinks);
+  return {
+    ...course,
+    modules: course.modules.map((module) => ({
+      ...module,
+      lectures: module.lectures.map((lecture) => ({
+        ...lecture,
+        materials: lecture.materials.filter((material) => !isIndividualArchive(archived, material.id, lecture.id, module.id)),
+      })),
+    })),
+  };
+}
+
+function toCourseTree(record: CourseRecord) {
+  const course = activeBuilderTree(record);
   return {
     course: toCourseSummary(course),
     modules: course.modules.map((courseModule) => ({
@@ -2409,6 +2469,16 @@ function toExerciseAuthoringContext(record: ExerciseRecord) {
 async function lockCourse(tx: Prisma.TransactionClient, courseId: string): Promise<CourseLanguage> {
   const rows = await tx.$queryRaw<Array<{ language: CourseLanguage }>>`SELECT language::text AS language FROM courses WHERE id = ${courseId}::uuid FOR UPDATE`;
   return rows?.[0]?.language ?? "PYTHON";
+}
+
+function readLessonMaterialOrder(tx: Prisma.TransactionClient, courseId: string, lectureId: string) {
+  return tx.$queryRaw<Array<{ id: string; inTrash: boolean }>>`
+    SELECT m.id, (EXISTS(SELECT 1 FROM material_trash t WHERE t.material_id=m.id)
+      OR EXISTS(SELECT 1 FROM library_sync_links k WHERE k.copy_course_id=${courseId}::uuid AND k.state='ARCHIVED' AND k.local_id=m.id
+          AND NOT EXISTS(SELECT 1 FROM library_sync_links parent WHERE parent.copy_course_id=k.copy_course_id AND parent.state='ARCHIVED'
+            AND parent.local_id IN (l.id,l.course_module_id) AND COALESCE(parent.archived_at,parent.updated_at)<=COALESCE(k.archived_at,k.updated_at)))) AS "inTrash"
+    FROM materials m JOIN lectures l ON l.id=m.lecture_id JOIN course_modules cm ON cm.id=l.course_module_id
+    WHERE l.id=${lectureId}::uuid AND cm.course_id=${courseId}::uuid ORDER BY m.position,m.id`;
 }
 
 /**

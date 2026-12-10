@@ -6,7 +6,7 @@ import type {
 import { CourseBuilder } from '@/app/(studio)/academy/[academySlug]/(framed)/content/courses/[courseId]/_components/course-builder';
 import { BackLink } from '@/components/studio/back-link';
 import { getServerTranslation } from '@/i18n/server/get-server-translation';
-import { contentNamespaces } from '@/i18n/namespaces';
+import { courseBuilderNamespaces } from '@/i18n/namespaces';
 import { isAccessDeniedError } from '@/lib/api-errors';
 import { resumeIfSessionEnded } from '@/lib/route-read';
 import { createPlatformServerORPCClient } from '@/lib/orpc-server';
@@ -73,7 +73,7 @@ export default async function LibraryCourseBuilderPage({
         />
       }
       bleed
-      namespaces={[...contentNamespaces, 'content-import', 'platform-library']}
+      namespaces={[...courseBuilderNamespaces, 'content-import', 'platform-library']}
       title={initialTree?.course.title ?? t('platform-library:title')}
     >
       {copied === '1' && initialTree ? (

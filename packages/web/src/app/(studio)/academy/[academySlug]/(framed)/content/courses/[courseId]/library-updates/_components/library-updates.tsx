@@ -22,6 +22,11 @@ function hasTestCaseComparison(part: { unitKey: string; ours: SyncValue; theirs:
   return isTestCase(part.unitKey) && Boolean(testCaseData(part.ours) || testCaseData(part.theirs));
 }
 
+function isMaterialRemoval(conflict: LibrarySyncConflict) {
+  return conflict.unitKey === '@presence' && Boolean(conflict.materialType) &&
+    (conflict.kind === 'REMOVED_UPSTREAM_EDITED_LOCALLY' || conflict.kind === 'REMOVED_UPSTREAM_HAS_LOCAL_CONTENT');
+}
+
 /** Review only the disputed parts. Internal release history is not an editing workflow. */
 export function LibraryUpdates({ academyId, courseId, canResolve, initial, nodeKey, courseHref }: {
   academyId: string; courseId: string; canResolve: boolean;
@@ -54,6 +59,7 @@ export function LibraryUpdates({ academyId, courseId, canResolve, initial, nodeK
   const loading = Boolean(conflictId) && detail.isFetching;
   const caseReview = open && hasTestCaseComparison(open);
   const removedCase = Boolean(caseReview && open?.kind === 'REMOVED_UPSTREAM_EDITED_LOCALLY' && open.theirs.kind === 'absent' && open.members.length === 0);
+  const removedMaterial = open ? isMaterialRemoval(open) : false;
   const genericMembers = open?.members.filter(member => !hasTestCaseComparison(member)) ?? [];
   const numbers = new Map<string, number>();
   const caseNames = new Map<string, string>();
@@ -87,7 +93,9 @@ export function LibraryUpdates({ academyId, courseId, canResolve, initial, nodeK
         return;
       }
       setSelectedId(null);
-      setNotice(t(action === 'ACCEPT_LIBRARY' ? removedCase ? 'compare.case.removed_notice' : 'actions.used_admin' : 'actions.kept_academy'));
+      setNotice(t(action === 'ACCEPT_LIBRARY'
+        ? removedCase ? 'compare.case.removed_notice' : removedMaterial ? 'compare.trash.moved' : 'actions.used_admin'
+        : 'actions.kept_academy'));
       setState(updated);
       router.refresh();
     } catch (caught) { setError(caught); }
@@ -109,6 +117,8 @@ export function LibraryUpdates({ academyId, courseId, canResolve, initial, nodeK
         <span className="wrap-anywhere">{caseNames.get(conflict.id) ?? field(conflict.unitKey)}</span>
         {isTestCase(conflict.unitKey) && conflict.kind === 'REMOVED_UPSTREAM_EDITED_LOCALLY'
           ? <span className="block text-[11px] font-semibold text-draft">{t('compare.case.removed')}</span> : null}
+        {isMaterialRemoval(conflict)
+          ? <span className="block text-[11px] font-semibold text-draft">{t('compare.trash.removed')}</span> : null}
       </button></li>)}
     </ul> : null}
     {loading ? <p className="text-sm text-sub" role="status">{t('page.loading')}</p> : null}
@@ -116,8 +126,9 @@ export function LibraryUpdates({ academyId, courseId, canResolve, initial, nodeK
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
         <h2 className="wrap-anywhere text-[18px] font-bold text-ink">{caseNames.get(open.id) ?? field(open.unitKey)}</h2>
         {removedCase ? <span className="rounded bg-draft-soft px-1.5 py-0.5 text-[11px] font-semibold text-draft">{t('compare.case.removed')}</span> : null}
+        {removedMaterial ? <span className="rounded bg-draft-soft px-1.5 py-0.5 text-[11px] font-semibold text-draft">{t('compare.trash.removed')}</span> : null}
       </div>
-      <p className="mt-1 text-[13px] text-sub">{t(`kind.${open.kind}`)}</p>
+      <p className="mt-1 text-[13px] text-sub">{t(removedMaterial ? 'compare.trash.review' : `kind.${open.kind}`)}</p>
       {open.message ? <p className="mt-2 text-[13px] text-danger">{open.message}</p> : null}
       {GRADING_UNITS.test(open.unitKey) ? <p className="mt-2 text-[12.5px] text-sub">{t(removedCase ? 'compare.case.remove_consequence' : 'consequence.grading')}</p> : null}
       {open.unitKey === 'mc.structure' || open.unitKey === 'sa.rule' ? <p className="mt-2 text-[12.5px] text-sub">{t('consequence.answer_key')}</p> : null}
@@ -137,12 +148,17 @@ export function LibraryUpdates({ academyId, courseId, canResolve, initial, nodeK
         {!caseReview ? <div className="mt-3"><Version label={t('compare.base')} unitKey={open.unitKey} value={open.base} /></div> : null}
         {genericMembers.map(member => <div className="mt-3" key={member.unitKey}><p className="mb-2 text-[13px] font-semibold">{field(member.unitKey)}</p><Version label={t('compare.base')} unitKey={member.unitKey} value={member.base} /></div>)}
       </details> : null}
-      {canResolve ? <div className="mt-4 flex flex-wrap gap-2 border-t border-border pt-4">{open.actions.filter(action => action !== 'MANUAL').map(action =>
+      {canResolve ? <div className="mt-4 flex flex-wrap gap-x-3 gap-y-2 border-t border-border pt-4">{open.actions.filter(action => action !== 'MANUAL').map(action =>
         removedCase && action === 'ACCEPT_LIBRARY'
           ? <RemoveTestCaseButton key={open.id} disabled={busy || loading} busy={busy} onConfirm={() => void resolve(action)} />
-          : <Button disabled={busy || loading} key={action} type="button" variant={action === 'ACCEPT_LIBRARY' ? 'default' : 'outline'} onClick={() => void resolve(action)}>
-            {busy ? t('actions.working') : removedCase ? t('compare.case.keep') : t(`actions.${action}`)}
-          </Button>)}</div> : null}
+          : <div key={action}>
+            <Button disabled={busy || loading} type="button" variant={action === 'ACCEPT_LIBRARY' ? 'default' : 'outline'} onClick={() => void resolve(action)}>
+              {busy ? t('actions.working') : removedCase ? t('compare.case.keep') : t(`actions.${action}`)}
+            </Button>
+            {removedMaterial ? <p className="mt-1 text-[12px] text-sub">
+              {t(action === 'ACCEPT_LIBRARY' ? 'compare.trash.accept' : 'compare.trash.keep')}
+            </p> : null}
+          </div>)}</div> : null}
       <p className="mt-3 text-[12px] text-sub">{t(open.members.length ? 'compare.group_scope' : 'compare.scope')}</p>
     </section> : null}
   </div></PrivateImageContext.Provider>;

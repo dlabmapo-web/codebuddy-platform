@@ -3,7 +3,7 @@ import { writeFile } from "node:fs/promises";
 import { performance } from "node:perf_hooks";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { beforeAll, afterAll, describe, expect, it, vi } from "vitest";
-import { courseOutlineSchema, courseTreeSchema } from "@cove/shared";
+import { courseOutlineSchema, courseTrashListSchema, courseTreeSchema } from "@cove/shared";
 import { PrismaClient } from "../generated/prisma/client.js";
 import type { PrismaService } from "../database/prisma.service.js";
 import { CourseService, toCourseSummary } from "./course.service.js";
@@ -20,6 +20,7 @@ import { PlatformAccessService } from "../authorization/platform-access.service.
 import { PlatformAcademyService } from "../platform/platform-academy.service.js";
 import { academySummarySelect } from "../platform/platform-academy.select.js";
 import { PlatformSupportService } from "../platform/platform-support.service.js";
+import { readClassHistoryMaterials } from "../learn/curriculum-read.js";
 
 const databaseUrl = process.env.COVE_INTEGRATION_DATABASE_URL;
 const legacySummaryInclude = {
@@ -308,5 +309,62 @@ describe.skipIf(!databaseUrl)("navigation projections against PostgreSQL", () =>
     expect(reads.accountCurrent!.every((r) => r.sql === 1)).toBe(true);
     expect(reads.classMetadataCurrent!.every((r) => r.sql === 1)).toBe(true);
     expect(reads.courseCountsCurrent!.every((r) => r.sql === 1)).toBe(true);
+  });
+
+  it("retains IDs and student work across Trash and restores all pages with constant reads", async () => {
+    const scope = { academyId, courseId };
+    const lesson = () => client.material.findMany({ where: { lectureId }, orderBy: { position: "asc" }, select: { id: true, isVisible: true } });
+    const initial = await lesson();
+    await client.course.update({ where: { id: courseId }, data: { isVisible: true } });
+    const attempt = await client.submission.create({ data: {
+      userId: studentId, materialId, sourceMaterialId: materialId, courseId, classId,
+      gradingRevision: 1, language: "PYTHON", timeLimitMs: 1500, memoryLimitMb: 256,
+      code: "print('kept')", engineVersion: "fixture-v1", status: "PASSED", score: 100, passedCount: 1, totalCount: 1,
+      problemTitle: "Material 0", courseTitle: `Fixture ${courseId}`, moduleTitle: "Visible module", lectureTitle: "Visible lecture",
+      modulePosition: 1, lecturePosition: 1, problemPosition: 1,
+    } });
+    sqlCount = 0;
+    const before = await courses.getOutline(identity, scope);
+    const outlineCount = sqlCount;
+    sqlCount = 0;
+    expect(await courses.listTrash(identity, scope)).toEqual({ items: [], nextCursor: null });
+    const emptyRead = sqlCount;
+
+    // Delete more than one page, using the actual authorized operation. Most
+    // of the removed IDs share surviving neighbors after this sequence.
+    const removed = initial.slice(0, 27);
+    for (const row of [...removed].reverse()) await courses.trashMaterial(identity, { ...scope, materialId: row.id });
+    await courses.trashMaterial(identity, { ...scope, materialId }); // a retry is harmless
+    sqlCount = 0;
+    const first = courseTrashListSchema.parse(await courses.listTrash(identity, scope));
+    const populatedRead = sqlCount;
+    expect(first.items).toHaveLength(25);
+    expect(first.nextCursor).not.toBeNull();
+    sqlCount = 0;
+    const second = await courses.listTrash(identity, { ...scope, cursor: first.nextCursor! });
+    const nextPageRead = sqlCount;
+    expect(second.items).toHaveLength(2);
+    expect(second.nextCursor).toBeNull();
+    expect(new Set([...first.items, ...second.items].map((row) => row.materialId))).toEqual(new Set(removed.map((row) => row.id)));
+    expect([emptyRead, populatedRead, nextPageRead]).toEqual([3, 3, 3]);
+    await expect(courses.listTrash(identity, { ...scope, courseId: foreignCourseId })).rejects.toMatchObject({ code: "COURSE_NOT_FOUND" });
+    await expect(courses.restoreTrash(identity, { ...scope, courseId: emptyCourseId, materialId })).rejects.toMatchObject({ code: "CONTENT_PARENT_MISMATCH" });
+    await expect(courses.deleteLecture(identity, { ...scope, lectureId })).rejects.toMatchObject({ code: "CONTENT_VALIDATION_FAILED" });
+
+    sqlCount = 0;
+    const after = await courses.getOutline(identity, scope);
+    const afterOutlineCount = sqlCount;
+    expect(afterOutlineCount).toBe(outlineCount);
+    const lessonIds = (tree: typeof after) => tree.modules.flatMap((m) => m.lectures).find((l) => l.id === lectureId)!.materials.map((m) => m.id);
+    expect(lessonIds(after)).toEqual(lessonIds(before).slice(removed.length));
+    expect(await readClassHistoryMaterials(prisma, academyId, classId)).toEqual(expect.arrayContaining([expect.objectContaining({ id: materialId })]));
+    expect(await client.submission.findUnique({ where: { id: attempt.id } })).toEqual(attempt);
+
+    expect(await courses.restoreTrash(identity, scope)).toEqual({ restoredCount: 27, blockedCount: 0 });
+    expect(await lesson()).toEqual(initial);
+    expect(await client.submission.findUnique({ where: { id: attempt.id } })).toEqual(attempt);
+    expect(await courses.listTrash(identity, scope)).toEqual({ items: [], nextCursor: null });
+    evidence.courseTrash = { emptyRead, populatedRead, nextPageRead, outlineCount, afterOutlineCount };
+    console.log(`course trash statements: ${emptyRead}/${populatedRead}/${nextPageRead}, outline ${outlineCount}/${afterOutlineCount}`);
   });
 });

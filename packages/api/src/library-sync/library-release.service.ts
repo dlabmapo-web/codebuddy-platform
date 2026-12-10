@@ -44,7 +44,7 @@ export class LibraryReleaseService {
     );
     const master = await this.requireLibraryCourse(input.courseId);
     const [projection, latest, linkedCopies] = await Promise.all([
-      readCourseProjection(this.prisma, master.id, { mode: "digest" }),
+      readCourseProjection(this.prisma, master.id, { mode: "digest", presence: "release" }),
       latestRelease(this.prisma, master.id),
       this.prisma.courseSyncState.count({
         where: { libraryCourseId: master.id },

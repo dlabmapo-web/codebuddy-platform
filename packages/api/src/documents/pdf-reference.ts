@@ -1,5 +1,6 @@
 import type { Prisma } from "../generated/prisma/client.js";
 import { AppException } from "../common/app-exception.js";
+import { assertNotArchived } from "../content/archived-content.js";
 
 /** Caller holds the course lock; links never grant access to their target. */
 export async function validatePdfReference(
@@ -22,6 +23,7 @@ export async function validatePdfReference(
     include: { material: { include: { lecture: { include: { courseModule: true } } } } },
   });
   if (!pdf) throw new AppException("PDF_REFERENCE_INVALID", 400);
+  await assertNotArchived(tx, input.courseId, { materialIds: [referenceId] });
   if (publishing && (!pdf.material.isVisible || !pdf.material.lecture.isVisible || !pdf.material.lecture.courseModule.isVisible))
     throw new AppException("PDF_REFERENCE_NOT_READY", 409);
 }

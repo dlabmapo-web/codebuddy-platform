@@ -14,6 +14,7 @@ const academyCopy = process.env.COVE_LIBRARY_SYNC_SCENARIO === "academy-copy";
 const legacySetup = process.env.COVE_LIBRARY_SYNC_SCENARIO === "legacy-setup";
 const tenProblems = process.env.COVE_LIBRARY_SYNC_SCENARIO === "ten-problems";
 const caseReview = process.env.COVE_LIBRARY_SYNC_SCENARIO === "test-case-review";
+const courseTrash = process.env.COVE_LIBRARY_SYNC_SCENARIO === "course-trash";
 const fixtureCases = [
   { label: "Small numbers", input: "1", expectedOutput: "2", visibility: "SAMPLE" },
   { label: "Long batch input", ...batchValues(36), visibility: "HIDDEN" },
@@ -152,7 +153,7 @@ NestFactory.create = async (...args) => {
       {
         id: ids.academy,
         organizationId: ids.org,
-        name: tenProblems ? "Cove Development" : "Sync academy",
+        name: courseTrash ? "Mapo Demo Campus" : tenProblems ? "Cove Development" : "Sync academy",
         slug,
       },
     ],
@@ -162,7 +163,7 @@ NestFactory.create = async (...args) => {
       {
         academyId: ids.academy,
         userId: ids.manager,
-        role: academyCopy || caseReview ? "MANAGER" : "TEAM_LEAD",
+        role: academyCopy || caseReview || courseTrash ? "MANAGER" : "TEAM_LEAD",
         status: "ACTIVE",
       },
       {
@@ -255,8 +256,8 @@ NestFactory.create = async (...args) => {
     data: {
       id: ids.master,
       academyId: ids.library,
-      title: "Sync acceptance",
-      description: "Library browser acceptance",
+      title: courseTrash ? "Python Track" : "Sync acceptance",
+      description: courseTrash ? "Learn Python with short lessons and hands-on practice." : "Library browser acceptance",
       isVisible: true,
       createdByUserId: ids.admin,
     },
@@ -266,7 +267,7 @@ NestFactory.create = async (...args) => {
       id: ids.module,
       courseId: ids.master,
       externalKey: "m",
-      title: "Module",
+      title: courseTrash ? "Python basics" : "Module",
       position: 1,
       isVisible: true,
     },
@@ -276,7 +277,7 @@ NestFactory.create = async (...args) => {
       id: ids.lecture,
       courseModuleId: ids.module,
       externalKey: "l",
-      title: "Lecture",
+      title: courseTrash ? "CH01 · Getting started" : "Lecture",
       position: 1,
       isVisible: true,
     },
@@ -286,7 +287,7 @@ NestFactory.create = async (...args) => {
       id: ids.explanation,
       lectureId: ids.lecture,
       type: "EXPLANATION",
-      title: "Explanation",
+      title: courseTrash ? "Introduction to Python" : "Explanation",
       position: 1,
       isVisible: true,
       explanationMaterial: { create: { body: "<p>Original library text</p>" } },
@@ -297,7 +298,7 @@ NestFactory.create = async (...args) => {
       id: ids.exercise,
       lectureId: ids.lecture,
       type: "PROGRAMMING_EXERCISE",
-      title: caseReview ? "Calculate batch totals" : "Solved problem",
+      title: courseTrash ? "Print practice" : caseReview ? "Calculate batch totals" : "Solved problem",
       position: 2,
       isVisible: true,
       programmingExercise: {
@@ -325,7 +326,7 @@ NestFactory.create = async (...args) => {
   });
   await db.material.create({
     data: {
-      id: ids.choice, lectureId: ids.lecture, type: "MULTIPLE_CHOICE", title: "Quiz options", position: 3, isVisible: true,
+      id: ids.choice, lectureId: ids.lecture, type: "MULTIPLE_CHOICE", title: courseTrash ? "Warm-up quiz" : "Quiz options", position: 3, isVisible: true,
       manualMaterial: { create: { files: {}, multipleChoice: {
         version: 1, question: "What is double 4?", selectionMode: "SINGLE", problemDescription: "",
         options: [4, 8, 16].map((value, index) => ({ id: `${ids.choice.slice(0, -1)}${index}`, content: `<p>${value}</p>` })),
@@ -378,7 +379,7 @@ NestFactory.create = async (...args) => {
         {
           academyId: ids.academy,
           libraryCourseId: ids.master,
-          title: "Sync acceptance",
+          title: courseTrash ? "Python Track" : "Sync acceptance",
         },
       )
     ).id;
@@ -466,7 +467,7 @@ NestFactory.create = async (...args) => {
       where: { materialId: ids.exercise },
       data: { submissionPolicy: "AUTOMATIC" },
     });
-  } else {
+  } else if (!courseTrash) {
     await db.explanationMaterial.update({
       where: { materialId: ids.explanation },
       data: {
@@ -489,7 +490,7 @@ NestFactory.create = async (...args) => {
       });
     }
   }
-  await db.course.update({
+  if (!courseTrash) await db.course.update({
     where: { id: ids.master },
     data: { contentRevision: { increment: 1 } },
   });

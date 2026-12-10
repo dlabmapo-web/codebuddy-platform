@@ -53,6 +53,19 @@ export function createContentRouters(os: ORPCImplementer, deps: ORPCDeps) {
         .handler(({ context, input }) =>
           deps.courseService.getTree(context.identity, input)
         ),
+      listTrash: os.academyCourses.listTrash
+        .use(access.authenticated)
+        .handler(({ context, input }) => deps.courseService.listTrash(context.identity, input)),
+      trashMaterial: os.academyCourses.trashMaterial
+        .use(access.authenticated)
+        .handler(({ context, input }) => deps.courseService.trashMaterial(context.identity, input, {
+          requestId: requestId(context.req),
+        })),
+      restoreTrash: os.academyCourses.restoreTrash
+        .use(access.authenticated)
+        .handler(({ context, input }) => deps.courseService.restoreTrash(context.identity, input, {
+          requestId: requestId(context.req),
+        })),
       createModule: os.academyCourses.createModule
         .use(access.authenticated)
         .handler(({ context, input }) =>

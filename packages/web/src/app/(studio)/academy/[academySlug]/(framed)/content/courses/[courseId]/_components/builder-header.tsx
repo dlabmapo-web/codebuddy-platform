@@ -19,6 +19,7 @@ import type { CourseBuilderState } from '../_hooks/use-course-builder';
 import { VisibilityConfirmModal } from '../../../_components/visibility-confirm-modal';
 import { RowVisibility } from './builder-controls';
 import { ContentVisibilityControl } from './content-readiness';
+import { CourseTrashDialog } from './course-trash-dialog';
 
 export function BuilderHeader({
   builder,
@@ -52,7 +53,7 @@ export function BuilderHeader({
           {t('builder.all_courses')}
         </Link>
       )}
-      <div className="ml-auto flex items-center gap-3">
+      <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-3">
         <p className="text-[14px] font-semibold text-sub">
           {t('builder.module_count', { count: builder.tree.modules.length })}
           {' · '}
@@ -91,6 +92,14 @@ export function BuilderHeader({
         />
         {builder.editable && course.content.exercises + (course.content.documents ?? 0) + (course.content.explanations ?? 0) > 0 ? (
           <ContentVisibilityControl builder={builder} />
+        ) : null}
+        {builder.editable || builder.exerciseEditable ? (
+          <CourseTrashDialog
+            key={course.id}
+            courseTitle={course.title}
+            target={builder.target}
+            refreshOutline={builder.refresh}
+          />
         ) : null}
         {builder.tree.modules.length > 0 ? (
           <button

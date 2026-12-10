@@ -89,6 +89,7 @@ declare module 'i18next' {
       classes: typeof classes;
       common: typeof common;
       content: typeof content;
+      'course-trash': typeof import('@cove/i18n/locales/en/course-trash.json');
       "material-picker": typeof import("@cove/i18n/locales/en/material-picker.json");
       "exercise-files": typeof import("@cove/i18n/locales/en/exercise-files.json");
       "pdf-practice": typeof pdfPractice;

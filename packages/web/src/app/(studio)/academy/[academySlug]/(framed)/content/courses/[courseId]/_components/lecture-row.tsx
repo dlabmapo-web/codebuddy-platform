@@ -20,6 +20,7 @@ import type { CourseLecture } from '../_lib/course-tree';
 import { ArchivedBadge, RowVisibility } from './builder-controls';
 import { DragHandle, DropIndicator, useOutlineRowDnd } from './builder-dnd';
 import { DeleteModal } from './delete-modal';
+import { MoveToTrashDialog } from './move-to-trash-dialog';
 import { MoveAnywhereModal } from './move-anywhere-modal';
 import { RenameModal } from './rename-modal';
 import { RowMenu } from './row-menu';
@@ -127,6 +128,7 @@ function ExerciseRow({
 }) {
   const { t } = useTranslation(['content', 'courses', 'pdf-practice', 'material-picker']);
   const { t: sync } = useTranslation('library-sync');
+  const { t: trash } = useTranslation('course-trash');
   const pending = builder.tree.course.provenance?.linked?.reviewItems?.filter(item => item.localId === material.id) ?? [];
   // See `ModuleCard`: the flag is inert in a library academy.
   const surface = useContentSurface();
@@ -297,7 +299,8 @@ function ExerciseRow({
               : undefined
           }
           label={material.title}
-          onDelete={() => setDeleting(true)}
+          onDelete={archived ? undefined : () => setDeleting(true)}
+          deleteLabel={trash('move')}
           onMove={canMove && !archived ? () => setMoving(true) : undefined}
           // A problem's title lives with the rest of its content, so renaming
           // opens the problem instead of editing the row in place.
@@ -317,15 +320,14 @@ function ExerciseRow({
           visibilityIsReal={visibilityIsReal}
         />
       ) : null}
-      <DeleteModal
-        dependencyTitles={referringExercises.map(row => row.title)}
-        itemTitle={material.title}
-        kind={material.type === 'EXPLANATION' ? 'explanation' : material.type === 'PDF_DOCUMENT' ? 'pdf' : 'exercise'}
-        onCancel={() => setDeleting(false)}
-        impact={{ ...builder.target, target: { kind: 'material', id: material.id } }}
-        onConfirm={() => builder.deleteExercise(lectureId, material.id)}
-        open={deleting}
-      />
+      {deleting ? (
+        <MoveToTrashDialog
+          dependencyTitles={referringExercises.map(row => row.title)}
+          itemTitle={material.title}
+          onClose={() => setDeleting(false)}
+          onConfirm={() => builder.trashMaterial(material.id)}
+        />
+      ) : null}
       {manualOpen ? <ManualAuthorDialog target={{...builder.target,lectureId}} material={material} onClose={()=>setManualOpen(false)} onSaved={builder.refresh}/> : null}
       {videoOpen && material.videoLesson?.source === 'YOUTUBE' ? <YouTubeAuthorDialog target={{...builder.target,lectureId}} material={material} editable={rowEditable} onClose={()=>setVideoOpen(false)} onSaved={builder.refresh}/> : videoOpen?<VideoAuthorDialog target={{...builder.target,lectureId}} material={material} editable={rowEditable} onClose={()=>setVideoOpen(false)} onSaved={builder.refresh}/>:null}
       {pdfMode ? (

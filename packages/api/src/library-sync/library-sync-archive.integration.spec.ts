@@ -15,6 +15,7 @@ import { PrismaClient } from "../generated/prisma/client.js";
 import { CurriculumOutlineService } from "../learn/curriculum-outline.service.js";
 import { readClassHistoryMaterials } from "../learn/curriculum-read.js";
 import { effectivelyVisibleActivityWhere } from "../learn/curriculum-visibility.js";
+import { AcademyLibrarySyncService } from "./academy-sync.service.js";
 import { lockCourseRow } from "./release.js";
 import { publishRelease } from "./release-access.js";
 import { deleteSyncFixture } from "./sync-fixture-cleanup.js";
@@ -42,6 +43,7 @@ describe.skipIf(!databaseUrl)(
     let jobs: LibrarySyncJobService;
     let courses: CourseService;
     let explanations: ExplanationService;
+    let decisions: AcademyLibrarySyncService;
     const audit = new AuditService();
     const ids = {
       org: randomUUID(),
@@ -169,6 +171,7 @@ describe.skipIf(!databaseUrl)(
         revocation,
       );
       courses = new CourseService(db, access, audit, revocation);
+      decisions = new AcademyLibrarySyncService(db, access, audit, revocation);
       explanations = new ExplanationService(
         db,
         access,
@@ -633,6 +636,116 @@ describe.skipIf(!databaseUrl)(
           isVisible: true,
         }),
       ).resolves.toBeDefined();
+    });
+
+    const trash = (courseId: string, materialIds: string[]) =>
+      client.$executeRaw`
+        WITH kept AS (
+          INSERT INTO material_trash (material_id, course_id, previous_visibility, previous_position)
+          SELECT id, ${courseId}::uuid, is_visible, position FROM materials WHERE id = ANY(${materialIds}::uuid[])
+          RETURNING material_id
+        )
+        UPDATE materials SET is_visible = false WHERE id IN (SELECT material_id FROM kept)`;
+    const linkFor = (key: string) => client.librarySyncLink.findUniqueOrThrow({
+      where: { copyCourseId_nodeKey: { copyCourseId: copyId, nodeKey: key } },
+    });
+    const opened = () => client.librarySyncConflict.findMany({ where: {copyCourseId: copyId, status: "OPEN"} });
+    const accept = async (conflictId: string) => {
+      const detail = await decisions.conflict(identity, { academyId: ids.academy, conflictId });
+      await decisions.resolve(identity, {
+        academyId: ids.academy,
+        conflictId,
+        action: "ACCEPT_LIBRARY",
+        expectedOursHash: detail.expectedOursHash,
+        expectedTheirsHash: detail.expectedTheirsHash,
+        requestKey: randomUUID(),
+      });
+    };
+
+    it("publishes Trash removals and restores the same rows, retaining local edits and independent Trash", async () => {
+      const [edited, ownTrash, unedited, practiceLesson, beforePractice] = await Promise.all([
+        local(ids.keptExplanation), local(ids.otherExplanation), local(ids.exercise), local(ids.removed), local(ids.explanation),
+      ]);
+      const afterPractice = randomUUID();
+      await client.material.create({ data: {
+        id: afterPractice,
+        lectureId: practiceLesson,
+        type: "EXPLANATION",
+        title: "Campus follow-up",
+        position: 3,
+        explanationMaterial: { create: { body: "<p>After the practice.</p>" } },
+      } });
+      const masterIds = [ids.keptExplanation, ids.otherExplanation, ids.exercise];
+      await client.explanationMaterial.update({
+        where: { materialId: edited },
+        data: { body: "<p>Local work must survive accepting the removal.</p>" },
+      });
+      await trash(copyId, [ownTrash]);
+      await trash(ids.master, masterIds);
+
+      expect(await jobs.drain()).toBe(0);
+      expect((await linkFor(ids.keptExplanation)).state).toBe("LINKED");
+      await publish("Move three master rows to Trash");
+      expect(await jobs.drain()).toBe(1);
+
+      expect(await linkFor(ids.exercise)).toMatchObject({ localId: unedited, state: "ARCHIVED" });
+      expect(await linkFor(ids.keptExplanation)).toMatchObject({ localId: edited, state: "LINKED" });
+      expect(await linkFor(ids.otherExplanation)).toMatchObject({ localId: ownTrash, state: "LINKED" });
+      const [removal] = await opened();
+      expect(await opened()).toHaveLength(1);
+      expect(removal).toMatchObject({ nodeKey: ids.keptExplanation, kind: "REMOVED_UPSTREAM_EDITED_LOCALLY" });
+      await accept(removal!.id);
+      expect(await linkFor(ids.keptExplanation)).toMatchObject({ localId: edited, state: "ARCHIVED" });
+      await courses.reorderExercises(identity, {
+        academyId: ids.academy,
+        courseId: copyId,
+        lectureId: practiceLesson,
+        orderedMaterialIds: [beforePractice, afterPractice],
+      });
+      expect((await client.material.findUniqueOrThrow({ where: { id: unedited } })).position).toBe(3);
+
+      await client.$executeRaw`
+        WITH restored AS (
+          DELETE FROM material_trash WHERE material_id = ANY(${masterIds}::uuid[])
+          RETURNING material_id, previous_visibility
+        )
+        UPDATE materials m SET is_visible = r.previous_visibility FROM restored r WHERE m.id = r.material_id`;
+      await client.material.update({ where: { id: ids.keptExplanation }, data: { title: "Returned with a new title" } });
+      await publish("Restore existing master rows");
+      expect(await jobs.drain()).toBe(1);
+
+      expect(await linkFor(ids.exercise)).toMatchObject({ localId: unedited, state: "LINKED" });
+      expect((await client.material.findMany({ where: { lectureId: practiceLesson }, orderBy: { position: "asc" } })).map((material) => material.id))
+        .toEqual([beforePractice, unedited, afterPractice]);
+      expect(await linkFor(ids.keptExplanation)).toMatchObject({ localId: edited, state: "LINKED" });
+      expect(await client.material.findUniqueOrThrow({ where: { id: edited } })).toMatchObject({
+        title: "Returned with a new title", isVisible: true,
+      });
+      expect(await client.explanationMaterial.findUniqueOrThrow({ where: { materialId: edited } })).toMatchObject({
+        body: "<p>Local work must survive accepting the removal.</p>",
+      });
+      expect(await client.material.findUniqueOrThrow({ where: { id: ownTrash } })).toMatchObject({ isVisible: false });
+      expect(await opened()).toHaveLength(0);
+    });
+
+    it("accepts a later Admin edit on a directly trashed row without recreating that local row", async () => {
+      const ownTrash = await local(ids.otherExplanation);
+      await client.explanationMaterial.update({
+        where: { materialId: ids.otherExplanation },
+        data: { body: "<p>A later published change.</p>" },
+      });
+      await publish("Edit the previously restored master problem");
+      expect(await jobs.drain()).toBe(1);
+      const [edit] = await opened();
+      expect(edit).toMatchObject({ nodeKey: ids.otherExplanation, kind: "EDITED_UPSTREAM_DELETED_LOCALLY" });
+      await accept(edit!.id);
+      expect(await linkFor(ids.otherExplanation)).toMatchObject({ localId: ownTrash, state: "LINKED" });
+      expect(await client.material.findUniqueOrThrow({ where: { id: ownTrash } })).toMatchObject({ isVisible: true });
+      expect(await client.explanationMaterial.findUniqueOrThrow({ where: { materialId: ownTrash } })).toMatchObject({
+        body: "<p>A later published change.</p>",
+      });
+      expect(await client.$queryRaw`SELECT material_id FROM material_trash WHERE material_id=${ownTrash}::uuid`).toEqual([]);
+      expect(await opened()).toHaveLength(0);
     });
   },
 );

@@ -42,6 +42,13 @@
     "AMBIGUOUS_LINK": "Điều này không thể phù hợp với thư viện."
   },
   "compare": {
+    "trash": {
+      "removed": "Quản trị viên đã xóa",
+      "review": "Quản trị viên đã xóa tài liệu này. Hãy xem xét trước khi chuyển vào thùng rác.",
+      "accept": "Chuyển tài liệu vào thùng rác của khóa học này và giữ bài làm của học viên.",
+      "keep": "Giữ tài liệu của cơ sở trong khóa học.",
+      "moved": "Đã chuyển vào thùng rác của khóa học này. Bài làm của học viên vẫn được giữ."
+    },
     "base": "Phiên bản chia sẻ trước",
     "ours": "Phiên bản hiện tại của Học viện của bạn",
     "theirs": "Phiên bản mới nhất của Admin",

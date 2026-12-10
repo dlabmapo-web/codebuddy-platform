@@ -12,9 +12,9 @@ import { PrismaClient } from "../generated/prisma/client.js";
 import { CourseService } from "./course.service.js";
 
 /**
- * QA-004 (2026-11-20): Managers and Team Leads delete a problem, lecture,
- * module or course whether or not students have submitted; the students' work
- * goes with it, in the same transaction. Teachers still cannot delete.
+ * Course Trash preserves individual materials and their student work, even
+ * through the legacy endpoint. Explicit deletion of a whole curriculum branch
+ * still uses the QA-004 policy. Teachers cannot do either.
  *
  * Opt-in, against a disposable PostgreSQL with every migration applied:
  *
@@ -157,15 +157,24 @@ describe.skipIf(!databaseUrl)("deleting content that students have submitted to"
     await expect(impact({ kind: "material", id: other.p })).resolves.toEqual({ submissions: 0, manualSubmissions: 0, students: 0 });
   });
 
-  it("lets a Manager delete a problem students submitted to, with their work", async () => {
+  it("moves a submitted problem to Trash through the legacy endpoint, then restores the same work", async () => {
     const ids = await seed();
-    await courses.deleteExercise(identity("manager"), { academyId, courseId: ids.courseId, lectureId: ids.l1, materialId: ids.p });
+    const scope = { academyId, courseId: ids.courseId };
+    const actor = identity("manager");
+    await courses.deleteExercise(actor, { ...scope, lectureId: ids.l1, materialId: ids.p });
 
-    expect(await client.material.findUnique({ where: { id: ids.p } })).toBeNull();
-    expect(await remaining(ids.courseId)).toEqual({ submissions: 0, manual: 1 });
-    expect(await client.programmingSubmissionReview.count({ where: { submission: { courseId: ids.courseId } } })).toBe(0);
-    const audit = await client.auditLog.findFirst({ where: { targetId: ids.p, action: "content.programming_exercise.deleted" } });
-    expect(audit?.after).toMatchObject({ deletedStudentWork: { submissions: 2, manualSubmissions: 0 } });
+    expect(await client.material.findUnique({ where: { id: ids.p } })).toMatchObject({ isVisible: false, lectureId: ids.l1 });
+    expect(await remaining(ids.courseId)).toEqual({ submissions: 2, manual: 1 });
+    expect(await client.programmingSubmissionReview.count({ where: { submission: { courseId: ids.courseId } } })).toBe(2);
+    expect((await courses.listTrash(actor, scope)).items).toMatchObject([{ materialId: ids.p, origin: "DIRECT" }]);
+    const audit = await client.auditLog.findFirst({ where: { targetId: ids.p, action: "content.material.trashed" } });
+    expect(audit?.after).toMatchObject({ courseId: ids.courseId });
+
+    await expect(courses.deleteLecture(actor, { ...scope, lectureId: ids.l1 })).rejects.toMatchObject({ status: 409 });
+    await expect(courses.restoreTrash(actor, { ...scope, materialId: ids.p })).resolves.toMatchObject({ restoredCount: 1, blockedCount: 0 });
+    expect(await client.material.findUnique({ where: { id: ids.p } })).toMatchObject({ isVisible: true, lectureId: ids.l1, position: 1 });
+    expect(await remaining(ids.courseId)).toEqual({ submissions: 2, manual: 1 });
+    expect((await courses.listTrash(actor, scope)).items).toEqual([]);
   });
 
   it("lets a Team Lead delete a lecture and a module with students' work", async () => {
@@ -209,7 +218,7 @@ describe.skipIf(!databaseUrl)("deleting content that students have submitted to"
     statements = 0;
     await courses.deleteExercise(identity("manager"), { academyId, courseId: large.courseId, lectureId: large.l1, materialId: large.p });
     expect(statements).toBe(forOne);
-    console.info(`deleteExercise with submissions: ${forOne} statements`);
+    console.info(`Move to Trash through deleteExercise with submissions: ${forOne} statements`);
     statements = 0;
     await courses.deleteImpact(identity("manager"), { academyId, courseId: large.courseId, target: { kind: "course" } });
     console.info(`deleteImpact: ${statements} statements`);

@@ -1,7 +1,9 @@
-import { Injectable, Logger } from "@nestjs/common";
+import { HttpStatus, Injectable, Logger } from "@nestjs/common";
 import { toSharedDocumentText } from "@cove/shared";
 
 import { PrismaService } from "../database/prisma.service.js";
+import { AppException } from "../common/app-exception.js";
+import type { Prisma } from "../generated/prisma/client.js";
 
 /**
  * The one place a draft's text is written.
@@ -171,11 +173,11 @@ export class DraftCoordinator {
         };
       }
 
-      const [saved] = await this.prisma.exerciseDraft.updateManyAndReturn({
+      const [saved] = await this.withAvailableMaterial(input, (tx) => tx.exerciseDraft.updateManyAndReturn({
         where: { id: existing.id, updatedAt: existing.updatedAt },
         data: { code, updatedAt: new Date(Math.max(Date.now(), existing.updatedAt.getTime() + 1)) },
         select: { updatedAt: true },
-      });
+      }));
       if (!saved) continue;
       return { outcome: "SAVED", updatedAt: saved.updatedAt };
     }
@@ -202,13 +204,28 @@ export class DraftCoordinator {
     };
   }
 
+  private withAvailableMaterial<T>(input: DraftSaveInput, write: (tx: Prisma.TransactionClient) => Promise<T>) {
+    return this.prisma.$transaction(async (tx) => {
+      // Trash takes an exclusive row lock. Either an already admitted save
+      // finishes first or this read observes that the exercise is unavailable.
+      const [material] = await tx.$queryRaw<Array<{ id: string }>>`
+        SELECT m.id FROM materials m JOIN lectures l ON l.id = m.lecture_id
+        JOIN course_modules cm ON cm.id = l.course_module_id JOIN courses c ON c.id = cm.course_id
+        WHERE m.id = ${input.materialId}::uuid AND c.id = ${input.courseId}::uuid
+          AND m.is_visible AND l.is_visible AND cm.is_visible AND c.is_visible
+        FOR SHARE OF m`;
+      if (!material) throw new AppException("EXERCISE_NOT_AVAILABLE", HttpStatus.NOT_FOUND);
+      return write(tx);
+    });
+  }
+
   /** Null when another writer created this draft first. */
   private async createFirstDraft(
     input: DraftSaveInput,
     code: string,
   ): Promise<Date | null> {
     try {
-      const created = await this.prisma.exerciseDraft.create({
+      const created = await this.withAvailableMaterial(input, (tx) => tx.exerciseDraft.create({
         data: {
           userId: input.userId,
           materialId: input.materialId,
@@ -217,7 +234,7 @@ export class DraftCoordinator {
           code,
         },
         select: { updatedAt: true },
-      });
+      }));
       return created.updatedAt;
     } catch (error) {
       if (isUniqueViolation(error)) return null;

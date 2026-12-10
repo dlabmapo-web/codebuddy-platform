@@ -1,5 +1,6 @@
 import { videoIsMain } from "../videos/video-metadata.js";
-import { assertNotArchived } from "../content/archived-content.js";
+import { assertMaterialNotInTrash, assertNotArchived } from "../content/archived-content.js";
+import { moveMaterialToTrash } from "../content/material-trash.js";
 import { pdfMetadata } from "./pdf-metadata.js";
 import { isAssetRetained } from "../library-sync/asset-retention.js";
 import { randomUUID } from "node:crypto";
@@ -25,7 +26,6 @@ import { learningScopeFor } from "../classes/assigned-course-access.js";
 import {
   bumpContentRevision,
   nextMaterialPosition,
-  compactMaterialPositions,
 } from "../content/content-positions.js";
 import { PdfStorageService } from "./pdf-storage.service.js";
 import { receivePdf, safePdfFilename, validatePdf } from "./pdf-files.js";
@@ -171,6 +171,8 @@ export class PdfDocumentService implements OnModuleInit, OnModuleDestroy {
           },
         });
         if (!lecture) throw new AppException("PDF_NOT_AVAILABLE", 404);
+        if (input.materialId) await assertMaterialNotInTrash(tx, input.courseId, input.materialId);
+        else await assertNotArchived(tx, input.courseId, { lectureIds: [input.lectureId] });
         if (input.materialId && input.placement === "MAIN") {
           const references = await tx.programmingExercise.count({ where: { referencePdfMaterialId: input.materialId } });
           if (references) throw new AppException("PDF_REFERENCE_IN_USE", 409);
@@ -264,6 +266,10 @@ export class PdfDocumentService implements OnModuleInit, OnModuleDestroy {
     const actor = await this.author(identity, target);
     await this.prisma.$transaction(
       async (tx) => {
+        if (visible === undefined) {
+          await moveMaterialToTrash(tx, { ...target, actorUserId: actor.userId, type: "PDF_DOCUMENT" }, this.audit);
+          return;
+        }
         await tx.$queryRaw`SELECT id FROM courses WHERE id = ${target.courseId}::uuid FOR UPDATE`;
         const material = await tx.material.findFirst({
           where: {
@@ -274,23 +280,12 @@ export class PdfDocumentService implements OnModuleInit, OnModuleDestroy {
         });
         if (!material) throw new AppException("PDF_NOT_AVAILABLE", 404);
         if (visible === true) await assertNotArchived(tx, target.courseId, { materialIds: [material.id] });
-        if (visible === undefined) {
-          if (await tx.programmingExercise.count({ where: { referencePdfMaterialId: material.id } })) throw new AppException("PDF_REFERENCE_IN_USE", 409);
-          await tx.material.delete({ where: { id: material.id } });
-          await compactMaterialPositions(tx, target.lectureId);
-        } else
-          await tx.material.update({
-            where: { id: material.id },
-            data: { isVisible: visible },
-          });
+        await tx.material.update({ where: { id: material.id }, data: { isVisible: visible } });
         await bumpContentRevision(tx, target.courseId);
         await this.audit.write(tx, {
           actorUserId: actor.userId,
           academyId: target.academyId,
-          action:
-            visible === undefined
-              ? "content.pdf.deleted"
-              : "content.pdf.visibility",
+          action: "content.pdf.visibility",
           targetType: "Material",
           targetId: material.id,
           after: { isVisible: visible ?? false },

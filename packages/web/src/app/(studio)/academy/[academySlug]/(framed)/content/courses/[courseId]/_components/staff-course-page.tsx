@@ -2,7 +2,7 @@ import { requireAcademyRoute } from '@/lib/academy-route';
 import Link from 'next/link';
 import { PageTranslationsProvider } from '@/i18n';
 import { initTranslations } from '@/i18n/init-translations';
-import { contentNamespaces, destructiveNamespaces } from '@/i18n/namespaces';
+import { courseBuilderNamespaces, destructiveNamespaces } from '@/i18n/namespaces';
 import { getLocale } from '@/i18n/server/get-locale';
 
 import { StudioPage } from '@/app/(studio)/academy/[academySlug]/(framed)/_components/studio-page';
@@ -63,8 +63,8 @@ export async function StaffCoursePage({
   // A linked copy's rows can carry the archived badge, worded in `library-sync`.
   // `destructive` carries the delete dialog's student-work warning (QA-004).
   const namespaces = initialTree?.course.provenance?.linked
-    ? [...contentNamespaces, ...destructiveNamespaces, 'library-sync' as const]
-    : [...contentNamespaces, ...destructiveNamespaces];
+    ? [...courseBuilderNamespaces, ...destructiveNamespaces, 'library-sync' as const]
+    : [...courseBuilderNamespaces, ...destructiveNamespaces];
   const { resources } = await initTranslations(locale, namespaces);
 
   return (

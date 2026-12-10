@@ -6,9 +6,11 @@ import {
   KEYED_LISTS,
   type NodeKind,
 } from "../catalog.js";
+import type { DirectTrash } from "../projection.js";
 import { mergeOrder } from "./order.js";
 import {
   ABSENT,
+  UNKNOWN,
   decideUnit,
   mergedHash,
   valueRef,
@@ -42,6 +44,9 @@ export type OursNodeView = ReleaseNodeView & {
   isVisible: boolean;
   /** LINKED or ARCHIVED for a linked row; null for an academy-local row. */
   linkState: "LINKED" | "ARCHIVED" | null;
+  directTrash?: DirectTrash | null;
+  /** Earlier removal acceptance could have pinned local values as the base. */
+  legacyTrashBaseUnknown?: boolean;
   /** Item order lists, by order unit key, for this node's materials. */
   orders: Record<string, string[]>;
 };
@@ -51,6 +56,11 @@ export type TombstoneState = "LOCAL_DELETED" | "DETACHED" | "CLOSED";
 export type PlanInput = {
   courseKey: string;
   quarantined?: ReadonlySet<string>;
+  /** Only the specific presence choice made in the current review transaction. */
+  acceptArchiveKey?: string;
+  acceptDirectRestoreKey?: string;
+  /** An explicit campus restore while the library node was still absent. */
+  localPresenceOverrides?: ReadonlySet<string>;
   structuralBase?: ReadonlyMap<string, string | null | string[]>;
   base: ReadonlyMap<string, ReleaseNodeView>;
   /** Exceptions to base, per node then unit (design D7). */
@@ -117,6 +127,7 @@ function unitBase(
   nodeKey: string,
   unitKey: string,
 ): BaseRef {
+  if (input.ours.get(nodeKey)?.legacyTrashBaseUnknown) return UNKNOWN;
   const exception = input.exceptions.get(nodeKey)?.get(unitKey);
   if (exception) return exception;
   return base ? valueRef(base.unitHashes[unitKey]) : ABSENT;
@@ -155,6 +166,31 @@ const sameUnits = (
   return true;
 };
 
+function upstreamChangedSince(
+  input: PlanInput,
+  base: ReleaseNodeView | undefined,
+  theirs: ReleaseNodeView,
+) {
+  if (!base) return true;
+  const savedParent = input.structuralBase?.get(theirs.key + "@parent");
+  if ((savedParent === undefined ? base.parentKey : savedParent) !== theirs.parentKey)
+    return true;
+  const unitKeys = new Set([
+    ...Object.keys(base.unitHashes),
+    ...Object.keys(theirs.unitHashes),
+    ...(input.exceptions.get(theirs.key)?.keys() ?? []),
+  ]);
+  for (const unitKey of unitKeys) {
+    if (isMetaUnit(unitKey) && unitKey !== "@externalKey") continue;
+    const ref = unitBase(input, base, theirs.key, unitKey);
+    const before = ref.state === "UNKNOWN"
+      ? (base.unitHashes[unitKey] ?? null)
+      : unitBaseHash(ref);
+    if (before !== (theirs.unitHashes[unitKey] ?? null)) return true;
+  }
+  return false;
+}
+
 export function planMerge(input: PlanInput): Plan {
   const plan: Plan = {
     units: [],
@@ -174,7 +210,7 @@ export function planMerge(input: PlanInput): Plan {
   const archivedAfter = new Set<string>();
   for (const node of input.ours.values()) {
     finalParent.set(node.key, node.parentKey);
-    if (node.linkState === "ARCHIVED") archivedAfter.add(node.key);
+    if (node.linkState === "ARCHIVED" || node.directTrash) archivedAfter.add(node.key);
   }
 
   const keys = new Set<string>([
@@ -202,6 +238,27 @@ export function planMerge(input: PlanInput): Plan {
     const theirs = input.theirs.get(key);
     const base = baseNode(input, key, linked);
 
+    if (linked?.directTrash) {
+      if (theirs && key === input.acceptDirectRestoreKey) {
+        plan.restores.push(key);
+        archivedAfter.delete(key);
+        both.push(key);
+      } else if (
+        theirs &&
+        input.base.has(key) &&
+        upstreamChangedSince(input, base, theirs)
+      ) {
+        plan.nodeConflicts.push({
+          nodeKey: key,
+          unitKey: "@presence",
+          kind: "EDITED_UPSTREAM_DELETED_LOCALLY",
+        });
+        keepNodeBase(plan, input, key, base);
+      } else if (!theirs && base) keepNodeBase(plan, input, key, base);
+      // A source reintroduction isn't an invitation to restore an independent
+      // campus deletion. Leave it in Trash, even when they coexist again.
+      continue;
+    }
     if (linked?.linkState === "ARCHIVED") {
       if (theirs) {
         plan.restores.push(key);
@@ -212,6 +269,7 @@ export function planMerge(input: PlanInput): Plan {
     }
     if (linked) {
       if (theirs) both.push(key);
+      else if (input.localPresenceOverrides?.has(key)) keepNodeBase(plan, input, key, base);
       else if (base) removedUpstream.push(key);
       continue;
     }
@@ -301,7 +359,7 @@ export function planMerge(input: PlanInput): Plan {
         ? (base?.parentKey ?? null)
         : (savedParent as string | null);
     if (oursParent === theirsParent) continue;
-    if (input.exceptions.get(key)?.get("@parent")?.state === "UNKNOWN") {
+    if (ours.legacyTrashBaseUnknown || input.exceptions.get(key)?.get("@parent")?.state === "UNKNOWN") {
       plan.nodeConflicts.push({
         nodeKey: key,
         unitKey: "@parent",
@@ -342,6 +400,7 @@ export function planMerge(input: PlanInput): Plan {
       .map(([child]) => child);
   const removed = new Set(removedUpstream);
   const untouched = (key: string): boolean => {
+    if (key === input.acceptArchiveKey) return true;
     const ours = input.ours.get(key)!;
     const base = baseNode(input, key, ours);
     if (!base) return false;
@@ -357,7 +416,8 @@ export function planMerge(input: PlanInput): Plan {
       )
         return false;
     }
-    return ours.parentKey === base.parentKey;
+    const savedParent = input.structuralBase?.get(key + "@parent");
+    return ours.parentKey === (savedParent === undefined ? base.parentKey : savedParent);
   };
   const subtreeState = (key: string): "UNTOUCHED" | "EDITED" | "LOCAL" => {
     let state: "UNTOUCHED" | "EDITED" | "LOCAL" = untouched(key)
@@ -366,7 +426,7 @@ export function planMerge(input: PlanInput): Plan {
     for (const child of childrenOf(key)) {
       const node = input.ours.get(child);
       if (!node || node.linkState === null) return "LOCAL";
-      if (node.linkState === "ARCHIVED") continue;
+      if (node.linkState === "ARCHIVED" || node.directTrash) continue;
       if (!removed.has(child)) return "LOCAL";
       const childState = subtreeState(child);
       if (childState === "LOCAL") return "LOCAL";
@@ -450,7 +510,10 @@ export function planMerge(input: PlanInput): Plan {
       if (added.length) plan.orders.set(parentKey, [...existing, ...added]);
       continue;
     }
-    const members = new Set(childrenOf(parentKey));
+    const children = childrenOf(parentKey);
+    // Trash keeps a physical sibling, not a position in the active course.
+    // Parking a hidden row after a staff reorder is not a curriculum edit.
+    const members = new Set(children.filter((key) => !archivedAfter.has(key)));
     const ordered = (nodes: Iterable<ReleaseNodeView>) =>
       [...nodes]
         .filter((node) => node.parentKey === parentKey)
@@ -462,7 +525,7 @@ export function planMerge(input: PlanInput): Plan {
     const oursList = ordered(input.ours.values());
     if (input.exceptions.get(parentKey)?.get("@order")?.state === "UNKNOWN") {
       const linkedOrder = oursList.filter(
-        (k) => input.theirs.get(k)?.parentKey === parentKey,
+        (k) => members.has(k) && input.theirs.get(k)?.parentKey === parentKey,
       );
       const incoming = ordered(input.theirs.values()).filter((k) =>
         linkedOrder.includes(k),
@@ -482,10 +545,11 @@ export function planMerge(input: PlanInput): Plan {
       continue;
     }
     const merged = mergeOrder({
-      base:
+      base: (
         (input.structuralBase?.get(parentKey + "@order") as
           | string[]
-          | undefined) ?? ordered(input.base.values()),
+          | undefined) ?? ordered(input.base.values())
+      ).filter((key) => !plan.restores.includes(key)),
       ours: oursList,
       theirs: ordered(input.theirs.values()),
       members,
@@ -496,10 +560,16 @@ export function planMerge(input: PlanInput): Plan {
         unitKey: "@order",
         kind: "PLACEMENT",
       });
-    const changed =
-      merged.order.length !== oursList.length ||
-      merged.order.some((key, index) => key !== oursList[index]);
-    if (changed) plan.orders.set(parentKey, merged.order);
+    // Keep inactive rows in the physical list for the unique position writer,
+    // without letting them affect the visible relative order.
+    const physical = [...merged.order];
+    oursList.forEach((key, index) => {
+      if (archivedAfter.has(key) && finalParent.get(key) === parentKey)
+        physical.splice(Math.min(index, physical.length), 0, key);
+    });
+    const changed = physical.length !== oursList.length ||
+      physical.some((key, index) => key !== oursList[index]);
+    if (changed) plan.orders.set(parentKey, physical);
   }
 
   // Exceptions of archived nodes that stay archived survive the run.
@@ -534,7 +604,7 @@ function keepExceptions(plan: Plan, input: PlanInput, key: string) {
  * archived: its units keep the base they had, and `@presence` keeps the node
  * in base after the release that removed it has become the base release.
  */
-function keepNodeBase(
+export function keepNodeBase(
   plan: Plan,
   input: PlanInput,
   key: string,

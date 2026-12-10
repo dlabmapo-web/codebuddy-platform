@@ -148,10 +148,20 @@ current master: doing so discards the evidence needed to preserve local edits.
 
 ## Archiving and assets
 
-Library removal is archive-only: rows and student history are retained. Normal
-publication, bulk show and move controls must respect archived ancestry. Staff
-can inspect/edit hidden content. Reintroduction merges against its retained
-base and restores saved visibility; a locally hidden item stays hidden.
+An individually removed material appears in the staff-only Trash for its
+course, not the normal outline. Direct removals use `material_trash`; published
+library removals use the retained archive links. Neither removes the material
+ID, student work, or existing matches. Library removal and restore propagate
+only on **Publish updates**. Previously archived rows can appear in Trash
+without replaying a release. Structural archives still use their existing
+ancestry rules and are not a set of individually restorable rows.
+
+Restoration merges against the retained base and restores saved visibility.
+A locally hidden item stays hidden, and a campus's own Trash stays local. The
+additive `20261210110000_course_material_trash` migration must be applied before
+starting the matching API and web builds. The migration does not publish a
+release, relink a course, or enqueue an update. A rollback must preserve that
+storage and must not re-expose a hard-delete path for retained items.
 
 An exercise reference blocks removal of the PDF it uses and any removed
 container around that PDF. Removing the reference is an explicit academy
@@ -247,3 +257,17 @@ Screenshots and the machine-readable before/after evidence remain in
 `test-results/library-sync-ten-problems/evidence/`; open `report.md` after the run.
 Temporary application servers and PostgreSQL/Redis are removed automatically.
 No existing shared development academy or shared Supabase data is changed.
+
+## Course Trash browser acceptance
+
+```sh
+COVE_LIBRARY_SYNC_BROWSER=1 COVE_LIBRARY_SYNC_SCENARIO=course-trash \
+  bash packages/api/scripts/test-library-sync.sh src/library-sync/merge/merge.spec.ts
+```
+
+The browser uses a synthetic Python Track and a linked demo campus. It moves
+two materials to Admin Trash, publishes, and accepts the campus review for the
+edited problem. It then restores both materials through Admin and checks that
+the same campus problem and its solved progress return. A direct campus
+deletion stays local. The desktop and mobile screenshots are written to
+`test-results/course-trash/screenshots/`.

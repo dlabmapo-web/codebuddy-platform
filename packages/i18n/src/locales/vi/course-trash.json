@@ -1,0 +1,31 @@
+{
+  "label": "Thùng rác",
+  "title": "Thùng rác · {{course}}",
+  "description": "Tài liệu đã xóa khỏi khóa học này. Khi khôi phục, tài liệu gốc sẽ trở lại và bài làm của học viên vẫn được giữ.",
+  "close": "Đóng thùng rác",
+  "items": "Tài liệu đã xóa",
+  "loading": "Đang tải thùng rác…",
+  "load_error": "Không thể tải thùng rác. Hãy thử lại.",
+  "retry": "Thử lại",
+  "more": "Tải thêm",
+  "empty_title": "Thùng rác trống",
+  "empty_body": "Tài liệu bạn xóa khỏi khóa học này sẽ xuất hiện ở đây.",
+  "origin_admin": "Quản trị viên đã xóa",
+  "origin_direct": "Đã xóa trong khóa học này",
+  "restore": "Khôi phục",
+  "restore_item": "Khôi phục {{title}}",
+  "restore_all": "Khôi phục tất cả",
+  "restore_error": "Không thể khôi phục tài liệu. Hãy thử lại.",
+  "restored_other": "Đã khôi phục {{count}} mục.",
+  "still_in_trash_other": "Không thể khôi phục {{count}} mục. Các mục này vẫn nằm trong thùng rác.",
+  "done": "Xong",
+  "move": "Chuyển vào thùng rác",
+  "move_title": "Chuyển vào thùng rác?",
+  "move_body": "“{{title}}” sẽ không còn trong danh sách nội dung. Bạn có thể khôi phục tài liệu từ thùng rác và bài làm hiện có của học viên vẫn được giữ.",
+  "moving": "Đang chuyển vào thùng rác…",
+  "move_error": "Không thể chuyển tài liệu vào thùng rác. Hãy thử lại.",
+  "blocked": {
+    "PARENT_ARCHIVED": "Hãy khôi phục bài học gốc trước.",
+    "MISSING_REFERENCE": "Không có tài liệu tham khảo cần thiết. Hãy khôi phục tài liệu đó trước."
+  }
+}

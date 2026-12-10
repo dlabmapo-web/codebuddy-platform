@@ -66,7 +66,14 @@ export async function readCurricula(
                       'byteSize', pa.byte_size, 'pageCount', pa.page_count))
                   FROM pdf_documents pd JOIN pdf_assets pa ON pa.id = pd.asset_id WHERE pd.material_id = mt.id)
               ) ORDER BY mt.position, mt.id)
-              FROM materials mt WHERE mt.lecture_id = l.id AND (${preview}::boolean OR mt.is_visible)), '[]'::json)
+              FROM materials mt WHERE mt.lecture_id = l.id AND (${preview}::boolean OR mt.is_visible)
+                AND NOT EXISTS (SELECT 1 FROM material_trash t WHERE t.material_id = mt.id)
+                AND NOT EXISTS (SELECT 1 FROM library_sync_links k
+                  WHERE k.copy_course_id = c.id AND k.kind = 'MATERIAL' AND k.state = 'ARCHIVED' AND k.local_id = mt.id
+                    AND NOT EXISTS (SELECT 1 FROM library_sync_links parent
+                      WHERE parent.copy_course_id = c.id AND parent.state = 'ARCHIVED'
+                        AND parent.local_id IN (cm.id, l.id)
+                        AND COALESCE(parent.archived_at, parent.updated_at) <= COALESCE(k.archived_at, k.updated_at)))), '[]'::json)
           ) ORDER BY l.position, l.id)
           FROM lectures l WHERE l.course_module_id = cm.id AND (${preview}::boolean OR l.is_visible)), '[]'::json)
       ) ORDER BY cm.position, cm.id)
@@ -124,7 +131,7 @@ function toMaterial(row: MaterialJson): Material {
 
 /**
  * Metadata for the mixed student-history table, scoped to one authorized
- * class: the taught curriculum, and library-archived content students already
+ * class: the taught curriculum, and trashed or archived content students already
  * worked on, so staff keep reading that history (sync design §10).
  */
 export function readClassHistoryMaterials(db: Pick<PrismaService, "$queryRaw">, academyId: string, classId: string) {
@@ -145,9 +152,9 @@ export function readClassHistoryMaterials(db: Pick<PrismaService, "$queryRaw">, 
     JOIN courses c ON c.id=cm.course_id JOIN class_courses cc ON cc.course_id=c.id AND cc.class_id=${classId}::uuid
     LEFT JOIN programming_exercises pe ON pe.material_id=m.id LEFT JOIN manual_materials mm ON mm.material_id=m.id
     WHERE c.academy_id=${academyId}::uuid AND c.is_visible
-      -- Taught content, plus what library sync archived: head office removed
-      -- it and it stays hidden from students, but their work on it stays here.
+      -- Removed content is hidden from students but their work stays here.
       AND ((cm.is_visible AND l.is_visible AND m.is_visible)
+        OR EXISTS (SELECT 1 FROM material_trash t WHERE t.material_id = m.id)
         OR EXISTS (SELECT 1 FROM library_sync_links k WHERE k.copy_course_id=c.id AND k.state='ARCHIVED'
           AND k.local_id IN (m.id, l.id, cm.id)))
       AND (pe.material_id IS NOT NULL OR mm.material_id IS NOT NULL
@@ -173,6 +180,7 @@ export async function readClassroomCurricula(
           'id', m.id, 'title', m.title, 'type', m.type
         ) ORDER BY m.position, m.id) FROM materials m
           WHERE m.lecture_id=l.id AND m.is_visible
+            AND NOT EXISTS (SELECT 1 FROM material_trash t WHERE t.material_id = m.id)
             AND (m.type <> 'PDF_DOCUMENT' OR EXISTS (SELECT 1 FROM pdf_documents p JOIN pdf_assets a ON a.id=p.asset_id WHERE p.material_id=m.id AND p.placement <> 'SUPPLEMENTARY' AND a.state='READY'))
             AND (m.type <> 'VIDEO_LESSON' OR EXISTS (SELECT 1 FROM video_lessons v LEFT JOIN video_assets a ON a.id=v.asset_id WHERE v.material_id=m.id AND v.placement <> 'SUPPLEMENTARY' AND (v.youtube_video_id IS NOT NULL OR a.state='READY')))), '[]'::json)
       ) ORDER BY l.position, l.id) FROM lectures l

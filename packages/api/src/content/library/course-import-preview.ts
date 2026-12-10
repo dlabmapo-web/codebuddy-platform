@@ -54,17 +54,25 @@ export async function readCourseImportPreview(
   });
   if (!source) return null;
 
-  // Unlike a learner outline, this needs hidden nodes and no authored text.
+  // Author-hidden content may be imported. Trashed or archived content cannot.
   const modules = await tx.$queryRaw<PreviewModule[]>`
+    WITH archived AS (
+      SELECT local_id FROM library_sync_links
+      WHERE copy_course_id = ${source.id}::uuid AND state = 'ARCHIVED' AND local_id IS NOT NULL
+    )
     SELECT m.id, m.title, m.position, m.is_visible AS "isVisible",
       COALESCE((SELECT json_agg(json_build_object(
         'id', l.id, 'title', l.title, 'position', l.position, 'isVisible', l.is_visible,
         'materials', COALESCE((SELECT json_agg(json_build_object(
           'id', mt.id, 'lectureId', mt.lecture_id, 'title', mt.title, 'type', mt.type,
           'position', mt.position, 'isRequired', mt.is_required, 'isVisible', mt.is_visible
-        ) ORDER BY mt.position, mt.id) FROM materials mt WHERE mt.lecture_id = l.id), '[]')
-      ) ORDER BY l.position, l.id) FROM lectures l WHERE l.course_module_id = m.id), '[]') AS lectures
-    FROM course_modules m WHERE m.course_id = ${source.id}::uuid ORDER BY m.position, m.id`;
+        ) ORDER BY mt.position, mt.id) FROM materials mt WHERE mt.lecture_id = l.id
+          AND NOT EXISTS (SELECT 1 FROM material_trash t WHERE t.material_id = mt.id)
+          AND NOT EXISTS (SELECT 1 FROM archived k WHERE k.local_id = mt.id)), '[]')
+      ) ORDER BY l.position, l.id) FROM lectures l WHERE l.course_module_id = m.id
+        AND NOT EXISTS (SELECT 1 FROM archived k WHERE k.local_id = l.id)), '[]') AS lectures
+    FROM course_modules m WHERE m.course_id = ${source.id}::uuid
+      AND NOT EXISTS (SELECT 1 FROM archived k WHERE k.local_id = m.id) ORDER BY m.position, m.id`;
   const ids = modules.flatMap((module) =>
     module.lectures.flatMap((lecture) => lecture.materials.map((material) => material.id)),
   );

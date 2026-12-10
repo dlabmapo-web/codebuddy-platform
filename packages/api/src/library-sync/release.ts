@@ -51,7 +51,7 @@ export async function captureTree(
   tx: Tx,
   courseId: string,
 ): Promise<CapturedTree> {
-  const course = await readCourseProjection(tx, courseId, { mode: "full" });
+  const course = await readCourseProjection(tx, courseId, { mode: "full", presence: "release" });
   if (!course)
     throw new AppException("LIBRARY_COURSE_NOT_FOUND", HttpStatus.NOT_FOUND);
   const nodes = projectNodes(course, masterKeyMap(course.id));

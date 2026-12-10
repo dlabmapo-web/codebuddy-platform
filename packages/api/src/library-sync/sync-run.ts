@@ -15,14 +15,17 @@ import {
 } from "./catalog.js";
 import type { BaseRef } from "./merge/units.js";
 import {
+  keepNodeBase,
   planMerge,
   type OursNodeView,
   type Plan,
+  type PlanInput,
   type ReleaseNodeView,
   type TombstoneState,
 } from "./merge/plan.js";
 import { oursView, storedReleaseView } from "./nodes.js";
 import { readCourseProjection, type ProjectedCourse } from "./projection.js";
+import { captureArchivePlacement, placeTrashRestores } from "./trash-placement.js";
 import { validateMaterial } from "./validate.js";
 import { readValues, storeValues } from "./values.js";
 import {
@@ -53,6 +56,9 @@ export type RunInput = {
    * resolution writes those).
    */
   resolution?: boolean;
+  /** An explicit review decision about presence, not a new content baseline. */
+  acceptArchiveKey?: string;
+  acceptDirectRestoreKey?: string;
 };
 
 export type RunResult =
@@ -186,6 +192,7 @@ export async function runCopySync(
 
   const copy = (await readCourseProjection(tx, input.copyCourseId, {
     mode: "digest",
+    presence: "retained",
   }))!;
   const keys = copyKeyMap(copy, state.library_course_id);
   const oursNodes = projectNodes(copy, keys);
@@ -202,7 +209,13 @@ export async function runCopySync(
         : link && link.localId === node.localId
           ? (link.state as "LINKED" | "ARCHIVED")
           : null;
-    ours.set(node.key, oursView(node, linkState));
+    ours.set(node.key, {
+      ...oursView(node, linkState),
+      legacyTrashBaseUnknown:
+        node.kind === "MATERIAL" &&
+        ((linkState === "ARCHIVED" && !link?.meta?.trashBaseRetained) ||
+          link?.meta?.trashBaseUnavailable === true),
+    });
   }
   // A live link whose row is gone was deleted by the academy: a tombstone.
   const tombstones = new Map<string, TombstoneState>();
@@ -285,9 +298,17 @@ export async function runCopySync(
           nodeKey + unit,
           orderValues.get(ref.hash) as string | null | string[],
         );
-  const plan = planMerge({
+  const localPresenceOverrides = new Set(
+    copy.links
+      .filter((link) => link.state === "LINKED" && link.meta?.localRestoredWhileUpstreamAbsent)
+      .map((link) => link.nodeKey),
+  );
+  const planInput: PlanInput = {
     structuralBase,
     quarantined,
+    localPresenceOverrides,
+    acceptArchiveKey: input.acceptArchiveKey,
+    acceptDirectRestoreKey: input.acceptDirectRestoreKey,
     courseKey: state.library_course_id,
     base,
     exceptions,
@@ -295,7 +316,8 @@ export async function runCopySync(
     ours,
     tombstones,
     orderList,
-  });
+  };
+  const plan = planMerge(planInput);
 
   const structuralValues: Array<{ hash: string; value: CanonicalValue }> = [];
   for (const conflict of plan.nodeConflicts) {
@@ -331,8 +353,6 @@ export async function runCopySync(
       base: { state: "VALUE", hash },
     });
   }
-  await storeValues(tx, structuralValues);
-
   // Values the plan applies or adds, and the copy's own full rows where it writes.
   const neededHashes = new Set<string>();
   for (const unit of plan.units) {
@@ -372,7 +392,7 @@ export async function runCopySync(
   const fullCopy: ProjectedCourse = (await readCourseProjection(
     tx,
     input.copyCourseId,
-    { mode: "full", materialIds: fullIds },
+    { mode: "full", materialIds: fullIds, presence: "retained" },
   ))!;
   const oursFull = new Map<string, SyncNode>(
     projectNodes(fullCopy, copyKeyMap(fullCopy, state.library_course_id)).map(
@@ -389,6 +409,8 @@ export async function runCopySync(
   }
 
   const oursUnits = new Map(oursNodes.map((node) => [node.key, node.units]));
+  const restoredVisibility = (key: string) => ours.get(key)?.directTrash?.previousVisibility ??
+    linkByKey.get(key)?.archivedVisibility ?? true;
   const invalid = await validatePlan(tx, {
     plan,
     theirs,
@@ -399,7 +421,25 @@ export async function runCopySync(
     academyId,
     copyCourseId: input.copyCourseId,
     courseLanguage: course[0].language,
+    retainRestoreBase: (key) => keepNodeBase(plan, planInput, key, base.get(key)),
+    restoredVisibility,
   });
+
+  // Keep the true pre-removal parent as well as the content hashes. A campus
+  // move before accepting an Admin removal must still be a local edit later.
+  const parentPins = new Set(
+    plan.exceptions.filter((ref) => ref.unitKey === "@parent").map((ref) => ref.nodeKey),
+  );
+  for (const nodeKey of new Set(plan.exceptions.filter((ref) => ref.unitKey === "@presence").map((ref) => ref.nodeKey))) {
+    if (parentPins.has(nodeKey) || !base.has(nodeKey)) continue;
+    const value = base.get(nodeKey)!.parentKey;
+    const hash = unitHash("@parent", value);
+    structuralValues.push({ hash, value });
+    plan.exceptions.push({ nodeKey, unitKey: "@parent", base: { state: "VALUE", hash } });
+  }
+  await storeValues(tx, structuralValues);
+  const archivePlacement = captureArchivePlacement(plan, ours);
+  placeTrashRestores(plan, ours, linkByKey);
 
   // Unproved legacy item identities are decided as a complete list. Applying
   // only its structure would otherwise drop wording or create duplicate cases.
@@ -460,42 +500,66 @@ export async function runCopySync(
       : {}) as Prisma.InputJsonValue,
   }));
   if (linkRows.length) await tx.librarySyncLink.createMany({ data: linkRows });
-  const linkUpdates: Array<Record<string, unknown>> = [];
+  const linkUpdates = new Map<string, {
+    node_key: string;
+    state: string;
+    local_id: string | null;
+    archived_visibility: boolean | null;
+    archived_at: string | null;
+    meta: Record<string, unknown> | null;
+  }>();
+  const editLink = (key: string, updates: Partial<NonNullable<ReturnType<typeof linkUpdates.get>>>) => {
+    const link = linkByKey.get(key)!;
+    const previous = linkUpdates.get(key) ?? {
+      node_key: key,
+      state: link.state,
+      local_id: link.localId,
+      archived_visibility: link.archivedVisibility,
+      archived_at: link.archivedAt ?? null,
+      meta: link.meta,
+    };
+    linkUpdates.set(key, { ...previous, ...updates });
+  };
   const visibilityRestores: Array<{
     kind: string;
     id: string;
     visible: boolean;
   }> = [];
+  const restoredDirectIds: string[] = [];
   for (const key of plan.archives) {
     const view = ours.get(key)!;
-    linkUpdates.push({
-      node_key: key,
+    editLink(key, {
       state: "ARCHIVED",
       local_id: view.localId,
       archived_visibility: view.isVisible,
       archived_at: new Date().toISOString(),
-      meta: null,
+      ...(view.kind === "MATERIAL" ? {
+        meta: {
+          ...linkByKey.get(key)?.meta,
+          trashBaseRetained: true,
+          trashPlacement: archivePlacement.get(key),
+        },
+      } : {}),
     });
   }
   for (const key of plan.restores) {
     const link = linkByKey.get(key)!;
+    const directTrash = ours.get(key)?.directTrash;
+    if (directTrash) restoredDirectIds.push(link.localId!);
     visibilityRestores.push({
       kind: link.kind,
       id: link.localId!,
-      visible: link.archivedVisibility ?? true,
+      visible: restoredVisibility(key),
     });
-    linkUpdates.push({
-      node_key: key,
+    editLink(key, {
       state: "LINKED",
       local_id: link.localId,
       archived_visibility: null,
       archived_at: null,
-      meta: null,
     });
   }
   for (const key of plan.closes)
-    linkUpdates.push({
-      node_key: key,
+    editLink(key, {
       state: "CLOSED",
       local_id: null,
       archived_visibility: null,
@@ -504,28 +568,33 @@ export async function runCopySync(
     });
   for (const key of newTombstones)
     if (!plan.closes.includes(key))
-      linkUpdates.push({
-        node_key: key,
+      editLink(key, {
         state: "LOCAL_DELETED",
         local_id: null,
         archived_visibility: null,
         archived_at: null,
         meta: null,
       });
-  for (const [nodeKey, optionMap] of write.optionMaps)
-    if (!write.addedIds.has(nodeKey)) {
-      const link = linkByKey.get(nodeKey)!;
-      linkUpdates.push({
-        node_key: nodeKey,
-        state: link.state,
-        local_id: link.localId,
-        archived_visibility: link.archivedVisibility,
-        archived_at: null,
-        meta: { optionMap },
-      });
-    }
-  if (linkUpdates.length) {
-    const payload = JSON.stringify(linkUpdates);
+  for (const [nodeKey, optionMap] of write.optionMaps) {
+    if (write.addedIds.has(nodeKey)) continue;
+    editLink(nodeKey, {
+      meta: { ...(linkUpdates.get(nodeKey)?.meta ?? linkByKey.get(nodeKey)?.meta), optionMap },
+    });
+  }
+  for (const key of new Set([
+    ...localPresenceOverrides,
+    ...copy.links.filter((link) => link.meta?.trashBaseUnavailable).map((link) => link.nodeKey),
+  ])) {
+    if (!theirs.has(key) || quarantined.has(key)) continue;
+    const view = ours.get(key);
+    if (!view || (view.directTrash || view.linkState === "ARCHIVED") && !plan.restores.includes(key)) continue;
+    const meta: Record<string, unknown> = { ...(linkUpdates.get(key)?.meta ?? linkByKey.get(key)?.meta) };
+    delete meta.localRestoredWhileUpstreamAbsent;
+    delete meta.trashBaseUnavailable;
+    editLink(key, { meta });
+  }
+  if (linkUpdates.size) {
+    const payload = JSON.stringify([...linkUpdates.values()]);
     await tx.$executeRaw`
       UPDATE library_sync_links AS k SET
         state = v.state::"LibrarySyncLinkState", local_id = v.local_id,
@@ -535,6 +604,9 @@ export async function runCopySync(
         AS v(node_key uuid, state text, local_id uuid, archived_visibility boolean, archived_at timestamptz, meta jsonb)
       WHERE k.copy_course_id = ${input.copyCourseId}::uuid AND k.node_key = v.node_key`;
   }
+  if (restoredDirectIds.length) await tx.$executeRaw`
+    DELETE FROM material_trash
+    WHERE course_id = ${input.copyCourseId}::uuid AND material_id = ANY(${restoredDirectIds}::uuid[])`;
   for (const kind of ["MODULE", "LECTURE", "MATERIAL"] as const) {
     const rows = visibilityRestores.filter((row) => row.kind === kind);
     if (!rows.length) continue;
@@ -741,6 +813,8 @@ async function validatePlan(
     academyId: string;
     courseLanguage: string;
     copyCourseId: string;
+    retainRestoreBase(key: string): void;
+    restoredVisibility(key: string): boolean;
   },
 ): Promise<InvalidGroup[]> {
   const { plan } = context;
@@ -771,15 +845,32 @@ async function validatePlan(
     plan.adds.includes(key)
       ? context.theirs.get(key)?.materialType
       : context.ours.get(key)?.materialType;
-  /** Present after this plan: not archived now or before (unless restored), or arriving. */
-  const present = (key: string) => {
+  /** Present after this plan: not in either kind of Trash, unless restored. */
+  const presentNode = (key: string) => {
     if (plan.adds.includes(key)) return true;
     const view = context.ours.get(key);
     return (
       !!view &&
       !plan.archives.includes(key) &&
-      (view.linkState !== "ARCHIVED" || plan.restores.includes(key))
+      ((view.linkState !== "ARCHIVED" && !view.directTrash) || plan.restores.includes(key))
     );
+  };
+  const parentOf = (key: string) => plan.parents.get(key) ??
+    (plan.adds.includes(key) ? context.theirs.get(key) : context.ours.get(key))?.parentKey;
+  const present = (key: string) => {
+    for (let cursor: string | null | undefined = key; cursor; cursor = parentOf(cursor))
+      if (!presentNode(cursor)) return false;
+    return true;
+  };
+  const visibleAfter = (key: string) => {
+    for (let cursor: string | null | undefined = key; cursor; cursor = parentOf(cursor)) {
+      if (plan.adds.includes(cursor)) continue; // New sync additions arrive visible.
+      const visible = plan.restores.includes(cursor)
+        ? context.restoredVisibility(cursor)
+        : context.ours.get(cursor)?.isVisible;
+      if (!visible) return false;
+    }
+    return true;
   };
   const pdfAvailable = (key: string) =>
     typeOf(key) === "PDF_DOCUMENT" &&
@@ -879,6 +970,7 @@ async function validatePlan(
         .filter((unit) => unit.outcome === "APPLIED")
         .map((unit) => unit.nodeKey),
       ...plan.adds,
+      ...plan.restores,
     ]);
     for (const key of candidates) {
       const added = plan.adds.includes(key);
@@ -891,10 +983,17 @@ async function validatePlan(
       if (kind === "COURSE") continue;
       if (kind !== "MATERIAL" || !type) continue;
       const merged = mergedUnitsFor({ ...context }, key, decisions, added);
-      const message = validateMaterial(
+      const restoring = plan.restores.includes(key);
+      const message = !present(key) && restoring
+        ? "Restore this material's lesson before restoring the material."
+        : validateMaterial(
         type,
         merged,
-        { pdfAvailable, courseLanguage: context.courseLanguage },
+        {
+          pdfAvailable: (pdf) => pdfAvailable(pdf) &&
+            (!restoring || !visibleAfter(key) || visibleAfter(pdf)),
+          courseLanguage: context.courseLanguage,
+        },
         added ? null : (context.oursFull.get(key)?.units ?? null),
       );
       if (!message) continue;
@@ -924,8 +1023,30 @@ async function validatePlan(
         const units = (decisions.get(key) ?? [])
           .filter((unit) => unit.outcome === "APPLIED")
           .map((unit) => unit.unitKey);
-        holdBack(plan, key, units);
-        groups.push({ nodeKey: key, units, message });
+        if (plan.restores.includes(key) && !units.length) {
+          plan.restores = plan.restores.filter((candidate) => candidate !== key);
+          context.retainRestoreBase(key);
+          const destination = plan.parents.get(key);
+          plan.parents.delete(key);
+          if (destination) {
+            plan.orders.set(destination, (plan.orders.get(destination) ?? []).filter((child) => child !== key));
+            const original = context.ours.get(key)!;
+            if (original.parentKey) {
+              const order = plan.orders.get(original.parentKey) ??
+                [...context.ours.values()].filter((node) => node.parentKey === original.parentKey)
+                  .sort((a, b) => a.ordinal - b.ordinal).map((node) => node.key);
+              if (!order.includes(key)) order.splice(Math.min(original.ordinal, order.length), 0, key);
+              plan.orders.set(original.parentKey, order);
+            }
+          }
+          plan.nodeConflicts.push({
+            nodeKey: key, unitKey: "@presence", kind: "INVALID_RESULT",
+            detail: { message, reason: "RESTORE_BLOCKED" },
+          });
+        } else {
+          holdBack(plan, key, units);
+          groups.push({ nodeKey: key, units, message });
+        }
       }
     }
     if (!changed) break;

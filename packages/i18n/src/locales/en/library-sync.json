@@ -44,6 +44,13 @@
     "AMBIGUOUS_LINK": "This could not be matched to the library"
   },
   "compare": {
+    "trash": {
+      "removed": "Removed by Admin",
+      "review": "Admin removed this material. Review before moving it to Trash.",
+      "accept": "Move this material to this course’s Trash and keep student work.",
+      "keep": "Keep this campus’s material in the course.",
+      "moved": "Moved to this course’s Trash. Student work was kept."
+    },
     "base": "Previous shared version",
     "ours": "Your academy’s current version",
     "theirs": "Admin’s latest version",

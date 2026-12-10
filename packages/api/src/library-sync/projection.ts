@@ -114,6 +114,14 @@ export type ProjectedVideo = {
   revision: number;
 };
 
+export type TrashPlacement = {
+  previousPosition: number;
+  previousMaterialId: string | null;
+  nextMaterialId: string | null;
+};
+
+export type DirectTrash = { previousVisibility: boolean } & Partial<TrashPlacement>;
+
 export type ProjectedMaterial = {
   id: string;
   type: string;
@@ -121,6 +129,7 @@ export type ProjectedMaterial = {
   position: number;
   isRequired: boolean;
   isVisible: boolean;
+  directTrash?: DirectTrash | null;
   explanation: { body: Big; sideBody: Big | null; revision: number } | null;
   video: ProjectedVideo | null;
   pdf: { assetId: string; placement: string; revision: number } | null;
@@ -173,6 +182,10 @@ export type ProjectedLink = {
   meta: {
     optionMap?: Record<string, string>;
     legacyUnmatched?: boolean;
+    localRestoredWhileUpstreamAbsent?: boolean;
+    trashBaseRetained?: boolean;
+    trashBaseUnavailable?: boolean;
+    trashPlacement?: TrashPlacement;
     legacyDeletedBase?: {
       nodeKey: string;
       kind: string;
@@ -183,6 +196,7 @@ export type ProjectedLink = {
     };
   } | null;
   archivedVisibility: boolean | null;
+  archivedAt?: string | null;
 };
 
 export type ProjectedCourse = {
@@ -195,6 +209,7 @@ export type ProjectedCourse = {
   isVisible: boolean;
   modules: ProjectedModule[];
   links: ProjectedLink[];
+  releaseProjection?: boolean;
 };
 
 function bigColumn(
@@ -230,13 +245,21 @@ function bigMap(
 export async function readCourseProjection(
   db: Db,
   courseId: string,
-  options: { mode: ProjectionMode; materialIds?: readonly string[] },
+  options: {
+    mode: ProjectionMode;
+    materialIds?: readonly string[];
+    /** Master snapshots omit draft trash. Campus merges retain those row identities. */
+    presence?: "release" | "retained";
+  },
 ): Promise<ProjectedCourse | null> {
   const mode = options.mode;
   const filtered = options.materialIds !== undefined;
   const ids = [...new Set(options.materialIds ?? [])];
   const materialFilter = filtered
     ? Prisma.sql`AND mt.id = ANY(${ids}::uuid[])`
+    : Prisma.empty;
+  const presenceFilter = options.presence === "release"
+    ? Prisma.sql`AND trashed.material_id IS NULL`
     : Prisma.empty;
 
   const rows = await db.$queryRaw<Array<{ doc: ProjectedCourse }>>(Prisma.sql`
@@ -259,6 +282,10 @@ export async function readCourseProjection(
           'materials', coalesce((SELECT json_agg(json_build_object(
             'id', mt.id, 'type', mt.type, 'title', mt.title, 'position', mt.position,
             'isRequired', mt.is_required, 'isVisible', mt.is_visible,
+            'directTrash', CASE WHEN trashed.material_id IS NOT NULL THEN
+              json_build_object('previousVisibility', trashed.previous_visibility,
+                'previousPosition', trashed.previous_position, 'previousMaterialId', trashed.previous_material_id,
+                'nextMaterialId', trashed.next_material_id) ELSE NULL END,
             'explanation', (SELECT json_build_object(
                 'body', ${bigColumn(mode, Prisma.sql`e.body`)},
                 'sideBody', ${bigColumn(mode, Prisma.sql`e.side_body`, true)},
@@ -321,18 +348,20 @@ export async function readCourseProjection(
                 'multipleChoice', mm.multiple_choice, 'shortAnswer', mm.short_answer, 'revision', mm.revision)
               FROM manual_materials mm WHERE mm.material_id = mt.id)
           ) ORDER BY mt.position, mt.id)
-          FROM materials mt WHERE mt.lecture_id = l.id ${materialFilter}), '[]'::json)
+          FROM materials mt LEFT JOIN material_trash trashed ON trashed.material_id = mt.id
+          WHERE mt.lecture_id = l.id ${materialFilter} ${presenceFilter}), '[]'::json)
         ) ORDER BY l.position, l.id)
         FROM lectures l WHERE l.course_module_id = cm.id), '[]'::json)
       ) ORDER BY cm.position, cm.id)
       FROM course_modules cm WHERE cm.course_id = c.id), '[]'::json),
       'links', coalesce((SELECT json_agg(json_build_object(
           'nodeKey', k.node_key, 'kind', k.kind, 'localId', k.local_id, 'state', k.state,
-          'meta', k.meta, 'archivedVisibility', k.archived_visibility) ORDER BY k.node_key)
+          'meta', k.meta, 'archivedVisibility', k.archived_visibility, 'archivedAt', k.archived_at) ORDER BY k.node_key)
         FROM library_sync_links k WHERE k.copy_course_id = c.id), '[]'::json)
     ) AS doc
     FROM courses c
     WHERE c.id = ${courseId}::uuid
   `);
-  return rows[0]?.doc ?? null;
+  const doc = rows[0]?.doc;
+  return doc && options.presence === "release" ? { ...doc, releaseProjection: true } : (doc ?? null);
 }

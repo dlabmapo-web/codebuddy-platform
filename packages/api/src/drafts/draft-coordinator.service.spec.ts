@@ -23,13 +23,15 @@ function createCoordinator(
     concurrently?: () => void;
     /** Rejects the first create, as a racing tab's insert would. */
     createLosesRace?: boolean;
+    unavailable?: boolean;
   },
 ) {
   const state: { row: Row | null; clock: number } = { row: existing, clock: 0 };
   const tick = () => at(`2026-09-14T10:00:${String(state.clock++).padStart(2, "0")}.000Z`);
   let createsAttempted = 0;
 
-  const prisma = {
+  const db = {
+    $queryRaw: vi.fn(async () => options?.unavailable ? [] : [{ id: materialId }]),
     exerciseDraft: {
       findUnique: vi.fn(async () => {
         const row = state.row ? { ...state.row } : null;
@@ -69,7 +71,8 @@ function createCoordinator(
         return { count: 1 };
       }),
     },
-  } as unknown as PrismaService;
+  };
+  const prisma = { ...db, $transaction: vi.fn(async (run: (tx: typeof db) => unknown) => run(db)) } as unknown as PrismaService;
 
   return { coordinator: new DraftCoordinator(prisma), prisma, state };
 }
@@ -84,6 +87,12 @@ const save = (code: string, baseUpdatedAt: Date | null) => ({
 });
 
 describe("saving a draft", () => {
+  it("does not write a draft when Trash made an admitted material unavailable", async () => {
+    const { coordinator, state } = createCoordinator(null, { unavailable: true });
+    await expect(coordinator.save(save("new", null))).rejects.toThrow();
+    expect(state.row).toBeNull();
+  });
+
   it("creates the first draft canonically", async () => {
     const { coordinator, state } = createCoordinator(null);
     const result = await coordinator.save(save("a\r\nb", null));

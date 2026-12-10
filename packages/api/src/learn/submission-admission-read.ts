@@ -61,6 +61,12 @@ export async function readSubmissionAdmission(db: Prisma.TransactionClient, mate
     JOIN course_modules cm ON cm.id=l.course_module_id JOIN courses c ON c.id=cm.course_id
     LEFT JOIN programming_exercises pe ON pe.material_id=m.id
     WHERE m.id=${materialId}::uuid AND c.academy_id=${academyId}::uuid
+      AND NOT EXISTS (SELECT 1 FROM material_trash t WHERE t.material_id = m.id)
+      AND NOT EXISTS (SELECT 1 FROM library_sync_links k
+        WHERE k.copy_course_id = c.id AND k.state = 'ARCHIVED' AND k.kind = 'MATERIAL' AND k.local_id = m.id
+          AND NOT EXISTS (SELECT 1 FROM library_sync_links parent
+            WHERE parent.copy_course_id = c.id AND parent.state = 'ARCHIVED' AND parent.local_id IN (l.id, cm.id)
+              AND COALESCE(parent.archived_at, parent.updated_at) <= COALESCE(k.archived_at, k.updated_at)))
       AND (${Boolean(options.preview)}::boolean OR (m.is_visible AND l.is_visible AND cm.is_visible AND c.is_visible))
   `);
   if (!row) return null;

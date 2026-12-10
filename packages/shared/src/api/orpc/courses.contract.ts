@@ -6,6 +6,11 @@ import {
   courseOutlineSchema,
   courseIdInputSchema,
   courseSummarySchema,
+  courseTrashListInputSchema,
+  courseTrashListSchema,
+  trashMaterialInputSchema,
+  restoreTrashInputSchema,
+  restoreTrashResultSchema,
   createCourseModuleSchema,
   createCourseSchema,
   createLectureSchema,
@@ -63,6 +68,9 @@ export const academyCoursesContract = {
     .output(courseTreeSchema),
   getTree: oc.input(courseIdInputSchema).output(courseTreeSchema),
   getOutline: oc.input(courseIdInputSchema).output(courseOutlineSchema),
+  listTrash: oc.input(courseTrashListInputSchema).output(courseTrashListSchema),
+  trashMaterial: oc.input(trashMaterialInputSchema).output(z.object({ materialId: z.uuid() })),
+  restoreTrash: oc.input(restoreTrashInputSchema).output(restoreTrashResultSchema),
   createModule: oc
     .input(createCourseModuleSchema)
     .output(courseTreeSchema),

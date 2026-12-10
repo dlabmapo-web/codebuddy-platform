@@ -1,0 +1,33 @@
+{
+  "label": "Trash",
+  "title": "Trash · {{course}}",
+  "description": "Deleted materials from this course. Restoring them brings back the original material and keeps student work.",
+  "close": "Close Trash",
+  "items": "Deleted materials",
+  "loading": "Loading Trash…",
+  "load_error": "Could not load Trash. Try again.",
+  "retry": "Try again",
+  "more": "Load more",
+  "empty_title": "Trash is empty",
+  "empty_body": "Materials you delete from this course will appear here.",
+  "origin_admin": "Removed by Admin",
+  "origin_direct": "Deleted in this course",
+  "restore": "Restore",
+  "restore_item": "Restore {{title}}",
+  "restore_all": "Restore all",
+  "restore_error": "Could not restore the material. Try again.",
+  "restored_one": "Restored {{count}} item.",
+  "restored_other": "Restored {{count}} items.",
+  "still_in_trash_one": "{{count}} item could not be restored. It is still in Trash.",
+  "still_in_trash_other": "{{count}} items could not be restored. They are still in Trash.",
+  "done": "Done",
+  "move": "Move to Trash",
+  "move_title": "Move to Trash?",
+  "move_body": "“{{title}}” will leave the course list. You can restore it from Trash, and existing student work will be kept.",
+  "moving": "Moving to Trash…",
+  "move_error": "Could not move the material to Trash. Try again.",
+  "blocked": {
+    "PARENT_ARCHIVED": "Restore the original lesson before restoring this material.",
+    "MISSING_REFERENCE": "A required reference is unavailable. Restore it first."
+  }
+}

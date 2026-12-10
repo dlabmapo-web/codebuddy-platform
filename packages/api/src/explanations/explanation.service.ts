@@ -6,14 +6,15 @@ import { AcademyAccessService } from "../authorization/academy-access.service.js
 import { AuditService } from "../academies/audit.service.js";
 import type { SupabaseIdentity } from "../auth/auth.types.js";
 import { AppException } from "../common/app-exception.js";
-import { assertNotArchived } from "../content/archived-content.js";
+import { assertMaterialNotInTrash, assertNotArchived } from "../content/archived-content.js";
+import { moveMaterialToTrash } from "../content/material-trash.js";
 import { ManualAssetsService } from "../manual/manual-assets.service.js";
 import { learningScopeFor, enrolledClassWhere, taughtClassWhere } from "../classes/assigned-course-access.js";
 import { effectivelyVisibleActivityWhere } from "../learn/curriculum-visibility.js";
 import { withCurriculum } from "../learn/curriculum-read.js";
 import { CurriculumOutlineService } from "../learn/curriculum-outline.service.js";
 import { assertLessonImages, lessonImageIds } from "../content/lesson-images.js";
-import { bumpContentRevision, nextMaterialPosition, compactMaterialPositions } from "../content/content-positions.js";
+import { bumpContentRevision, nextMaterialPosition } from "../content/content-positions.js";
 import { sanitizeExplanation } from "./explanation-html.js";
 
 type Target = { academyId: string; courseId: string; lectureId: string; materialId: string };
@@ -110,6 +111,8 @@ export class ExplanationService {
       const previous = input.materialId ? await tx.explanationMaterial.findFirst({ where: { materialId: input.materialId, material: { lectureId: input.lectureId, type: "EXPLANATION" } }, select: { materialId: true, body: true, sideBody: true, revision: true, material: { select: { isVisible: true } } } }) : null;
       if (input.materialId && !previous) throw new AppException("EXERCISE_NOT_AVAILABLE", 404);
       if (previous && previous.revision !== input.expectedRevision) throw new AppException("CONTENT_EDIT_CONFLICT", 409);
+      if (previous) await assertMaterialNotInTrash(tx, input.courseId, previous.materialId);
+      else await assertNotArchived(tx, input.courseId, { lectureIds: [input.lectureId] });
       if (previous && input.isVisible) await assertNotArchived(tx, input.courseId, { materialIds: [previous.materialId] });
       await assertLessonImages(tx, { ...input, html: body + (sideBody ?? ""), previousHtml: (previous?.body ?? "") + (previous?.sideBody ?? "") });
       const material = previous ? await tx.material.update({ where: { id: previous.materialId }, data: {
@@ -132,17 +135,18 @@ export class ExplanationService {
   async mutate(identity: SupabaseIdentity, input: Target & { isVisible?: boolean }) {
     const actor = await this.access.requirePermission(identity.authUserId, input.academyId, "curriculum.manage");
     await this.db.$transaction(async tx => {
+      if (input.isVisible === undefined) {
+        await moveMaterialToTrash(tx, { ...input, actorUserId: actor.userId, type: "EXPLANATION" }, this.audit);
+        return;
+      }
       await tx.$queryRaw`SELECT id FROM courses WHERE id = ${input.courseId}::uuid FOR UPDATE`;
       const row = await tx.material.findFirst({ where: { id: input.materialId, type: "EXPLANATION", lectureId: input.lectureId,
         lecture: { courseModule: { courseId: input.courseId, course: { academyId: input.academyId } } } }, select: { id: true, isVisible: true } });
       if (!row) throw new AppException("EXERCISE_NOT_AVAILABLE", 404);
       if (input.isVisible) await assertNotArchived(tx, input.courseId, { materialIds: [row.id] });
-      if (input.isVisible === undefined) {
-        await tx.material.delete({ where: { id: row.id } });
-        await compactMaterialPositions(tx, input.lectureId);
-      } else await tx.material.update({ where: { id: row.id }, data: { isVisible: input.isVisible, explanationMaterial: { update: { revision: { increment: 1 } } } } });
+      await tx.material.update({ where: { id: row.id }, data: { isVisible: input.isVisible, explanationMaterial: { update: { revision: { increment: 1 } } } } });
       await bumpContentRevision(tx, input.courseId);
-      await this.audit.write(tx, { actorUserId: actor.userId, academyId: input.academyId, action: input.isVisible === undefined ? "content.explanation.deleted" : "content.explanation.visibility", targetType: "Material", targetId: row.id, after: { isVisible: input.isVisible ?? false } });
+      await this.audit.write(tx, { actorUserId: actor.userId, academyId: input.academyId, action: "content.explanation.visibility", targetType: "Material", targetId: row.id, after: { isVisible: input.isVisible } });
     });
     if (!input.isVisible) await this.revoke(input.courseId);
     return { ok: true };

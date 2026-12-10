@@ -32,6 +32,7 @@ import { resolveContentLibrary } from "./library-academy.js";
 import { librarySelect, readCopyCounts, toLibraryCourse } from "./library-course-summary.js";
 import { problemWithoutTests } from "./content-stat-predicates.js";
 import { readCourseImportPreview } from "../content/library/course-import-preview.js";
+import { archivedRows } from "../content/archived-content.js";
 
 type Reader = Pick<Prisma.TransactionClient, "course" | "libraryCourseImport" | "$queryRaw">;
 
@@ -234,6 +235,18 @@ export class PlatformLibraryImportService {
                 "LIBRARY_IMPORT_SOURCE_CHANGED",
                 HttpStatus.CONFLICT,
               );
+            if (source.sourceCourseId) {
+              const archived = await archivedRows(tx, source.id);
+              const modules = new Set(archived.modules);
+              const lectures = new Set(archived.lectures);
+              const materials = new Set(archived.materials);
+              source.modules = source.modules.filter((module) => !modules.has(module.id)).map((module) => ({
+                ...module,
+                lectures: module.lectures.filter((lecture) => !lectures.has(lecture.id)).map((lecture) => ({
+                  ...lecture, materials: lecture.materials.filter((material) => !materials.has(material.id)),
+                })),
+              }));
+            }
             await assertLibraryTitleAvailable(tx, library.id, input.title);
             const { blockers, prepared } = await validateLibraryImport(tx, source);
             if (blockers.length) throw invalidLibraryImport(blockers);

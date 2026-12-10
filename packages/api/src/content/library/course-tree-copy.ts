@@ -32,6 +32,7 @@ export const courseCopyInclude = {
           // A test's settings travel with it; class schedules and attempts never do.
           test: true,
           materials: {
+            where: { trash: { is: null } },
             orderBy: [{ position: "asc" }, { id: "asc" }],
             include: {
               explanationMaterial: true,

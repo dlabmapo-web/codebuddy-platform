@@ -4,7 +4,7 @@ import { AppException } from "../common/app-exception.js";
 import type { Prisma } from "../generated/prisma/client.js";
 
 /**
- * Archived library content on an academy's own paths (sync design §10).
+ * Course Trash and archived library content on an academy's own paths.
  *
  * When head office removes something a copy's students have worked on, sync
  * archives it: the row is hidden and kept for that work, and its link says
@@ -15,8 +15,8 @@ import type { Prisma } from "../generated/prisma/client.js";
  * hand. Hiding is always allowed, and staff keep reading and editing it, so
  * the students' history stays inspectable and restoration can keep edits.
  *
- * Only library sync restores archived content, when a later release brings
- * it back (`sync-run.ts`), with the visibility it had before archival.
+ * Trash restoration and a later library release can restore an individual
+ * material. Structural library archives still belong to the sync worker.
  */
 
 type Db = Pick<Prisma.TransactionClient, "$queryRaw">;
@@ -29,7 +29,7 @@ export type ArchiveTarget = {
 
 /** Logged with the refusal; the person sees the code's text, and the builder says why before they try. */
 export const ARCHIVED_CONTENT_MESSAGE =
-  "Head office removed this content. It is kept, hidden, for student work, and cannot be shown again or moved.";
+  "This content was removed. Restore it before showing or moving it.";
 
 /** Whether a target, or a module or lecture above it, is archived. One statement, on the copy's link index. */
 export async function hasArchivedAncestry(db: Db, courseId: string, target: ArchiveTarget): Promise<boolean> {
@@ -38,6 +38,9 @@ export async function hasArchivedAncestry(db: Db, courseId: string, target: Arch
   const modules = [...(target.moduleIds ?? [])];
   if (!materials.length && !lectures.length && !modules.length) return false;
   const rows = await db.$queryRaw<Array<{ found: number }>>`
+    SELECT 1 AS found FROM material_trash t
+    WHERE t.course_id = ${courseId}::uuid AND t.material_id = ANY(${materials}::uuid[])
+    UNION ALL
     SELECT 1 AS found FROM library_sync_links k
     WHERE k.copy_course_id = ${courseId}::uuid AND k.state = 'ARCHIVED' AND k.local_id IN (
       SELECT unnest(${materials}::uuid[])
@@ -57,6 +60,26 @@ export async function assertNotArchived(db: Db, courseId: string, target: Archiv
     throw new AppException("CONTENT_VALIDATION_FAILED", HttpStatus.CONFLICT, ARCHIVED_CONTENT_MESSAGE);
 }
 
+/** Stale authors may not change a material in Trash. Structural archives keep
+ * their existing staff editing rules until the parent is restored. */
+export async function assertMaterialNotInTrash(db: Db, courseId: string, materialId: string): Promise<void> {
+  const rows = await db.$queryRaw<Array<{ found: number }>>`
+    SELECT 1 AS found FROM material_trash t
+    WHERE t.course_id = ${courseId}::uuid AND t.material_id = ${materialId}::uuid
+    UNION ALL
+    SELECT 1 FROM library_sync_links k
+    JOIN materials m ON m.id = k.local_id
+    JOIN lectures l ON l.id = m.lecture_id
+    WHERE k.copy_course_id = ${courseId}::uuid AND k.local_id = ${materialId}::uuid
+      AND k.kind = 'MATERIAL' AND k.state = 'ARCHIVED'
+      AND NOT EXISTS (SELECT 1 FROM library_sync_links parent
+        WHERE parent.copy_course_id = k.copy_course_id AND parent.state = 'ARCHIVED'
+          AND parent.local_id IN (l.id, l.course_module_id)
+          AND COALESCE(parent.archived_at, parent.updated_at) <= COALESCE(k.archived_at, k.updated_at))
+    LIMIT 1`;
+  if (rows.length) throw new AppException("CONTENT_VALIDATION_FAILED", HttpStatus.CONFLICT, ARCHIVED_CONTENT_MESSAGE);
+}
+
 /**
  * Every row of a course that is archived or sits under an archived module or
  * lecture, for an operation over the whole course. One statement.
@@ -66,6 +89,8 @@ export async function archivedRows(db: Db, courseId: string): Promise<{ modules:
     WITH archived AS (
       SELECT local_id FROM library_sync_links
       WHERE copy_course_id = ${courseId}::uuid AND state = 'ARCHIVED' AND local_id IS NOT NULL
+      UNION ALL
+      SELECT material_id FROM material_trash WHERE course_id = ${courseId}::uuid
     )
     SELECT 'MODULE' AS kind, cm.id FROM course_modules cm
       WHERE cm.course_id = ${courseId}::uuid AND cm.id IN (SELECT local_id FROM archived)

@@ -427,6 +427,7 @@ enum ExerciseProgressStatus {
 }
 
 model User {
+  materialTrashActions MaterialTrash[]
   dlabStudentRemovals DlabStudentRemoval[] @relation("DlabRemovedStudent")
   dlabStudentRemovalActions DlabStudentRemoval[] @relation("DlabStudentRemovalActor")
   testAttempts TestAttempt[]
@@ -1417,6 +1418,7 @@ model PlatformOperationRun {
 }
 
 model Course {
+  materialTrash MaterialTrash[]
   libraryImport LibraryCourseImport?
   /// Library-course sync. `releases` and `syncCopies` exist only on a library
   /// master; `syncState`, links, bases, jobs and conflicts only on an academy
@@ -1695,6 +1697,7 @@ model Lecture {
 }
 
 model Material {
+  trash MaterialTrash?
   views StudentMaterialView[]
   staffPracticeDrafts StaffPracticeDraft[]
   staffPracticeAttempts StaffPracticeAttempt[]
@@ -1731,6 +1734,26 @@ model Material {
   @@unique([lectureId, position])
   @@index([lectureId])
   @@map("materials")
+}
+
+/// A deliberate removal in this course. A library removal uses the existing
+/// ARCHIVED sync link instead. Neither operation deletes the material itself.
+model MaterialTrash {
+  materialId         String   @id @map("material_id") @db.Uuid
+  courseId           String   @map("course_id") @db.Uuid
+  deletedAt          DateTime @default(now()) @map("deleted_at") @db.Timestamptz(6)
+  deletedByUserId    String?  @map("deleted_by_user_id") @db.Uuid
+  previousVisibility Boolean  @map("previous_visibility")
+  previousPosition   Int      @map("previous_position")
+  previousMaterialId String?  @map("previous_material_id") @db.Uuid
+  nextMaterialId     String?  @map("next_material_id") @db.Uuid
+
+  material  Material @relation(fields: [materialId], references: [id], onDelete: Cascade)
+  course    Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  deletedBy User?    @relation(fields: [deletedByUserId], references: [id], onDelete: SetNull)
+
+  @@index([courseId, deletedAt(sort: Desc), materialId(sort: Desc)])
+  @@map("material_trash")
 }
 
 enum InputPromptPolicy {

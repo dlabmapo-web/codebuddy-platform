@@ -1,4 +1,5 @@
-import { assertNotArchived } from "../content/archived-content.js";
+import { assertMaterialNotInTrash, assertNotArchived } from "../content/archived-content.js";
+import { moveMaterialToTrash } from "../content/material-trash.js";
 import { isAssetRetained } from "../library-sync/asset-retention.js";
 import {
   BadRequestException,
@@ -40,7 +41,6 @@ import {
 import {
   bumpContentRevision,
   nextMaterialPosition,
-  compactMaterialPositions,
 } from "../content/content-positions.js";
 import {
   sanitizeChoiceHtml,
@@ -366,6 +366,8 @@ export class VideoService {
     return this.db.$transaction(
       async (tx) => {
         await tx.$queryRaw`SELECT id FROM courses WHERE id=${input.courseId}::uuid FOR UPDATE`;
+        if (input.materialId) await assertMaterialNotInTrash(tx, input.courseId, input.materialId);
+        else await assertNotArchived(tx, input.courseId, { lectureIds: [input.lectureId] });
         const existing = input.materialId
           ? await tx.material.findFirst({
               where: {
@@ -534,6 +536,8 @@ export class VideoService {
     const actor = await this.author(identity, input);
     return this.db.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM courses WHERE id=${input.courseId}::uuid FOR UPDATE`;
+      if (input.materialId) await assertMaterialNotInTrash(tx, input.courseId, input.materialId);
+      else await assertNotArchived(tx, input.courseId, { lectureIds: [input.lectureId] });
       const materialId = input.materialId ?? randomUUID();
       const definition = { youtubeVideoId, placement: input.placement };
       const revision = input.materialId ? input.revision + 1 : 1;
@@ -574,6 +578,10 @@ export class VideoService {
   ) {
     const actor = await this.author(identity, input);
     await this.db.$transaction(async (tx) => {
+      if (visible === undefined) {
+        await moveMaterialToTrash(tx, { ...input, actorUserId: actor.userId, type: "VIDEO_LESSON" }, this.audit);
+        return;
+      }
       await tx.$queryRaw`SELECT id FROM courses WHERE id=${input.courseId}::uuid FOR UPDATE`;
       const row = await tx.material.findFirst({
         where: {
@@ -589,14 +597,7 @@ export class VideoService {
       if (visible === true && !row.videoLesson.youtubeVideoId && row.videoLesson.asset?.state !== "READY")
         throw new ConflictException("Video is not ready");
       if (visible === true) await assertNotArchived(tx, input.courseId, { materialIds: [row.id] });
-      if (visible === undefined) {
-        await tx.material.delete({ where: { id: row.id } });
-        await compactMaterialPositions(tx, input.lectureId);
-      } else
-        await tx.material.update({
-          where: { id: row.id },
-          data: { isVisible: visible },
-        });
+      await tx.material.update({ where: { id: row.id }, data: { isVisible: visible } });
       await bumpContentRevision(tx, input.courseId);
       await this.audit.write(tx, {
         actorUserId: actor.userId,

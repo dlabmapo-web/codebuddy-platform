@@ -1,5 +1,6 @@
 import type { CanonicalValue } from "./canonical.js";
 import type {
+  DirectTrash,
   ProjectedCourse,
   ProjectedExercise,
   ProjectedManual,
@@ -46,6 +47,8 @@ export type SyncNode = {
   parentKey: string | null;
   ordinal: number;
   isVisible: boolean;
+  /** Retained local row deliberately excluded from the campus's active course. */
+  directTrash?: DirectTrash | null;
   /**
    * Content units, plus `@`-prefixed meta units the planner carries but never
    * decides: `@externalKey` (import identity, needed when a node is added).
@@ -181,6 +184,7 @@ export function projectNodes(
                   ...lecture.test,
                   points: Object.fromEntries(
                     Object.entries(lecture.test.points ?? {})
+                      .filter(([id]) => !course.releaseProjection || materialKeys.has(id))
                       .map(([id, value]) => [materialKeys.get(id) ?? `${LOCAL_PREFIX}${id}`, value] as const)
                       .sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0)),
                   ),
@@ -199,6 +203,7 @@ export function projectNodes(
           parentKey: lectureKey,
           ordinal: materialIndex,
           isVisible: material.isVisible,
+          directTrash: material.directTrash,
           units: materialUnits(material, {
             referenceKey: (id) =>
               id === null

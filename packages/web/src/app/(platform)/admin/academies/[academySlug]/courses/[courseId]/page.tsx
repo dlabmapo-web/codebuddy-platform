@@ -11,7 +11,7 @@ import { createPlatformServerORPCClient } from '@/lib/orpc-server';
 
 import { PlatformShell } from '../../../../_components/platform-shell';
 import { consoleBackTarget } from '../../../../_lib/back-target';
-import { contentNamespaces } from '@/i18n/namespaces';
+import { courseBuilderNamespaces } from '@/i18n/namespaces';
 import { readOrAbsent, resumeIfSessionEnded } from '@/lib/route-read';
 
 export default async function PlatformCourseBuilderPage({
@@ -58,7 +58,7 @@ export default async function PlatformCourseBuilderPage({
       bleed
       // The course builder is the academy's own, rendered here against the
       // library. Its copy left the layout payload, so this surface mounts it.
-      namespaces={contentNamespaces}
+      namespaces={courseBuilderNamespaces}
       description={initialTree ? t('builder.description') : undefined}
       title={initialTree?.course.title ?? t('builder.fallback_title')}
     >

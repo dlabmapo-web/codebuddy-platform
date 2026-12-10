@@ -200,6 +200,7 @@ function actionsFor(
   unitKey: string,
   reason?: string | null,
 ): LibrarySyncResolution[] {
+  if (reason === "RESTORE_BLOCKED") return [];
   if (reason === "REFERENCED_PDF") return ["ACCEPT_LIBRARY", "KEEP_ACADEMY"];
   if (
     kind === "INVALID_RESULT" ||
@@ -651,6 +652,8 @@ export class AcademyLibrarySyncService {
             "Review this complete definition together.",
           );
         const live = await this.liveUnits(tx, copyCourseId, conflict.nodeKey);
+        if (live.node?.directTrash && conflict.unitKey !== "@presence")
+          throw new AppException("CONTENT_EDIT_CONFLICT", HttpStatus.CONFLICT);
         // Every member must still be what the editor compared (design §13.2).
         if (conflict.theirsHash !== input.expectedTheirsHash)
           throw new AppException("CONTENT_EDIT_CONFLICT", HttpStatus.CONFLICT);
@@ -688,6 +691,8 @@ export class AcademyLibrarySyncService {
         }
 
         let resolvedHash: string | null = null;
+        let acceptArchiveKey: string | undefined;
+        let acceptDirectRestoreKey: string | undefined;
         const members = group.map((member) => member.unitKey);
         const deleteBases = (nodeKey: string, unitKeys: string[] | null) =>
           tx.librarySyncBase.deleteMany({
@@ -768,36 +773,30 @@ export class AcademyLibrarySyncService {
               copyCourseId,
               conflict.nodeKey,
               [[conflict.unitKey, hash]],
-              false,
             );
           } else if (
             conflict.unitKey === "@presence" &&
             conflict.kind === "EDITED_UPSTREAM_DELETED_LOCALLY"
           ) {
-            await tx.librarySyncLink.deleteMany({
-              where: { copyCourseId, nodeKey: conflict.nodeKey, localId: null },
-            });
-            await deleteBases(conflict.nodeKey, null);
+            if (live.node?.directTrash) acceptDirectRestoreKey = conflict.nodeKey;
+            else if (!live.node) {
+              // Only historical deletion lost the row itself. If staff have
+              // since restored it from Trash, keep its real merge baseline.
+              await tx.librarySyncLink.deleteMany({
+                where: { copyCourseId, nodeKey: conflict.nodeKey, localId: null },
+              });
+              await deleteBases(conflict.nodeKey, null);
+            }
           } else if (conflict.unitKey === "@presence") {
-            // Accept a removal: pin base to the copy as it is, so the next run
-            // reads the node as untouched and archives it.
-            await this.pinBases(
-              tx,
-              copyCourseId,
-              conflict.nodeKey,
-              Object.keys(live.hashes).map((unitKey) => [
-                unitKey,
-                live.hashes[unitKey]!,
-              ]),
-              true,
-            );
+            // This approves hiding the row, not converting all local authoring
+            // into the library baseline. Its real comparison base survives.
+            acceptArchiveKey = conflict.nodeKey;
           } else {
             await this.pinBases(
               tx,
               copyCourseId,
               conflict.nodeKey,
               members.map((unitKey) => [unitKey, live.hashes[unitKey] ?? null]),
-              false,
             );
           }
           resolvedHash = conflict.theirsHash;
@@ -845,6 +844,8 @@ export class AcademyLibrarySyncService {
             copyCourseId,
             fence: null,
             resolution: true,
+            acceptArchiveKey,
+            acceptDirectRestoreKey,
           });
           archived =
             result.status === "APPLIED" && result.archivedLocalIds.length > 0;
@@ -1069,6 +1070,7 @@ export class AcademyLibrarySyncService {
               parent: n.parentKey,
               ordinal: n.ordinal,
               visible: n.isVisible,
+              directTrash: !!n.directTrash,
               hashes: Object.fromEntries(
                 Object.entries(n.units).map(([k, v]) => [k, unitHash(k, v)]),
               ),
@@ -1142,10 +1144,10 @@ export class AcademyLibrarySyncService {
                 : value,
           );
     const structure = (
-      nodes: Array<{ key: string; parentKey: string | null; ordinal: number }>,
+      nodes: Array<{ key: string; parentKey: string | null; ordinal: number; directTrash?: SyncNode["directTrash"] }>,
     ) =>
       unitKey === "@presence"
-        ? nodes.some((n) => n.key === nodeKey)
+        ? nodes.some((n) => n.key === nodeKey && !n.directTrash)
           ? label(nodeKey)
           : undefined
         : unitKey === "@parent"
@@ -1179,7 +1181,12 @@ export class AcademyLibrarySyncService {
       JOIN materials em ON em.id=e.material_id JOIN lectures el ON el.id=em.lecture_id JOIN course_modules ec ON ec.id=el.course_module_id AND ec.course_id=${copyCourseId}::uuid
       JOIN materials pdf ON pdf.id=e.reference_pdf_material_id JOIN lectures pl ON pl.id=pdf.lecture_id JOIN course_modules pc ON pc.id=pl.course_module_id AND pc.course_id=${copyCourseId}::uuid
       JOIN library_sync_links k ON k.copy_course_id=${copyCourseId}::uuid AND k.node_key=${nodeKey}::uuid
-      WHERE (k.kind='MATERIAL' AND k.local_id=pdf.id) OR (k.kind='LECTURE' AND k.local_id=pl.id) OR (k.kind='MODULE' AND k.local_id=pc.id)`;
+      WHERE ((k.kind='MATERIAL' AND k.local_id=pdf.id) OR (k.kind='LECTURE' AND k.local_id=pl.id) OR (k.kind='MODULE' AND k.local_id=pc.id))
+        AND NOT EXISTS (SELECT 1 FROM material_trash t WHERE t.material_id=em.id)
+        AND NOT EXISTS (
+          SELECT 1 FROM library_sync_links ae WHERE ae.copy_course_id=${copyCourseId}::uuid
+            AND ae.state='ARCHIVED' AND ae.local_id IN (em.id,el.id,ec.id)
+        )`;
     return rows.map((r) => r.id);
   }
 
@@ -1189,7 +1196,6 @@ export class AcademyLibrarySyncService {
     copyCourseId: string,
     nodeKey: string,
     units: Array<[string, string | null]>,
-    presence: boolean,
   ) {
     const rows = units.map(([unitKey, hash]) => ({
       copyCourseId,
@@ -1198,14 +1204,6 @@ export class AcademyLibrarySyncService {
       baseState: hash ? ("VALUE" as const) : ("ABSENT" as const),
       baseHash: hash,
     }));
-    if (presence)
-      rows.push({
-        copyCourseId,
-        nodeKey,
-        unitKey: "@presence",
-        baseState: "VALUE",
-        baseHash: `presence:${nodeKey}`,
-      });
     await tx.librarySyncBase.deleteMany({
       where: {
         copyCourseId,

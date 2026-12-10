@@ -40,3 +40,28 @@ it('needs no resolver for statements without private pictures, and shows alt tex
   await act(async () => root.render(<RichTextFrame content={content} title="Problem" />));
   expect(srcdoc()).toContain('<span class="cove-image-missing">map.png</span>');
 });
+
+const linkUrl = 'https://trends.example.test/trends/';
+const linkedContent = `<p><a href="${linkUrl}" target="_self"><strong>Google Trends</strong></a> <a href="javascript:void(0)">Unsupported</a></p>`;
+
+it('lets opted-in frame links open native tabs without enabling scripts or top navigation', async () => {
+  await act(async () => root.render(<RichTextFrame content={linkedContent} title="Student preview" openLinksInNewTab />));
+
+  const frame = host.querySelector('iframe')!;
+  expect(frame.getAttribute('sandbox')).toBe('allow-same-origin allow-popups allow-popups-to-escape-sandbox');
+  frame.dispatchEvent(new Event('load'));
+
+  const [link, unsupported] = frame.contentDocument!.querySelectorAll('a');
+  expect(link.href).toBe(linkUrl);
+  expect(link.target).toBe('_blank');
+  expect(link.rel).toBe('noopener noreferrer');
+  expect(unsupported.hasAttribute('href')).toBe(false);
+});
+
+it('keeps the original sandbox and link targets for frames that do not opt in', async () => {
+  await act(async () => root.render(<RichTextFrame content={linkedContent} title="Problem" />));
+
+  const frame = host.querySelector('iframe')!;
+  expect(frame.getAttribute('sandbox')).toBe('allow-same-origin');
+  expect(frame.contentDocument!.querySelector('a')?.target).toBe('_self');
+});

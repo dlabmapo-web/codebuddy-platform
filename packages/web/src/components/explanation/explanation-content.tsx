@@ -188,6 +188,7 @@ function ExplanationPane({
           minHeight={100}
           padding={0}
           codeExamples={codeLabels}
+          openLinksInNewTab
         />
       </div>
     </article>

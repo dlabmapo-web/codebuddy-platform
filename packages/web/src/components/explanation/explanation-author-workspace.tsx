@@ -100,6 +100,7 @@ export function ExplanationAuthorWorkspace({
       if (
         !link ||
         link.target === '_blank' ||
+        link.closest('[data-open-links-in-new-tab]') ||
         link.hasAttribute('download') ||
         link.href === location.href
       )
@@ -404,6 +405,7 @@ export function ExplanationAuthorWorkspace({
                 value={body}
                 onChange={setBody}
                 codeExamples
+                openLinksInNewTab
                 placeholder={t('placeholder')}
                 minHeight={480}
                 onImageUpload={upload}
@@ -411,7 +413,7 @@ export function ExplanationAuthorWorkspace({
                 editable={!saving}
               />
             </div>
-            {sideEnabled ? <div className="min-w-0"><p className="mb-3 text-sm font-semibold text-sub">{t('reference')}</p><RichEditor value={sideBody} onChange={setSideBody} codeExamples placeholder={t('reference_placeholder')} minHeight={480} onImageUpload={upload} onImageUploadStateChange={setSideImageState} editable={!saving} /></div> : null}
+            {sideEnabled ? <div className="min-w-0"><p className="mb-3 text-sm font-semibold text-sub">{t('reference')}</p><RichEditor value={sideBody} onChange={setSideBody} codeExamples openLinksInNewTab placeholder={t('reference_placeholder')} minHeight={480} onImageUpload={upload} onImageUploadStateChange={setSideImageState} editable={!saving} /></div> : null}
             </div>
             </PrivateImageContext.Provider>
             <p className="mt-4 text-xs leading-6 text-sub">

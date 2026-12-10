@@ -7,6 +7,7 @@ import { ChoiceSelector } from '@/components/studio/choice-selector';
 import { useEditorTranslation } from './use-editor-translation';
 import { usePrivateImageResolver } from './private-image-context';
 import { LessonImageError, prepareLessonImage } from '@/lib/lesson-images';
+import { openRichTextLink } from '@/lib/open-rich-text-link';
 import { useEditor, EditorContent, NodeViewWrapper, ReactNodeViewRenderer } from '@tiptap/react';
 import type { NodeViewProps } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
@@ -188,6 +189,7 @@ type Props = {
   onImageUploadStateChange?: (state: { pending: boolean; error: boolean }) => void;
   editable?: boolean;
   codeExamples?: boolean;
+  openLinksInNewTab?: boolean;
 };
 
 const FONT_SIZES = ['12', '14', '16', '18', '20', '24', '28', '32'];
@@ -195,7 +197,7 @@ const COLORS = ['#16181D', '#DC2626', '#D97706', '#16A34A', '#1B64DA', '#7C3AED'
 
 // ─── Main Component ───────────────────────────────────────────────────────────
 
-export function RichEditor({ value, onChange, onImageUpload, onImageUploadStateChange, editable = true, codeExamples = false, placeholder, minHeight = 280 }: Props) {
+export function RichEditor({ value, onChange, onImageUpload, onImageUploadStateChange, editable = true, codeExamples = false, openLinksInNewTab = false, placeholder, minHeight = 280 }: Props) {
   const { t } = useEditorTranslation();
   const editorPlaceholder = placeholder ?? t('placeholder');
   const imageInputRef = useRef<HTMLInputElement>(null);
@@ -244,6 +246,9 @@ export function RichEditor({ value, onChange, onImageUpload, onImageUploadStateC
       setInTable(editor.isActive('table'));
     },
     editorProps: {
+      handleDOMEvents: {
+        click: (view, event) => openLinksInNewTab && openRichTextLink(event, view.dom),
+      },
       handlePaste: (_view, event) => {
         const files = [...(event.clipboardData?.files ?? [])].filter(file => file.type.startsWith('image/'));
         if (!onImageUpload || !editable || !files.length) return false;
@@ -255,6 +260,7 @@ export function RichEditor({ value, onChange, onImageUpload, onImageUploadStateC
         event.preventDefault(); uploadFiles.current(files); return true;
       },
       attributes: {
+        ...(openLinksInNewTab ? { 'data-open-links-in-new-tab': '' } : {}),
         style: `min-height: ${minHeight}px; padding: 16px; outline: none; font-size: 15px; line-height: 1.8; color: var(--ink); background: var(--card);`,
       },
     },

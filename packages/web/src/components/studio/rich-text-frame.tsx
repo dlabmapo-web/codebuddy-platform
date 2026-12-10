@@ -5,6 +5,7 @@ import { enhanceCodeExamples, codeExampleFrameStyles, type CodeExampleLabels } f
 
 import { installHorizontalScrollBoundary } from '@/lib/horizontal-scroll-boundary';
 import { iframePointerMoveEvent } from '@/lib/monitoring/awareness/iframe-pointer-capture';
+import { isOpenableRichTextLink } from '@/lib/open-rich-text-link';
 import { useTheme } from '@/lib/theme/theme-provider';
 
 import { usePrivateImageResolver } from '@/components/editor/private-image-context';
@@ -47,6 +48,7 @@ export function RichTextFrame({
   codeExamples,
   fallbackHeight = 288,
   minHeight = 60,
+  openLinksInNewTab = false,
   padding,
   title,
 }: {
@@ -55,6 +57,7 @@ export function RichTextFrame({
   minHeight?: number;
   /** Used until the content is measured, and if measuring is unavailable. */
   fallbackHeight?: number;
+  openLinksInNewTab?: boolean;
   padding?: number;
   title: string;
 }) {
@@ -120,6 +123,17 @@ export function RichTextFrame({
       const innerDocument = frame.contentDocument;
       const body = innerDocument?.getElementById('cove-rich-text-root');
       if (!innerDocument || !body) return;
+      if (openLinksInNewTab) {
+        // Normalize unsaved and imported links as well as API-sanitized links.
+        for (const link of body.querySelectorAll<HTMLAnchorElement>('a[href]')) {
+          if (!isOpenableRichTextLink(link)) {
+            link.removeAttribute('href');
+            continue;
+          }
+          link.target = '_blank';
+          link.rel = 'noopener noreferrer';
+        }
+      }
       if (codeExamples) disposeCode.push(enhanceCodeExamples(innerDocument, codeExamples));
       if (theme === 'dark') enhanceRichTextContrast(frame, body);
       measure();
@@ -150,14 +164,15 @@ export function RichTextFrame({
       disposeCode.forEach(dispose => dispose());
       detachPointerBridge();
     };
-  }, [html, minHeight, theme, codeExamples]);
+  }, [html, minHeight, theme, codeExamples, openLinksInNewTab]);
 
   return (
     <iframe
       // Unmeasured content shows at a generous height rather than collapsing.
       className="w-full border-0 bg-transparent"
       ref={frameRef}
-      sandbox="allow-same-origin"
+      // Native links work in WebKit's script-free frames, where click listeners do not.
+      sandbox={openLinksInNewTab ? 'allow-same-origin allow-popups allow-popups-to-escape-sandbox' : 'allow-same-origin'}
       scrolling="no"
       srcDoc={previewDocument(html, padding, theme, Boolean(codeExamples))}
       style={{ height: measured ?? fallbackHeight }}

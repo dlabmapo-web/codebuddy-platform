@@ -1,4 +1,4 @@
-import type { CourseTrashCursor, CourseTrashItem, MaterialType } from "@cove/shared";
+import { maxExerciseTestCases, type CourseTrashCursor, type CourseTrashDetail, type CourseTrashItem, type MaterialType } from "@cove/shared";
 import { HttpStatus } from "@nestjs/common";
 import type { AuditService } from "../academies/audit.service.js";
 import { AppException } from "../common/app-exception.js";
@@ -33,6 +33,13 @@ async function lockCourse(tx: Prisma.TransactionClient, { academyId, courseId }:
 function archiveAncestry(courseId: string, material = Prisma.sql`m.id`, lecture = Prisma.sql`m.lecture_id`, module = Prisma.sql`l.course_module_id`) {
   return Prisma.sql`EXISTS (SELECT 1 FROM library_sync_links a WHERE a.copy_course_id = ${courseId}::uuid
     AND a.state = 'ARCHIVED' AND a.local_id IN (${material}, ${lecture}, ${module}))`;
+}
+
+/** A row archived on its own before its parent was removed still belongs in Trash. */
+function independentlyArchived(archivedAt: Prisma.Sql) {
+  return Prisma.sql`NOT EXISTS (SELECT 1 FROM library_sync_links a
+    WHERE a.copy_course_id=c.id AND a.state='ARCHIVED' AND a.local_id IN (l.id,cm.id)
+      AND COALESCE(a.archived_at,a.updated_at) <= ${archivedAt})`;
 }
 
 async function invalidateMaterialEditors(tx: Prisma.TransactionClient, items: ReadonlyArray<{ materialId: string; type: MaterialType }>) {
@@ -131,9 +138,7 @@ function readRows(db: Db, input: Scope & { materialId?: string; cursor?: CourseT
         CROSS JOIN LATERAL (SELECT EXISTS(SELECT 1 FROM library_sync_links a
           WHERE a.copy_course_id=c.id AND a.state='ARCHIVED' AND a.local_id IN (l.id,cm.id)) AS archived) p
       WHERE c.id=${courseId}::uuid AND c.academy_id=${academyId}::uuid AND m.type::text=ANY(${[...types]}::text[])
-        AND (s.origin='DIRECT' OR NOT p.archived OR NOT EXISTS(SELECT 1 FROM library_sync_links a
-          WHERE a.copy_course_id=c.id AND a.state='ARCHIVED' AND a.local_id IN (l.id,cm.id)
-            AND COALESCE(a.archived_at,a.updated_at) <= s.deleted_at))
+        AND (s.origin='DIRECT' OR NOT p.archived OR ${independentlyArchived(Prisma.sql`s.deleted_at`)})
         ${materialId ? Prisma.sql`AND s.material_id=${materialId}::uuid` : Prisma.empty}
         ${cursor ? Prisma.sql`AND (s.deleted_at,s.material_id)<(${cursor.deletedAt}::timestamptz,${cursor.materialId}::uuid)` : Prisma.empty}
       ORDER BY s.deleted_at DESC,s.material_id DESC
@@ -181,6 +186,77 @@ export async function readCourseTrash(db: Db, input: Scope & { cursor?: CourseTr
   }));
   const last = items.at(-1);
   return { items, nextCursor: rows.length > pageSize && last ? { deletedAt: last.deletedAt, materialId: last.materialId } : null };
+}
+
+// Question labels and native quiz options are stored as plain text. Only
+// rich authored fields (e.g. a multiple-choice option) carry markup already.
+function asHtmlText(text: string) {
+  return text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+}
+
+/** A separate, on-demand preview of one Trash row. List and outline reads
+ * never select these bodies. This deliberately excludes answer definitions,
+ * private cases, student work and accessible media URLs. */
+export async function readTrashedMaterial(db: Db, { academyId, courseId, materialId }: Scope & { materialId: string }, types: readonly MaterialType[]): Promise<CourseTrashDetail> {
+  type PreviewRow = Omit<CourseTrashDetail, "questionHtml"> & { questionText: string | null; nativeQuiz: boolean };
+  const [row] = await db.$queryRaw<PreviewRow[]>`
+    SELECT m.id AS "materialId",m.title,m.type::text AS type,
+      NULLIF(CASE m.type
+        WHEN 'PROGRAMMING_EXERCISE' THEN pe.description
+        WHEN 'EXPLANATION' THEN ex.body
+        WHEN 'VIDEO_LESSON' THEN v.description
+        WHEN 'MULTIPLE_CHOICE' THEN COALESCE(NULLIF(mm.multiple_choice->>'problemDescription',''),mm.description)
+        ELSE mm.description END,'') AS "bodyHtml",
+      NULLIF(ex.side_body,'') AS "sideBodyHtml",
+      NULLIF(CASE WHEN m.type='TURTLE_EXERCISE' AND jsonb_typeof(mm.files->mm.entry_point)='string' THEN mm.files->>mm.entry_point
+        WHEN m.type='PROGRAMMING_EXERCISE' AND NOT variant.native_quiz THEN pe.starter_code END,'') AS "starterCode",
+      CASE WHEN m.type='TURTLE_EXERCISE' THEN 'PYTHON'
+        WHEN m.type='PROGRAMMING_EXERCISE' AND NOT variant.native_quiz THEN pe.language::text END AS language,
+      NULLIF(CASE WHEN m.type='MULTIPLE_CHOICE' THEN mm.multiple_choice->>'question'
+        WHEN m.type='WRITTEN_RESPONSE' THEN mm.short_answer->>'question' END,'') AS "questionText",
+      variant.native_quiz AS "nativeQuiz",
+      COALESCE(options.items,'[]'::jsonb) AS "choicesHtml",
+      COALESCE(samples.items,'[]'::jsonb) AS samples,
+      CASE WHEN pdf.original_filename IS NOT NULL THEN jsonb_build_object('name',pdf.original_filename,'pageCount',pdf.page_count)
+        WHEN va.filename IS NOT NULL OR v.youtube_video_id IS NOT NULL THEN jsonb_build_object('name',COALESCE(va.filename,m.title),'pageCount',NULL::integer) END AS attachment
+    FROM materials m JOIN lectures l ON l.id=m.lecture_id JOIN course_modules cm ON cm.id=l.course_module_id
+      JOIN courses c ON c.id=cm.course_id
+      LEFT JOIN programming_exercises pe ON pe.material_id=m.id AND m.type='PROGRAMMING_EXERCISE'
+      LEFT JOIN manual_materials mm ON mm.material_id=m.id AND m.type IN ('MULTIPLE_CHOICE','WRITTEN_RESPONSE','TURTLE_EXERCISE')
+      LEFT JOIN explanation_materials ex ON ex.material_id=m.id AND m.type='EXPLANATION'
+      LEFT JOIN video_lessons v ON v.material_id=m.id AND m.type='VIDEO_LESSON'
+      LEFT JOIN video_assets va ON va.id=v.asset_id
+      CROSS JOIN LATERAL (SELECT COALESCE(jsonb_typeof(pe.quiz)='object',false) AS native_quiz) variant
+      LEFT JOIN LATERAL (
+        SELECT pa.original_filename,pa.page_count
+        FROM pdf_documents pd JOIN pdf_assets pa ON pa.id=pd.asset_id
+          JOIN materials pm ON pm.id=pd.material_id JOIN lectures pl ON pl.id=pm.lecture_id
+          JOIN course_modules pc ON pc.id=pl.course_module_id AND pc.course_id=c.id
+        WHERE pd.material_id=CASE WHEN m.type='PDF_DOCUMENT' THEN m.id ELSE pe.reference_pdf_material_id END
+      ) pdf ON true
+      LEFT JOIN LATERAL (
+        SELECT jsonb_agg(o.choice->>(CASE WHEN variant.native_quiz THEN 'text' ELSE 'content' END) ORDER BY o.ord) AS items
+        FROM jsonb_array_elements(CASE
+          WHEN variant.native_quiz AND jsonb_typeof(pe.quiz->'choices')='array' THEN pe.quiz->'choices'
+          WHEN m.type='MULTIPLE_CHOICE' AND jsonb_typeof(mm.multiple_choice->'options')='array' THEN mm.multiple_choice->'options'
+          ELSE '[]'::jsonb END) WITH ORDINALITY o(choice,ord)
+        WHERE o.ord<=20 AND jsonb_typeof(o.choice->(CASE WHEN variant.native_quiz THEN 'text' ELSE 'content' END))='string'
+      ) options ON true
+      LEFT JOIN LATERAL (
+        SELECT jsonb_agg(jsonb_build_object('input',t.input,'expectedOutput',t.expected_output) ORDER BY t.position) AS items
+        FROM (SELECT tc.input,tc.expected_output,tc.position FROM exercise_test_cases tc
+          WHERE tc.exercise_material_id=pe.material_id AND tc.visibility='SAMPLE' AND NOT variant.native_quiz
+          ORDER BY tc.position LIMIT ${maxExerciseTestCases}) t
+      ) samples ON true
+    WHERE m.id=${materialId}::uuid AND c.id=${courseId}::uuid AND c.academy_id=${academyId}::uuid
+      AND m.type::text=ANY(${[...types]}::text[])
+      AND (EXISTS (SELECT 1 FROM material_trash t WHERE t.material_id=m.id AND t.course_id=c.id)
+        OR EXISTS (SELECT 1 FROM library_sync_links k WHERE k.copy_course_id=c.id AND k.local_id=m.id
+          AND k.kind='MATERIAL' AND k.state='ARCHIVED' AND ${independentlyArchived(Prisma.sql`COALESCE(k.archived_at,k.updated_at)`)})
+      )`;
+  if (!row) throw new AppException("CONTENT_PARENT_MISMATCH", HttpStatus.NOT_FOUND);
+  const { questionText, nativeQuiz, choicesHtml, ...detail } = row;
+  return { ...detail, questionHtml: questionText === null ? null : asHtmlText(questionText), choicesHtml: nativeQuiz ? choicesHtml.map(asHtmlText) : choicesHtml };
 }
 
 /** Check structural deletions before the material FK could cascade the bin. */

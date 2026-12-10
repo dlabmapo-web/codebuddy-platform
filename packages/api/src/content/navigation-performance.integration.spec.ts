@@ -3,7 +3,7 @@ import { writeFile } from "node:fs/promises";
 import { performance } from "node:perf_hooks";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { beforeAll, afterAll, describe, expect, it, vi } from "vitest";
-import { courseOutlineSchema, courseTrashListSchema, courseTreeSchema } from "@cove/shared";
+import { courseOutlineSchema, courseTrashDetailSchema, courseTrashListSchema, courseTreeSchema } from "@cove/shared";
 import { PrismaClient } from "../generated/prisma/client.js";
 import type { PrismaService } from "../database/prisma.service.js";
 import { CourseService, toCourseSummary } from "./course.service.js";
@@ -366,5 +366,55 @@ describe.skipIf(!databaseUrl)("navigation projections against PostgreSQL", () =>
     expect(await courses.listTrash(identity, scope)).toEqual({ items: [], nextCursor: null });
     evidence.courseTrash = { emptyRead, populatedRead, nextPageRead, outlineCount, afterOutlineCount };
     console.log(`course trash statements: ${emptyRead}/${populatedRead}/${nextPageRead}, outline ${outlineCount}/${afterOutlineCount}`);
+  });
+
+  it("previews only eligible trashed materials, without hidden answers or additional list reads", async () => {
+    const scope = { academyId, courseId };
+    const input = { ...scope, materialId };
+    await expect(courses.getTrashMaterial(identity, input)).rejects.toMatchObject({ code: "CONTENT_PARENT_MISMATCH" });
+    await client.exerciseTestCase.create({ data: {
+      exerciseMaterialId: materialId, position: 2, input: "visible example", expectedOutput: "visible output", visibility: "SAMPLE",
+    } });
+    await client.programmingExercise.update({ where: { materialId }, data: { solutionCode: "private solution" } });
+    await courses.trashMaterial(identity, input);
+
+    sqlCount = 0;
+    const detail = courseTrashDetailSchema.parse(await courses.getTrashMaterial(identity, input));
+    const problemRead = sqlCount;
+    expect(detail).toEqual({
+      materialId, title: "Material 0", type: "PROGRAMMING_EXERCISE", bodyHtml: "Rich lesson body ".repeat(220),
+      sideBodyHtml: null, starterCode: "print('fixture')", language: "PYTHON", questionHtml: null, choicesHtml: [], attachment: null,
+      samples: [{ input: "visible example", expectedOutput: "visible output" }],
+    });
+    expect(JSON.stringify(detail)).not.toMatch(/sensitive fixture|private solution|private authoring hint/i);
+    await expect(courses.getTrashMaterial(identity, { ...input, courseId: emptyCourseId })).rejects.toMatchObject({ code: "CONTENT_PARENT_MISMATCH" });
+    await expect(courses.getTrashMaterial(identity, { ...input, courseId: foreignCourseId })).rejects.toMatchObject({ code: "CONTENT_PARENT_MISMATCH" });
+    await expect(courses.getTrashMaterial({ authUserId: studentAuthId } as SupabaseIdentity, input)).rejects.toBeDefined();
+    expect(await client.materialTrash.findUnique({ where: { materialId }, select: { materialId: true } })).toEqual({ materialId });
+    await courses.restoreTrash(identity, input);
+    await expect(courses.getTrashMaterial(identity, input)).rejects.toMatchObject({ code: "CONTENT_PARENT_MISMATCH" });
+
+    const questions = await Promise.all(["Independently archived quiz", "Archived with lesson"].map((title, index) => client.material.create({ data: {
+      lectureId, title, position: 450 + index, type: "MULTIPLE_CHOICE", isVisible: false,
+      manualMaterial: { create: { multipleChoice: {
+        version: 1, question: "Is 2 < 3?", problemDescription: "<p>Compare the numbers.</p>", selectionMode: "SINGLE",
+        options: [{ id: randomUUID(), content: "<strong>Yes</strong>" }, { id: randomUUID(), content: "No" }],
+        correctOptionIds: [randomUUID()], explanation: "private answer explanation",
+      } } },
+    } })));
+    await client.librarySyncLink.createMany({ data: [
+      { copyCourseId: courseId, nodeKey: randomUUID(), localId: questions[0]!.id, kind: "MATERIAL", state: "ARCHIVED", evidence: "ADOPTED", archivedAt: new Date("2026-10-01T12:00:00Z") },
+      { copyCourseId: courseId, nodeKey: randomUUID(), localId: lectureId, kind: "LECTURE", state: "ARCHIVED", evidence: "ADOPTED", archivedAt: new Date("2026-10-02T12:00:00Z") },
+      { copyCourseId: courseId, nodeKey: randomUUID(), localId: questions[1]!.id, kind: "MATERIAL", state: "ARCHIVED", evidence: "ADOPTED", archivedAt: new Date("2026-10-02T12:00:00Z") },
+    ] });
+    sqlCount = 0;
+    const quiz = courseTrashDetailSchema.parse(await courses.getTrashMaterial(identity, { ...scope, materialId: questions[0]!.id }));
+    const quizRead = sqlCount;
+    expect(quiz).toMatchObject({ bodyHtml: "<p>Compare the numbers.</p>", questionHtml: "Is 2 &lt; 3?", choicesHtml: ["<strong>Yes</strong>", "No"], samples: [], starterCode: null });
+    expect(JSON.stringify(quiz)).not.toMatch(/correctOptionIds|private answer explanation/);
+    await expect(courses.getTrashMaterial(identity, { ...scope, materialId: questions[1]!.id })).rejects.toMatchObject({ code: "CONTENT_PARENT_MISMATCH" });
+    expect([problemRead, quizRead]).toEqual([2, 2]);
+    evidence.courseTrashDetails = { problemRead, quizRead };
+    console.log(`course trash detail statements: ${problemRead}/${quizRead}`);
   });
 });

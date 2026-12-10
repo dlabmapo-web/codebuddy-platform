@@ -266,8 +266,9 @@ COVE_LIBRARY_SYNC_BROWSER=1 COVE_LIBRARY_SYNC_SCENARIO=course-trash \
 ```
 
 The browser uses a synthetic Python Track and a linked demo campus. It moves
-two materials to Admin Trash, publishes, and accepts the campus review for the
-edited problem. It then restores both materials through Admin and checks that
-the same campus problem and its solved progress return. A direct campus
-deletion stays local. The desktop and mobile screenshots are written to
-`test-results/course-trash/screenshots/`.
+two materials to Admin Trash, opens the saved problem in the read-only details
+pane, publishes, and accepts the campus review for the edited problem. The
+campus manager opens a quiz preview on a mobile viewport. The test then restores
+both materials through Admin and checks that the same campus problem and its
+solved progress return. A direct campus deletion stays local. The desktop and
+mobile screenshots are written to `test-results/course-trash/screenshots/`.

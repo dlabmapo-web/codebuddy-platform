@@ -305,7 +305,8 @@ NestFactory.create = async (...args) => {
         create: {
           externalKey: "p",
           difficulty: "EASY",
-          description: "<p>Add</p>",
+          description: courseTrash ? "<p>Write a program that reads an integer and prints twice its value.</p>" : "<p>Add</p>",
+          ...(courseTrash ? { starterCode: "number = int(input())\n# Print twice the number." } : {}),
           ...(caseReview ? {
             gradingMode: "ELICE_STDIO", inputPromptPolicy: "INCLUDE", gradingSemanticVersion: "elice-v1",
             totalTimeLimitMs: 10000, comparatorTimeLimitMs: 1000, materialMaximumHundredths: 10000, materialScorePolicy: "PROPORTIONAL",
@@ -318,6 +319,7 @@ NestFactory.create = async (...args) => {
                 expectedOutput: "2",
                 visibility: "SAMPLE",
               },
+              ...(courseTrash ? [{ position: 2, input: "1001", expectedOutput: "2002", visibility: "HIDDEN" }] : []),
             ],
           },
         },

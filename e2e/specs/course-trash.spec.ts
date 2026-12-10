@@ -6,11 +6,14 @@ import { routes } from "../../packages/web/src/lib/routes";
 const print = "Print practice";
 const quiz = "Warm-up quiz";
 const intro = "Introduction to Python";
+const statement = "Write a program that reads an integer and prints twice its value.";
 const trashButton = (page: Page) => page.getByRole("button", { name: "Trash", exact: true });
 const actions = (page: Page, title: string) => page.getByRole("button", { name: new RegExp(`^Actions for .*“${title}”$`) });
 const modal = (page: Page) => page.getByRole("dialog");
+const details = (page: Page, title: string) => modal(page).getByRole("button", { name: `View details for ${title}`, exact: true });
 const capture = (page: Page, name: string) => page.screenshot({
   path: `test-results/course-trash/screenshots/${name}.png`, caret: "initial", animations: "disabled",
+  style: "nextjs-portal { visibility: hidden; }",
 });
 
 async function trash(page: Page, title: string) {
@@ -45,9 +48,17 @@ test("course Trash keeps history, reviews campus changes, and restores copies af
   await trashButton(admin).click();
   await expect(modal(admin).getByText(print, { exact: true })).toBeVisible();
   await expect(modal(admin).getByText(quiz, { exact: true })).toBeVisible();
+  expect((await modal(admin).boundingBox())?.width).toBeGreaterThan(900);
   await capture(admin, "02-admin-trash-before-publish");
+  await details(admin, print).click();
+  await expect(modal(admin).getByText(statement, { exact: true })).toBeVisible();
+  await expect(modal(admin).getByText(/# Print twice the number\./)).toBeVisible();
+  await expect(modal(admin).getByText("Expected output", { exact: true })).toBeVisible();
+  await expect(modal(admin).getByText("1001", { exact: true })).toHaveCount(0);
+  await capture(admin, "09-admin-trash-problem-preview");
   await admin.keyboard.press("Escape");
   await expect(trashButton(admin)).toBeFocused();
+  await expect(actions(admin, print)).toHaveCount(0);
   await expect(actions(campus, quiz)).toBeVisible();
   await expect(actions(campus, print)).toBeVisible();
 
@@ -74,6 +85,14 @@ test("course Trash keeps history, reviews campus changes, and restores copies af
   await campus.setViewportSize({ width: 390, height: 844 });
   await expect(modal(campus).getByRole("button", { name: "Restore all", exact: true })).toBeVisible();
   await capture(campus, "06-campus-trash-mobile");
+  await details(campus, quiz).click();
+  await expect(modal(campus).getByText("What is double 4?", { exact: true })).toBeVisible();
+  for (const choice of ["4", "8", "16"]) {
+    await expect(modal(campus).getByText(choice, { exact: true })).toBeVisible();
+  }
+  await capture(campus, "10-campus-trash-mobile-quiz-preview");
+  await modal(campus).getByRole("button", { name: "Back to Trash list", exact: true }).click();
+  await expect(details(campus, quiz)).toBeVisible();
   await campus.setViewportSize({ width: 1600, height: 1000 });
   await campus.keyboard.press("Escape");
 

@@ -11,7 +11,7 @@ import { exerciseProjectIssues, starterBundleFor } from "@cove/shared";
 import { storedExerciseProject } from "./exercise-project.js";
 import { validatePdfReference, assertPublishedPdfReferences, detachSubtreePdfReferences } from "../documents/pdf-reference.js";
 import { archivedRows, assertMaterialNotInTrash, assertNotArchived } from "./archived-content.js";
-import { assertNoTrashedMaterials, moveMaterialToTrash, readCourseTrash, restoreCourseTrash, rewriteLessonMaterialOrders } from "./material-trash.js";
+import { assertNoTrashedMaterials, moveMaterialToTrash, readCourseTrash, readTrashedMaterial, restoreCourseTrash, rewriteLessonMaterialOrders } from "./material-trash.js";
 import { assertLessonImages } from "./lesson-images.js";
 import { countStudentWork, deleteStudentWork } from "./student-work.js";
 import { lockLibraryTitles, assertLibraryTitleAvailable } from "./library/library-title-lock.js";
@@ -589,6 +589,11 @@ export class CourseService {
   async listTrash(identity: SupabaseIdentity, input: { academyId: string; courseId: string; cursor?: CourseTrashCursor }) {
     const { types } = await this.trashAccess(identity, input.academyId);
     return readCourseTrash(this.prisma, input, types);
+  }
+
+  async getTrashMaterial(identity: SupabaseIdentity, input: { academyId: string; courseId: string; materialId: string }) {
+    const { types } = await this.trashAccess(identity, input.academyId);
+    return readTrashedMaterial(this.prisma, input, types);
   }
 
   async trashMaterial(identity: SupabaseIdentity, input: { academyId: string; courseId: string; materialId: string }, context: ContentRequestContext = {}) {

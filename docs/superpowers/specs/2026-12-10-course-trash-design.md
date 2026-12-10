@@ -26,21 +26,26 @@ Use the shared `CourseBuilder` and `builder-header.tsx` on the Admin library cou
 ```text
 Python Track                                  [ Trash ]  [ Collapse all ]
 
-┌─ Trash · Python Track ────────────────────────────────────────────────┐
-│ Deleted materials are kept here. Student work is preserved.      [×] │
-│                                                                      │
-│ print() practice                                       [ Restore ]  │
-│ Basics › CH01 · Removed by Admin · Dec 10                            │
-│                                                                      │
-│ Extra loops practice                                   [ Restore ]  │
-│ Basics › CH06 · Deleted in this course · Dec 9                       │
-│                                                                      │
-│ [ Load more ]                                [ Restore all ] [ Done ] │
-└──────────────────────────────────────────────────────────────────────┘
+┌─ Trash · Python Track ───────────────────────────────────────────────────────────┐
+│ Deleted materials are kept here. Student work is preserved.                 [×] │
+├─────────────────────────────────────┬─────────────────────────────────────────────┤
+│ Print practice                      │ Print practice                   Read-only │
+│ Basics › CH01 · Removed by Admin    │                                             │
+│ [ View details ] [ Restore ]        │ Problem statement                           │
+│                                     │ Read an integer and print twice its value.  │
+│ Extra loops practice                │                                             │
+│ Basics › CH06 · Deleted here        │ Starter code                                │
+│ [ View details ] [ Restore ]        │ number = int(input())                       │
+│                                     │                                             │
+│ [ Load more ]                       │ Sample input  1    Expected output  2      │
+├─────────────────────────────────────┴─────────────────────────────────────────────┤
+│                                                            [ Restore all ] [ Done ]│
+└───────────────────────────────────────────────────────────────────────────────────┘
 ```
 
-- Use the existing Studio Radix modal primitives with `ModalTrigger asChild`. Use an internally scrolling list, a stable header and footer, visible keyboard focus, Escape to close, and return focus to the Trash button when closed. Stack actions under row details on narrow screens. Source labels are text, not color alone.
+- Use the existing Studio Radix modal primitives with `ModalTrigger asChild`. Make the dialog wider and taller on desktop, with a scrolling material list beside a separate preview pane and a stable header and footer. On narrow screens show one pane at a time and provide a way back to the list. Keep keyboard focus visible, Escape to close, and return focus to the Trash button when closed. Source labels are text, not color alone.
 - Show the course title, item title and type, lesson path, date, and whether Admin or staff in this course removed it. Sort newest first with stable cursor pagination. Load the list when the modal opens. Provide loading, retry, empty, and no-more-items states. Load localized strings for English, Korean, and Vietnamese only on the shared builder and keep them within the locale payload budget.
+- **View details** opens the saved material in a read-only pane without restoring it. Show the problem statement, starter code and student-facing samples for coding problems, the question and choices for quizzes, and saved instructions or attachment metadata for other materials when available. Do not include answer keys, solutions, hidden cases, student work, or file access links. Render retained HTML with safe, non-interactive formatting. Fetch only the selected trashed item through a course-scoped author read. A restored item can no longer be loaded through the Trash detail route.
 - Provide **Restore** on each eligible row and **Restore all** scoped to the entire selected course, including items beyond the currently loaded page. While an action is pending, prevent repeat submission for that action. After success, refresh the Trash list and the course outline, keep the modal open, and announce what returned. If some items cannot be restored, leave them in Trash with the reason and report the actual number restored. If a request fails, retain the row and allow retry.
 - On a material's row menu and in any material editor with a delete action, use **Move to Trash** with a short confirmation that the material leaves the course list and existing work is kept. Do not show the old hard-delete student-work warning for this action. Preserve the separate visibility toggle. Hiding a material is not deleting it. An item that was hidden before deletion returns hidden.
 - Keep the existing campus review notification and route. Use removal-specific copy in the comparison, for example, “Admin removed this problem. Review before moving it to Trash.” Explain the effects of **Use admin version** and **Keep academy version** next to the buttons. Do not send a review solely because an untouched item went to Trash or was restored.
@@ -76,7 +81,7 @@ Python Track                                  [ Trash ]  [ Collapse all ]
 
 | Scenario | Pass condition |
 | --- | --- |
-| Admin and campus Trash in desktop and mobile layouts | The visible button opens a modal scoped to the current course. Empty, populated, paginated, busy, blocked, and error states work with mouse and keyboard. Another course's rows do not appear. |
+| Admin and campus Trash in desktop and mobile layouts | The visible button opens a modal scoped to the current course. Empty, populated, paginated, busy, blocked, and error states work with mouse and keyboard. Another course's rows do not appear. A selected problem opens a read-only preview alongside the list on desktop and on its own on mobile. Preview requests leave the material in Trash. |
 | Direct material deletion across supported types | The row and active count change immediately, the item is unavailable, and it appears once in that course's Trash. Restore preserves the material ID, placement, visibility, assets and past work. The irreversible delete path is not called. |
 | Admin deletes an untouched linked problem | No campus change before Publish updates. After processing, only that linked material enters campus Trash. A different material with the same title and a separate course remain untouched. |
 | Admin deletes a locally changed problem | Only the affected campus gets a review. The problem stays active until the choice. Accepting sends the same row to Trash. Keeping preserves the active campus version, including after a later Admin restore. |

@@ -56,6 +56,9 @@ export function createContentRouters(os: ORPCImplementer, deps: ORPCDeps) {
       listTrash: os.academyCourses.listTrash
         .use(access.authenticated)
         .handler(({ context, input }) => deps.courseService.listTrash(context.identity, input)),
+      getTrashMaterial: os.academyCourses.getTrashMaterial
+        .use(access.authenticated)
+        .handler(({ context, input }) => deps.courseService.getTrashMaterial(context.identity, input)),
       trashMaterial: os.academyCourses.trashMaterial
         .use(access.authenticated)
         .handler(({ context, input }) => deps.courseService.trashMaterial(context.identity, input, {

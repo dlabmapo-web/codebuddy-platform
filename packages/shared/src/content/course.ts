@@ -395,10 +395,19 @@ export const courseTrashItemSchema = z.object({
 export const courseTrashListInputSchema = courseIdInputSchema.extend({ cursor: courseTrashCursorSchema.optional() });
 export const courseTrashListSchema = z.object({ items: z.array(courseTrashItemSchema), nextCursor: courseTrashCursorSchema.nullable() });
 export const trashMaterialInputSchema = courseIdInputSchema.extend({ materialId: z.uuid() });
+export const courseTrashDetailSchema = z.object({
+  materialId: z.uuid(), title: z.string(), type: materialTypeSchema,
+  bodyHtml: z.string().nullable(), sideBodyHtml: z.string().nullable(),
+  starterCode: z.string().nullable(), language: z.string().nullable(),
+  samples: z.array(z.object({ input: z.string(), expectedOutput: z.string() })),
+  questionHtml: z.string().nullable(), choicesHtml: z.array(z.string()),
+  attachment: z.object({ name: z.string(), pageCount: z.number().int().nonnegative().nullable() }).nullable(),
+});
 export const restoreTrashInputSchema = courseIdInputSchema.extend({ materialId: z.uuid().optional() });
 export const restoreTrashResultSchema = z.object({ restoredCount: z.number().int().nonnegative(), blockedCount: z.number().int().nonnegative() });
 export type CourseTrashCursor = z.infer<typeof courseTrashCursorSchema>;
 export type CourseTrashItem = z.infer<typeof courseTrashItemSchema>;
+export type CourseTrashDetail = z.infer<typeof courseTrashDetailSchema>;
 
 export const createCourseModuleSchema = courseIdInputSchema.extend({
   title: titleSchema,

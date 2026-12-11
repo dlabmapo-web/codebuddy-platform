@@ -41,6 +41,7 @@ const SYNC_IDLE_MS = 5_000;
  * carries belongs to the problem it was started for.
  */
 type DraftSession = DraftOwner & { generation: number };
+type DraftBufferKind = 'untouched' | 'review' | 'work';
 
 export function useDraftAutosave({
   academyId,
@@ -109,10 +110,10 @@ export function useDraftAutosave({
         starterCode: canonicalStarter,
       }).code,
   );
-  // Until the buffer is touched it is a view of an immutable submission, not
-  // work in progress, so nothing syncs and the header reports nothing.
-  const [reviewingUntouched, setReviewingUntouched] = React.useState(
-    canonicalHistorical !== null,
+  // What the editor displays is not necessarily work to save. In particular,
+  // starter text is not a change from a nonexistent server draft.
+  const [bufferKind, setBufferKind] = React.useState<DraftBufferKind>(() =>
+    canonicalHistorical === null ? 'untouched' : 'review',
   );
   const [syncing, setSyncing] = React.useState(false);
   const [failed, setFailed] = React.useState(false);
@@ -125,6 +126,7 @@ export function useDraftAutosave({
   );
 
   const codeRef = React.useRef(code);
+  const bufferKindRef = React.useRef(bufferKind);
   const timerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   /**
    * Created once, because it holds every draft's revision and whatever save is
@@ -132,9 +134,6 @@ export function useDraftAutosave({
    * render's sender below rather than being rebuilt around it.
    */
   const [queue] = React.useState(() => createDraftSyncQueue<DraftSession>());
-  // Mirrored for the teardown handler, where a state read would be stale.
-  const reviewingUntouchedRef = React.useRef(reviewingUntouched);
-
   /**
    * Whose buffer this is, as state so that it can be adjusted during render
    * and read by every callback without a ref.
@@ -145,14 +144,20 @@ export function useDraftAutosave({
     academyId,
     materialId,
   }));
-  // Async completions and the teardown handler need the session as it is now,
-  // not the one they were created under. Mirrored in a layout effect: it runs
-  // before anything the browser can interleave, and writing a ref during
-  // render is not allowed.
+  // The teardown handler must see the session, buffer, and save eligibility
+  // from the same committed render, including on a switch without a remount.
   const sessionRef = React.useRef(session);
   React.useLayoutEffect(() => {
     sessionRef.current = session;
-  }, [session]);
+    codeRef.current = code;
+    bufferKindRef.current = bufferKind;
+  }, [session, code, bufferKind]);
+
+  const promoteBuffer = React.useCallback(() => {
+    // A flush or page event can follow an edit before React renders again.
+    bufferKindRef.current = 'work';
+    setBufferKind('work');
+  }, []);
   /**
    * Whether this generation's buffer has been established.
    *
@@ -185,7 +190,7 @@ export function useDraftAutosave({
     // with it, still without touching the saved draft.
     setTrackedHistorical(canonicalHistorical);
     setCodeState(canonicalHistorical);
-    setReviewingUntouched(true);
+    setBufferKind('review');
   }
 
   if (
@@ -212,7 +217,7 @@ export function useDraftAutosave({
     setCodeState(initial.code);
     setLastSyncedCode(canonicalServerDraft?.code ?? null);
     setEverSynced(canonicalServerDraft !== null);
-    setReviewingUntouched(false);
+    setBufferKind('untouched');
     setTrackedHistorical(null);
     setFailed(false);
     setConflict(false);
@@ -235,14 +240,6 @@ export function useDraftAutosave({
       lastSynced: canonicalServerDraft?.code ?? null,
     });
   }, [canonicalServerDraft, queue, session]);
-
-  React.useEffect(() => {
-    codeRef.current = code;
-  }, [code]);
-
-  React.useEffect(() => {
-    reviewingUntouchedRef.current = reviewingUntouched;
-  }, [reviewingUntouched]);
 
   /**
    * A local entry newer than the server's means the last sync never completed,
@@ -283,6 +280,7 @@ export function useDraftAutosave({
       if (resolved.source === 'local') {
         setCodeState(resolved.code);
         codeRef.current = resolved.code;
+        promoteBuffer();
       }
     });
     return () => {
@@ -292,6 +290,7 @@ export function useDraftAutosave({
     canonicalHistorical,
     canonicalServerDraft,
     canonicalStarter,
+    promoteBuffer,
     session,
   ]);
 
@@ -395,11 +394,12 @@ export function useDraftAutosave({
    * would never reach IndexedDB or the server.
    */
   const applyLocalEdit = React.useCallback(
-    (nextCode: string, action: DraftAction) => {
+    (nextCode: string) => {
       const canonical = toSharedDocumentText(nextCode);
+      if (sessionRef.current.generation !== session.generation || canonical === codeRef.current) return;
       hydratedGenerationRef.current = session.generation;
       setHydratedGeneration(session.generation);
-      if (promotesReviewBuffer(action)) setReviewingUntouched(false);
+      promoteBuffer();
       setCodeState(canonical);
       codeRef.current = canonical;
       // Local first: this is what makes typing free.
@@ -418,44 +418,30 @@ export function useDraftAutosave({
         void sync(session, canonical);
       }, SYNC_IDLE_MS);
     },
-    [session, sync],
-  );
-
-  const setCode = React.useCallback(
-    (nextCode: string) => applyLocalEdit(nextCode, 'edit'),
-    [applyLocalEdit],
-  );
-
-  const resetTo = React.useCallback(
-    (nextCode: string) => applyLocalEdit(nextCode, 'reset'),
-    [applyLocalEdit],
+    [promoteBuffer, session, sync],
   );
 
   /**
    * Persist now rather than on the idle timer.
    *
-   * The action decides what happens to a reviewed attempt the student never
-   * edited. Submit promotes it — the code they are about to submit becomes
-   * their draft. Navigating away and a teacher arriving do not: neither is a
-   * decision to replace the draft with an old submission, and promoting on a
-   * watch would rewrite a student's work because somebody looked at them.
+   * Submit promotes the visible code into a draft, even without an edit.
+   * Navigation and a teacher arriving only flush work that already exists.
    */
   const flush = React.useCallback(
     (action: DraftAction = 'submit'): Promise<void> => {
+      if (sessionRef.current.generation !== session.generation) return Promise.resolve();
       if (timerRef.current) {
         clearTimeout(timerRef.current);
         timerRef.current = null;
       }
       if (promotesReviewBuffer(action)) {
-        setReviewingUntouched(false);
-      } else if (reviewingUntouchedRef.current) {
-        // An untouched review buffer is not this student's draft, and this is
-        // not an action that makes it one.
+        promoteBuffer();
+      } else if (bufferKindRef.current !== 'work') {
         return Promise.resolve();
       }
       return sync(session, codeRef.current);
     },
-    [session, sync],
+    [promoteBuffer, session, sync],
   );
 
   const flushNow = React.useCallback(() => flush('submit'), [flush]);
@@ -470,15 +456,13 @@ export function useDraftAutosave({
   React.useEffect(() => {
     const onHide = (event: Event) => {
       if (!isPageLeaving(event.type, document.visibilityState)) return;
-      // Closing the tab on a submission nobody edited saves nothing: the
-      // student's own draft is still what belongs on the server.
       const current = codeRef.current;
       const session = sessionRef.current;
       const key = localDraftKey(session);
       const revision = queue.revisionOf(key);
       if (
         !shouldPersistOnHide({
-          reviewing: reviewingUntouchedRef.current,
+          hasWork: bufferKindRef.current === 'work',
           code: current,
           lastSyncedCode: revision.lastSynced,
           beaconedCode:
@@ -513,10 +497,8 @@ export function useDraftAutosave({
     };
   }, [gradingRevision, practice, preview, queue, sync]);
 
-  // An untouched reviewed submission is not unsaved work, so the header stays
-  // quiet rather than claiming the student has changes they never made.
   const dirty =
-    !reviewingUntouched && shouldSyncDraft({ code, lastSyncedCode });
+    bufferKind === 'work' && shouldSyncDraft({ code, lastSyncedCode });
   const saveState: DraftSaveState = resolveSaveState({
     dirty,
     syncing,
@@ -546,8 +528,8 @@ export function useDraftAutosave({
     acceptCollaborationSnapshot,
     hasLocalEdits: dirty,
     code,
-    setCode,
-    resetTo,
+    setCode: applyLocalEdit,
+    resetTo: applyLocalEdit,
     flushNow,
     /** Navigation and a teacher arriving: persist, but promote nothing. */
     flushWithoutPromoting: React.useCallback(
@@ -559,7 +541,7 @@ export function useDraftAutosave({
      * submission they are only reading. Exposed because collaboration must not
      * publish a review buffer as their work.
      */
-    reviewing: reviewingUntouched,
+    reviewing: bufferKind === 'review',
     /**
      * Whether this problem's buffer is settled — local recovery has answered,
      * or the student has already typed. Collaboration waits for it.

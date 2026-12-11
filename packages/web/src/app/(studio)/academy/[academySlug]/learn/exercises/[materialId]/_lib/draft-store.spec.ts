@@ -108,7 +108,7 @@ describe('reviewing a historical submission', () => {
   it('never writes an untouched attempt over the saved draft', () => {
     expect(
       shouldPersistOnHide({
-        reviewing: true,
+        hasWork: false,
         code: 'print("old attempt")',
         lastSyncedCode: 'print("my draft")',
       }),
@@ -118,7 +118,7 @@ describe('reviewing a historical submission', () => {
   it('persists once the buffer has been promoted', () => {
     expect(
       shouldPersistOnHide({
-        reviewing: false,
+        hasWork: true,
         code: 'print("edited")',
         lastSyncedCode: 'print("my draft")',
       }),
@@ -249,7 +249,7 @@ describe('canSeedCollaboration', () => {
 
 describe('leaving the page', () => {
   it('beacons a buffer once, however many hide events announce it', () => {
-    const draft = { reviewing: false, code: 'print(2)', lastSyncedCode: 'print(1)' };
+    const draft = { hasWork: true, code: 'print(2)', lastSyncedCode: 'print(1)' };
 
     expect(shouldPersistOnHide({ ...draft, beaconedCode: null })).toBe(true);
     expect(shouldPersistOnHide({ ...draft, beaconedCode: 'print(2)' })).toBe(false);

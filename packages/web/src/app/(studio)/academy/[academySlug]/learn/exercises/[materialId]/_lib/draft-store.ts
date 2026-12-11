@@ -189,21 +189,21 @@ export function resolveReviewBuffer(input: {
 /**
  * Whether a hidden tab should push its buffer to the server.
  *
- * An untouched reviewed submission must not: the student's own draft is still
- * what belongs there, and closing a tab is not a decision to replace it.
+ * An untouched starter or reviewed submission is not draft work. Closing a
+ * tab is not a decision to create or replace a draft.
  *
  * Nor should a buffer this page has already beaconed. `visibilitychange` and
  * `pagehide` both announce one departure, and the second copy would only be
  * refused as stale.
  */
 export function shouldPersistOnHide(input: {
-  reviewing: boolean;
+  hasWork: boolean;
   code: string;
   lastSyncedCode: string | null;
   /** The code last handed to a beacon for this same draft, if any. */
   beaconedCode?: string | null;
 }): boolean {
-  if (input.reviewing) return false;
+  if (!input.hasWork) return false;
   if (input.beaconedCode === input.code) return false;
   return shouldSyncDraft(input);
 }

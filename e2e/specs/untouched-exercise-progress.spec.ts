@@ -24,7 +24,8 @@ async function signIn(page: Page, who: Fixture) {
   const authorize = new URL(start.headers().location!);
   authorize.searchParams.set('fixture', who.id);
   await page.goto(`${provider}/os/authorize?${authorize.searchParams}`);
-  await expect(page).toHaveURL(new RegExp(`/academy/${who.academy.slug}(?:/|$)`));
+  const academyPath = routes.academy(who.academy.slug);
+  await expect(page).toHaveURL(({ pathname }) => pathname === academyPath || pathname.startsWith(`${academyPath}/`));
 }
 
 async function rpc(page: Page, procedure: string, input: unknown) {

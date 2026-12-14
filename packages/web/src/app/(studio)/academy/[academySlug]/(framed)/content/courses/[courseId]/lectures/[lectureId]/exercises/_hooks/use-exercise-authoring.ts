@@ -94,7 +94,7 @@ export function useExerciseAuthoring({
    * academy as `problemsWithoutTests`, and a submission to one is refused, so
    * the author needs the fact — not a locked button.
    */
-  const notGradeable = draft.submissionPolicy !== 'MANUAL_REVIEW' && !completeness.find((item) => item.id === 'test')!
+  const notGradeable = draft.language !== 'ARDUINO' && draft.submissionPolicy !== 'MANUAL_REVIEW' && !completeness.find((item) => item.id === 'test')!
     .complete;
 
   const builderPath = contentPaths.course(target.courseId);

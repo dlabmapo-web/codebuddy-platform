@@ -1,4 +1,5 @@
 import { requireAcademyRoute } from '@/lib/academy-route';
+import { canOfferArduino } from '@/lib/arduino/authoring';
 import { StudioPage } from '@/app/(studio)/academy/[academySlug]/(framed)/_components/studio-page';
 import { PageTranslationsProvider } from '@/i18n';
 import { initTranslations } from '@/i18n/init-translations';
@@ -74,6 +75,7 @@ export async function StaffCoursesPage({
       {courses ? (
         <CoursesManager
           academyId={academyId}
+          arduinoAvailable={canOfferArduino(academyId)}
           aiTeacherAvailable={aiTeacherAvailable}
           canEdit={canEdit}
           initialCourses={courses}

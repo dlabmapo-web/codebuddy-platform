@@ -32,7 +32,7 @@ import { PrismaService } from "../database/prisma.service.js";
 import {
   CurriculumOutlineService,
   courseSummaryFor,
-  exerciseMaterialIds,
+  gradedMaterialIds,
   navigableMaterialIds,
   readingMaterialIds,
   nonemptyModules,
@@ -322,7 +322,7 @@ export class StudentOverviewService {
     }
 
     if (targets.length < STUDENT_MAX_CONTINUE_ROWS) {
-      const next = [...scope.exercises, ...webReadingMaterials(scope.courses)].find(
+      const next = overviewMaterials(scope).find(
         (exercise) =>
           !seen.has(exercise.materialId) &&
           statuses.get(exercise.materialId)?.status !== "SOLVED",
@@ -357,10 +357,11 @@ export class StudentOverviewService {
     scope: StudentOverviewScopeInternal,
     statuses: ProgressByMaterial,
   ): StudentCourseProgress[] {
+    const materials = overviewMaterials(scope);
     return scope.courses
       .flatMap((course): StudentCourseProgress[] => {
         const modules = nonemptyModules(course);
-        const exercises = [...scope.exercises, ...webReadingMaterials(scope.courses)].filter(
+        const exercises = materials.filter(
           (exercise) => exercise.courseId === course.id,
         );
         if (modules.length === 0 || exercises.length === 0) return [];
@@ -606,12 +607,21 @@ function settler(unavailable: StudentOverviewSection[], logger: Logger) {
   };
 }
 
-function webReadingMaterials(courses: StudentOverviewScopeInternal["courses"]): StudentExercise[] {
-  return courses.filter(c => c.language === "WEB").flatMap(course => {
-    const ids = new Set(navigableMaterialIds(course));
-    return course.modules.flatMap(module => module.lectures.flatMap(lecture => lecture.materials.filter(m => ids.has(m.id) && m.videoLesson?.assetId !== null).map(m => ({
-      materialId: m.id, materialType: m.type, title: m.title, courseId: course.id, courseTitle: course.title,
-      moduleTitle: module.title, lectureId: lecture.id, lectureTitle: lecture.title, outlineNumber: `${module.position}-${lecture.position}-${m.position}`,
-    }))));
-  });
+/** Keep Arduino reading and graded work in the same order as the course drawer. */
+function overviewMaterials(scope: StudentOverviewScopeInternal): StudentExercise[] {
+  const arduino = new Set(scope.courses.filter(c => c.language === "ARDUINO").map(c => c.id));
+  return [
+    ...scope.exercises.filter(item => !arduino.has(item.courseId)),
+    ...scope.courses.filter(c => c.language === "WEB" || c.language === "ARDUINO").flatMap(course => {
+      const modules = nonemptyModules(course);
+      const ids = new Set(gradedMaterialIds({ ...course, modules }));
+      return modules.flatMap(module => module.lectures.flatMap(lecture =>
+        lecture.materials.filter(m => ids.has(m.id)).map(m => ({
+          materialId: m.id, materialType: m.type, title: m.title, courseId: course.id, courseTitle: course.title,
+          moduleTitle: module.title, lectureId: lecture.id, lectureTitle: lecture.title,
+          outlineNumber: `${module.position}.${lecture.position}.${m.position}`,
+        })),
+      ));
+    }),
+  ];
 }

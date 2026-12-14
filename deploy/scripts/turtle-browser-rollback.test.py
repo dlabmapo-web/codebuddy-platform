@@ -40,7 +40,7 @@ elif 'run' in args:
         for name in ('sleep', 'flock'):
             path = self.root / 'bin' / name
             path.write_text('#!/bin/sh\necho "' + name + ' $*" >> "$EVENTS"\n'); path.chmod(0o700)
-        for name in ('publish-turtle-browser.sh','wait-healthy.sh','smoke.sh','render-monitoring-config.sh','preflight.sh'):
+        for name in ('check-arduino-floor.sh','publish-turtle-browser.sh','wait-healthy.sh','smoke.sh','render-monitoring-config.sh','preflight.sh'):
             path = scripts / name
             path.write_text('#!/bin/sh\necho "' + name + '" >> "$EVENTS"\n' + ('exit "${FAIL_PREFLIGHT:-0}"\n' if name == 'preflight.sh' else ''))
             path.chmod(0o700)

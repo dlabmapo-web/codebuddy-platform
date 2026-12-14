@@ -4,7 +4,7 @@ import { formatDateTime } from '@cove/i18n/format';
 import { CheckCircle2, ClipboardCheck, Clock3, Code2, MessageCircle, RefreshCw, UserRound } from 'lucide-react';
 import { useLocale } from '@/i18n';
 import { useReviewTranslation } from './use-review-translation';
-export function ProgrammingAssessmentResult({assessment, dark = false, onRefresh}: {assessment?: ProgrammingAssessment | null; dark?: boolean; onRefresh?: () => void}) {
+export function ProgrammingAssessmentResult({assessment, dark = false, onRefresh, audience = 'learner'}: {assessment?: ProgrammingAssessment | null; dark?: boolean; onRefresh?: () => void; audience?: 'learner' | 'staff'}) {
   const t = useReviewTranslation(), locale = useLocale();
   const number = new Intl.NumberFormat(locale, {maximumFractionDigits: 2});
   const graded = assessment?.state === 'GRADED';
@@ -21,7 +21,7 @@ export function ProgrammingAssessmentResult({assessment, dark = false, onRefresh
       </div>
     </header>
     {assessment ? <>
-      <div className="space-y-3 px-4 pb-4">
+      {graded || audience === 'learner' ? <div className="space-y-3 px-4 pb-4">
         {graded ? <>
           <div className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border p-4 ${blue}`}>
             <div><p className="text-xs font-semibold">{t('score')}</p><p className="mt-1 font-mono font-bold tabular-nums" data-testid="assessment-score"><span className="text-3xl">{number.format(assessment.scoreHundredths! / 100)}</span><span className="text-base opacity-70"> / {number.format(assessment.maximumHundredths / 100)}</span></p></div>
@@ -32,12 +32,12 @@ export function ProgrammingAssessmentResult({assessment, dark = false, onRefresh
             <p className={`whitespace-pre-wrap break-words leading-6 ${assessment.feedback ? '' : muted}`}>{assessment.feedback || t('no_feedback')}</p>
           </div>
         </> : <p className={`leading-6 ${muted}`}>{t('notice')}</p>}
-        <div className={`flex items-start gap-2.5 rounded-lg border p-3 ${blue}`} data-testid="assessment-next-step">
+        {audience === 'learner' ? <div className={`flex items-start gap-2.5 rounded-lg border p-3 ${blue}`} data-testid="assessment-next-step">
           {graded ? <CheckCircle2 aria-hidden className="mt-0.5 size-4 shrink-0" /> : <MessageCircle aria-hidden className="mt-0.5 size-4 shrink-0" />}
           <div><p className="text-xs font-semibold">{t(graded ? 'ready_next' : 'talk_teacher')}</p><p className={`mt-1 text-xs leading-5 ${dark ? 'text-white/75' : 'text-ink/80'}`}>{t(graded ? 'graded_next_help' : 'talk_teacher_pending_help')}</p></div>
-        </div>
+        </div> : null}
         {graded ? <p className={`flex items-start gap-2 text-[11px] leading-5 ${muted}`}><UserRound aria-hidden className="mt-0.5 size-3.5 shrink-0" /><span>{t('reviewer', {name: assessment.reviewerName})}<br />{t('reviewed_at', {time: formatDateTime(assessment.reviewedAt!, locale, true)})}</span></p> : null}
-      </div>
+      </div> : null}
       <footer className={`flex flex-wrap items-center justify-between gap-2 border-t px-4 py-2.5 ${dark ? 'border-white/10' : 'border-border'}`}>
         <p className={`text-[11px] ${muted}`}>{t(assessment.includeInScore ? 'included' : 'excluded')}</p>
         <button type="button" className={`inline-flex min-h-8 items-center gap-1.5 rounded-md px-2 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand ${dark ? 'text-blue-300 hover:bg-white/5' : 'text-brand hover:bg-brand-soft'}`} onClick={onRefresh ?? (() => window.dispatchEvent(new Event('cove:assessment-changed')))}><RefreshCw aria-hidden className="size-3.5" />{t('refresh')}</button>

@@ -1,3 +1,4 @@
+import { requireArduinoAuthoring } from "../content/arduino-authoring.js";
 import { validateMaterial } from "./validate.js";
 import { randomUUID } from "node:crypto";
 import { HttpStatus } from "@nestjs/common";
@@ -33,6 +34,7 @@ export type ReleaseSummary = {
 };
 
 export type CapturedTree = {
+  academyId: string;
   nodes: SyncNode[];
   hashes: Map<string, Record<string, string>>;
   language: string;
@@ -65,6 +67,7 @@ export async function captureTree(
   return {
     nodes,
     hashes,
+    academyId: course.academyId,
     language: course.language,
     contentRevision: course.contentRevision,
   };
@@ -217,6 +220,7 @@ export async function writeRelease(
     summary: ReleaseSummary;
   },
 ): Promise<string> {
+  requireArduinoAuthoring(input.tree.academyId, input.tree.language);
   const releaseId = randomUUID();
   const entries: Array<{ hash: string; value: CanonicalValue }> = [];
   for (const node of input.tree.nodes) {
@@ -239,7 +243,7 @@ export async function writeRelease(
       libraryCourseId: input.libraryCourseId,
       number: input.number,
       libraryContentRevision: input.tree.contentRevision,
-      language: input.tree.language as "PYTHON",
+      language: input.tree.language as import("@cove/shared").CourseLanguage,
       note: input.note,
       publishedByUserId: input.publishedByUserId,
       nodeCount: input.tree.nodes.length,

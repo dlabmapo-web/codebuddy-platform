@@ -1,3 +1,4 @@
+import { freezeArduinoSubmission, receiptCodeMatches } from "../content/exercise-project.js";
 import { manualProgrammingResult } from "./programming-assessment.js";
 import { readSubmissionAdmission } from "./submission-admission-read.js";
 import { nativeRuntimeVersion } from "@cove/grading-runtime";
@@ -104,6 +105,7 @@ export class SubmissionService {
       solveSessionId?: string;
       requestId?: string;
       manualAssessmentVersion?: 1;
+      projectFingerprint?: string;
       /**
        * The exam attempt this submission belongs to. Only `ExamService` sets
        * it, after checking the attempt is the caller's, open and holds this
@@ -147,7 +149,7 @@ export class SubmissionService {
             await tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(hashtextextended(${userId + ':' + input.requestId}, 0))`;
             const existing = await tx.submission.findUnique({ where: { userId_requestId: { userId, requestId: input.requestId } } });
             if (existing) {
-              if (existing.sourceMaterialId !== input.materialId || existing.classId !== input.classId || existing.code !== input.code)
+              if (existing.sourceMaterialId !== input.materialId || existing.classId !== input.classId || !receiptCodeMatches(input, existing.code, existing.manualAssessmentSnapshot))
                 throw new AppException("CONTENT_EDIT_CONFLICT", HttpStatus.CONFLICT);
               return { id: existing.id, totalCount: existing.totalCount, descriptor: frozenNativeDescriptor(existing.executionRuntimeSnapshot),
                 ...(existing.submissionPolicy === 'MANUAL_REVIEW' ? {result: manualProgrammingResult(existing)} : {}) };
@@ -156,6 +158,9 @@ export class SubmissionService {
           if (exercise.submissionPolicy === 'PRACTICE_ONLY') throw new AppException('EXERCISE_PRACTICE_ONLY', HttpStatus.BAD_REQUEST);
           if (exercise.submissionPolicy === 'MANUAL_REVIEW') {
             if (!input.requestId || input.manualAssessmentVersion !== 1) throw new AppException('SAMPLE_CHECK_STALE', HttpStatus.CONFLICT);
+            if (exercise.language === "ARDUINO" && material.lecture.kind === "TEST")
+              throw new AppException("EXERCISE_NOT_AVAILABLE", HttpStatus.BAD_REQUEST);
+            const sketch = exercise.language === "ARDUINO" ? freezeArduinoSubmission(exercise.sourceProject, input) : null;
             await this.consumeRateLimit(userId);
             const solveSession = input.solveSessionId ? await this.requireSolveSession(tx, {
               solveSessionId: input.solveSessionId, userId, materialId: material.id, classId: input.classId,
@@ -163,12 +168,12 @@ export class SubmissionService {
             const cm = material.lecture.courseModule;
             const receipt = await tx.submission.create({data: {
               userId, materialId: material.id, sourceMaterialId: material.id, courseId: cm.courseId,
-              classId: input.classId, requestId: input.requestId, code: input.code, language: exercise.language,
+              classId: input.classId, requestId: input.requestId, code: sketch?.code ?? input.code, language: exercise.language,
               gradingRevision: exercise.gradingRevision, timeLimitMs: exercise.timeLimitMs, memoryLimitMb: exercise.memoryLimitMb,
               submissionPolicy: 'MANUAL_REVIEW', status: 'RECORDED', score: null, totalCount: 0,
               testAttemptId: input.examAttemptId ?? null,
               engineVersion: 'manual-record-v1', manualAssessmentSnapshot: {
-                version: 1, messageVersion: 1, maximumHundredths: exercise.manualMaximumHundredths,
+                ...sketch?.metadata, version: 1, messageVersion: 1, maximumHundredths: exercise.manualMaximumHundredths,
                 includeInScore: exercise.manualIncludeInScore,
               },
               solveSessionId: solveSession?.id, solveElapsedSec: solveSession ? solveElapsedSeconds(solveSession.startedAt, new Date()) : null,
@@ -179,6 +184,7 @@ export class SubmissionService {
             return {id: receipt.id, totalCount: 0, descriptor: null, result: manualProgrammingResult(receipt)};
           }
         }
+        if (exercise.language === "ARDUINO") throw new AppException("EXERCISE_NOT_AVAILABLE", HttpStatus.BAD_REQUEST);
         if (!this.queue) throw new AppException('GRADING_UNAVAILABLE', HttpStatus.SERVICE_UNAVAILABLE);
         await this.consumeRateLimit(userId);
         if (!material || material.type !== 'PROGRAMMING_EXERCISE' || !exercise || (!exercise.quiz && exercise.testCases.length === 0)) {

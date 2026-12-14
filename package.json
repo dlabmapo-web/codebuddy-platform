@@ -31,6 +31,7 @@
     "test:material-loading:local": "bash packages/api/scripts/test-material-loading.sh",
     "test:web-courses:local": "bash packages/api/scripts/test-web-courses.sh",
     "test:c-cpp:local": "bash packages/api/scripts/test-c-cpp-local.sh",
+    "test:arduino:local": "bash packages/api/scripts/test-arduino-local.sh",
     "dev:c-cpp": "bash packages/api/scripts/test-c-cpp-local.sh --playground",
     "dev:c-cpp:stop": "bash packages/api/scripts/test-c-cpp-local.sh --stop",
     "dev:c-cpp:regular": "node packages/api/scripts/start-development-c-cpp.mjs",

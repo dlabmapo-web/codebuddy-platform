@@ -28,7 +28,8 @@ export function availableMaterialKinds(options: {
   const kinds: MaterialCreationKind[] = [];
   if (options.exerciseEditable) kinds.push('python');
   if (options.editable) {
-    kinds.push('explanation', 'pdfPractice', 'pdf', options.guiEnabled ? 'turtle' : 'written');
+    if (options.courseLanguage === 'ARDUINO') kinds.push('explanation', 'pdf', 'written');
+    else kinds.push('explanation', 'pdfPractice', 'pdf', options.guiEnabled ? 'turtle' : 'written');
     // Turtle stands in for the written response elsewhere. A web course
     // cannot use Turtle, so it keeps the written response beside it.
     if (web && options.guiEnabled) kinds.push('written');

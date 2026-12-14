@@ -186,6 +186,7 @@ export const submitExerciseSchema = z.object({
   classId: z.uuid(),
   requestId: z.uuid().optional(),
   manualAssessmentVersion: z.literal(1).optional(),
+  projectFingerprint: z.string().regex(/^[a-f0-9]{64}$/).optional(),
   code: z.string().min(1).max(100_000),
   /**
    * Which sitting this attempt belongs to. The server owns the elapsed value

@@ -50,6 +50,7 @@ export function BasicInformation({
   update: ExerciseDraftUpdate;
 }) {
   const { t } = useTranslation(['content', 'pdf-practice', 'grading']);
+  const { t: tf } = useTranslation('exercise-files');
   const titleError = authoring.errorFor('title');
   const descriptionError = authoring.errorFor('description');
 
@@ -84,7 +85,7 @@ export function BasicInformation({
         )}
       </Field>
 
-      {!draft.quiz ? <>
+      {!draft.quiz && draft.language !== 'ARDUINO' ? <>
       <div className="grid gap-5 sm:grid-cols-2">
         <Field label={t('exercise.field.input_format')}>
           <textarea
@@ -123,7 +124,7 @@ export function BasicInformation({
 
   return (
     <SectionCard
-      description={t('exercise.basic_help')}
+      description={draft.language === 'ARDUINO' && !draft.quiz ? tf('arduino.basic') : t('exercise.basic_help')}
       icon={BookOpen}
       title={t('exercise.section.basics')}
     >
@@ -134,7 +135,7 @@ export function BasicInformation({
           disabled={!editable}
           maxLength={200}
           onChange={(event) => update('title', event.target.value)}
-          placeholder={t('exercise.placeholder.title')}
+          placeholder={draft.language === 'ARDUINO' && !draft.quiz ? tf('arduino.placeholder') : t('exercise.placeholder.title')}
           value={draft.title}
         />
       </Field>

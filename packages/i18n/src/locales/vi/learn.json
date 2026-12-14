@@ -126,6 +126,7 @@
   "tab_coach":"Giải thích lỗi",
   "language_python":"Python 3",
   "language_c":"C (GCC 12)",
+  "language_arduino":"Arduino",
   "language_cpp":"C++17 (GCC 12)",
   "font_smaller":"Giảm kích thước font editor",
   "font_larger":"Tăng kích thước font editor",

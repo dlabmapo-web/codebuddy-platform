@@ -201,6 +201,10 @@
         "title": "Python",
         "description": "Python 3. Run and Test in the browser; Submit is graded on the server."
       },
+      "ARDUINO": {
+        "title": "Arduino",
+        "description": "Compile sketches for Uno and Mega, upload over USB and submit for teacher review."
+      },
       "C_CPP": {
         "title": "C / C++",
         "description": "GCC 12. Each problem is C or C++; Run, Test and Submit compile on the server."

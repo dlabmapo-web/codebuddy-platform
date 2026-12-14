@@ -8,7 +8,7 @@ import {
   sourceExtensionsFor,
   sourcePathError,
   type BundleFile,
-  type CompiledLanguage,
+  type ProjectLanguage,
   type LearnerProject,
 } from '@cove/shared';
 import type { OnMount } from '@monaco-editor/react';
@@ -57,12 +57,13 @@ export function MultiFileEditor({
   theme = 'paircode-dark',
   initialActive,
   onActivePathChange,
+  onRevealReady,
 }: {
   /** The program as a file bundle. */
   code: string;
   /** Absent makes the editor a viewer. */
   onChange?: (bundle: string) => void;
-  language: CompiledLanguage;
+  language: ProjectLanguage;
   /** The learner's rules; absent treats every file as an editable author file. */
   project?: LearnerProject | null;
   fontSize: number;
@@ -78,13 +79,17 @@ export function MultiFileEditor({
   initialActive?: string;
   /** The file on screen, whenever it changes: for actions on one file, like Copy. */
   onActivePathChange?: (path: string) => void;
+  /** Registers file-aware navigation for diagnostics from an external compiler. */
+  onRevealReady?: (reveal: (path: string, line: number, column: number) => void) => void;
 }) {
   const { t } = useLayoutTranslation('common');
   const editable = Boolean(onChange) && !readOnly;
   const initialFiles = React.useMemo(() => decodeFileBundle(code) ?? [{ path: 'main.c', content: code }], []); // eslint-disable-line react-hooks/exhaustive-deps
   const [paths, setPaths] = React.useState<string[]>(() => initialFiles.map((file) => file.path));
   const authorFiles = React.useMemo(() => new Map((project?.files ?? []).map((file) => [file.path, file])), [project]);
+  const fixedTabs = language === 'ARDUINO' && project?.fileTree === 'DISABLED';
   const opening = React.useMemo(() => {
+    if (fixedTabs) return paths;
     const preferred = project
       ? project.files.filter((file) => file.openByDefault).map((file) => file.path)
       : initialFiles.map((file) => file.path);
@@ -175,11 +180,12 @@ export function MultiFileEditor({
     pathsRef.current = order;
     setPaths(order);
     setTabs((current) => {
+      if (fixedTabs) return order;
       const kept = current.filter((path) => order.includes(path));
       return kept.length ? kept : order.slice(0, 1);
     });
     setActive((current) => (order.includes(current) ? current : (order[0] ?? '')));
-  }, [createModel]);
+  }, [createModel, fixedTabs]);
 
   /** The file a peer's live pointer is in, when it is not the one on screen. */
   const [peerFile, setPeerFile] = React.useState<string | null>(null);
@@ -219,7 +225,9 @@ export function MultiFileEditor({
 
   // A new value from outside (reset, restore, a reviewed attempt) when no
   // binding owns the files. While one does, `code` merely follows the models.
-  React.useEffect(() => {
+  // Apply before the browser delivers another keystroke. A passive effect
+  // can replay a stale render over a newer edit in Monaco's live model.
+  React.useLayoutEffect(() => {
     if (documentManaged || !monacoRef.current) return;
     if (code === lastEmitted.current || code === read()) return;
     apply(code);
@@ -285,12 +293,32 @@ export function MultiFileEditor({
     return project ? project.includeLearnerSources && isCompiledSource(path, language) : isCompiledSource(path, language);
   };
   const showsNotCompiled = (path: string) => Boolean(project) && isCompiledSource(path, language) && !compiled(path);
-  const canManageFiles = editable && Boolean(project) && treeMode !== 'DISABLED';
+  const canManageFiles = language !== 'ARDUINO' && editable && Boolean(project) && treeMode !== 'DISABLED';
 
-  const open = (path: string) => {
+  const open = React.useCallback((path: string) => {
     setTabs((current) => (current.includes(path) ? current : [...current, path]));
     setActive(path);
-  };
+  }, []);
+  // Reveal after React has switched Monaco to the requested model and restored
+  // its cursor. Keep the request pending if the editor is still mounting.
+  const [location, setLocation] = React.useState<{ path: string; line: number; column: number } | null>(null);
+  const reveal = React.useCallback((path: string, line: number, column: number) => {
+    if (!pathsRef.current.includes(path)) return;
+    open(path);
+    setLocation({ path, line, column });
+  }, [open]);
+  React.useEffect(() => { onRevealReady?.(reveal); }, [onRevealReady, reveal]);
+  React.useEffect(() => {
+    const editor = editorRef.current;
+    if (!location || location.path !== active || !editor || editor.getModel() !== models.current.get(active)) return;
+    const position = editor.getModel()?.validatePosition({ lineNumber: location.line, column: location.column });
+    if (position) {
+      editor.setPosition(position);
+      editor.revealPositionInCenterIfOutsideViewport(position);
+      editor.focus();
+    }
+    setLocation(null);
+  }, [active, location, paths]);
   const closeTab = (path: string) => {
     setTabs((current) => {
       const next = current.filter((tab) => tab !== path);
@@ -398,9 +426,9 @@ export function MultiFileEditor({
                 {peerFile === path && path !== active ? <span aria-label={t('source_files.peer_here')} title={t('source_files.peer_here')} className="size-2 animate-pulse rounded-full bg-brand" /> : null}
                 {authorFiles.get(path)?.readOnly ? <Lock aria-label={t('source_files.read_only')} className="size-3 opacity-60" /> : null}
               </button>
-              <button type="button" aria-label={t('source_files.close_tab', { path })} onClick={() => closeTab(path)} className="rounded p-0.5 opacity-50 hover:bg-white/10 hover:opacity-100">
+              {!fixedTabs ? <button type="button" aria-label={t('source_files.close_tab', { path })} onClick={() => closeTab(path)} className="rounded p-0.5 opacity-50 hover:bg-white/10 hover:opacity-100">
                 <X className="size-3" />
-              </button>
+              </button> : null}
             </div>
           ))}
         </div>

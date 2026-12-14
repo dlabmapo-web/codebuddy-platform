@@ -16,15 +16,17 @@ export const courseLanguageNames: Record<CourseLanguage, string> = {
   PYTHON: 'Python',
   C_CPP: 'C / C++',
   WEB: 'Web',
+  ARDUINO: 'Arduino',
 };
 
 const courseTone: Record<CourseLanguage, string> = {
   PYTHON: 'bg-lang-python-soft text-lang-python',
   C_CPP: 'bg-lang-cpp-soft text-lang-cpp',
   WEB: 'bg-lang-web-soft text-lang-web',
+  ARDUINO: 'bg-teal-500/10 text-teal-700 dark:text-teal-300',
 };
 /** A course's languages, as marks: Python's, or C's beside C++'s. */
-const courseIcons: Record<CourseLanguage, ExerciseLanguage[]> = { PYTHON: ['PYTHON'], C_CPP: ['C', 'CPP'], WEB: [] };
+const courseIcons: Record<CourseLanguage, ExerciseLanguage[]> = { PYTHON: ['PYTHON'], C_CPP: ['C', 'CPP'], WEB: [], ARDUINO: ['ARDUINO'] };
 
 export type CourseLanguageCopy = {
   label: string;
@@ -46,20 +48,22 @@ function CourseTypeMark({ language }: { language: CourseLanguage }) {
 }
 
 /**
- * A course's type, as one dropdown: Python, C / C++ or Web. The closed field
+ * The course type picker includes Arduino for participating academies. The closed field
  * names the choice and the line under it says what that choice means; the menu
- * explains all three. A C/C++ course mixes the two, each problem choosing C or
+ * explains each option. A C/C++ course mixes the two, each problem choosing C or
  * C++. Chosen when the course is created; `locked` once the course holds a
  * problem, which the API enforces as well. The copy comes from the caller,
  * whose page has its own namespace.
  */
 export function CourseLanguageField({
+  arduinoAvailable = process.env.NEXT_PUBLIC_ARDUINO_ENABLED === 'true',
   copy,
   locked = false,
   onChange,
   value,
 }: {
   copy: CourseLanguageCopy;
+  arduinoAvailable?: boolean;
   locked?: boolean;
   onChange: (language: CourseLanguage) => void;
   value: CourseLanguage;
@@ -94,7 +98,7 @@ export function CourseLanguageField({
             onValueChange={(next) => onChange(next as CourseLanguage)}
             value={value}
           >
-            {courseLanguages.map((language) => (
+            {courseLanguages.filter((item) => item !== 'ARDUINO' || arduinoAvailable || value === item).map((language) => (
               <DropdownMenuRadioItem
                 className="items-start gap-3 rounded-lg px-2 py-2.5 focus:bg-brand-soft data-[state=checked]:bg-brand-soft"
                 key={language}
@@ -134,6 +138,7 @@ const exerciseTone: Record<ExerciseLanguage, string> = {
   PYTHON: 'bg-lang-python-soft text-lang-python',
   C: 'bg-lang-c-soft text-lang-c',
   CPP: 'bg-lang-cpp-soft text-lang-cpp',
+  ARDUINO: courseTone.ARDUINO,
 };
 
 /** A problem's language on a light surface: Python, C or C++. */
@@ -188,6 +193,7 @@ export function ProblemLanguageToggle({
 const PythonFacetIcon = ({ className }: { className?: string }) => <LanguageIcon className={className} language="PYTHON" />;
 const CCppFacetIcon = ({ className }: { className?: string }) => <LanguageIcon className={className} language="CPP" />;
 
+const ArduinoFacetIcon = ({ className }: { className?: string }) => <LanguageIcon className={className} language="ARDUINO" />;
 const WebFacetIcon = ({ className }: { className?: string }) => <span className={className} aria-hidden>&lt;/&gt;</span>;
 function WebMarks() { return <span aria-hidden className="inline-flex gap-0.5 font-mono text-[9px] font-bold"><span>HTML</span><span>CSS</span><span>JS</span></span>; }
 
@@ -196,4 +202,5 @@ export const courseLanguageFacetOptions = [
   { label: courseLanguageNames.PYTHON, value: 'PYTHON', icon: PythonFacetIcon },
   { label: courseLanguageNames.C_CPP, value: 'C_CPP', icon: CCppFacetIcon },
   { label: courseLanguageNames.WEB, value: 'WEB', icon: WebFacetIcon },
+  ...(process.env.NEXT_PUBLIC_ARDUINO_ENABLED === 'true' ? [{ label: courseLanguageNames.ARDUINO, value: 'ARDUINO', icon: ArduinoFacetIcon }] : []),
 ];

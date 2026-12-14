@@ -1,3 +1,4 @@
+import { requireArduinoAuthoring } from "../content/arduino-authoring.js";
 import { randomUUID } from "node:crypto";
 
 import type { AuditService } from "../academies/audit.service.js";
@@ -101,6 +102,7 @@ export async function runCopySync(
     SELECT academy_id, content_revision, language::text AS language FROM courses WHERE id = ${input.copyCourseId}::uuid FOR UPDATE`;
   if (!course[0]) throw new SyncWriteError("COPY_NOT_FOUND");
   const academyId = course[0].academy_id;
+  requireArduinoAuthoring(academyId, course[0].language);
 
   if (input.fence) {
     const held = await tx.$queryRaw<Array<{ id: string }>>`

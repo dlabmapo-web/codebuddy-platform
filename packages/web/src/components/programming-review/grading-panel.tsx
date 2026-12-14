@@ -129,7 +129,7 @@ export function ProgrammingGradingPanel({academyId, classId, submissionId, initi
     </section>
   );
   return <div className="space-y-4" data-testid="programming-grading-panel">
-    <ProgrammingAssessmentResult assessment={canPublish ? assessment : initial} onRefresh={canPublish ? () => void reload() : () => router.refresh()}/>
+    <ProgrammingAssessmentResult audience="staff" assessment={canPublish ? assessment : initial} onRefresh={canPublish ? () => void reload() : () => router.refresh()}/>
     {canPublish ? <form onSubmit={publish} className="rounded-xl border border-border bg-card p-4">
       <fieldset disabled={!hydrated || saving} className="space-y-4">
       <h3 className="font-bold">{t(assessment.reviewVersion ? 'correct' : 'mode')}</h3>

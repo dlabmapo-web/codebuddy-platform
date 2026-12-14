@@ -19,7 +19,7 @@ export type ReleaseRow = {
   id: string;
   number: number;
   libraryContentRevision: number;
-  language: "PYTHON" | "C_CPP" | "WEB";
+  language: import("@cove/shared").CourseLanguage;
 };
 
 export async function latestRelease(

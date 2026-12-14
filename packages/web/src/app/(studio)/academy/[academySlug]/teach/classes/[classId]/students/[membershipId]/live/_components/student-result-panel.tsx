@@ -73,7 +73,7 @@ export function StudentResultPanel({
     );
   }
 
-  if (result?.status === 'RECORDED') return <div className="space-y-3 p-4"><ProgrammingAssessmentResult assessment={result.manualAssessment} dark/>
+  if (result?.status === 'RECORDED') return <div className="space-y-3 p-4"><ProgrammingAssessmentResult audience="staff" assessment={result.manualAssessment} dark/>
     {submission.submissionId && !submission.review?.canPublishManualReview ? <Link className="text-sm text-brand underline" href={routes.academyTeachSubmission(academySlug, classId, membershipId, submission.submissionId)}>{t('workspace.result.open_review')}</Link> : null}</div>;
   const presentation = resultPresentation(result, false);
   const cells = result

@@ -183,6 +183,7 @@ export class LearnService {
     if (!context.classId) return null;
     return automaticLatestSubmission(await this.prisma.submission.findFirst({
       where: { userId: learner.userId, materialId: material.id, classId: context.classId,
+        ...(material.programmingExercise.language === "ARDUINO" ? { gradingRevision: material.programmingExercise.gradingRevision } : {}),
         course: { academyId: input.academyId }, regradeRunId: null },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       select: { id: true, sourceMaterialId: true, submissionPolicy: true, manualAssessmentSnapshot: true, manualReviewResult: true, createdAt: true, status: true, score: true, materialMaximumHundredths: true, appliedScoreHundredths: true, gradingAborted: true },
@@ -286,7 +287,8 @@ export class LearnService {
         : Promise.resolve(null),
       !staff && material.programmingExercise.submissionPolicy === 'MANUAL_REVIEW' && classContext.classId
         ? this.prisma.submission.findFirst({where: {userId: learner.userId, materialId: material.id,
-          classId: classContext.classId, regradeRunId: null}, orderBy: [{createdAt:'desc'},{id:'desc'}]})
+          classId: classContext.classId, regradeRunId: null,
+          ...(material.programmingExercise.language === "ARDUINO" ? {gradingRevision: material.programmingExercise.gradingRevision} : {})}, orderBy: [{createdAt:'desc'},{id:'desc'}]})
         : Promise.resolve(null),
     ]);
     if (!staff && material.programmingExercise.submissionPolicy === 'MANUAL_REVIEW') {
@@ -419,7 +421,7 @@ export class LearnService {
     // Plain Python never needs it: the browser judges those samples by Submit's
     // own rule, which keeps Test clicks off the judge's few slots.
     const compiled = isCompiledLanguage(exercise.language);
-    const needsFlag = !compiled && !comparesSampleLocally(exercise.gradingMode, exercise.inputPromptPolicy);
+    const needsFlag = exercise.language === "PYTHON" && !comparesSampleLocally(exercise.gradingMode, exercise.inputPromptPolicy);
     // Whether to draw the AI help button: the course's and the problem's
     // switches, and a kind of problem the AI teacher works on. Every request
     // decides it again on the server.
@@ -487,7 +489,7 @@ export class LearnService {
         constraints: exercise.constraints,
         starterCode: exercise.starterCode,
         // Flags of the visible files only: a hidden file's path never leaves.
-        project: learnerProjectView(exercise.sourceProject),
+        project: learnerProjectView(exercise.sourceProject, exercise.language),
         timeLimitMs: exercise.timeLimitMs,
         memoryLimitMb: exercise.memoryLimitMb,
         gradingMode: exercise.gradingMode,

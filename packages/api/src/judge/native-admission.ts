@@ -102,6 +102,7 @@ export class NativeAdmission {
   }
   private async certified(manifest: NativeReleaseManifest, context: NativeAdmissionContext, exercise: ExerciseGradingSource, reader: Pick<Prisma.TransactionClient, "academy">, requireReady: boolean) {
     const language = exercise.language ?? "PYTHON";
+    if (language === "ARDUINO") return null;
     // Each language has one native family: CPython, or GCC for C and C++.
     const descriptor = language === "PYTHON" ? manifest.descriptor : manifest.gcc;
     if (!descriptor) return null;

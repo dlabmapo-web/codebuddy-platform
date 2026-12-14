@@ -1,0 +1,70 @@
+{
+  "data/packages/arduino/hardware/avr/1.8.6": {
+    "url": "https://downloads.arduino.cc/cores/staging/avr-1.8.6.tar.bz2",
+    "sha256": "ff1d17274b5a952f172074bd36c3924336baefded0232e10982f8999c2f7c3b6"
+  },
+  "user/libraries/LiquidCrystal_I2C": {
+    "url": "https://downloads.arduino.cc/libraries/github.com/johnrickman/LiquidCrystal_I2C-1.1.2.zip",
+    "sha256": "7f288f4aa7ad33a25122727b057e49c48ef5f0d3a4943b7aca33ed2b78982adb"
+  },
+  "arm64": {
+    "bin": {
+      "url": "https://downloads.arduino.cc/arduino-cli/arduino-cli_1.3.1_Linux_ARM64.tar.gz",
+      "sha256": "cf4f668b1add7a20310d79e83a1f3eb148031f95e5673d9171c65f5e9a126a94"
+    },
+    "data/packages/arduino/tools/avr-gcc/7.3.0-atmel3.6.1-arduino7": {
+      "url": "https://downloads.arduino.cc/tools/avr-gcc-7.3.0-atmel3.6.1-arduino7-aarch64-pc-linux-gnu.tar.bz2",
+      "sha256": "03d322b9df6da17289e9e7c6233c34a8535d9c645c19efc772ba19e56914f339"
+    },
+    "data/packages/builtin/tools/ctags/5.8-arduino12": {
+      "url": "https://downloads.arduino.cc/tools/ctags/ctags-5.8-arduino12-linux_arm64.tar.gz",
+      "sha256": "599fa938806beee03cdb15df225fb378e796801236784afe8a6cc33bae92e8cc"
+    },
+    "data/packages/builtin/tools/dfu-discovery/0.1.2": {
+      "url": "https://downloads.arduino.cc/discovery/dfu-discovery/dfu-discovery_v0.1.2_Linux_ARM64.tar.gz",
+      "sha256": "4bda54b9031d5b1fb1af70d1c38bf1b1f8cfd0eb0cd81f6c3a43253c31dea92d"
+    },
+    "data/packages/builtin/tools/mdns-discovery/1.1.0": {
+      "url": "https://downloads.arduino.cc/discovery/mdns-discovery/mdns-discovery_v1.1.0_Linux_ARM64.tar.gz",
+      "sha256": "19597d8d15aac922813b34064deb870c0e5efc08d7430d15c8501768890f7725"
+    },
+    "data/packages/builtin/tools/serial-discovery/1.5.2": {
+      "url": "https://downloads.arduino.cc/discovery/serial-discovery/serial-discovery_v1.5.2_Linux_ARM64.tar.gz",
+      "sha256": "489c81d0162e28e9c6602ecbce092e5a4669e7410d95067ed6dd1944e6a3cd34"
+    },
+    "data/packages/builtin/tools/serial-monitor/0.15.0": {
+      "url": "https://downloads.arduino.cc/monitor/serial-monitor/serial-monitor_v0.15.0_Linux_ARM64.tar.gz",
+      "sha256": "bb16cf208befb19cef8710f753272f9e1ddbc1bd851d57be371f6d4b77af6c5e"
+    }
+  },
+  "amd64": {
+    "bin": {
+      "url": "https://downloads.arduino.cc/arduino-cli/arduino-cli_1.3.1_Linux_64bit.tar.gz",
+      "sha256": "376428d7d45be640c00812a71612e1742edc2f5f9ee3742a2d6da7870e079588"
+    },
+    "data/packages/arduino/tools/avr-gcc/7.3.0-atmel3.6.1-arduino7": {
+      "url": "https://downloads.arduino.cc/tools/avr-gcc-7.3.0-atmel3.6.1-arduino7-x86_64-pc-linux-gnu.tar.bz2",
+      "sha256": "bd8c37f6952a2130ac9ee32c53f6a660feb79bee8353c8e289eb60fdcefed91e"
+    },
+    "data/packages/builtin/tools/ctags/5.8-arduino12": {
+      "url": "https://downloads.arduino.cc/tools/ctags/ctags-5.8-arduino12-linux_amd64.tar.gz",
+      "sha256": "550f018ba5ee70664913f1b24b059d0bf87e189bf9ddaf4f937235a3a2208a6e"
+    },
+    "data/packages/builtin/tools/dfu-discovery/0.1.2": {
+      "url": "https://downloads.arduino.cc/discovery/dfu-discovery/dfu-discovery_v0.1.2_Linux_64bit.tar.gz",
+      "sha256": "d82649741fd6cbe369d7fe22d290efd7e28e4d6fd0b81b7b1eabff43b495b5f8"
+    },
+    "data/packages/builtin/tools/mdns-discovery/1.1.0": {
+      "url": "https://downloads.arduino.cc/discovery/mdns-discovery/mdns-discovery_v1.1.0_Linux_64bit.tar.gz",
+      "sha256": "6966f406e5b6e80d82a388706d6d9d8a63d46035d19d1e6b4fb1ebeaf7fea056"
+    },
+    "data/packages/builtin/tools/serial-discovery/1.5.2": {
+      "url": "https://downloads.arduino.cc/discovery/serial-discovery/serial-discovery_v1.5.2_Linux_64bit.tar.gz",
+      "sha256": "7a95d7386c66c0846fe4aa96b601e72783ae64f541eb2f5edb4fc9e69a04b6d3"
+    },
+    "data/packages/builtin/tools/serial-monitor/0.15.0": {
+      "url": "https://downloads.arduino.cc/monitor/serial-monitor/serial-monitor_v0.15.0_Linux_64bit.tar.gz",
+      "sha256": "f1bc9680f2cff08688bc4ccbaf5e9be4ce38aa3f10d40a487a7704c04006f19b"
+    }
+  }
+}

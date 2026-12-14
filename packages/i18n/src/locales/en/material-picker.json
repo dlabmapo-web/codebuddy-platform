@@ -7,6 +7,10 @@
   "next": "Next",
   "unavailable_web": "Not in web courses",
   "types": {
+    "arduino": {
+      "title": "Arduino exercise",
+      "description": "Write a sketch and upload it to an Uno or Mega."
+    },
     "python": {
       "title": "Coding practice",
       "description": "Write and run Python code."

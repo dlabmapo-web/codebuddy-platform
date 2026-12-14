@@ -74,6 +74,9 @@ export function ExamItemView(props: Props) {
     );
   }
   if (!content) return <div className="grid h-full place-items-center text-[13px] text-sub">{t('mode.loading')}</div>;
+  if (content.type === 'CODE' && !['PYTHON', 'C', 'CPP'].includes(content.language)) {
+    return <p role="alert" className="p-6 text-center text-sm text-sub">{t('authoring.problems.invalid')}</p>;
+  }
   if (content.type === 'CODE') return <CodeItem {...props} content={content} />;
   return <AnswerItem {...props} content={content} />;
 }
@@ -238,7 +241,7 @@ function CodeItem(props: Props & { content: Extract<ExamItemContent, { type: 'CO
   const [code, setCode] = React.useState(() => readDraft(draftKey) ?? content.lastAnswer ?? content.starterCode);
   const [activeSample, setActiveSample] = React.useState<number | null>(null);
   const [resetOpen, setResetOpen] = React.useState(false);
-  const language = (['PYTHON', 'C', 'CPP'].includes(content.language) ? content.language : 'PYTHON') as ExerciseLanguage;
+  const language = content.language as ExerciseLanguage;
   const python = language === 'PYTHON';
   const runner = usePythonRunner({ browserRuntime: python });
   const { runSample: checkSample } = useSampleRunner(runner);

@@ -26,6 +26,8 @@ export {
   exerciseLanguageSchema,
   exerciseLanguagesFor,
   isCompiledLanguage,
+  isProjectLanguage,
+  type ProjectLanguage,
   type CourseLanguage,
   type ExerciseLanguage,
 } from "./language.js";
@@ -859,10 +861,17 @@ function refineGrading(value: ExerciseDraftFields, context: z.RefinementCtx) {
   }
   if (value.sourceProject) {
     if (value.quiz || value.language === "PYTHON")
-      context.addIssue({ code: "custom", path: ["sourceProject"], message: "Only C and C++ problems can have several files." });
+      context.addIssue({ code: "custom", path: ["sourceProject"], message: "Python problems cannot have source projects." });
     else if (value.language)
       for (const message of exerciseProjectIssues(value.sourceProject, value.language))
         context.addIssue({ code: "custom", path: ["sourceProject"], message });
+  }
+  if (value.language === "ARDUINO") {
+    if (!value.sourceProject)
+      context.addIssue({code:"custom", path:["sourceProject"], message:"An Arduino sketch is required."});
+    if (value.testCases.length || !["MANUAL_REVIEW","PRACTICE_ONLY"].includes(value.submissionPolicy ?? ""))
+      context.addIssue({code:"custom", path:["submissionPolicy"], message:"Arduino requires manual review or practice without test cases."});
+    return;
   }
   if (value.submissionPolicy === "MANUAL_REVIEW") return;
   if (!value.solutions.length && !value.referencePdfMaterialId)

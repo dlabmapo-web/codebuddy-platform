@@ -1,4 +1,22 @@
 {
+  "arduino": {
+    "placeholder": "Ví dụ đèn LED nhấp nháy",
+    "title": "Chương trình Arduino",
+    "help": "Viết mã trong sketch.ino và thêm tệp tiêu đề .h nếu cần. Toàn bộ chương trình được biên dịch cho cả hai bo mạch.",
+    "basic": "Đặt tiêu đề, độ khó và hướng dẫn thực hành với bo mạch.",
+    "blank": "Bản trống",
+    "blink": "Đèn nhấp nháy",
+    "serial": "Phản hồi nối tiếp",
+    "lcd": "Màn hình LCD",
+    "header": "Thêm tệp .h",
+    "replace": "Thay nội dung sketch.ino? Các tệp tiêu đề sẽ được giữ lại.",
+    "missing": "Bài tập cần một chương trình Arduino hợp lệ. Hãy tải lại hoặc khôi phục dự án.",
+    "targets": "Uno R3 và Mega 2560",
+    "libraries": "AVR 1.8.6 · Wire · LiquidCrystal I2C 1.1.2",
+    "files": "Học viên có thể sửa các tệp chưa khóa. Khi tắt bảng tệp, mọi tệp đều mở theo thẻ.",
+    "practice": "Học viên có thể biên dịch và nạp chương trình. Hệ thống không ghi nhận bài nộp hay điểm.",
+    "review": "Học viên nộp tệp cho giáo viên chấm ngay cả khi chưa kết nối bo mạch."
+  },
   "title": "file",
   "single": "1 file",
   "multiple": "nhiều file",

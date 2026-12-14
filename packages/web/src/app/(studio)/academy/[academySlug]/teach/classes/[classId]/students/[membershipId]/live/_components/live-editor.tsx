@@ -1,5 +1,5 @@
 'use client';
-import type { ExerciseLanguage } from '@cove/shared';
+import type { ExerciseLanguage, LearnerProject } from '@cove/shared';
 import { monacoLanguageFor } from '@/lib/workspace/exercise-language';
 
 import dynamic from 'next/dynamic';
@@ -41,6 +41,7 @@ export function LiveEditor({
   pointerIdentity,
   fontSize,
   language,
+  project,
   readOnly,
   text,
   multiFile = false,
@@ -48,6 +49,7 @@ export function LiveEditor({
   pointerIdentity?: { draftId: string; material: string };
   fontSize: number;
   language?: ExerciseLanguage;
+  project?: LearnerProject | null;
   readOnly: boolean;
   text: Y.Text;
   /** A multi-file C/C++ exercise: the document is its file bundle. */
@@ -76,7 +78,7 @@ export function LiveEditor({
     return () => binding.destroy();
   }, [editor, multiFile, text, pointerDraftId, pointerMaterial]);
 
-  if (multiFile && (language === 'C' || language === 'CPP')) {
+  if (multiFile && (language === 'C' || language === 'CPP' || language === 'ARDUINO')) {
     return (
       <MultiFileEditor
         key={text.doc?.guid}
@@ -84,6 +86,7 @@ export function LiveEditor({
         documentManaged
         fontSize={fontSize}
         language={language}
+        project={project}
         onChange={() => undefined}
         onMount={(_editor, bundleHost) => setHost(bundleHost)}
         readOnly={readOnly}

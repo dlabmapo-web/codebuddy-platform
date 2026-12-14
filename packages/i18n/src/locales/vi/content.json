@@ -60,6 +60,7 @@
     "solution_code_help": "cần đúng Python Chỉ có tác giả vấn đề được ủy quyền và một giáo viên theo dõi tích cực học viên được chỉ định có thể xem nó.",
     "language_python": "Python 3",
     "language_c": "C (GCC 12,  thể loại 11)",
+    "language_arduino": "Arduino",
     "language_cpp": "C++17 (GCC 12)",
     "required": {
       "title": "Vấn đề tiêu đề",

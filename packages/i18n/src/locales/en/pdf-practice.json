@@ -43,6 +43,7 @@
   "cap_warning": "Test points exceed the maximum. Scores are capped, so one passing case may already earn full marks.",
   "ungraded": "Ungraded practice",
   "ungraded_help": "Read the PDF and run your code. This practice has no submission or score.",
+  "arduino_ungraded_help": "Compile your sketch and upload it to a connected board. This practice has no submission or score.",
   "automatically_graded": "Automatically graded · Up to {{maximum}} points",
   "grading_not_ready": "Grading is not ready. You can still run your code."
 }

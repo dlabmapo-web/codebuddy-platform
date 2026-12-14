@@ -7,7 +7,7 @@ import { useLatestSubmission } from '@/components/workspace/use-latest-submissio
 import { observePracticeSubmission } from '../_lib/practice-submission-stream';
 
 /** Personal practice uses its authorized stream plus bounded read recovery. */
-export function usePracticeSubmission(academyId: string, materialId: string, preview = false, gradingRevision?: number, enabled = true, userId = "") {
+export function usePracticeSubmission(academyId: string, materialId: string, preview = false, gradingRevision?: number, enabled = true, userId = "", projectFingerprint?: string) {
   const client = useQueryClient();
   const latest = useLatestSubmission({ academyId, materialId, mode: 'staff-practice', preview, gradingRevision }, userId, enabled);
   const [submissionId, setId] = React.useState<string | null>(null);
@@ -17,7 +17,7 @@ export function usePracticeSubmission(academyId: string, materialId: string, pre
   const [totalCount, setTotalCount] = React.useState(0);
   const [accepted, setAccepted] = React.useState<{ submissionId: string; code: string } | null>(null);
   const acceptedAt = React.useRef(0);
-  const request = React.useRef<{ code: string; id: string } | null>(null);
+  const request = React.useRef<{ code: string; id: string; projectFingerprint?: string; materialId: string } | null>(null);
   const result = useQuery({
     queryKey: ['staff-practice', userId, academyId, 'result', submissionId],
     queryFn: async () => {
@@ -55,9 +55,9 @@ export function usePracticeSubmission(academyId: string, materialId: string, pre
     if (accepting || (result.data && !isTerminalStatus(result.data.status))) return;
     setAccepting(true); setError(null); setSelected(null); setId(null);
     // Preserve this key after an uncertain response; changing code creates a new request.
-    request.current = request.current?.code === code ? request.current : { code, id: crypto.randomUUID() };
+    request.current = request.current?.code === code && request.current.projectFingerprint === projectFingerprint && request.current.materialId === materialId ? request.current : { code, materialId, projectFingerprint, id: crypto.randomUUID() };
     try {
-      const accepted = await orpc.learn.submitPractice({ academyId, materialId, code, preview, gradingRevision, requestId: request.current.id });
+      const accepted = await orpc.learn.submitPractice({ academyId, materialId, code, preview, gradingRevision, requestId: request.current.id, ...(projectFingerprint ? { projectFingerprint } : {}) });
       setAccepted({ submissionId: accepted.submissionId, code });
       acceptedAt.current = Date.now();
       if (accepted.result) {

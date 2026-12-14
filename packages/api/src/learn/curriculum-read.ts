@@ -134,13 +134,31 @@ function toMaterial(row: MaterialJson): Material {
  * class: the taught curriculum, and trashed or archived content students already
  * worked on, so staff keep reading that history (sync design §10).
  */
-export function readClassHistoryMaterials(db: Pick<PrismaService, "$queryRaw">, academyId: string, classId: string) {
-  type Row = {id: string; title: string; type: import('../generated/prisma/client.js').MaterialType; position: number; isRequired: boolean;
+export function readClassHistoryMaterials(db: Pick<PrismaService, "$queryRaw">, academyId: string, classId: string, progressUserId?: string) {
+  // Only an individual Arduino learner's history needs current reading/hosted video progress.
+  const activity = !progressUserId ? Prisma.empty : Prisma.sql`
+    CASE WHEN c.language = 'ARDUINO' AND cm.is_visible AND l.is_visible AND m.is_visible AND l.kind <> 'TEST'
+      THEN CASE
+        WHEN m.type = 'EXPLANATION' OR EXISTS (
+          SELECT 1 FROM pdf_documents d JOIN pdf_assets a ON a.id = d.asset_id
+          WHERE d.material_id = m.id AND d.placement <> 'SUPPLEMENTARY' AND a.state = 'READY'
+        ) THEN EXISTS (SELECT 1 FROM student_material_views s
+                       WHERE s.material_id = m.id AND s.user_id = ${progressUserId}::uuid)
+        WHEN m.type = 'VIDEO_LESSON' THEN (
+          SELECT COALESCE(p.completed, false)
+          FROM video_lessons v JOIN video_assets a ON a.id = v.asset_id
+          LEFT JOIN video_watch_progress p ON p.asset_id = v.asset_id AND p.material_id = v.material_id
+            AND p.user_id = ${progressUserId}::uuid AND p.class_id = ${classId}::uuid
+          WHERE v.material_id = m.id AND v.placement <> 'SUPPLEMENTARY' AND v.include_in_score AND a.state = 'READY'
+          ORDER BY p.updated_at DESC LIMIT 1)
+        END
+      END AS "arduinoActivityCompleted",`;
+  type Row = {arduinoActivityCompleted?: boolean | null; id: string; title: string; type: import('../generated/prisma/client.js').MaterialType; position: number; isRequired: boolean;
     programmingExercise: {gradingRevision: number; submissionPolicy: import('../generated/prisma/client.js').SubmissionPolicy; manualMaximumHundredths: number; manualIncludeInScore: boolean} | null;
     manualMaterial: {revision: number; includeInScore: boolean; submitEnabled: boolean} | null;
     lecture: {id: string; title: string; position: number; courseModule: {id: string; title: string; position: number; course: {id: string; title: string}}}};
   return db.$queryRaw<Row[]>`
-    SELECT m.id,m.title,m.type,m.position,m.is_required AS "isRequired",
+    SELECT ${activity} m.id,m.title,m.type,m.position,m.is_required AS "isRequired",
       CASE WHEN pe.material_id IS NOT NULL THEN jsonb_build_object('gradingRevision',pe.grading_revision,
         'submissionPolicy',pe.submission_policy,'manualMaximumHundredths',pe.manual_maximum_hundredths,
         'manualIncludeInScore',pe.manual_include_in_score) END AS "programmingExercise",

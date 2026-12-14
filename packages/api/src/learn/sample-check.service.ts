@@ -114,7 +114,7 @@ export class SampleCheckService {
       include: exerciseInclude,
     }));
     const exercise = material?.programmingExercise;
-    if (!material || !exercise) throw notFound();
+    if (!material || !exercise || exercise.language === "ARDUINO") throw notFound();
     if (exercise.submissionPolicy === "PRACTICE_ONLY") throw new AppException("EXERCISE_PRACTICE_ONLY", HttpStatus.BAD_REQUEST);
 
     if (exercise.submissionPolicy === "MANUAL_REVIEW") throw new AppException("EXERCISE_NOT_AVAILABLE", HttpStatus.BAD_REQUEST);

@@ -76,7 +76,19 @@ export function lectureProgress(lecture: {
   videos?:ReadonlyArray<{status:string;video:{includeInScore:boolean;source?:"YOUTUBE"|"UPLOAD"}}>;
   manualMaterials?:ReadonlyArray<{status:string;includeInScore:boolean}>;
 }, language?: string): { total: number; solved: number; percent: number | null } {
-  const assessed = language === "WEB" ? [...(lecture.explanations ?? []), ...(lecture.documents ?? []).filter(d => d.pdf.placement !== "SUPPLEMENTARY"), ...(lecture.videos ?? []).filter(v => v.video.source !== "YOUTUBE"), ...(lecture.manualMaterials ?? [])] : [...lecture.exercises.filter(exercise => exercise.submissionPolicy !== 'PRACTICE_ONLY' && (exercise.submissionPolicy !== 'MANUAL_REVIEW' || exercise.manualAssessment?.includeInScore)),...(lecture.videos??[]).filter(v=>v.video.includeInScore),...(lecture.manualMaterials??[]).filter(m=>m.includeInScore)];
+  const reading = [
+    ...(lecture.explanations ?? []),
+    ...(lecture.documents ?? []).filter((item) => item.pdf.placement !== 'SUPPLEMENTARY'),
+  ];
+  const assessed = language === 'WEB'
+    ? [...reading, ...(lecture.videos ?? []).filter((item) => item.video.source !== 'YOUTUBE'), ...(lecture.manualMaterials ?? [])]
+    : [
+        ...(language === 'ARDUINO' ? reading : []),
+        ...lecture.exercises.filter((item) => item.submissionPolicy !== 'PRACTICE_ONLY' &&
+          (item.submissionPolicy !== 'MANUAL_REVIEW' || item.manualAssessment?.includeInScore)),
+        ...(lecture.videos ?? []).filter((item) => item.video.includeInScore),
+        ...(lecture.manualMaterials ?? []).filter((item) => item.includeInScore),
+      ];
   const total = assessed.length;
   const solved = assessed.filter(
     (exercise) => exercise.status === 'SOLVED',

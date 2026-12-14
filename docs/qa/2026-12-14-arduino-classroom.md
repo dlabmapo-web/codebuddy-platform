@@ -1,6 +1,8 @@
 # Arduino classroom qualification for 50 students
 
-14 December 2026 · Test protocol · **Not run**
+14 December 2026 · Test protocol · **Local capacity check failed**
+
+See the [local results](2026-12-14-arduino-results.md) for the one-class and four-campus tests. Hardware qualification and full staging tests are outstanding.
 
 [Design](../superpowers/specs/2026-12-14-arduino-design.md) · [Implementation checklist](../superpowers/plans/2026-12-14-arduino-implementation.md)
 

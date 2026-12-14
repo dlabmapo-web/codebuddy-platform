@@ -1,3 +1,4 @@
+import { requireArduinoAuthoring } from "../content/arduino-authoring.js";
 import { PlatformLibraryImportService } from "./platform-library-import.service.js";
 import { lockLibraryTitles } from "../content/library/library-title-lock.js";
 import { HttpStatus, Injectable } from "@nestjs/common";
@@ -167,6 +168,7 @@ export class PlatformLibraryService {
         throw new AppException("COURSE_TITLE_CONFLICT", HttpStatus.CONFLICT);
       }
 
+      requireArduinoAuthoring(library.id, input.language);
       const course = await transaction.course.create({
         data: {
           academyId: library.id,

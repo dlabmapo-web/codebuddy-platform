@@ -20,6 +20,7 @@ install -m 600 "$candidate" "$candidate_copy"
 had_previous=false
 library_gates_may_exist=false
 if [[ -f "$deployment_env" ]]; then
+  "$script_dir/check-arduino-floor.sh" "$candidate_copy"
   install -m 600 "$deployment_env" "$state_dir/previous-deployment.env"
   had_previous=true
 fi
@@ -33,6 +34,8 @@ rollback_on_error() {
   fi
   printf 'Deployment failed; attempting application rollback.\n' >&2
   if [[ "$had_previous" == true ]]; then
+    # The candidate could have accepted sketches before a later smoke test failed.
+    "$script_dir/check-arduino-floor.sh" "$state_dir/previous-deployment.env" || exit "$status"
     # A newer web can require endpoints absent from the restored API.
     compose stop --timeout 30 studio || true
     # Fail closed: an unaware API must never see browser run IDs.

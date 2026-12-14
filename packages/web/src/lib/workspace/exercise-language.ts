@@ -5,16 +5,18 @@ import type { MonacoCodeEditor } from '@/lib/monitoring/yjs-monaco';
 /** Monaco's language id for an exercise: Python, or GCC's C and C++. */
 /** Accepts a stored language string too; anything unknown reads as Python. */
 export function monacoLanguageFor(language: ExerciseLanguage | string | undefined): 'python' | 'c' | 'cpp' {
-  return language === 'C' ? 'c' : language === 'CPP' ? 'cpp' : 'python';
+  return language === 'C' ? 'c' : language === 'CPP' || language === 'ARDUINO' ? 'cpp' : 'python';
 }
 
 /** The editor header's label key, in the `learn` and `content` namespaces. */
-export function languageLabelKey(language: ExerciseLanguage | string | undefined): 'language_python' | 'language_c' | 'language_cpp' {
+export function languageLabelKey(language: ExerciseLanguage | string | undefined): 'language_python' | 'language_c' | 'language_cpp' | 'language_arduino' {
+  if (language === 'ARDUINO') return 'language_arduino';
   return language === 'C' ? 'language_c' : language === 'CPP' ? 'language_cpp' : 'language_python';
 }
 
 /** The source file the native compiler is given. */
 export function sourceFileName(language: ExerciseLanguage | undefined): string {
+  if (language === 'ARDUINO') return 'sketch.ino';
   return language === 'C' ? 'main.c' : language === 'CPP' ? 'main.cpp' : 'main.py';
 }
 
@@ -27,6 +29,7 @@ export function runCommandFor(
   language: ExerciseLanguage | undefined,
   project?: { project: LearnerProject; code: string } | null,
 ): string {
+  if (language === 'ARDUINO') return 'arduino-cli compile';
   if (project && (language === 'C' || language === 'CPP')) {
     const authored = new Set(project.project.files.map((file) => file.path));
     const sources = [

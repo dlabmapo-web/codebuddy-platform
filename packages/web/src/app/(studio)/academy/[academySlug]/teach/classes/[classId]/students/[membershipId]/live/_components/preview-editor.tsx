@@ -42,7 +42,7 @@ export function PreviewEditor({
   fontSize: number;
   language?: ExerciseLanguage;
 }) {
-  if (isFileBundle(code) && (language === 'C' || language === 'CPP')) {
+  if (isFileBundle(code) && (language === 'C' || language === 'CPP' || language === 'ARDUINO')) {
     return <MultiFileEditor key={code} code={code} fontSize={fontSize} language={language} />;
   }
   return (

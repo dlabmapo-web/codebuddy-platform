@@ -451,6 +451,7 @@ export class ContentImportService {
         if (!current) {
           throw new AppException("COURSE_NOT_FOUND", HttpStatus.NOT_FOUND);
         }
+        if (current.language === "ARDUINO") throw new AppException("CONTENT_VALIDATION_FAILED", 400, "Workbook import cannot preserve Arduino sketch files.");
         if (current.language === "WEB") throw new AppException("CONTENT_VALIDATION_FAILED", 400, "Problems are not part of web courses.");
         if (current.contentRevision !== session.capturedContentRevision) {
           throw new AppException(
@@ -1207,6 +1208,7 @@ export class ContentImportService {
     if (!course) {
       throw new AppException("COURSE_NOT_FOUND", HttpStatus.NOT_FOUND);
     }
+    if (course.language === "ARDUINO") throw new AppException("CONTENT_VALIDATION_FAILED", 400, "Workbook import cannot preserve Arduino sketch files.");
     if (course.language === "WEB") throw new AppException("CONTENT_VALIDATION_FAILED", 400, "Problems are not part of web courses.");
     return course;
   }

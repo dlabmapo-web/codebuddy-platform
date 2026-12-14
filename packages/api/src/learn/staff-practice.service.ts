@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { freezeArduinoSubmission, receiptCodeMatches } from "../content/exercise-project.js";
 import { manualProgrammingResult } from "./programming-assessment.js";
 import { NativeAdmission, frozenNativeDescriptor } from "../judge/native-admission.js";
 import { runtimeQueueName } from "../judge/judge.queue.js";
@@ -71,7 +72,7 @@ export class StaffPracticeService {
   }
 
   async submit(identity: SupabaseIdentity, input: {
-    academyId: string; materialId: string; code: string; requestId: string; preview?: boolean; gradingRevision?: number;
+    academyId: string; materialId: string; code: string; projectFingerprint?: string; requestId: string; preview?: boolean; gradingRevision?: number;
   }) {
     const { actor, material, exercise } = await this.authorize(identity, input);
     if (material.type !== 'PROGRAMMING_EXERCISE') throw new AppException('EXERCISE_NOT_AVAILABLE', HttpStatus.NOT_FOUND);
@@ -79,7 +80,7 @@ export class StaffPracticeService {
     const existing = await this.prisma.staffPracticeAttempt.findUnique({
       where: { academyId_userId_requestId: { academyId: input.academyId, userId: actor.userId, requestId: input.requestId } },
     });
-    if (existing && (existing.materialId !== input.materialId || existing.code !== input.code || existing.context !== (input.preview ? `preview:${exercise.gradingRevision}` : "live"))) {
+    if (existing && (existing.materialId !== input.materialId || !receiptCodeMatches(input, existing.code, existing.snapshot) || existing.context !== (input.preview ? `preview:${exercise.gradingRevision}` : "live"))) {
       throw new AppException("PERMISSION_DENIED", HttpStatus.CONFLICT);
     }
     if (!existing && !await this.queue.consumeSubmissionToken(actor.userId,
@@ -90,17 +91,21 @@ export class StaffPracticeService {
       const { material, exercise } = await this.authorizedMaterial(actor, input, tx);
       if (exercise.submissionPolicy === "PRACTICE_ONLY") throw new AppException("EXERCISE_PRACTICE_ONLY", HttpStatus.BAD_REQUEST);
       if (exercise.submissionPolicy === 'MANUAL_REVIEW') {
+        if (exercise.language === "ARDUINO" && material.lecture.kind === "TEST")
+          throw new AppException("EXERCISE_NOT_AVAILABLE", HttpStatus.BAD_REQUEST);
+        const sketch = exercise.language === "ARDUINO" ? freezeArduinoSubmission(exercise.sourceProject, input) : null;
         const id = randomUUID(), createdAt = new Date();
         const manual = {version: 1, messageVersion: 1, maximumHundredths: exercise.manualMaximumHundredths, includeInScore: exercise.manualIncludeInScore};
         const result = {...manualProgrammingResult({id, sourceMaterialId: material.id, createdAt, manualAssessmentSnapshot: manual}), manualAssessment: null};
         return createPracticeAttempt(tx, {id, academyId: input.academyId, userId: actor.userId,
-          materialId: material.id, requestId: input.requestId, code: input.code, status: 'RECORDED', createdAt,
+          materialId: material.id, requestId: input.requestId, code: sketch?.code ?? input.code, status: 'RECORDED', createdAt,
           context: input.preview ? `preview:${exercise.gradingRevision}` : 'live',
-          snapshot: {version: 2, submissionPolicy: 'MANUAL_REVIEW', courseId: material.lecture.courseModule.courseId,
+          snapshot: {...sketch?.metadata, version: 2, submissionPolicy: 'MANUAL_REVIEW', courseId: material.lecture.courseModule.courseId,
             gradingRevision: exercise.gradingRevision, language: exercise.language, manualAssessment: manual},
           result: JSON.parse(JSON.stringify(result)),
         });
       }
+      if (exercise.language === "ARDUINO") throw new AppException("EXERCISE_NOT_AVAILABLE", HttpStatus.BAD_REQUEST);
       const quiz = exercise.quiz == null ? null : quizDefinitionSchema.parse(exercise.quiz);
       if (quiz && !quiz.choices.some((choice) => choice.id === input.code)) {
         throw new AppException("EXERCISE_NOT_AVAILABLE", HttpStatus.BAD_REQUEST);
@@ -129,7 +134,7 @@ export class StaffPracticeService {
         ...(descriptor ? { executionQueue: runtimeQueueName("practice", descriptor) } : {}),
       });
     });
-    if (attempt.materialId !== input.materialId || attempt.code !== input.code) {
+    if (attempt.materialId !== input.materialId || !receiptCodeMatches(input, attempt.code, attempt.snapshot)) {
       throw new AppException("PERMISSION_DENIED", HttpStatus.CONFLICT);
     }
     if (attempt.status === "RECORDED") return {submissionId: attempt.id, totalCount: 0, result: submissionResultSchema.parse(attempt.result)};

@@ -1,3 +1,5 @@
+import { ArduinoService } from "../arduino/service.js";
+import { ArduinoController } from "../arduino/controller.js";
 import { ProgrammingReviewService } from "./programming-review.service.js";
 import { MonitoringRevocationModule } from "../monitoring/monitoring-revocation.module.js";
 import { PracticeSubmissionController } from "./practice-submission.controller.js";
@@ -31,8 +33,9 @@ import { SubmissionService } from "./submission.service.js";
 @Module({
   // `MediaModule` signs the assigned teacher's photo for the class pages.
   imports: [MonitoringRevocationModule, AcademiesModule, AuthModule, AuthorizationModule, MediaModule],
-  controllers: [SubmissionController, PracticeSubmissionController],
+  controllers: [ArduinoController, SubmissionController, PracticeSubmissionController],
   providers: [
+    ArduinoService,
     ProgrammingReviewService,
     AnswerRecordsService,
     CurriculumOutlineService,

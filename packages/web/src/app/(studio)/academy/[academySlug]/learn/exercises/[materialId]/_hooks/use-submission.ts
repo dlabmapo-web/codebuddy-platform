@@ -36,6 +36,7 @@ export function useSubmission({
   userId,
   classId,
   materialId,
+  projectFingerprint,
   initialResult = null,
   initialCode = null,
   initialLatest,
@@ -46,6 +47,7 @@ export function useSubmission({
   userId: string;
   classId: string;
   materialId: string;
+  projectFingerprint?: string;
   /**
    * A historical attempt's verdict, shown until this sitting produces one.
    *
@@ -90,7 +92,7 @@ export function useSubmission({
     setError(null);
   }
 
-  const requestRef = React.useRef<{code: string; materialId: string; classId: string; id: string} | null>(null);
+  const requestRef = React.useRef<{code: string; materialId: string; classId: string; projectFingerprint?: string; id: string} | null>(null);
   const sourceRef = React.useRef<EventSource | null>(null);
   const fallbackRef = React.useRef<SubmissionFallback | null>(null);
   const announcedRef = React.useRef('');
@@ -154,9 +156,9 @@ export function useSubmission({
       setReported([]);
       setError(null);
 
-      requestRef.current = requestRef.current?.code === code && requestRef.current.materialId === materialId && requestRef.current.classId === classId
-        ? requestRef.current : {code, materialId, classId, id: crypto.randomUUID()};
-      const identity = {requestId: requestRef.current.id, manualAssessmentVersion: 1 as const};
+      requestRef.current = requestRef.current?.code === code && requestRef.current.materialId === materialId && requestRef.current.classId === classId && requestRef.current.projectFingerprint === projectFingerprint
+        ? requestRef.current : {code, materialId, classId, projectFingerprint, id: crypto.randomUUID()};
+      const identity = {requestId: requestRef.current.id, manualAssessmentVersion: 1 as const, ...(projectFingerprint ? { projectFingerprint } : {})};
       let accepted: { submissionId: string; totalCount: number; result?: SubmissionResult };
       try {
         accepted = await orpc.learn.submit({
@@ -254,6 +256,7 @@ export function useSubmission({
       classId,
       loadResult,
       materialId,
+      projectFingerprint,
       queryClient,
       reopenSolveSession,
       solveSessionId,

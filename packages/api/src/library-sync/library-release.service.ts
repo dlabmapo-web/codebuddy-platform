@@ -74,6 +74,7 @@ export class LibraryReleaseService {
     const tree = {
       nodes,
       hashes,
+      academyId: projection!.academyId,
       language: projection!.language,
       contentRevision: projection!.contentRevision,
     };

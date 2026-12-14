@@ -153,7 +153,8 @@ function ruleIssues(
       context.courseLanguage &&
       (context.courseLanguage === "WEB" ||
         (context.courseLanguage === "PYTHON" && row.language !== "PYTHON") ||
-        (context.courseLanguage === "C_CPP" &&
+        (context.courseLanguage === "ARDUINO" && !row.quiz && row.language !== "ARDUINO") ||
+        (context.courseLanguage === "C_CPP" && !row.quiz &&
           !isCompiledLanguage(row.language as never)))
     )
       issues.push(

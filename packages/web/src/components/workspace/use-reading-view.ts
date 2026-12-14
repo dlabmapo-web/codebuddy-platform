@@ -45,7 +45,7 @@ export function useReadingView(input: {
               ...outline,
               modules,
               progress:
-                changed && outline.course.language === "WEB"
+                changed && (outline.course.language === "WEB" || outline.course.language === "ARDUINO")
                   ? {
                       ...outline.progress,
                       solved: Math.min(

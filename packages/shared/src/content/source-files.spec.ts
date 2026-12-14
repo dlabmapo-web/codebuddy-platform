@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  arduinoProject,
+  composeArduinoProject,
   composeProject,
   decodeFileBundle,
   encodeFileBundle,
@@ -166,5 +168,39 @@ describe("redactHiddenDiagnostics", () => {
 
   it("leaves text alone without hidden files", () => {
     expect(redactHiddenDiagnostics("a\n  1 | b", [])).toBe("a\n  1 | b");
+  });
+});
+
+describe("Arduino sketches", () => {
+  it("accepts a blank entry point and requires an exact file set", () => {
+    const p = arduinoProject();
+    const starter = starterBundleFor(p);
+    expect(starter).toBe("//@cove-file sketch.ino\n");
+    expect(composeArduinoProject(p, starter).ok).toBe(true);
+    expect(composeArduinoProject(p, starter + "// 수업 📝\r\n\tsetup();").ok).toBe(true);
+    for (const code of ["", "//@cove-file Sketch.ino\na", starter+"\n"+starter, starter+"\n//@cove-file invented.h\n", starter+"\0", starter+"\u0007", starter+"\uD800"]) {
+      expect(composeArduinoProject(p,code).ok).toBe(false);
+    }
+  });
+
+  it("uses the original header even if the learner tampers with a locked file", () => {
+    const p = arduinoProject("abc");
+    p.files.push({...p.files[0]!,path:"LCD.h",content:"trusted",readOnly:true});
+    const code = starterBundleFor(p).replace("trusted","changed").replace("abc","new");
+    expect(composeArduinoProject(p, code)).toMatchObject({ok:true, files:[{path:"sketch.ino",content:"new"},{path:"LCD.h",content:"trusted"}]});
+    expect(composeArduinoProject(p, starterBundleFor(arduinoProject())).ok).toBe(false);
+  });
+
+  it.each(["foo.ino", "main.cpp", "aux.h", "sub/file.h", "bad file.h", "../x.h", ".h", "a".repeat(62)+".h"])("rejects %s", path => {
+    expect(sourcePathError(path, "ARDUINO")).not.toBeNull();
+  });
+  it("rejects hidden, unwritable, unpinned and oversized projects", () => {
+    const p = arduinoProject();
+    expect(exerciseProjectIssues({...p, files:[{...p.files[0]!, readOnly:true}]}, "ARDUINO")).not.toEqual([]);
+    expect(exerciseProjectIssues({...p, files:[...p.files, {...p.files[0]!,path:"a.h",hidden:true,openByDefault:false}]}, "ARDUINO")).not.toEqual([]);
+    expect(exerciseProjectIssues({...p, arduinoProfile:undefined}, "ARDUINO")).not.toEqual([]);
+    expect(exerciseProjectIssues(arduinoProject("x".repeat(100000)), "ARDUINO")).not.toEqual([]);
+    expect(exerciseProjectIssues(arduinoProject("\u0007"), "ARDUINO")).not.toEqual([]);
+    expect(exerciseProjectIssues(p, "CPP")).not.toEqual([]);
   });
 });

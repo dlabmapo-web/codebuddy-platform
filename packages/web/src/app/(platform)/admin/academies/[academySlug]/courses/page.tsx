@@ -8,6 +8,7 @@ import { destructiveNamespaces } from '@/i18n/namespaces';
 import { getLocale } from '@/i18n/server/get-locale';
 import { getServerTranslation } from '@/i18n/server/get-server-translation';
 import { requirePlatformAcademyRoute } from '@/lib/academy-route';
+import { canOfferArduino } from '@/lib/arduino/authoring';
 import { createPlatformServerORPCClient } from '@/lib/orpc-server';
 import { routes } from '@/lib/routes';
 
@@ -52,6 +53,7 @@ export default async function PlatformAcademyCoursesPage({
         {coursesResult ? (
           <CoursesManager
             academyId={academyId}
+            arduinoAvailable={canOfferArduino(academyId)}
             canEdit
             initialCourses={coursesResult.courses}
           />

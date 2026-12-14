@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { defaultEliceGradingProfile, exerciseDraftFieldsSchema, legacyGradingProfile } from '@cove/shared';
+import { starterBundleFor, defaultEliceGradingProfile, exerciseDraftFieldsSchema, legacyGradingProfile } from '@cove/shared';
 
 import {
   contextToDraft,
@@ -376,11 +376,49 @@ describe('withLanguage', () => {
 });
 
 describe('a new problem', () => {
-  const context = (language: 'PYTHON' | 'C_CPP') => ({
+  const context = (language: 'PYTHON' | 'C_CPP' | 'ARDUINO') => ({
     course: { id: '10000000-0000-4000-8000-000000000001', title: 'Course', language, aiTeacherEnabled: false },
     module: { id: '20000000-0000-4000-8000-000000000001', title: 'Module' },
     lecture: { id: '30000000-0000-4000-8000-000000000001', title: 'Lecture' },
     material: null,
+  });
+
+  it('starts a blank Arduino sketch with teacher review and no test cases', () => {
+    const fresh = contextToDraft(context('ARDUINO'));
+    expect(fresh).toMatchObject({
+      language: 'ARDUINO', starterCode: '//@cove-file sketch.ino\n', solutions: [], testCases: [],
+      submissionPolicy: 'MANUAL_REVIEW', manualAssessment: { maximumHundredths: 10_000, includeInScore: true },
+      sourceProject: { arduinoProfile: 'avr-v1', sources: ['sketch.ino'], includeLearnerSources: false, fileTree: 'CLOSED' },
+    });
+    const valid = { ...fresh, title: 'Blink', description: 'Light the LED' };
+    expect(exerciseDraftFieldsSchema.safeParse(draftToPayload(valid)).success).toBe(true);
+    expect(withSubmissionPolicy(valid, 'AUTOMATIC')).toEqual(valid);
+    const practice = withSubmissionPolicy(valid, 'PRACTICE_ONLY');
+    expect(draftToPayload(practice).manualAssessment).toBeUndefined();
+    expect(exerciseCompleteness(practice).filter((item) => !item.optional && !item.complete)).toEqual([]);
+    expect(exerciseDraftFieldsSchema.safeParse(draftToPayload(practice)).success).toBe(true);
+    expect(draftGradingIssues(practice)).toEqual([]);
+  });
+
+  it('preserves a header, file flags and scoring options and clears them when making a quiz', () => {
+    const fresh = contextToDraft(context('ARDUINO'));
+    const header = { path: 'config.h', content: '#define LED 13', readOnly: true, hidden: false, openByDefault: false };
+    const sourceProject = { ...fresh.sourceProject!, files: [...fresh.sourceProject!.files, header] };
+    const value = {
+      ...fresh, title: 'Blink', description: 'Hello', sourceProject, starterCode: starterBundleFor(sourceProject),
+      manualAssessment: { maximumHundredths: 8000, includeInScore: false },
+    };
+    const stored = exerciseDraftFieldsSchema.parse(draftToPayload(value));
+    expect(stored.sourceProject?.files[1]).toEqual(header);
+    expect(stored.manualAssessment).toEqual(value.manualAssessment);
+    expect(stored.starterCode).toContain('//@cove-file config.h');
+    const quiz = { choices: [{ id: 'a', text: 'Yes' }, { id: 'b', text: 'No' }], correctChoiceId: 'a', explanation: '' };
+    const payload = draftToPayload({ ...value, quiz });
+    expect(payload).not.toHaveProperty('sourceProject');
+    expect(payload).not.toHaveProperty('language');
+    expect(payload.manualAssessment).toBeUndefined();
+    expect(payload.starterCode).toBe('');
+    expect(exerciseDraftFieldsSchema.safeParse(payload).success).toBe(true);
   });
 
   it("starts a C/C++ course's problem in C, with its template and weighted grading", () => {

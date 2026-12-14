@@ -17,7 +17,7 @@ export type GccDiagnostic = {
 };
 
 const located =
-  /^(?:\.\/)?((?:[A-Za-z0-9_][A-Za-z0-9_.-]*\/){0,3}[A-Za-z0-9_][A-Za-z0-9_.-]*\.(?:c|cc|cpp|h|hpp)):(\d+):(\d+): (fatal error|error|warning|note): (.*)$/;
+  /^(?:\.\/)?((?:[A-Za-z0-9_][A-Za-z0-9_.-]*\/){0,3}[A-Za-z0-9_][A-Za-z0-9_.-]*\.(?:c|cc|cpp|h|hpp|ino)):(\d+):(\d+): (fatal error|error|warning|note): (.*)$/;
 
 export function parseGccDiagnostics(text: string): GccDiagnostic[] {
   const diagnostics: GccDiagnostic[] = [];

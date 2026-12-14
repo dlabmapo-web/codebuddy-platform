@@ -1,4 +1,4 @@
-import { defaultEliceGradingProfile, defaultExerciseLanguage, inferSubmissionPolicy, isCompiledLanguage, type ExerciseLanguage, type SubmissionPolicy } from "@cove/shared";
+import { arduinoProject, isProjectLanguage, starterBundleFor, defaultEliceGradingProfile, defaultExerciseLanguage, inferSubmissionPolicy, isCompiledLanguage, type ExerciseLanguage, type SubmissionPolicy } from "@cove/shared";
 
 import { starterAfterLanguageChange } from '@/lib/workspace/exercise-language';
 
@@ -132,7 +132,7 @@ export function contextToDraft(
   }
 
   return {
-    manualAssessment: exercise.manualAssessment ?? {maximumHundredths: 10000, includeInScore: false},
+    manualAssessment: exercise.manualAssessment ?? {maximumHundredths: 10000, includeInScore: exercise.language === 'ARDUINO'},
     submissionPolicy: inferSubmissionPolicy(exercise),
     referencePdfMaterialId: exercise.referencePdfMaterialId ?? null,
     quiz: exercise.quiz ?? null,
@@ -145,7 +145,7 @@ export function contextToDraft(
     starterCode: exercise.starterCode,
     sourceProject: exercise.sourceProject ?? null,
     language: exercise.language,
-    solutions: exercise.quiz ? [] : solutions.length ? solutions : [{ title: null, code: '' }],
+    solutions: exercise.quiz ? [] : solutions.length || exercise.language === 'ARDUINO' ? solutions : [{ title: null, code: '' }],
     aiFeedbackEnabled: exercise.aiFeedbackEnabled,
     isVisible: context.material!.isVisible,
     testCases: exercise.testCases.map((testCase) => ({
@@ -184,6 +184,22 @@ export function contextToDraft(
  * language's template, and anything an author wrote stays.
  */
 export function withLanguage(draft: ExerciseDraft, language: ExerciseLanguage): ExerciseDraft {
+  if (language === 'ARDUINO') {
+    if (draft.language === language && draft.sourceProject) return draft;
+    const project = arduinoProject();
+    return {
+      ...draft,
+      language,
+      sourceProject: project,
+      starterCode: starterBundleFor(project),
+      submissionPolicy: 'MANUAL_REVIEW',
+      manualAssessment: { maximumHundredths: 10_000, includeInScore: true },
+      grading: legacyGradingProfile,
+      testCases: [],
+      // Adding the first answer is explicit. An untouched starter is never a solution.
+      solutions: draft.solutions.filter((entry) => entry.code.trim() || entry.title?.trim()),
+    };
+  }
   // Python has no projects; between C and C++ the files stay, and any name the
   // new language cannot compile is reported in the file editor.
   const next = { ...draft, language, starterCode: draft.sourceProject && isCompiledLanguage(language) ? draft.starterCode : starterAfterLanguageChange(draft.sourceProject ? '' : draft.starterCode, language),
@@ -199,6 +215,7 @@ export function withLanguage(draft: ExerciseDraft, language: ExerciseLanguage): 
 
 /** Policy toggles preserve cases; only a fresh empty PDF grader gets enhanced defaults. */
 export function withSubmissionPolicy(draft: ExerciseDraft, submissionPolicy: SubmissionPolicy): ExerciseDraft {
+  if (draft.language === 'ARDUINO' && submissionPolicy === 'AUTOMATIC') return draft;
   const fresh = !draft.testCases.length || draft.testCases.every(test => test.key === 'new-sample' && !test.input && !test.expectedOutput && !test.label);
   if (submissionPolicy === 'AUTOMATIC' && draft.referencePdfMaterialId && fresh && draft.grading.mode === 'LEGACY_STDIO') {
     return { ...draft, submissionPolicy, grading: { ...defaultEliceGradingProfile, materialScorePolicy: 'ABSOLUTE_CAP', materialMaximumHundredths: 10000 },
@@ -209,7 +226,7 @@ export function withSubmissionPolicy(draft: ExerciseDraft, submissionPolicy: Sub
 
 export function draftToPayload(draft: ExerciseDraft) {
   return {
-    manualAssessment: draft.manualAssessment,
+    manualAssessment: draft.language === 'ARDUINO' && (draft.quiz || draft.submissionPolicy !== 'MANUAL_REVIEW') ? undefined : draft.manualAssessment,
     submissionPolicy: draft.quiz ? "AUTOMATIC" as const : draft.submissionPolicy,
     referencePdfMaterialId: draft.quiz ? null : draft.referencePdfMaterialId,
     ...(draft.quiz ? { quiz: draft.quiz } : {}),
@@ -219,12 +236,12 @@ export function draftToPayload(draft: ExerciseDraft) {
     inputFormat: draft.inputFormat,
     outputFormat: draft.outputFormat,
     constraints: draft.constraints,
-    starterCode: draft.starterCode,
+    starterCode: draft.quiz && draft.language === 'ARDUINO' ? '' : draft.starterCode,
     // Always sent for C and C++, so turning a project off really removes it.
-    ...(!draft.quiz && isCompiledLanguage(draft.language) ? { sourceProject: draft.sourceProject ?? null } : {}),
+    ...(!draft.quiz && isProjectLanguage(draft.language) ? { sourceProject: draft.sourceProject ?? null } : {}),
     // Checked by the server against the course: C or C++ in a C/C++ course.
     ...(draft.quiz ? {} : { language: draft.language }),
-    solutions: draft.quiz ? [] : (draft.referencePdfMaterialId || draft.submissionPolicy === "MANUAL_REVIEW") ? draft.solutions.filter(solution => solution.code.trim() || solution.title?.trim()) : draft.solutions,
+    solutions: draft.quiz ? [] : (draft.language === 'ARDUINO' || draft.referencePdfMaterialId || draft.submissionPolicy === "MANUAL_REVIEW") ? draft.solutions.filter(solution => solution.code.trim() || solution.title?.trim()) : draft.solutions,
     aiFeedbackEnabled: draft.aiFeedbackEnabled,
     isVisible: draft.isVisible,
     testCases: (draft.quiz ? [] : draft.testCases)
@@ -275,7 +292,7 @@ export function exerciseCompleteness(draft: ExerciseDraft) {
     {
       id: 'solution',
       complete: draft.quiz ? quizDefinitionSchema.safeParse(draft.quiz).success : draft.solutions.length > 0 && exerciseSolutionsSchema.safeParse(draft.solutions).success,
-      optional: draft.submissionPolicy === 'MANUAL_REVIEW' || Boolean(!draft.quiz && draft.referencePdfMaterialId),
+      optional: !draft.quiz && (draft.language === 'ARDUINO' || draft.submissionPolicy === 'MANUAL_REVIEW' || Boolean(draft.referencePdfMaterialId)),
     },
     {
       id: 'test',
@@ -290,7 +307,7 @@ export function exerciseCompleteness(draft: ExerciseDraft) {
  * them — shown in the editor so the author fixes it before pressing Save.
  */
 export function draftGradingIssues(draft: ExerciseDraft): GradingIssue[] {
-  if (draft.submissionPolicy === "MANUAL_REVIEW") return [];
+  if (draft.language === "ARDUINO" || draft.submissionPolicy === "MANUAL_REVIEW") return [];
   const payload = draftToPayload(draft);
   return gradingProfileIssues({
     grading: payload.grading,

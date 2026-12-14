@@ -404,14 +404,15 @@ export function readingMaterialIds(course: Pick<VisibleCourse, "modules">): stri
 export function navigableMaterialIds(course: Pick<VisibleCourse, "modules">): string[] {
   return course.modules.flatMap(m => m.lectures.flatMap(l => l.materials.filter(row => row.type === "EXPLANATION" || row.programmingExercise || row.manualMaterial || (row.pdfDocument?.asset.state === "READY" && row.pdfDocument.placement !== "SUPPLEMENTARY") || videoIsMain(row.videoLesson)).map(row => row.id)));
 }
-function gradedMaterialIds(course: Pick<VisibleCourse, "modules"> & { language?: CourseLanguage }): string[] {
+export function gradedMaterialIds(course: Pick<VisibleCourse, "modules"> & { language?: CourseLanguage }): string[] {
   if (course.language === "WEB") {
     const youtubeIds = new Set(course.modules.flatMap(module => module.lectures.flatMap(lecture =>
       lecture.materials.filter(material => material.videoLesson?.assetId === null).map(material => material.id))));
     return navigableMaterialIds(course).filter(id => !youtubeIds.has(id));
   }
   const practice = new Set(course.modules.flatMap(m => m.lectures.flatMap(l => l.materials.filter(row => row.type === 'PROGRAMMING_EXERCISE' && (row.programmingExercise?.submissionPolicy === "PRACTICE_ONLY" || (row.programmingExercise?.submissionPolicy === "MANUAL_REVIEW" && !row.programmingExercise.manualIncludeInScore))).map(row => row.id))));
-  return exerciseMaterialIds(course).filter(id => !practice.has(id));
+  const scored = exerciseMaterialIds(course).filter(id => !practice.has(id));
+  return course.language === "ARDUINO" ? [...scored, ...readingMaterialIds(course)] : scored;
 }
 
 export function countProgress(

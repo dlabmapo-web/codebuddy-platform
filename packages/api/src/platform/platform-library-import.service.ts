@@ -1,3 +1,4 @@
+import { requireArduinoAuthoring } from "../content/arduino-authoring.js";
 import { HttpStatus, Injectable } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { randomUUID } from "node:crypto";
@@ -251,6 +252,7 @@ export class PlatformLibraryImportService {
             const { blockers, prepared } = await validateLibraryImport(tx, source);
             if (blockers.length) throw invalidLibraryImport(blockers);
             const courseId = randomUUID();
+            requireArduinoAuthoring(library.id, source.language);
             const createdCourse = await tx.course.create({
               data: {
                 id: courseId,

@@ -42,6 +42,7 @@
   "cap_warning": "Điểm thử nghiệm vượt quá mức tối đa. điểm được ghi lại, vì vậy một trường hợp vượt qua có thể đã kiếm được điểm đầy đủ.",
   "ungraded": "Thực hành bất hợp pháp",
   "ungraded_help": "Đọc PDF và chạy mã của bạn. thực hành này không có bản trình bày hoặc điểm.",
+  "arduino_ungraded_help": "Biên dịch chương trình và nạp vào bo mạch đã kết nối. Bài thực hành này không cần nộp và không tính điểm.",
   "automatically_graded": "Chấm tự động · Tối đa {{maximum}} điểm",
   "grading_not_ready": "Điểm chưa sẵn sàng. bạn vẫn có thể chạy mã của bạn."
 }

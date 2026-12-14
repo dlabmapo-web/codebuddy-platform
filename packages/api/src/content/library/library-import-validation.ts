@@ -4,7 +4,7 @@ import {
   exerciseProjectSchema,
   gradingSemanticVersionSchema,
   hasExplanationContent,
-  isCompiledLanguage,
+  isProjectLanguage,
   multipleChoiceSchema,
   quizDefinitionSchema,
   saveManualSchema,
@@ -237,9 +237,11 @@ export async function validateLibraryImport(
             values.solutions = [{ title: null, code: exercise.solutionCode! }];
         }
       }
+      if (exercise.language === "ARDUINO" && (!exercise.sourceProject || facts.hasTests || exercise.submissionPolicy === "AUTOMATIC"))
+        report("INVALID_DEFINITION", "project");
       if (exercise.sourceProject != null) {
         const project = exerciseProjectSchema.safeParse(exercise.sourceProject);
-        if (!project.success || !isCompiledLanguage(exercise.language)
+        if (!project.success || !isProjectLanguage(exercise.language)
             || exerciseProjectIssues(project.data, exercise.language).length > 0)
           report("INVALID_DEFINITION", "project");
         else if (starterDigest(starterBundleFor(project.data)) !== facts.starterDigest)

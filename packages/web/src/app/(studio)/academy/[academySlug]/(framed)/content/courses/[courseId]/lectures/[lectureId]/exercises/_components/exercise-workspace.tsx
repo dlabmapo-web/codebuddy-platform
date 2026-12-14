@@ -25,7 +25,7 @@ import { HintsEditor } from './hints-editor';
 import { PreviewModal } from './preview-modal';
 import { StarterCodeEditor } from './starter-code-editor';
 import { ProjectEditor } from './project-editor';
-import { isCompiledLanguage, starterBundleFor, type CompiledLanguage, type ExerciseProject } from '@cove/shared';
+import { isCompiledLanguage, isProjectLanguage, starterBundleFor, type CompiledLanguage, type ExerciseProject } from '@cove/shared';
 import { projectTemplate } from '@/lib/workspace/file-bundle';
 import { compiledStarterTemplates } from '@/lib/workspace/exercise-language';
 import { SolutionCodeEditor } from './solution-code-editor';
@@ -57,6 +57,7 @@ export function ExerciseWorkspace({
     requireReferencePdf,
   });
   const { draft, editable, update } = authoring;
+  const programmingLabel = draft.language === 'ARDUINO' ? tf('arduino.title') : tq('programming');
   // Pictures uploaded in this session show from memory until the problem is saved.
   const [localImages] = React.useState(() => new Map<string, string>());
   React.useEffect(() => () => { for (const url of localImages.values()) URL.revokeObjectURL(url); }, [localImages]);
@@ -94,14 +95,14 @@ export function ExerciseWorkspace({
           <p className="text-sm font-semibold text-sub">{tq('type')}</p>
           {!editable || initialContext.material ? <div className="flex min-h-11 items-center gap-2.5 rounded-lg border border-border bg-card px-3 py-2 text-sm font-semibold">
             {draft.quiz ? <ListChecks aria-hidden className="size-4 text-brand" /> : <Code2 aria-hidden className="size-4 text-brand" />}
-            {tq(draft.quiz ? 'single_answer' : 'programming')}
+            {draft.quiz ? tq('single_answer') : programmingLabel}
           </div> : <ChoiceSelector label={tq('type')} selectedId={draft.quiz ? 'quiz' : 'python'}
-            list={[{ id: 'python', name: tq('programming') }, { id: 'quiz', name: tq('single_answer') }]}
+            list={[{ id: 'python', name: programmingLabel }, { id: 'quiz', name: tq('single_answer') }]}
             onSelect={(item) => update('quiz', item.id === 'quiz'
               ? { choices: Array.from({ length: 4 }, () => ({ id: crypto.randomUUID(), text: '' })), correctChoiceId: '', explanation: '' }
               : null)} />}
         </div>
-        {!draft.quiz ? <ReferencePdfPicker target={{ academyId, courseId, lectureId }} value={draft.referencePdfMaterialId} disabled={!editable} onChange={id => update("referencePdfMaterialId", id)} onTitleAvailable={title => {
+        {!draft.quiz && draft.language !== 'ARDUINO' ? <ReferencePdfPicker target={{ academyId, courseId, lectureId }} value={draft.referencePdfMaterialId} disabled={!editable} onChange={id => update("referencePdfMaterialId", id)} onTitleAvailable={title => {
           if (!initialContext.material && !draft.title.trim()) update("title", title.slice(0, 200));
         }} /> : null}
         {requireReferencePdf && !draft.referencePdfMaterialId ? <p role="status" className="text-sm text-sub">{t("pdf-practice:required")}</p> : null}
@@ -140,16 +141,18 @@ export function ExerciseWorkspace({
             }}
           />
         ) : null}
-        {draft.sourceProject && isCompiledLanguage(draft.language) ? (
+        {draft.sourceProject && isProjectLanguage(draft.language) ? (
           <ProjectEditor
             editable={editable}
-            language={draft.language as 'C' | 'CPP'}
+            language={draft.language}
             project={draft.sourceProject}
             onChange={(project) => {
               update('sourceProject', project);
               update('starterCode', starterBundleFor(project));
             }}
           />
+        ) : draft.language === 'ARDUINO' ? (
+          <p role="alert" className="text-danger">{tf('arduino.missing')}</p>
         ) : (
           <StarterCodeEditor
             editable={editable}

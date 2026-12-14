@@ -1,3 +1,4 @@
+import { requireArduinoAuthoring } from "../arduino-authoring.js";
 import { readAvailableLibraryCourses, readLibraryCoursePreview } from "../../library-sync/release-preview.js";
 import { latestOrInitialRelease, releaseCourseDescription } from "../../library-sync/release-access.js";
 import { runCopySync } from "../../library-sync/sync-run.js";
@@ -125,6 +126,7 @@ export class AcademyLibraryService {
       if (!eligible)
         throw new AppException("LIBRARY_COURSE_NOT_FOUND", HttpStatus.NOT_FOUND);
       const release = await latestOrInitialRelease(tx, master.id, this.audit);
+      requireArduinoAuthoring(input.academyId, release.language);
       const description = await releaseCourseDescription(tx, release.id, master.id);
 
       const course = await tx.course.create({

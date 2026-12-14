@@ -71,6 +71,10 @@
         "title": "Python",
         "description": "Python 3. chạy và kiểm tra trong trình duyệt; Gửi được xếp hạng trên máy chủ."
       },
+      "ARDUINO": {
+        "title": "Arduino",
+        "description": "Biên dịch chương trình cho Uno và Mega, nạp qua USB và nộp bài để giáo viên đánh giá."
+      },
       "C_CPP": {
         "title": "C / C++",
         "description": "GCC Mỗi vấn đề là C hoặc C++; chạy, kiểm tra và gửi bản sao trên máy chủ."

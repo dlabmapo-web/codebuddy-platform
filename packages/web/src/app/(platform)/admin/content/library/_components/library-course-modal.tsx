@@ -160,6 +160,7 @@ export function LibraryCourseModal({
                 options: {
                   PYTHON: { title: t('language.options.PYTHON.title'), description: t('language.options.PYTHON.description') },
                   C_CPP: { title: t('language.options.C_CPP.title'), description: t('language.options.C_CPP.description') },
+                  ARDUINO: { title: t('language.options.ARDUINO.title'), description: t('language.options.ARDUINO.description') },
                   WEB: { title: t('language.options.WEB.title'), description: t('language.options.WEB.description') },
                 },
               }}

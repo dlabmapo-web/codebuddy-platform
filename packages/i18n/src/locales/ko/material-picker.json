@@ -7,6 +7,10 @@
   "next": "다음",
   "unavailable_web": "웹 코스에서는 사용 불가",
   "types": {
+    "arduino": {
+      "title": "아두이노 실습",
+      "description": "스케치를 작성하고 우노 또는 메가에 업로드해요."
+    },
     "python": {
       "title": "코딩 실습",
       "description": "Python 코드를 작성하고 실행합니다."

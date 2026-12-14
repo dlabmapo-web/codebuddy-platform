@@ -28,3 +28,22 @@ it.each([false,true])('gives state-specific next steps and preserves scores/feed
     await render();expect(host.textContent).toBe('practice');expect(host.querySelector('button')).toBeNull();
   } finally {await act(()=>root.unmount());}
 });
+
+it('shows the receipt and review to staff without directing them to their teacher', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  const host = document.createElement('div');
+  const root = createRoot(host);
+  try {
+    await act(() => root.render(<ProgrammingAssessmentResult audience="staff" assessment={{
+      ...graded, state: 'AWAITING_REVIEW', reviewVersion: 0, scoreHundredths: null, completed: null,
+    }} />));
+    expect(host.textContent).toContain('pending');
+    expect(host.textContent).not.toContain('notice');
+    expect(host.querySelector('[data-testid="assessment-next-step"]')).toBeNull();
+    await act(() => root.render(<ProgrammingAssessmentResult audience="staff" assessment={graded} />));
+    expect(host.textContent).toContain(graded.feedback);
+    expect(host.querySelector('[data-testid="assessment-next-step"]')).toBeNull();
+  } finally {
+    await act(() => root.unmount());
+  }
+});

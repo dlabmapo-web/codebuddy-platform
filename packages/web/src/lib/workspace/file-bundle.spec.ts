@@ -14,6 +14,13 @@ describe('coerceToBundle', () => {
     expect(files.find((file) => file.path === 'main.c')?.content).toBe('int main(void) { return 7; }');
     expect(files.find((file) => file.path === 'sum.h')?.content).toBe('int sum(int, int);');
   });
+  it('places pasted Arduino code in sketch.ino even after headers and preserves an intentional empty editor', () => {
+    const header = { path: 'common.h', content: '#pragma once' };
+    const bundle = encodeFileBundle([header, { path: 'sketch.ino', content: 'initial' }]);
+    for (const code of ['', 'void setup() {}']) {
+      expect(decodeFileBundle(coerceToBundle(code, bundle))).toEqual([header, { path: 'sketch.ino', content: code }]);
+    }
+  });
   it('passes bundles and single-file problems through', () => {
     expect(coerceToBundle(starter, starter)).toBe(starter);
     expect(coerceToBundle('x', 'y')).toBe('x');

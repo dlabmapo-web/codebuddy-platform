@@ -1,0 +1,2 @@
+ALTER TYPE "ExerciseLanguage" ADD VALUE 'ARDUINO';
+ALTER TYPE "CourseLanguage" ADD VALUE 'ARDUINO';

@@ -34,7 +34,7 @@ const builtinErrors = new Set([
  */
 export function casePythonError(input: {
   isSample: boolean;
-  language: "PYTHON" | "C" | "CPP";
+  language: import("@cove/shared").ExerciseLanguage;
   outcome: ExecutionResult["outcome"];
   stderr: string;
 }): PythonErrorFields {

@@ -1,3 +1,5 @@
+import { arduinoProject, starterBundleFor } from '@cove/shared';
+import { arduinoFingerprint } from '../content/exercise-project.js';
 import { randomUUID } from 'node:crypto';
 import { writeFile } from 'node:fs/promises';
 import { PrismaPg } from '@prisma/adapter-pg';
@@ -272,5 +274,82 @@ describe.skipIf(!url)('manual programming assessment on disposable PostgreSQL', 
     expect(await readClassHistoryMaterials(db,academyId,classId)).toEqual(legacy);
     counts.material_metadata={v2:baseline,feature:sqlCount,delta:sqlCount-baseline};
     await publication('correction',grade(accepted.submissionId,{expectedVersion:20,scoreHundredths:9000,reason:'Measured correction'}));
+  },30000);
+
+  it('freezes Arduino bundles, distinguishes teacher zero, and keeps SQL flat as files grow', async () => {
+    const course = randomUUID(), lecture = randomUUID(), sketch = randomUUID(), reading = randomUUID();
+    const student = identity('student'), userId = people.student!.id;
+    const context = {academyId, classId, materialId: sketch};
+    const project = arduinoProject();
+    await db.course.create({data: {
+      id: course, academyId, createdByUserId: people.manager!.id, title: 'Arduino', language: 'ARDUINO', isVisible: true,
+      modules: {create: {externalKey:'board', title:'Module', position:1, isVisible:true,
+        lectures:{create:{id:lecture, externalKey:'intro', title:'Lecture', position:1, isVisible:true,
+          materials:{create:[
+            {id:reading, type:'EXPLANATION', title:'Read', position:1, isVisible:true,
+              explanationMaterial:{create:{body:'Connect a board'}}},
+            {id:sketch, type:'PROGRAMMING_EXERCISE', title:'Sketch', position:2, isVisible:true,
+              programmingExercise:{create:{externalKey:'blink', language:'ARDUINO', difficulty:'EASY',
+                submissionPolicy:'MANUAL_REVIEW', manualIncludeInScore:true,
+                sourceProject:project, starterCode:starterBundleFor(project)}}},
+            {type:'PROGRAMMING_EXERCISE', title:'Practice', position:3, isVisible:true,
+              programmingExercise:{create:{externalKey:'practice', language:'ARDUINO', difficulty:'EASY',
+                submissionPolicy:'PRACTICE_ONLY', sourceProject:project, starterCode:starterBundleFor(project)}}},
+          ]},
+        }},
+      }},
+    }});
+    await db.class.update({where:{id:classId},data:{courseAssignments:{create:{courseId:course,assignedByUserId:people.manager!.id}}}});
+    await db.studentMaterialView.create({data:{userId,materialId:reading}});
+    const read = async () => {
+      sqlCount = 0;
+      const result = await learn.getExerciseBootstrap(student,{...context,mode:'student'});
+      const bootstrap = sqlCount;
+      expect(result.workspace.exercise.project?.fingerprint).toBe(arduinoFingerprint(project));
+      expect(result.workspace.exercise.starterCode).toBe(starterBundleFor(project));
+      sqlCount = 0;
+      const summary = await outline.outlineForCourse(course,academyId,userId);
+      const outlineCount = sqlCount;
+      expect(summary?.progress.total).toBe(2);
+      sqlCount = 0;
+      const rows = await history.listStudentMaterials(identity('manager'),{academyId,classId,courseId:course,page:1,membershipId:people.student!.membership});
+      const teacherHistory = sqlCount;
+      expect(rows.rows.find(m => m.materialId === reading)).toMatchObject({status:'completed',lectureEligible:2,lectureCompleted:summary?.progress.solved});
+      return {bootstrap, outline: outlineCount, teacherHistory};
+    };
+    const initial = await read();
+    const empty = {...request(starterBundleFor(project)), materialId:sketch, projectFingerprint:arduinoFingerprint(project)};
+    await expect(submit.submit(student,empty)).rejects.toMatchObject({code:'EXERCISE_VALIDATION_FAILED'});
+    const first = {...empty, code: empty.code + 'void setup() {}'};
+    sqlCount = 0;
+    const accepted = await submit.submit(student,first);
+    const admission = sqlCount;
+    expect(accepted.result).toMatchObject({status:'RECORDED',score:null,manualAssessment:{state:'AWAITING_REVIEW'}});
+    await review.publish(identity('teacher'), grade(accepted.submissionId,{scoreHundredths:0}));
+    expect((await outline.outlineForCourse(course,academyId,userId))?.progress.solved).toBe(2);
+    project.files.push(...Array.from({length:31},(_,i) => ({
+      ...project.files[0]!, path:'header'+i+'.h', content:'// authored', readOnly:true, openByDefault:false,
+    })));
+    await db.programmingExercise.update({where:{materialId:sketch},data:{sourceProject:project, starterCode:starterBundleFor(project)}});
+    expect((await submit.submit(student,first)).submissionId).toBe(accepted.submissionId);
+    await expect(submit.submit(student,{...first,requestId:randomUUID()})).rejects.toMatchObject({code:'CONTENT_EDIT_CONFLICT'});
+    const expanded = await read();
+    expect(expanded).toEqual(initial);
+    const forged = starterBundleFor(project).replace('sketch.ino\n','sketch.ino\nvoid setup() {}\n').replace('// authored','// tampered');
+    const input = {...request(forged),materialId:sketch,projectFingerprint:arduinoFingerprint(project)};
+    sqlCount = 0;
+    const next = await submit.submit(student,input);
+    expect(sqlCount).toBe(admission);
+    const row = await db.submission.findUniqueOrThrow({where:{id:next.submissionId}});
+    expect(row.code).not.toContain('tampered');
+    expect(row.code).toContain('header30.h');
+    expect(next.result?.manualAssessment?.state).toBe('AWAITING_REVIEW');
+    expect((await submit.submit(student,input)).submissionId).toBe(next.submissionId);
+    const privateAttempt = await practice.submit(identity('manager'),input);
+    expect(privateAttempt.result?.status).toBe('RECORDED');
+    expect((await practice.submit(identity('manager'),input)).submissionId).toBe(privateAttempt.submissionId);
+    expect({admission,...initial}).toEqual({admission:8,bootstrap:14,outline:8,teacherHistory:22});
+    counts.arduino={admission,initial,expanded};
+    console.info('ARDUINO_SQL',JSON.stringify(counts.arduino));
   },30000);
 });

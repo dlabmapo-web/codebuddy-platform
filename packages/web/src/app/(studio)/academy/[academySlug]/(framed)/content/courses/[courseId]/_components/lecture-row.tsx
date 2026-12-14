@@ -372,7 +372,7 @@ export function LectureRow({
   const allMaterialKinds = availableMaterialKinds({ ...publicConfig, courseLanguage: builder.tree.course.language, editable: builder.editable, exerciseEditable: builder.exerciseEditable });
   // A test holds only gradable problems.
   const materialKinds = lecture.kind === 'TEST'
-    ? allMaterialKinds.filter((kind) => kind === 'python' || kind === 'multipleChoice' || kind === 'shortAnswer')
+    ? allMaterialKinds.filter((kind) => (kind === 'python' && builder.tree.course.language !== 'ARDUINO') || kind === 'multipleChoice' || kind === 'shortAnswer')
     : allMaterialKinds;
   const convertItems = useConvertToTest(builder, lecture);
   function chooseMaterial(kind: MaterialCreationKind) {
@@ -489,7 +489,7 @@ export function LectureRow({
                 : ''}
             </span>
           </div>
-          {archived ? null : <NewMaterialDialog kinds={materialKinds} lectureTitle={lecture.title} onChoose={chooseMaterial} unavailable={unavailableMaterialKinds(builder.tree.course.language)} unavailableReason={t('material-picker:unavailable_web')} />}
+          {archived ? null : <NewMaterialDialog arduino={builder.tree.course.language === 'ARDUINO'} kinds={materialKinds} lectureTitle={lecture.title} onChoose={chooseMaterial} unavailable={unavailableMaterialKinds(builder.tree.course.language)} unavailableReason={t('material-picker:unavailable_web')} />}
           {visibilityIsReal ? (
             <RowVisibility
               busy={builder.visibilityPending(lecture.id)}

@@ -1,6 +1,6 @@
 # Arduino exercises in Cove
 
-14 December 2026 · Proposed design · Cove `f60f1e18`
+14 December 2026 · Design based on Cove `f60f1e18` · [Local implementation and limits](../../qa/2026-12-14-arduino-results.md)
 
 [Implementation checklist](../plans/2026-12-14-arduino-implementation.md) · [50-student qualification](../../qa/2026-12-14-arduino-classroom.md) · [Elice observations](../../research/2026-12-14-elice-arduino-course.md)
 

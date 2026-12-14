@@ -65,7 +65,7 @@ export function StaffWorkspace({ academyId, bootstrap, userId }: {
   const runningBatch = React.useRef(false);
   const [navigating, setNavigating] = React.useState(false);
   const formatError = usePythonErrorLines();
-  const runner = usePythonRunner({ browserRuntime: !compiled, formatError });
+  const runner = usePythonRunner({ browserRuntime: exercise.language === 'PYTHON', formatError });
   const sampleRunner = useSampleRunner(runner);
   // C/C++ practice compiles on the server, as the student's does: the same
   // checks, as the staff member's own, with no class.
@@ -87,7 +87,7 @@ export function StaffWorkspace({ academyId, bootstrap, userId }: {
     userId: `${userId}:staff-practice${preview ? `:preview:${exercise.gradingRevision}` : ""}`, serverDraft: workspace.draft,
     starterCode: exercise.quiz ? '' : exercise.starterCode, practice: true, preview, gradingRevision: exercise.gradingRevision,
   });
-  const submission = usePracticeSubmission(academyId, exercise.materialId, preview, exercise.gradingRevision, access?.canSubmit, userId);
+  const submission = usePracticeSubmission(academyId, exercise.materialId, preview, exercise.gradingRevision, access?.canSubmit, userId, exercise.project?.fingerprint);
   // The editor's code now, to label a server result that belongs to earlier code.
   const latestCode = React.useRef(draft.code);
   React.useEffect(() => { latestCode.current = draft.code; }, [draft.code]);
@@ -134,6 +134,7 @@ export function StaffWorkspace({ academyId, bootstrap, userId }: {
     }
   }
   async function runSample(index: number) {
+    if (exercise.language === 'ARDUINO') return;
     const sample = exercise.sampleTestCases[index];
     if (!sample) return;
     setTab('terminal'); setSample(index);
@@ -222,6 +223,10 @@ export function StaffWorkspace({ academyId, bootstrap, userId }: {
         <ProblemDescriptionDivider {...problemDescription} dragging={dragging} dragProps={dividerProps} buttonDragProps={buttonDragProps} />
         <section className={`min-w-0 flex-1 flex-col ${mobile === 'code' ? 'flex' : 'hidden'} md:flex`}>
           <div className={selectedStudent ? "hidden" : "flex min-h-0 flex-1 flex-col"}><EditorPane code={draft.code} onCodeChange={draft.setCode} runner={runner} submission={submission} language={exercise.language}
+            arduino={exercise.language === 'ARDUINO' ? {
+              academyId, userId, materialId: exercise.materialId, practice: true, preview,
+              projectFingerprint: exercise.project?.fingerprint ?? '',
+            } : undefined}
             project={exercise.project ?? null} starterCode={exercise.starterCode} compileDiagnostics={compileDiagnostics}
             sampleTestCases={exercise.sampleTestCases} activeSample={activeSample} testingSamples={testing} sampleResults={samples} sampleRunFailed={false}
             onReset={() => {
@@ -231,7 +236,7 @@ export function StaffWorkspace({ academyId, bootstrap, userId }: {
               runner.clear(); submission.reset(); setSamples([]); setTab('terminal');
               if (draft.code !== exercise.starterCode) draft.resetTo(exercise.starterCode);
             }}
-            onSubmit={submit} practiceOnly={isPdfRunOnly(exercise)} canSubmit={Boolean(access?.canSubmit) && !isPdfRunOnly(exercise) && exercise.submissionAvailability !== "INVALID_GRADING"} onRun={() => { setTab('terminal'); setSamples([]); if (serverTarget) void runCompiled(serverTarget); else void runner.run(draft.code); }}
+            onSubmit={submit} practiceOnly={isPdfRunOnly(exercise)} canSubmit={Boolean(access?.canSubmit) && !isPdfRunOnly(exercise) && exercise.submissionAvailability !== "INVALID_GRADING"} onRun={() => { setTab('terminal'); setSamples([]); if (serverTarget) void runCompiled(serverTarget); else if (exercise.language === 'PYTHON') void runner.run(draft.code); }}
             onRunSample={(index) => { void runSample(index); }} onRunAll={() => { void runAll(); }}
             onStop={() => { runningBatch.current = false; if (sampleRunner.serverCheck.active) sampleRunner.serverCheck.stop(); else runner.stop(); }} tab={tab}
             serverCheck={{ ...sampleRunner.serverCheck, active: sampleRunner.serverCheck.active || runner.serverInputWaiting }} /></div>

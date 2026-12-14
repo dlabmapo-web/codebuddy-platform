@@ -1,5 +1,6 @@
 'use client';
 import { isPdfRunOnly } from '@/components/pdf/pdf-practice-mode';
+import { trackSharedSketch } from '@/lib/arduino/sketch';
 import { GradingNotice } from '@/components/pdf/grading-notice';
 import { ExerciseReferencePane } from '@/components/pdf/exercise-reference-pane';
 import {VideoResourceLinks} from '@/components/video/video-resource-links';
@@ -136,7 +137,7 @@ function ProgrammingWorkspace({
   // Python problem reached in-page still loads it on its first Run.
   const runner = usePythonRunner({
     formatError,
-    browserRuntime: !isCompiledLanguage(bootstrap.workspace.exercise.language),
+    browserRuntime: bootstrap.workspace.exercise.language === 'PYTHON',
   });
   const { runSample, runInteractive, serverCheck } = useSampleRunner(runner);
   const navigation = useExerciseNavigation({
@@ -178,6 +179,7 @@ function ProgrammingWorkspace({
     academyId, userId,
     classId,
     materialId: exercise.materialId,
+    projectFingerprint: exercise.project?.fingerprint,
     // Seed from the exercise on screen. After an in-workspace transition the
     // bootstrap still describes the exercise the page was loaded on, and its
     // settled result would be cached as the new exercise's (QA-001b).
@@ -287,6 +289,7 @@ function ProgrammingWorkspace({
 
   const handleRunSample = React.useCallback(
     async (index: number) => {
+      if (exercise.language === 'ARDUINO') return;
       const sample = exercise.sampleTestCases[index];
       if (!sample) return;
       setOutputTab('terminal');
@@ -373,6 +376,7 @@ function ProgrammingWorkspace({
       exercise.inputPromptPolicy,
       exercise.gradingRevision,
       exercise.materialId,
+      exercise.language,
       exercise.sampleTestCases,
       exercise.serverSampleChecks,
       compiled,
@@ -414,6 +418,7 @@ function ProgrammingWorkspace({
    * the student's screen — stdout, and the error if the program raised one.
    */
   const handleRun = React.useCallback(async () => {
+    if (exercise.language === 'ARDUINO') return;
     setSampleResults([]);
     setSampleRunFailed(false);
     setOutputTab('terminal');
@@ -703,7 +708,7 @@ function ProgrammingWorkspace({
           curriculum={
             <CurriculumTrigger compact onToggle={togglePanel} open={panelOpen} panelId={panelId} path={navigation.path} ref={triggerRef} />
           }
-          reviewing={selected ? { createdAt: selected.createdAt } : null}
+          reviewing={selected && (exercise.language !== 'ARDUINO' || draft.reviewing) ? { createdAt: selected.createdAt } : null}
           saveState={draft.saveState}
           solveStartedAt={solveSession.startedAt}
           workspace={workspace}
@@ -820,6 +825,17 @@ function ProgrammingWorkspace({
               <p className="px-4 py-2 text-sm text-sub" role="note">{tsample('input_prompts_notice')}</p>
             )}
             <EditorPane
+              reviewingSketch={exercise.language === 'ARDUINO' && draft.reviewing}
+              onRestoreSketch={code => {
+                draft.resetTo(code);
+                // An exact copy still needs promotion from a historical buffer.
+                if (draft.reviewing) void draft.flushNow();
+                monitoring.replaceDocument(code);
+              }}
+              arduino={exercise.language === 'ARDUINO' ? {
+                academyId, classId, userId, materialId: exercise.materialId,
+                projectFingerprint: exercise.project?.fingerprint ?? '',
+              } : undefined}
               onReset={() => {
                 // Confirmed in the editor pane's dialog. The output always
                 // clears; the code goes back to the starter when it changed.
@@ -855,7 +871,8 @@ function ProgrammingWorkspace({
               onEditorMount={(editor, host) => {
                 editorRef.current = editor;
                 setEditorReady(true);
-                monitoring.registerEditor(editor, host);
+                monitoring.registerEditor(editor, host && exercise.language === 'ARDUINO'
+                  ? trackSharedSketch(host, draft.setCode) : host);
               }}
               project={exercise.project ?? null}
               starterCode={exercise.starterCode}

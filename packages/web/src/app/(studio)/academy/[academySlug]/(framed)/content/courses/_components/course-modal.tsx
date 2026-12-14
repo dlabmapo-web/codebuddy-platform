@@ -13,7 +13,10 @@ import type { CoursesManagerState } from '../_hooks/use-courses-manager';
  * Mirrors the old platform's 과목 dialog: a name, an optional description, and
  * a single confirm. Visibility stays in the course's Actions menu.
  */
-export function CourseModal({ manager }: { manager: CoursesManagerState }) {
+export function CourseModal({ manager, arduinoAvailable = false }: {
+  manager: CoursesManagerState;
+  arduinoAvailable?: boolean;
+}) {
   const { t } = useLayoutTranslation(['courses', 'common']);
   const { t: grading } = useTranslation('grading');
   const errorText = useErrorText();
@@ -74,12 +77,14 @@ export function CourseModal({ manager }: { manager: CoursesManagerState }) {
             </label>
 
             <CourseLanguageField
+              arduinoAvailable={arduinoAvailable}
               copy={{
                 label: grading('language.label'),
                 locked: grading('language.locked'),
                 options: {
                   PYTHON: { title: grading('language.options.PYTHON.title'), description: grading('language.options.PYTHON.description') },
                   C_CPP: { title: grading('language.options.C_CPP.title'), description: grading('language.options.C_CPP.description') },
+                  ARDUINO: { title: grading('language.options.ARDUINO.title'), description: grading('language.options.ARDUINO.description') },
                   WEB: { title: grading('language.options.WEB.title'), description: grading('language.options.WEB.description') },
                 },
               }}

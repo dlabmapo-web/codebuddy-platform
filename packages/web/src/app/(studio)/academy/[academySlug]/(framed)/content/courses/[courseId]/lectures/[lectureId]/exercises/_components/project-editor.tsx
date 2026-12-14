@@ -6,7 +6,8 @@ import {
   isCompiledSource,
   sourceExtensionsFor,
   sourcePathError,
-  type CompiledLanguage,
+  sourceFileLimits,
+  type ProjectLanguage,
   type ExerciseFileTreeMode,
   type ExerciseProject,
   type ExerciseProjectFile,
@@ -25,10 +26,55 @@ import { projectTemplate } from '@/lib/workspace/file-bundle';
 
 import { SectionCard } from './authoring-fields';
 
+const sketchStarters = {
+  blank: '',
+  blink: [
+    'void setup() {',
+    '  pinMode(LED_BUILTIN, OUTPUT);',
+    '}',
+    '',
+    'void loop() {',
+    '  digitalWrite(LED_BUILTIN, HIGH);',
+    '  delay(500);',
+    '  digitalWrite(LED_BUILTIN, LOW);',
+    '  delay(500);',
+    '}',
+    '',
+  ].join('\n'),
+  serial: [
+    'void setup() {',
+    '  Serial.begin(9600);',
+    '}',
+    '',
+    'void loop() {',
+    '  if (Serial.available() > 0) {',
+    '    Serial.write(Serial.read());',
+    '  }',
+    '}',
+    '',
+  ].join('\n'),
+  lcd: [
+    '#include <Wire.h>',
+    '#include <LiquidCrystal_I2C.h>',
+    '',
+    'LiquidCrystal_I2C lcd(0x27, 16, 2);',
+    '',
+    'void setup() {',
+    '  lcd.init();',
+    '  lcd.backlight();',
+    '  lcd.setCursor(0, 0);',
+    '  lcd.print("Hello, Cove!");',
+    '}',
+    '',
+    'void loop() {}',
+    '',
+  ].join('\n'),
+};
+
 const MonacoEditor = dynamic(() => import('@/lib/monaco/editor'), { ssr: false });
 
 /**
- * A multi-file C/C++ problem's files, for a Team Lead or Manager.
+ * Authoring files for a native project or Arduino sketch.
  *
  * The author lists files, marks each read-only, hidden or open at start, ticks
  * the files that are compiled, and decides whether a student's own files are
@@ -42,7 +88,7 @@ export function ProjectEditor({
   onChange,
 }: {
   project: ExerciseProject;
-  language: CompiledLanguage;
+  language: ProjectLanguage;
   editable: boolean;
   onChange: (project: ExerciseProject) => void;
 }) {
@@ -52,7 +98,10 @@ export function ProjectEditor({
   const [renaming, setRenaming] = React.useState<{ from: string; value: string } | null>(null);
   const [deleting, setDeleting] = React.useState<string | null>(null);
   const current = project.files.find((file) => file.path === selected) ?? project.files[0];
+  const arduino = language === 'ARDUINO';
+  const isEntry = arduino && current?.path === 'sketch.ino';
   const issues = exerciseProjectIssues(project, language);
+  const atLimit = project.files.length >= sourceFileLimits.files;
   const compiled = new Set(project.sources);
 
   const nameError = (name: string, except?: string) =>
@@ -98,9 +147,29 @@ export function ProjectEditor({
 
   const flag = 'inline-flex items-center gap-1.5 text-xs';
   return (
-    <SectionCard description={t('help')} icon={Code2} title={t('title')}>
+    <SectionCard description={t(arduino ? 'arduino.help' : 'help')} icon={Code2} title={t(arduino ? 'arduino.title' : 'title')}>
       <div className="space-y-4">
-        {editable ? (
+        {arduino && editable ? (
+          <div className="flex flex-wrap items-center gap-2 text-sm">
+            <span className="mr-1 text-sub">{t('template')}</span>
+            {(['blank', 'blink', 'serial', 'lcd'] as const).map((key) => (
+              <button
+                key={key}
+                type="button"
+                className="rounded-lg border border-border px-3 py-1.5 font-semibold hover:border-brand/50 hover:bg-brand-soft focus-visible:ring-2 focus-visible:ring-brand"
+                onClick={() => {
+                  const entry = project.files[0];
+                  const content = sketchStarters[key];
+                  if (entry.content && entry.content !== content && !window.confirm(t('arduino.replace'))) return;
+                  setFile('sketch.ino', { content });
+                  setSelected('sketch.ino');
+                }}
+              >
+                {t(`arduino.${key}`)}
+              </button>
+            ))}
+          </div>
+        ) : editable && !arduino ? (
           <div className="flex flex-wrap items-center gap-2 text-sm">
             <span className="text-sub">{t('template')}:</span>
             <button type="button" className="rounded-lg border border-border px-3 py-1.5" onClick={() => {
@@ -118,6 +187,7 @@ export function ProjectEditor({
                 <li key={file.path}>
                   {renaming?.from === file.path ? (
                     <NameField
+                      placeholder={arduino ? 'helper.h' : 'helper.c'}
                       value={renaming.value}
                       error={renaming.value.trim() ? nameError(renaming.value.trim(), file.path) : null}
                       label={t('file_name')}
@@ -130,14 +200,14 @@ export function ProjectEditor({
                       <button
                         type="button"
                         onClick={() => setSelected(file.path)}
-                        onDoubleClick={() => editable && setRenaming({ from: file.path, value: file.path })}
+                        onDoubleClick={() => editable && (!arduino || file.path !== 'sketch.ino') && setRenaming({ from: file.path, value: file.path })}
                         className="flex min-w-0 flex-1 items-center gap-1.5 py-1 pl-3 pr-1 text-left"
                       >
                         <FileCode2 aria-hidden className={`size-3.5 shrink-0 ${file.path.endsWith('.h') || file.path.endsWith('.hpp') ? 'text-violet-300' : 'text-sky-300'}`} />
                         <span className={`truncate ${file.hidden ? 'italic opacity-60' : ''}`}>{file.path}</span>
                         {compiled.has(file.path) ? <span className="ml-auto shrink-0 rounded bg-emerald-400/15 px-1 text-[10px] text-emerald-300">{t('compiled')}</span> : null}
                       </button>
-                      {editable ? (
+                      {editable && (!arduino || file.path !== 'sketch.ino') ? (
                         <DropdownMenu>
                           <DropdownMenuTrigger asChild>
                             <button
@@ -169,6 +239,7 @@ export function ProjectEditor({
               {adding !== null ? (
                 <li>
                   <NameField
+                    placeholder={arduino ? 'helper.h' : 'helper.c'}
                     value={adding}
                     error={adding.trim() ? nameError(adding.trim()) : null}
                     label={t('file_name')}
@@ -179,10 +250,10 @@ export function ProjectEditor({
                 </li>
               ) : null}
             </ul>
-            {editable ? (
+            {editable && !atLimit ? (
               <div className="flex border-t border-white/10">
                 <button type="button" onClick={() => setAdding('')} className="flex flex-1 items-center gap-1.5 px-3 py-2 text-left hover:bg-white/5">
-                  <Plus aria-hidden className="size-3.5" />{t('add_file')}
+                  <Plus aria-hidden className="size-3.5" />{t(arduino ? 'arduino.header' : 'add_file')}
                 </button>
                 <label title={t('upload')} aria-label={t('upload')} className="flex cursor-pointer items-center px-3 hover:bg-white/5">
                   <Upload aria-hidden className="size-3.5" />
@@ -191,6 +262,7 @@ export function ProjectEditor({
                     event.target.value = '';
                     let next = project;
                     for (const file of picked) {
+                      if (next.files.length >= sourceFileLimits.files) break;
                       if (sourcePathError(file.name, language) || next.files.some((item) => item.path.toLowerCase() === file.name.toLowerCase()) || file.size > 100_000) continue;
                       const content = (await file.text()).replace(/\r\n?/g, '\n');
                       next = {
@@ -210,16 +282,16 @@ export function ProjectEditor({
             <div className="flex min-w-0 flex-1 flex-col">
               <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-white/10 bg-[#252526] px-3 py-1.5">
                 <span className="font-semibold text-white">{current.path}</span>
-                <label className={flag} title={t('read_only_help')}>
+                {!isEntry && <label className={flag} title={t('read_only_help')}>
                   <input type="checkbox" disabled={!editable || current.hidden} checked={current.readOnly} onChange={(event) => setFile(current.path, { readOnly: event.target.checked })} />{t('read_only')}
-                </label>
-                <label className={flag} title={t('hidden_help')}>
+                </label>}
+                {!arduino && <label className={flag} title={t('hidden_help')}>
                   <input type="checkbox" disabled={!editable} checked={current.hidden} onChange={(event) => setFile(current.path, { hidden: event.target.checked })} />{t('hidden')}
-                </label>
-                <label className={flag} title={t('open_help')}>
-                  <input type="checkbox" disabled={!editable || current.hidden} checked={current.openByDefault} onChange={(event) => setFile(current.path, { openByDefault: event.target.checked })} />{t('open_by_default')}
-                </label>
-                {isCompiledSource(current.path, language) ? (
+                </label>}
+                {!isEntry && <label className={flag} title={t('open_help')}>
+                  <input type="checkbox" disabled={!editable || current.hidden || (arduino && project.fileTree === 'DISABLED')} checked={current.openByDefault} onChange={(event) => setFile(current.path, { openByDefault: event.target.checked })} />{t('open_by_default')}
+                </label>}
+                {!arduino && isCompiledSource(current.path, language) ? (
                   <label className={flag} title={t('compiled_help')}>
                     <input type="checkbox" disabled={!editable} checked={compiled.has(current.path)} onChange={(event) => setCompiled(current.path, event.target.checked)} />{t('compiled')}
                   </label>
@@ -242,10 +314,15 @@ export function ProjectEditor({
         </div>
 
         <div className="grid gap-3 text-sm sm:grid-cols-2">
-          <label className="flex items-start gap-2">
+          {arduino ? (
+            <div className="rounded-lg border border-border bg-canvas px-3 py-2">
+              <p className="font-semibold">{t('arduino.targets')}</p>
+              <p className="mt-1 text-xs text-sub">{t('arduino.libraries')}</p>
+            </div>
+          ) : <label className="flex items-start gap-2">
             <input type="checkbox" className="mt-1" disabled={!editable} checked={project.includeLearnerSources} onChange={(event) => onChange({ ...project, includeLearnerSources: event.target.checked })} />
             <span>{t('learner_sources')}<span className="block text-xs text-sub">{t(project.includeLearnerSources ? 'learner_sources_on' : 'learner_sources_off')}</span></span>
-          </label>
+          </label>}
           <div>
             <p>{t('file_tree')}</p>
             <ChoiceSelector
@@ -254,18 +331,24 @@ export function ProjectEditor({
               disabled={!editable}
               selectedId={project.fileTree}
               list={exerciseFileTreeModes.map((mode) => ({ id: mode, name: t(`file_tree_${treeKey(mode)}`) }))}
-              onSelect={(item) => onChange({ ...project, fileTree: item.id })}
+              onSelect={(item) => onChange({
+                ...project,
+                fileTree: item.id,
+                files: arduino && item.id === 'DISABLED'
+                  ? project.files.map((file) => ({ ...file, openByDefault: true }))
+                  : project.files,
+              })}
             />
-            <p className="mt-1 text-xs text-sub">{t(`file_tree_${treeKey(project.fileTree)}_help`)}</p>
+            <p className="mt-1 text-xs text-sub">{arduino ? t('arduino.files') : t(`file_tree_${treeKey(project.fileTree)}_help`)}</p>
           </div>
         </div>
 
-        <div className="text-sm">
+        {!arduino && <div className="text-sm">
           <p className="text-sub">{t('command')}</p>
           <code className="mt-1 block overflow-x-auto rounded-lg bg-[#1e1e1e] px-3 py-2 font-mono text-[12px] text-white/80">
             {`${language === 'C' ? 'gcc' : 'g++'} ${project.sources.join(' ')}${project.includeLearnerSources ? ' …' : ''} -o main && ./main`}
           </code>
-        </div>
+        </div>}
 
         {issues.length ? (
           <div role="alert" className="rounded-lg border border-danger/40 bg-danger/5 p-3 text-sm text-danger">
@@ -296,8 +379,8 @@ function normalize(file: ExerciseProjectFile): ExerciseProjectFile {
   return file.hidden ? { ...file, readOnly: false, openByDefault: false } : file;
 }
 
-function NameField({ value, error, label, onChange, onCommit, onCancel }: {
-  value: string; error: string | null; label: string;
+function NameField({ value, error, label, placeholder, onChange, onCommit, onCancel }: {
+  value: string; error: string | null; label: string; placeholder: string;
   onChange: (value: string) => void; onCommit: () => void; onCancel: () => void;
 }) {
   return (
@@ -308,7 +391,7 @@ function NameField({ value, error, label, onChange, onCommit, onCancel }: {
         aria-invalid={Boolean(error)}
         spellCheck={false}
         value={value}
-        placeholder="helper.c"
+        placeholder={placeholder}
         onChange={(event) => onChange(event.target.value)}
         onKeyDown={(event) => {
           if (event.key === 'Enter' && value.trim() && !error) onCommit();

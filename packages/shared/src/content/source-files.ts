@@ -1,9 +1,10 @@
+import type { ProjectLanguage } from "./language.js";
 import { z } from "zod";
 
 import { gradingDataLimits } from "../grading-limits.js";
 
 /**
- * Multi-file C and C++ exercises.
+ * Multi-file C, C++ and Arduino exercises.
  *
  * Design: docs/superpowers/specs/2026-11-19-c-cpp-multi-file-design.md.
  *
@@ -29,6 +30,9 @@ import { gradingDataLimits } from "../grading-limits.js";
 
 export const FILE_BUNDLE_MARKER = "//@cove-file ";
 const reservedLine = /(^|\n)\/\/@cove-file/;
+// Allow Unicode comments, tabs and Windows line endings. Reject binary
+// control characters and unpaired surrogates before the UTF-8 round trip.
+const invalidSketchText = /(?![\t\n\r])[\p{Cc}\p{Cs}]/u;
 
 export const sourceFileLimits = {
   /** Files in one project, author and learner files together. */
@@ -59,7 +63,14 @@ const segmentPattern = /^[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}$/;
 export type SourcePathError = "path_invalid" | "path_extension";
 
 /** Why a path cannot be a file of this language, or null when it can. */
-export function sourcePathError(path: string, language: CompiledLanguage): SourcePathError | null {
+export function sourcePathError(path: string, language: ProjectLanguage): SourcePathError | null {
+  if (language === "ARDUINO") {
+    // The pilot allows a fixed entry point and flat, portable header names.
+    if (path === "sketch.ino") return null;
+    if (path.length > 63 || !segmentPattern.test(path) || /^(?:con|aux|nul|prn|com\d|lpt\d)\./i.test(path))
+      return "path_invalid";
+    return path.endsWith(".h") ? null : "path_extension";
+  }
   const segments = path.split("/");
   if (
     segments.length > sourceFileLimits.pathSegments ||
@@ -72,14 +83,15 @@ export function sourcePathError(path: string, language: CompiledLanguage): Sourc
     : "path_extension";
 }
 
-export function isCompiledSource(path: string, language: CompiledLanguage): boolean {
+export function isCompiledSource(path: string, language: ProjectLanguage): boolean {
   const lower = path.toLowerCase();
+  if (language === "ARDUINO") return path === "sketch.ino";
   return compiledExtensionsFor[language].some((extension) => lower.endsWith(extension));
 }
 
 /** The extensions a learner may name a new file with, for hints and pickers. */
-export function sourceExtensionsFor(language: CompiledLanguage): readonly string[] {
-  return extensionsFor[language];
+export function sourceExtensionsFor(language: ProjectLanguage): readonly string[] {
+  return language === "ARDUINO" ? [".h"] : extensionsFor[language];
 }
 
 export type BundleFile = { path: string; content: string };
@@ -140,6 +152,7 @@ export type ExerciseProjectFile = z.infer<typeof exerciseProjectFileSchema>;
 export const exerciseProjectSchema = z
   .object({
     version: z.literal(1),
+    arduinoProfile: z.literal("avr-v1").optional(),
     files: z.array(exerciseProjectFileSchema).min(1).max(sourceFileLimits.files),
     /** Compiled files, in compile order. Headers never appear here. */
     sources: z.array(z.string()).min(1).max(sourceFileLimits.files),
@@ -179,8 +192,20 @@ function projectStructureIssues(project: Omit<ExerciseProject, "version"> & { ve
 }
 
 /** Every reason a project cannot belong to an exercise of this language. */
-export function exerciseProjectIssues(project: ExerciseProject, language: CompiledLanguage): string[] {
+export function exerciseProjectIssues(project: ExerciseProject, language: ProjectLanguage): string[] {
   const issues = projectStructureIssues(project);
+  if (language === "ARDUINO") {
+    const main = project.files[0];
+    if (project.arduinoProfile !== "avr-v1") issues.push("Unknown Arduino profile");
+    if (main?.path !== "sketch.ino" || main.readOnly || !main.openByDefault)
+      issues.push("Open a writable sketch.ino first");
+    if (project.includeLearnerSources || project.sources.length !== 1 || project.sources[0] !== "sketch.ino")
+      issues.push("Only sketch.ino is an Arduino entry point");
+    if (project.files.some(f => f.hidden || invalidSketchText.test(f.content))) issues.push("Use visible text files only");
+    if (project.fileTree === "DISABLED" && project.files.some(f => !f.openByDefault))
+      issues.push("Open all files when the tree is disabled");
+    if (starterBundleFor(project).length > sourceFileLimits.chars) issues.push("Sketch exceeds the bundle limit");
+  } else if (project.arduinoProfile) issues.push("Arduino profiles require an Arduino exercise");
   for (const file of project.files) {
     const error = sourcePathError(file.path, language);
     if (error) issues.push(`${file.path}: ${error === "path_extension" ? "extension not allowed" : "invalid path"}`);
@@ -217,6 +242,7 @@ export const learnerProjectFileSchema = z
 export const learnerProjectSchema = z
   .object({
     files: z.array(learnerProjectFileSchema),
+    fingerprint: z.string().regex(/^[a-f0-9]{64}$/).optional(),
     includeLearnerSources: z.boolean(),
     fileTree: z.enum(exerciseFileTreeModes),
   })
@@ -252,6 +278,32 @@ export type ComposeFailure =
 export type ComposedProject =
   | { ok: true; files: BundleFile[]; sources: string[]; hiddenPaths: string[] }
   | { ok: false; reason: ComposeFailure; path?: string };
+
+export function arduinoProject(content = ""): ExerciseProject {
+  return {
+    version: 1, arduinoProfile: "avr-v1",
+    files: [{path: "sketch.ino", content, readOnly: false, hidden: false, openByDefault: true}],
+    sources: ["sketch.ino"], includeLearnerSources: false, fileTree: "CLOSED",
+  };
+}
+
+/** A sketch must contain exactly the author's visible files, including an empty main file. */
+export function composeArduinoProject(project: ExerciseProject, code: string): ComposedProject {
+  if (code.length > sourceFileLimits.chars) return {ok:false, reason:"too_large"};
+  if (invalidSketchText.test(code) || exerciseProjectIssues(project, "ARDUINO").length)
+    return {ok:false, reason:"bundle_invalid"};
+  const entries = decodeFileBundle(code);
+  if (!entries || entries.length !== project.files.length) return {ok:false, reason:"bundle_invalid"};
+  const byPath = new Map(entries.map(file => [file.path, file.content]));
+  const files: BundleFile[] = [];
+  for (const file of project.files) {
+    const edited = byPath.get(file.path);
+    if (edited === undefined || hasReservedLine(edited)) return {ok:false, reason:"bundle_invalid"};
+    files.push({path:file.path, content:file.readOnly ? file.content : edited});
+  }
+  if (encodeFileBundle(files).length > sourceFileLimits.chars) return {ok:false, reason:"too_large"};
+  return {ok:true, files, sources:["sketch.ino"], hiddenPaths:[]};
+}
 
 /**
  * The files a learner's attempt compiles, from the author's project and the

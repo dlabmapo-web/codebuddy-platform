@@ -1,7 +1,10 @@
 'use client';
 
-import { isCompiledLanguage, type ExerciseLanguage, type LearnerProject, type LearnSampleTestCase } from '@cove/shared';
-import { RotateCcw, Send } from 'lucide-react';
+import dynamic from 'next/dynamic';
+import type { ArduinoScope } from '@/lib/arduino/builds';
+import { isCompiledLanguage, isProjectLanguage, type ExerciseLanguage, type LearnerProject, type LearnSampleTestCase } from '@cove/shared';
+import { useReviewTranslation } from '@/components/programming-review/use-review-translation';
+import { Clock3, RefreshCw, RotateCcw, Send } from 'lucide-react';
 import * as React from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -30,6 +33,8 @@ import { CodeEditor } from './code-editor';
 import { ErrorCoachPanel } from './error-coach-panel';
 import { ResultPanel } from './result-panel';
 
+const ArduinoConsole = dynamic(() => import('@/components/arduino/arduino-console').then(module => module.ArduinoConsole));
+
 export type OutputTab = 'terminal' | 'result';
 
 export function EditorPane({
@@ -57,6 +62,9 @@ export function EditorPane({
   onFocusLine,
   serverCheck,
   language = 'PYTHON',
+  arduino,
+  reviewingSketch = false,
+  onRestoreSketch,
   project = null,
   starterCode,
   compileDiagnostics = null,
@@ -96,7 +104,10 @@ export function EditorPane({
   /** A sample check judged on the server, which Stop must reach too. */
   serverCheck?: { active: boolean; stopping: boolean; stop: () => void };
   language?: ExerciseLanguage;
-  /** A multi-file C/C++ exercise: `code` is then its file bundle. */
+  arduino?: ArduinoScope;
+  reviewingSketch?: boolean;
+  onRestoreSketch?: (code: string) => void;
+  /** A multi-file exercise: `code` is then its file bundle. */
   project?: LearnerProject | null;
   /** The starting code, for resetting one file of a project. */
   starterCode?: string;
@@ -116,6 +127,14 @@ export function EditorPane({
   aiPanel?: React.ReactNode;
 }) {
   const compiled = isCompiledLanguage(language);
+  const [resetCount, setResetCount] = React.useState(0);
+  const revealFile = React.useRef<((path: string, line: number, column: number) => void) | null>(null);
+  const [markers, setMarkers] = React.useState<{ code: string; source: string; diagnostics: string } | null>(null);
+  const source = arduino ? [arduino.userId, arduino.academyId, arduino.classId, arduino.materialId,
+    arduino.projectFingerprint, arduino.preview, resetCount].join('/') : '';
+  const onDiagnostics = React.useCallback((snapshot: string, diagnostics: string) => {
+    setMarkers({ code: snapshot, source, diagnostics });
+  }, [source]);
   const { t } = useLayoutTranslation(['learn', 'common']);
   const { t: tc } = useTranslation('sample-check');
   const preferences = useEditorPreferences();
@@ -124,7 +143,7 @@ export function EditorPane({
     dragging,
     containerRef,
     dividerProps,
-  } = useSplitPane({ axis: 'vertical', initial: 260, min: 80, max: 1_200 });
+  } = useSplitPane({ axis: 'vertical', initial: arduino ? 284 : 260, min: arduino ? 174 : 80, max: 1_200 });
 
   /**
    * The coach exists only while an error is the latest thing that happened.
@@ -155,6 +174,8 @@ export function EditorPane({
   const [resetDialog, setResetDialog] = React.useState<{ container: HTMLElement | null } | null>(null);
   // A C/C++ program waiting for input does no work: Reset may end it.
   const serverBusy = Boolean(serverCheck?.active) && !runner.serverInputWaiting;
+  const pendingReview = submission.result?.status === 'RECORDED' &&
+    submission.result.manualAssessment?.state === 'AWAITING_REVIEW' ? submission.result.manualAssessment : null;
   return (
     <section
       className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
@@ -170,13 +191,16 @@ export function EditorPane({
       {/* Named so a watching teacher's pointer can be drawn over the same
           pane on their screen, whatever size they have dragged it to. */}
       <div className="flex min-h-0 flex-1 flex-col" {...surfaceProps('editor')}>
-        {project && compiled ? (
+        {project && isProjectLanguage(language) ? (
           <MultiFileEditor
+            key={arduino?.materialId}
+            readOnly={reviewingSketch}
             code={code}
-            diagnostics={compileDiagnostics}
+            diagnostics={arduino ? (markers?.source === source && markers.code === code ? markers.diagnostics : null) : compileDiagnostics}
+            onRevealReady={(reveal) => { revealFile.current = reveal; }}
             documentManaged={collaborating}
             fontSize={preferences.fontSize}
-            language={language as 'C' | 'CPP'}
+            language={language}
             onChange={onCodeChange}
             onMount={onEditorMount}
             project={project}
@@ -205,6 +229,31 @@ export function EditorPane({
         {...dividerProps}
       />
 
+      {arduino ? (
+        <ArduinoConsole
+          key={source}
+          scope={arduino}
+          height={outputHeight}
+          code={code}
+          starterCode={starterCode ?? ''}
+          reviewing={reviewingSketch}
+          onRestore={onRestoreSketch ?? onCodeChange}
+          project={project}
+          onDiagnostics={onDiagnostics}
+          onReveal={(path, line, column) => revealFile.current?.(path, line, column)}
+          onReset={() => setResetDialog({ container: document.fullscreenElement as HTMLElement | null })}
+          onSubmit={onSubmit}
+          canSubmit={canSubmit}
+          practiceOnly={practiceOnly}
+          submitting={submission.submitting}
+          showReview={tab === 'result'}
+          reviewId={submission.result?.submissionId}
+          review={pendingReview
+            ? <ArduinoReceipt includeInScore={pendingReview.includeInScore} refreshing={submission.summaryRefreshing} />
+            : <ResultPanel submission={submission} currentCode={code} />}
+          summary={<SubmissionSummary latest={submission.latestSubmission} loading={submission.summaryLoading} failed={submission.summaryError} dark />}
+        />
+      ) : (
       <div
         className="flex shrink-0 flex-col overflow-hidden bg-editor-bg"
         style={{ height: outputHeight }}
@@ -293,6 +342,7 @@ export function EditorPane({
           )}
         </div>
       </div>
+      )}
       <ResetConfirmDialog
         copy={{
           title: t('workspace.reset'),
@@ -301,10 +351,28 @@ export function EditorPane({
           confirm: t('workspace.reset'),
         }}
         onCancel={() => setResetDialog(null)}
-        onConfirm={() => { setResetDialog(null); onReset(); }}
+        onConfirm={() => { setResetDialog(null); if (arduino) setResetCount(count => count + 1); onReset(); }}
         open={resetDialog !== null}
         portalContainer={resetDialog?.container}
       />
     </section>
   );
+}
+
+/** The standard review card is taller than the Arduino console. Show the
+ * receipt and one refresh action together, even on a small screen. */
+function ArduinoReceipt({ includeInScore, refreshing }: { includeInScore: boolean; refreshing: boolean }) {
+  const t = useReviewTranslation();
+  return <section data-testid="programming-assessment" role="status"
+    className="mx-3 my-2 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-amber-300/20 bg-amber-300/5 p-3 text-white/85">
+    <Clock3 className="size-5 shrink-0 text-amber-300" />
+    <div className="min-w-0 flex-1 basis-48">
+      <h3 className="text-[13px] font-semibold text-white">{t('pending')}</h3>
+      <p className="mt-1 leading-4 text-white/65">{t('submitted')} · {t(includeInScore ? 'included' : 'excluded')}</p>
+    </div>
+    <button className="inline-flex items-center gap-1.5 rounded border border-white/20 px-2 py-1.5 hover:bg-white/10 disabled:opacity-50"
+      type="button" disabled={refreshing} onClick={() => window.dispatchEvent(new Event('cove:assessment-changed'))}>
+      <RefreshCw className="size-3.5" />{t('refresh')}
+    </button>
+  </section>;
 }

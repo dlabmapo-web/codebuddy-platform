@@ -42,6 +42,7 @@
   "cap_warning": "테스트 배점 합계가 최고 점수를 초과합니다. 한 케이스만 통과해도 만점이 될 수 있습니다.",
   "ungraded": "점수 없는 연습",
   "ungraded_help": "PDF를 읽고 코드를 실행하세요. 이 연습에는 제출이나 점수가 없습니다.",
+  "arduino_ungraded_help": "스케치를 컴파일하고 연결된 보드에 업로드하세요. 이 연습은 제출하거나 채점하지 않아요.",
   "automatically_graded": "자동 채점 · 최대 {{maximum}}점",
   "grading_not_ready": "채점 준비 중입니다. 코드는 실행할 수 있습니다."
 }

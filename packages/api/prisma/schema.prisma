@@ -229,6 +229,7 @@ enum ExerciseDifficulty {
 }
 
 enum ExerciseLanguage {
+  ARDUINO
   PYTHON
   /// Compiled by the native GCC runtime, as Elice compiles C (gnu11, no -O).
   C
@@ -288,6 +289,7 @@ enum SubmissionPolicy {
 
 /// A course's programming language: Python, or C/C++ (each problem C or C++).
 enum CourseLanguage {
+  ARDUINO
   PYTHON
   C_CPP
   WEB
@@ -427,6 +429,7 @@ enum ExerciseProgressStatus {
 }
 
 model User {
+  arduinoBuilds ArduinoBuild[]
   materialTrashActions MaterialTrash[]
   dlabStudentRemovals DlabStudentRemoval[] @relation("DlabRemovedStudent")
   dlabStudentRemovalActions DlabStudentRemoval[] @relation("DlabStudentRemovalActor")
@@ -658,6 +661,7 @@ model Organization {
 }
 
 model Academy {
+  arduinoBuilds ArduinoBuild[]
   dlabStudentRemovals DlabStudentRemoval[]
   staffPracticeDrafts StaffPracticeDraft[]
   staffPracticeAttempts StaffPracticeAttempt[]
@@ -1509,6 +1513,7 @@ model Course {
 /// Names are intentionally not unique — an academy reuses "Level 1" every
 /// term — so the UUID is the identity and the UI shows status for context.
 model Class {
+  arduinoBuilds ArduinoBuild[]
   aiHelpReplies AiHelpReply[]
   aiHelpChecks  AiHelpCheck[]
   manualSubmissions ManualSubmission[]
@@ -1697,6 +1702,7 @@ model Lecture {
 }
 
 model Material {
+  arduinoBuilds ArduinoBuild[]
   trash MaterialTrash?
   views StudentMaterialView[]
   staffPracticeDrafts StaffPracticeDraft[]
@@ -3863,4 +3869,38 @@ model DlabStudentSavedEnrollment {
 
   @@id([removalId, classId])
   @@map("dlab_student_saved_enrollments")
+}
+
+/// Short-lived source snapshots for Run history. Firmware lives outside the database.
+model ArduinoBuild {
+  id          String   @id @db.Uuid
+  academyId   String   @map("academy_id") @db.Uuid
+  userId      String   @map("user_id") @db.Uuid
+  materialId  String   @map("material_id") @db.Uuid
+  classId     String?  @map("class_id") @db.Uuid
+  practice    Boolean
+  preview     Boolean
+  requestId   String   @map("request_id") @db.Uuid
+  requestHash String   @map("request_hash")
+  sourceHash  String   @map("source_hash")
+  fingerprint String
+  profile     String
+  code        String
+  status      String   @default("queued")
+  lease       String?  @db.Uuid
+  targets     Json     @default("[]")
+  error       String?
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz
+  finishedAt  DateTime? @map("finished_at") @db.Timestamptz
+  expiresAt   DateTime? @map("expires_at") @db.Timestamptz
+  academy     Academy  @relation(fields: [academyId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  material    Material @relation(fields: [materialId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  class       Class?   @relation(fields: [classId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([userId, requestId], map: "arduino_builds_user_request")
+  @@index([academyId, userId, materialId, createdAt(sort: Desc)], map: "arduino_scope")
+  @@index([status, createdAt], map: "arduino_lifecycle")
+  @@index([createdAt], map: "arduino_retention")
+  @@map("arduino_builds")
 }

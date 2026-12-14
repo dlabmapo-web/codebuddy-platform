@@ -13,6 +13,9 @@ describe('exercise language helpers', () => {
   it('maps each language to Monaco, its label and its Run command', () => {
     expect(['PYTHON', 'C', 'CPP', undefined, 'RUST'].map(monacoLanguageFor)).toEqual(['python', 'c', 'cpp', 'python', 'python']);
     expect(languageLabelKey('CPP')).toBe('language_cpp');
+    expect(monacoLanguageFor('ARDUINO')).toBe('cpp');
+    expect(languageLabelKey('ARDUINO')).toBe('language_arduino');
+    expect(runCommandFor('ARDUINO')).toBe('arduino-cli compile');
     expect(runCommandFor('C')).toBe('gcc main.c -o main && ./main');
     expect(runCommandFor('CPP')).toBe('g++ main.cpp -o main && ./main');
   });

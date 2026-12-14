@@ -19,11 +19,13 @@ import { CourseModal } from './course-modal';
 
 export function CoursesManager({
   academyId,
+  arduinoAvailable = false,
   aiTeacherAvailable = false,
   canEdit,
   initialCourses,
 }: {
   academyId: string;
+  arduinoAvailable?: boolean;
   /** The academy has the AI teacher: Python courses may include it. */
   aiTeacherAvailable?: boolean;
   canEdit: boolean;
@@ -59,7 +61,7 @@ export function CoursesManager({
         ) : null}
       </div>
 
-      {canEdit ? <CourseModal manager={manager} /> : null}
+      {canEdit ? <CourseModal arduinoAvailable={arduinoAvailable} manager={manager} /> : null}
 
       <CoursesTable
         academyId={academyId}

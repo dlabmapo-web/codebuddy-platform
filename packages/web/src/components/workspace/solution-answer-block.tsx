@@ -44,7 +44,7 @@ export function SolutionAnswerBlock({ solution, index, fontSize, language }: { s
           try { await navigator.clipboard.writeText(copyText); setCopied(true); setFailed(false); }
           catch { setCopied(false); setFailed(true); }
         }}>{copied ? tm('answer.copied') : tm('answer.copy')}</CopyButton>
-      {visible && isFileBundle(solution.code) && (language === 'C' || language === 'CPP') ? <MultiFileEditor code={solution.code} fontSize={fontSize} language={language} onActivePathChange={showFile} /> : visible && <MonacoEditor beforeMount={registerPaircodeTheme} height="280px" language={monacoLanguageFor(language)} theme="paircode-dark" value={solution.code}
+      {visible && isFileBundle(solution.code) && (language === 'C' || language === 'CPP' || language === 'ARDUINO') ? <MultiFileEditor code={solution.code} fontSize={fontSize} language={language} onActivePathChange={showFile} /> : visible && <MonacoEditor beforeMount={registerPaircodeTheme} height="280px" language={monacoLanguageFor(language)} theme="paircode-dark" value={solution.code}
         options={{ ariaLabel: t('answer', { number: index + 1 }), automaticLayout: true, fontFamily: EDITOR_FONT_FAMILY, fontSize, lineNumbers: 'on', minimap: { enabled: false }, readOnly: true, scrollBeyondLastLine: false, tabSize: 4, wordWrap: 'off' }} />}
     </div>
     {failed && <p role="alert" className="text-sm text-danger">{tm('answer.copy_failed')}</p>}

@@ -1,6 +1,7 @@
+import { requireArduinoAuthoring } from "./arduino-authoring.js";
 import { courseCounts, emptyCourseCounts } from "./course-counts.js";
 import { materialTypes, type CourseContentCounts, type CourseTrashCursor, type DeleteImpact, type DeleteImpactInput, type MaterialType } from "@cove/shared";
-import { defaultExerciseLanguage, defaultExerciseTimeLimitMs, exerciseLanguagesFor, inferSubmissionPolicy, isCompiledLanguage, type CourseLanguage, type ExerciseLanguage, type SubmissionPolicy } from "@cove/shared";
+import { defaultExerciseLanguage, defaultExerciseTimeLimitMs, exerciseLanguagesFor, inferSubmissionPolicy, isCompiledLanguage, isProjectLanguage, type CourseLanguage, type ExerciseLanguage, type SubmissionPolicy } from "@cove/shared";
 import { rolesHavePermission } from "@cove/shared";
 import { taughtMaterialWhere } from "../classes/assigned-course-access.js";
 import { effectivelyVisibleMaterialWhere } from "../learn/curriculum-visibility.js";
@@ -307,6 +308,7 @@ export class CourseService {
     );
     const title = input.title.trim();
     const language = input.language ?? "PYTHON";
+    requireArduinoAuthoring(input.academyId, language);
     await this.assertTitleAvailable(input.academyId, title);
     const course = await this.prisma.$transaction(async (tx) => {
       if (actor.via === "platform" && await lockLibraryTitles(tx, input.academyId)) {
@@ -358,6 +360,7 @@ export class CourseService {
       input.academyId,
     );
     const current = await this.requireCourse(input.academyId, input.courseId);
+    requireArduinoAuthoring(input.academyId, input.language ?? current.language);
     const language =
       input.language !== undefined && input.language !== current.language
         ? input.language
@@ -433,6 +436,7 @@ export class CourseService {
     );
     const current = await this.requireCourse(input.academyId, input.courseId);
     if (input.isVisible) {
+      requireArduinoAuthoring(input.academyId, current.language);
       await this.assertTitleAvailable(
         input.academyId,
         current.title,
@@ -1398,8 +1402,11 @@ export class CourseService {
     context: ContentRequestContext = {},
   ) {
     const actor = await this.requireExerciseManager(identity, input.academyId);
-    await this.requireCourse(input.academyId, input.courseId);
-    await this.requireLecture(input.courseId, input.lectureId);
+    const [course, lecture] = await Promise.all([
+      this.requireCourse(input.academyId, input.courseId),
+      this.requireLecture(input.courseId, input.lectureId),
+    ]);
+    requireArduinoAuthoring(input.academyId, course.language);
     if (input.referencePdfMaterialId) await this.requireCurriculumManager(identity, input.academyId);
     assertGradingSupported(input, CREATED_EXERCISE_TIME_LIMIT_MS);
     input = await this.withCopiedImages(input);
@@ -1410,7 +1417,8 @@ export class CourseService {
       const courseLanguage = await lockCourse(tx, input.courseId);
       if (courseLanguage === "WEB") throw new AppException("CONTENT_VALIDATION_FAILED", 400, "Problems are not part of web courses.");
       const language = input.quiz ? "PYTHON" : exerciseLanguageIn(courseLanguage, input.language);
-      assertLanguageGrading(input, language);
+      requireArduinoAuthoring(input.academyId, courseLanguage);
+      assertLanguageGrading(input, language, lecture.kind);
       // Created as the author set it, visible by default; a visible problem
       // needs a visible reference PDF, exactly as when it is edited.
       await validatePdfReference(tx, input, input.referencePdfMaterialId, input.isVisible);
@@ -1509,7 +1517,8 @@ export class CourseService {
     const language = input.quiz || input.language === undefined
       ? exercise.language
       : exerciseLanguageIn(current.lecture.courseModule.course.language, input.language);
-    assertLanguageGrading({...input, submissionPolicy}, language);
+    requireArduinoAuthoring(input.academyId, current.lecture.courseModule.course.language);
+    assertLanguageGrading({...input, submissionPolicy}, language, current.lecture.kind);
     const storedProject = storedExerciseProject(exercise.sourceProject);
     const nextProject = input.sourceProject === undefined ? storedProject : input.sourceProject;
     const profileColumns = exerciseProfileColumns(input.grading);
@@ -2513,9 +2522,11 @@ function exerciseLanguageIn(course: CourseLanguage, requested: ExerciseLanguage 
  * file cannot reach a learner through `starterCode`.
  */
 function projectColumns(project: ExerciseProject | null | undefined, starterCode: string, language: ExerciseLanguage) {
+  if (language === "ARDUINO" && !project)
+    throw new AppException("EXERCISE_VALIDATION_FAILED", HttpStatus.BAD_REQUEST, "An Arduino sketch is required.");
   if (!project) return { sourceProject: PrismaValues.DbNull, starterCode };
-  if (!isCompiledLanguage(language))
-    throw new AppException("EXERCISE_VALIDATION_FAILED", HttpStatus.BAD_REQUEST, "sourceProject: Only C and C++ problems can have several files.");
+  if (!isProjectLanguage(language))
+    throw new AppException("EXERCISE_VALIDATION_FAILED", HttpStatus.BAD_REQUEST, "sourceProject: Python problems cannot have source projects.");
   const issues = exerciseProjectIssues(project, language);
   if (issues.length)
     throw new AppException("EXERCISE_VALIDATION_FAILED", HttpStatus.BAD_REQUEST, `sourceProject: ${issues.join("; ")}`);
@@ -2526,6 +2537,7 @@ function projectColumns(project: ExerciseProject | null | undefined, starterCode
 function projectGradingKey(project: ExerciseProject | null): string {
   if (!project) return "";
   return JSON.stringify({
+    arduinoProfile: project.arduinoProfile,
     sources: project.sources,
     includeLearnerSources: project.includeLearnerSources,
     files: project.files.map((file) => [file.path, file.readOnly, file.hidden,
@@ -2533,7 +2545,10 @@ function projectGradingKey(project: ExerciseProject | null): string {
   });
 }
 
-function assertLanguageGrading(input: ExerciseWriteInput, language: ExerciseLanguage) {
+function assertLanguageGrading(input: ExerciseWriteInput, language: ExerciseLanguage, lectureKind: string) {
+  if (language === "ARDUINO" && (lectureKind === "TEST" || input.testCases.length
+      || (input.submissionPolicy !== "MANUAL_REVIEW" && input.submissionPolicy !== "PRACTICE_ONLY")))
+    throw new AppException("EXERCISE_VALIDATION_FAILED", HttpStatus.BAD_REQUEST, "Arduino supports manual review and practice in regular lectures only.");
   if (input.quiz || input.submissionPolicy === "MANUAL_REVIEW" || !isCompiledLanguage(language)) return;
   if (input.grading.mode !== "ELICE_STDIO" || input.grading.inputPromptPolicy !== "INCLUDE")
     throw new AppException(

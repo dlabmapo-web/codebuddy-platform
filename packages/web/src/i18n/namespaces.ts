@@ -57,6 +57,7 @@ export const courseBuilderNamespaces = [...contentNamespaces, "course-trash"] as
  * split rather than raise the cap.
  */
 export const exerciseNamespaces = [
+  "arduino",
   "practice", "solutions", "pdf-practice", "content",
   "quiz",
   "sample-check",

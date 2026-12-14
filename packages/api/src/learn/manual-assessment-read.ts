@@ -2,16 +2,33 @@ import type { Prisma } from '../generated/prisma/client.js';
 
 /** Current revisions and newest manual assessment joined in the existing revision statement. */
 export function readAssessmentRevisions(db: Prisma.TransactionClient, materialIds: string[], userId: string, classId?: string) {
+  // A classless catalog can still show Arduino progress if exactly one active class
+  // delivers this course to the learner. Never guess between multiple enrollments.
   return db.$queryRaw<Array<{materialId: string; gradingRevision: number; submissionPolicy: string;
     manualIncludeInScore: boolean; manualMaximumHundredths: number; manualAssessmentSnapshot: unknown;
     manualReviewResult: unknown}>>`
+    WITH delivery AS (
+      SELECT cc.course_id, (array_agg(cc.class_id))[1] AS class_id
+      FROM academy_memberships am
+      JOIN class_enrollments ce ON ce.membership_id = am.id
+      JOIN classes cl ON cl.id = ce.class_id AND cl.academy_id = am.academy_id AND cl.status = 'ACTIVE'
+      JOIN class_courses cc ON cc.class_id = cl.id
+      JOIN courses course ON course.id = cc.course_id AND course.academy_id = cl.academy_id
+      WHERE ${classId ?? null}::uuid IS NULL AND am.status = 'ACTIVE' AND am.user_id = ${userId}::uuid
+        AND course.language = 'ARDUINO'
+        AND (am.role = 'STUDENT' OR EXISTS (
+          SELECT 1 FROM academy_membership_roles r WHERE r.membership_id = am.id AND r.role = 'STUDENT'))
+      GROUP BY cc.course_id HAVING COUNT(*) = 1
+    )
     SELECT pe.material_id AS "materialId", pe.grading_revision AS "gradingRevision", pe.submission_policy::text AS "submissionPolicy",
       pe.manual_include_in_score AS "manualIncludeInScore", pe.manual_maximum_hundredths AS "manualMaximumHundredths",
       s.manual_assessment_snapshot AS "manualAssessmentSnapshot", (s.manual_review_result - 'feedback') || '{"feedback":""}'::jsonb AS "manualReviewResult"
     FROM programming_exercises pe LEFT JOIN LATERAL (
       SELECT manual_assessment_snapshot,manual_review_result FROM submissions s
       WHERE s.material_id=pe.material_id AND s.source_material_id=pe.material_id AND s.user_id=${userId}::uuid
-        AND s.class_id=${classId ?? null}::uuid AND s.submission_policy='MANUAL_REVIEW'
+        AND (s.class_id=${classId ?? null}::uuid OR (pe.language='ARDUINO' AND EXISTS (
+          SELECT 1 FROM delivery d WHERE d.course_id = s.course_id AND d.class_id = s.class_id)))
+        AND s.submission_policy='MANUAL_REVIEW'
         AND s.grading_revision=pe.grading_revision AND s.regrade_run_id IS NULL
       ORDER BY s.created_at DESC,s.id DESC LIMIT 1
     ) s ON pe.submission_policy='MANUAL_REVIEW'

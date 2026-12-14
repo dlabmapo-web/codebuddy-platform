@@ -5,7 +5,6 @@ import { routes } from '@/lib/routes';
 import { useAcademySlug } from '@/components/studio/academy-route-provider';
 
 import {
-  isCompiledLanguage,
   navigatorPathFromBreadcrumb,
   workspaceMaterialSequence,
   type MonitoringStudentContext,
@@ -368,7 +367,7 @@ export function LiveWorkspace({
     dividerProps: outputDividerProps,
   } = useSplitPane({ axis: 'vertical', initial: 240, min: 96, max: 1_200 });
 
-  const shownLanguage = (previewed?.exercise ?? liveExercise?.exercise)?.language;
+  const shownLanguage = shown?.exercise.language;
   const getCode = React.useCallback(() => previewed ? previewed.studentCode ?? previewed.exercise.starterCode : live.text.toString(), [live.text, previewed]);
 
   /**
@@ -377,18 +376,20 @@ export function LiveWorkspace({
    * Nothing about it is published: a run the student did not start must never
    * appear on the student's screen, and a submission is theirs alone to make.
    */
+  const canRun = Boolean(shown) && shownLanguage === 'PYTHON';
   const handleRun = React.useCallback(() => {
+    if (!canRun) return;
     // Execute the selected snapshot or live document in the monitor's own runtime.
     setOutputTab('you');
     void runner.run(getCode(), {
       banner: [{ text: '$ python solution.py\n', kind: 'meta' }],
     });
-  }, [getCode, runner]);
+  }, [canRun, getCode, runner]);
 
   const handleRunSample = React.useCallback(
     async (index: number) => {
       const sample = sampleTestCases[index];
-      if (!sample) return;
+      if (!canRun || !sample) return;
       setOutputTab('you');
       setActiveSample(index);
       await runSample(getCode(), sample, index, {
@@ -397,7 +398,7 @@ export function LiveWorkspace({
       });
       setActiveSample(null);
     },
-    [getCode, liveExercise, runSample, sampleTestCases],
+    [canRun, getCode, liveExercise, runSample, sampleTestCases],
   );
 
   // A run the teacher has not looked at is worth a dot; one they are watching
@@ -655,9 +656,10 @@ export function LiveWorkspace({
                     pointerIdentity={live.session ? { draftId: live.session.draftId, material: live.session.materialId } : undefined}
                     fontSize={preferences.fontSize}
                     language={shownLanguage}
-                    readOnly={!live.canEditCode || !display.isLive}
+                    project={shownLanguage === 'ARDUINO' ? shown?.exercise.project : undefined}
+                    readOnly={!live.canEditCode || !display.isLive || (shownLanguage === 'ARDUINO' && !shown?.exercise.project)}
                     text={live.text}
-                    multiFile={isFileBundle(liveExercise?.exercise.starterCode ?? '')}
+                    multiFile={isFileBundle(shown?.exercise.starterCode ?? '')}
                   />
                 )}
               </div>
@@ -680,7 +682,7 @@ export function LiveWorkspace({
                   activeSample={activeSample}
                   // C/C++ compile on the server for the student only; a teacher
                   // follows the student's mirrored runs rather than running their own.
-                  canRun={Boolean(shown) && !isCompiledLanguage(shownLanguage ?? 'PYTHON')}
+                  canRun={canRun}
                   onRun={handleRun}
                   onRunSample={(index) => void handleRunSample(index)}
                   academySlug={academySlug}

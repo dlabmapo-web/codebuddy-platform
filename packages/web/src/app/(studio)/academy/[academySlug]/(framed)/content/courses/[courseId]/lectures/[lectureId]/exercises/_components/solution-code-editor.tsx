@@ -65,7 +65,7 @@ export function SolutionCodeEditor({ value, onChange, error, language = 'PYTHON'
           <h3 className="mr-auto font-semibold">{t('answer', { number: index + 1 })}</h3>
           <button type="button" className={button} disabled={index === 0} onClick={() => move(index, index - 1)}>{t('up')}</button>
           <button type="button" className={button} disabled={index === value.length - 1} onClick={() => move(index, index + 1)}>{t('down')}</button>
-          <button type="button" className={button} disabled={value.length === 1} onClick={() => {
+          <button type="button" className={button} disabled={language !== 'ARDUINO' && value.length === 1} onClick={() => {
             if (entry.code.trim() && !window.confirm(t('confirm'))) return;
             commit(current.current.filter((_, position) => position !== index), currentKeys.current.filter((_, position) => position !== index));
           }}>{t('remove')}</button>
@@ -74,7 +74,7 @@ export function SolutionCodeEditor({ value, onChange, error, language = 'PYTHON'
           <input className="mt-1 w-full rounded-lg border border-border bg-canvas px-3 py-2" maxLength={80} value={entry.title ?? ''} onChange={event => change(keys[index], { title: event.target.value || null })} />
         </label>
         <div className="flex h-[320px] flex-col overflow-hidden rounded-lg border border-border">
-          {starterBundle && isFileBundle(entry.code) && (language === 'C' || language === 'CPP') ? (
+          {starterBundle && isFileBundle(entry.code) && (language === 'C' || language === 'CPP' || language === 'ARDUINO') ? (
             <MultiFileEditor code={entry.code} fontSize={13} language={language} onChange={code => change(keys[index], { code })} />
           ) : <MonacoEditor loading={common('state.loading')} beforeMount={registerPaircodeTheme} height="280px" language={monacoLanguageFor(language)} theme="paircode-dark" value={entry.code}
             onMount={editor => { if (focusNew.current && index === value.length - 1) { editor.focus(); focusNew.current = false; } }}
@@ -83,7 +83,7 @@ export function SolutionCodeEditor({ value, onChange, error, language = 'PYTHON'
         </div>
         {!exerciseSolutionEntrySchema.safeParse(entry).success && <p role="alert" className="text-sm text-danger">{t('invalid')}</p>}
       </section>)}
-      {(!exerciseSolutionsSchema.safeParse(value).success || !value.length) && <p role="alert" className="text-sm text-danger">{t('total')}</p>}
+      {(!exerciseSolutionsSchema.safeParse(value).success || (!value.length && language !== 'ARDUINO')) && <p role="alert" className="text-sm text-danger">{t('total')}</p>}
       {error && <p role="alert" className="text-sm text-danger">{error}</p>}
       <button type="button" className={button} disabled={value.length >= 10} onClick={() => {
         focusNew.current = true;

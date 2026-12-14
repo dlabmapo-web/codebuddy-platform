@@ -98,3 +98,18 @@ describe('lectureProgress', () => {
 it('counts every navigable Web material including PDFs placed in both locations', () => {
   expect(lectureProgress({ exercises: [], explanations: [{status: 'SOLVED'}], documents: [{status: 'SOLVED', pdf: {placement: 'MAIN'}}, {status: 'NOT_STARTED', pdf: {placement: 'BOTH'}}, {status: 'SOLVED', pdf: {placement: 'SUPPLEMENTARY'}}], videos: [{status: 'NOT_STARTED', video: {includeInScore: false}}], manualMaterials: [{status: 'SOLVED', includeInScore: false}] }, 'WEB')).toEqual({ total: 5, solved: 3, percent: 60 });
 });
+
+it('counts main Arduino reading, scored review and quizzes independently of navigation', () => {
+  const progress = lectureProgress({
+    explanations: [{ status: 'SOLVED' }],
+    documents: [{ status: 'SOLVED', pdf: { placement: 'SUPPLEMENTARY' } }],
+    exercises: [
+      { status: 'SOLVED', submissionPolicy: 'AUTOMATIC' },
+      { status: 'IN_PROGRESS', submissionPolicy: 'MANUAL_REVIEW', manualAssessment: { includeInScore: true } },
+      { status: 'SOLVED', submissionPolicy: 'MANUAL_REVIEW', manualAssessment: { includeInScore: false } },
+      { status: 'SOLVED', submissionPolicy: 'PRACTICE_ONLY' },
+    ],
+    videos: [{ status: 'SOLVED', video: { source: 'YOUTUBE', includeInScore: false } }],
+  }, 'ARDUINO');
+  expect(progress).toEqual({ total: 3, solved: 2, percent: 67 });
+});

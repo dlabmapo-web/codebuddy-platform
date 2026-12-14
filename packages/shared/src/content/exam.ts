@@ -75,6 +75,7 @@ export function exitAllowed(input: { exitOpensAt: Date | null; now: Date }): boo
 /** The reference docs a code problem links to, by language and UI language. */
 export function languageReferenceUrl(language: string, locale: string): string {
   if (language === "C") return "https://en.cppreference.com/w/c";
+  if (language === "ARDUINO") return "https://docs.arduino.cc/language-reference/";
   if (language === "CPP") return "https://en.cppreference.com/w/cpp";
   return locale.startsWith("ko") ? "https://docs.python.org/ko/3/" : "https://docs.python.org/3/";
 }

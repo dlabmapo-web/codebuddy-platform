@@ -11,6 +11,7 @@ import { learnerProjectSchema } from "./source-files.js";
 import { memberAvatarUrlsShape } from "../profile/avatar.js";
 import {
   caseComparatorSchema,
+  courseLanguageSchema,
   exerciseDifficultySchema,
   exerciseLanguageSchema,
   inputPromptPolicySchema,
@@ -125,7 +126,7 @@ export type LearnCourseProgress = z.infer<typeof learnCourseProgressSchema>;
 
 export const manualGradeSummarySchema=z.object({maximumHundredths:z.number().int().nonnegative(),scoreHundredths:z.number().int().nonnegative(),reviewed:z.number().int().nonnegative(),pending:z.number().int().nonnegative()});
 export const learnCourseSummarySchema = z.object({
-  language: z.enum(["PYTHON", "C_CPP", "WEB"]).optional(),
+  language: courseLanguageSchema.optional(),
   courseId: z.uuid(),
   title: titleSchema,
   description: descriptionSchema,
@@ -230,7 +231,7 @@ export const learnCourseOutlineSchema = z.object({
     id: z.uuid(),
     title: titleSchema,
     description: descriptionSchema,
-    language: z.enum(["PYTHON", "C_CPP", "WEB"]).optional(),
+    language: courseLanguageSchema.optional(),
   }),
   progress: learnCourseProgressSchema,
   manualAssessment:manualGradeSummarySchema.optional(),
@@ -392,7 +393,7 @@ export const navigatorModuleSchema = z.object({
 export const workspaceNavigatorContextSchema = z.object({
   path: navigatorPathSchema,
   course: z.object({
-    language: z.enum(["PYTHON", "C_CPP", "WEB"]).optional(),
+    language: courseLanguageSchema.optional(),
     id: z.uuid(),
     title: titleSchema,
     progress: learnCourseProgressSchema,
@@ -895,6 +896,7 @@ export function progressStatusFromDraft(
 
 
 export const practiceSubmitSchema = learnMaterialInputSchema.extend({
+  projectFingerprint: z.string().regex(/^[a-f0-9]{64}$/).optional(),
   requestId: z.uuid(),
   preview: z.boolean().optional(),
   gradingRevision: z.number().int().positive().optional(),

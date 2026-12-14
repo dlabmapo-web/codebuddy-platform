@@ -9,6 +9,7 @@ require_file "$previous"
 "$script_dir/check-language-floor.sh" "$previous"
 # Nor one that would compile a multi-file C/C++ program as a single main.c.
 "$script_dir/check-project-floor.sh" "$previous"
+"$script_dir/check-arduino-floor.sh" "$previous"
 # An older API cannot read unsupported academy feature enum values.
 "$script_dir/clear-ai-gates.sh" "$previous"
 

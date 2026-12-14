@@ -1,0 +1,60 @@
+# Arduino local verification
+
+14 December 2026 · Feature branch `feat/arduino-exercises` · **Keep classroom rollout disabled**
+
+[Run it locally](../operations/arduino-exercises.md) · [Acceptance criteria](2026-12-14-arduino-classroom.md) · [Implementation checklist](../superpowers/plans/2026-12-14-arduino-implementation.md)
+
+## Browser behavior
+
+Playwright drove Chromium on loopback with the Cove web application, a Nest API, a separate build supervisor, Docker PostgreSQL and Redis, synthetic identities and original sketches. No shared Supabase database or live academy was used.
+
+The clean fixture run passed 45 API and database tests across four files. The separate web verification passed 105 tests across 12 files, and TypeScript accepted the web application. All 317 localization tests passed. The browser harness saves a standalone `index.html` screenshot gallery in the evidence directory.
+
+| Scenario | Observed result | Screenshot from the local harness |
+| --- | --- | --- |
+| Teacher authoring | Created a new Arduino exercise, saved, reopened and changed it. Verified the header and grading policy after another reload | `author-editor.png` |
+| Blink and LCD | The real toolchain produced verified Intel HEX for Uno R3 and Mega 2560. The LCD sketch used Wire, LiquidCrystal I2C 1.1.2, `init()` and a header | `compiled.png`, `lcd.png` |
+| Failed sketch | Both targets reported errors. Upload remained disabled. The firmware request returned 410 | `errors.png` |
+| Isolation | Another student received 404 for the original build and firmware. Run history stayed separate from the submission receipt | `runs.png`, `receipt.png` |
+| Upload and serial | The browser wrote each downloaded image to a simulated port and verified readback. The simulated serial monitor echoed a message. Editing the sketch disabled upload | `simulated-uno.png`, `simulated-mega.png` |
+| Teacher review | The teacher published 95/100 with written feedback. The student could read it in the exercise | `graded.png`, `feedback.png` |
+
+The graded LCD assignment had a 100-point maximum. The authoring test created a separate exercise with an 80-point maximum so it could safely change the rubric. During a clean browser run, the LCD sketch used 3,134 bytes of flash on the Uno and 3,794 on the Mega. Both reported 263 bytes of RAM. The workspace displayed 2.9 seconds for that Run. This single observation cannot predict classroom latency.
+
+Chromium used a test double for Web Serial. A physical Arduino, bootloader reset, port permissions, LEDs, LCD wiring and actual serial traffic still need the [desk checks](2026-12-14-arduino-classroom.md#3-verify-hardware-at-a-desk). No claim of hardware qualification follows from these screenshots.
+
+## Synchronized compile tests
+
+A local Apple silicon Mac with 8 GiB of memory ran the real admission service, database, Redis queue and compiler. Each synthetic student started a separate Blink build for both boards. The runner measured request start to persisted terminal state, excluding the web UI, campus networks and USB. Percentiles cover **successful builds only**. Incomplete builds are separate failures.
+
+| Run | Slots | Success | Queue timeout | Admission error | Median | p95 | Slowest success |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Initial four campuses × 50 | 2 | 30/200 | 168 | 2 | 35.3 s | 98.4 s | 98.4 s |
+| Revised four campuses × 50 | 3 | 64/200 | 136 | 0 | 42.0 s | 87.8 s | 92.8 s |
+| One class of 50 | 3 | 50/50 | 0 | 0 | 33.3 s | 73.1 s | 77.9 s |
+
+The initial run overlapped development work. The second run used a prebuilt AVR core, three slots, an adjusted admission timeout and no web development server. Every campus finished 16 of its 50 builds. All 200 requests entered the queue within 1.6 seconds. Several things changed between runs, so the difference cannot be attributed to one optimization. The single-class run followed additional snapshot and worker recovery changes. It used the final local compiler image and finished all 50, with a p95 queue wait of about 67.7 seconds.
+
+**Decision.** Even before adding network and rendering time, the single-class p95 exceeds both the 60-second cold and 30-second warm limits. Two hundred enrollments may generate very different traffic from a synchronized Compile click. The test establishes that a synchronized click exceeds the measured configuration. It does not predict the exact capacity of AWS.
+
+## Database cost
+
+Disposable PostgreSQL integration tests counted Prisma statements. Increasing the sketch from one file to 32 left these counts unchanged. The history check included 40 additional old builds and verified cursor pagination.
+
+| Operation | Statements |
+| --- | ---: |
+| New build admission | 8 |
+| List Runs or read one active Run | 4 |
+| Learner exercise bootstrap | 14 |
+| Mixed course outline | 8 |
+| Teacher history | 22 |
+| Submit for review | 8 |
+
+Reading an overdue Run after a worker outage took six statements including the conditional timeout update. The normal read path remains at four. The tests also cover cross-user access, idempotency, cancellation, changed project content, tampered artifacts, expiration and revoked enrollment.
+
+## What still blocks a rollout
+
+1. Complete physical Uno and Mega tests and the rest of the classroom protocol. The local build ran on Linux ARM64 through Docker. Verify the deployment architecture separately.
+2. Provision isolated compiler capacity in staging. A second machine requires a protected shared artifact store. The implementation currently uses a private directory. Production object storage and automatic scaling have not been provisioned.
+3. Repeat the cold, warm, staggered and sustained tests against the intended topology. Include browser-to-result times, campus network effects, grading and API baselines, resource headroom, expiry, failure recovery and a rollback rehearsal. Repeat the synchronized four-campus test if 200 simultaneous users are required.
+4. Keep the academy allowlists closed until the acceptance criteria pass. No AWS deployment or live load test was performed.

@@ -11,8 +11,9 @@ import { decodeFileBundle, encodeFileBundle, isFileBundle, type CompiledLanguage
 export function coerceToBundle(code: string, starter: string): string {
   if (!isFileBundle(starter) || isFileBundle(code)) return code;
   const files = decodeFileBundle(starter) ?? [];
-  if (!code.trim()) return starter;
-  const target = files.find((file) => /\.(c|cc|cpp)$/i.test(file.path)) ?? files[0];
+  const sketch = files.find((file) => file.path === 'sketch.ino');
+  if (!code.trim() && !sketch) return starter;
+  const target = sketch ?? files.find((file) => /\.(c|cc|cpp)$/i.test(file.path)) ?? files[0];
   return target
     ? encodeFileBundle(files.map((file) => (file === target ? { ...file, content: code } : file)))
     : code;

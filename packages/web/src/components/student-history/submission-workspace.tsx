@@ -842,7 +842,7 @@ function ReviewCopyBody({ data, ...props }: PrivateProps & { data: ReviewData })
                 {coding ? (
                   <span className="self-center px-3 py-1.5">
                     <LanguageTag
-                      language={monacoLanguageFor(data.review.language) === "c" ? "C" : monacoLanguageFor(data.review.language) === "cpp" ? "CPP" : "PYTHON"}
+                      language={data.review.language === "ARDUINO" ? "ARDUINO" : monacoLanguageFor(data.review.language) === "c" ? "C" : monacoLanguageFor(data.review.language) === "cpp" ? "CPP" : "PYTHON"}
                       label={tl(`workspace.${languageLabelKey(data.review.language)}`)}
                     />
                   </span>
@@ -1103,7 +1103,7 @@ function ReviewCopyBody({ data, ...props }: PrivateProps & { data: ReviewData })
                   <p className="shrink-0 border-b border-white/10 px-3 py-2 font-mono text-[11px] text-white/45">
                     {manualReview && scratchEditing ? rt("editing_private") : t("history.private_hint")}
                   </p>
-                  {outputTab === "result" && manualAssessment ? <div className="min-h-0 flex-1 overflow-auto p-4"><ProgrammingAssessmentResult assessment={manualAssessment} dark /></div> : outputTab === "result" && data.kind === "programming" ? (
+                  {outputTab === "result" && manualAssessment ? <div className="min-h-0 flex-1 overflow-auto p-4"><ProgrammingAssessmentResult audience="staff" assessment={manualAssessment} dark /></div> : outputTab === "result" && data.kind === "programming" ? (
                     <div className="min-h-0 flex-1 overflow-auto p-4 text-xs text-white/80">
                       <p>
                         {score ?? "—"} / {maximum}

@@ -8,6 +8,11 @@ describe('material creation permissions', () => {
     expect(availableMaterialKinds({ ...options, youtubeVideoEnabled: true })).not.toContain('youtube');
     expect(availableMaterialKinds({ ...options, editable: true, youtubeVideoEnabled: true })).toEqual(['explanation', 'pdfPractice', 'pdf', 'written', 'youtube']);
   });
+  it('offers a sketch alongside standard reading and quiz materials in Arduino courses', () => {
+    expect(availableMaterialKinds({
+      ...options, editable: true, exerciseEditable: true, courseLanguage: 'ARDUINO', guiEnabled: true, multipleChoiceEnabled: true,
+    })).toEqual(['python', 'explanation', 'pdf', 'written', 'multipleChoice']);
+  });
   it('offers no creation actions to read-only staff', () => {
     expect(availableMaterialKinds(options)).toEqual([]);
   });

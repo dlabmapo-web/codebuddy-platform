@@ -57,17 +57,15 @@ export function historyPage<T>(rows: T[], requested = 1, pageSize = 25) {
     pagination: { page, pageSize, pageCount, totalCount: rows.length },
   };
 }
+function requiredForHistory(row: HistoryMaterial) {
+  if (!row.required) return false;
+  if (["EXPLANATION", "PDF_DOCUMENT", "VIDEO_LESSON"].includes(row.type))
+    return row.status !== "unrecorded";
+  return ["PROGRAMMING_EXERCISE", "TURTLE_EXERCISE", "WRITTEN_RESPONSE", "MULTIPLE_CHOICE"].includes(row.type);
+}
+
 export function historyTotals(rows: HistoryMaterial[]) {
-  const eligible = rows.filter(
-    (r) =>
-      r.required &&
-      [
-        "PROGRAMMING_EXERCISE",
-        "TURTLE_EXERCISE",
-        "WRITTEN_RESPONSE",
-        "MULTIPLE_CHOICE",
-      ].includes(r.type),
-  );
+  const eligible = rows.filter(requiredForHistory);
   const scored = rows.filter(
     (r) =>
       r.includedInScore &&
@@ -190,7 +188,13 @@ export class StudentWorkHistoryService {
       student = this.access.requireStudent(scope, input.membershipId);
     if (input.courseId && !scope.courses.some((c) => c.id === input.courseId))
       throw new AppException("TEACHER_PROGRESS_NOT_FOUND", 404);
-    const materials = (await this.materials(input)).filter(
+    const arduinoCourses = new Set(scope.courses
+      .filter(c => c.language === "ARDUINO" && (!input.courseId || c.id === input.courseId))
+      .map(c => c.id));
+    const allMaterials = arduinoCourses.size
+      ? await readClassHistoryMaterials(this.db, input.academyId, input.classId, student.userId)
+      : await this.materials(input);
+    const materials = allMaterials.filter(
       (m) =>
         !input.courseId || m.lecture.courseModule.course.id === input.courseId,
     );
@@ -277,6 +281,8 @@ export class StudentWorkHistoryService {
         score = current && result ? result.scoreHundredths / 100 : null;
         maximum = a ? a.maximumHundredths / 100 : null;
       }
+      if (m.arduinoActivityCompleted != null)
+        status = m.arduinoActivityCompleted ? "completed" : "not_started";
       return {
         materialId: m.id,
         title: m.title,
@@ -289,7 +295,10 @@ export class StudentWorkHistoryService {
         lectureTitle: m.lecture.title,
         lectureCompleted: 0,
         lectureEligible: 0,
-        required: m.isRequired && (!manual || manual.submitEnabled) && (m.programmingExercise?.submissionPolicy !== "MANUAL_REVIEW" || m.programmingExercise.manualIncludeInScore),
+        required: m.isRequired &&
+          (!arduinoCourses.has(module.course.id) || m.programmingExercise?.submissionPolicy !== "PRACTICE_ONLY") &&
+          (!manual || manual.submitEnabled) &&
+          (m.programmingExercise?.submissionPolicy !== "MANUAL_REVIEW" || m.programmingExercise.manualIncludeInScore),
         includedInScore: m.programmingExercise
           ? m.programmingExercise.submissionPolicy === "MANUAL_REVIEW" ? m.programmingExercise.manualIncludeInScore : m.programmingExercise.submissionPolicy !== "PRACTICE_ONLY"
           : (manual?.includeInScore ?? false),
@@ -316,15 +325,7 @@ export class StudentWorkHistoryService {
         eligible: 0,
         completed: 0,
       };
-      if (
-        row.required &&
-        [
-          "PROGRAMMING_EXERCISE",
-          "TURTLE_EXERCISE",
-          "WRITTEN_RESPONSE",
-          "MULTIPLE_CHOICE",
-        ].includes(row.type)
-      ) {
+      if (requiredForHistory(row)) {
         totals.eligible++;
         if (row.status === "completed") totals.completed++;
       }

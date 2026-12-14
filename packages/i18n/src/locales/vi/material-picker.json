@@ -7,6 +7,10 @@
   "next": "Tiếp theo",
   "unavailable_web": "Không có trong khóa học web",
   "types": {
+    "arduino": {
+      "title": "Bài tập Arduino",
+      "description": "Viết chương trình và nạp lên Uno hoặc Mega."
+    },
     "python": {
       "title": "Thực hành lập trình",
       "description": "Viết và chạy mã Python."

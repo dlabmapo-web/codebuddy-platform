@@ -2,7 +2,7 @@
 
 **Bug · Low–Medium** · Pangyo campus, December 12, 2026
 
-**Proposed fix** · [Implementation and test plan](../plans/2026-12-15-classroom-sidebar-expansion-implementation.md)
+**Implemented locally** · [Implementation and test plan](../plans/2026-12-15-classroom-sidebar-expansion-implementation.md) · [Browser results and screenshots](../../qa/2026-12-15-classroom-sidebar.md)
 
 ## What the teacher sees
 
@@ -17,13 +17,13 @@ The campus recording shows two resets within one course.
 
 **Success means the teacher collapses Weeks 1–3 once.** Both Week 4 exercises load in sequence, the selected row changes, and Weeks 1–3 remain closed throughout.
 
-## Why it happens
+## Why it happened
 
-[ClassroomOutline](../../../packages/web/src/components/classroom/classroom-outline.tsx) keeps a local set of closed module and lecture IDs. An empty set displays every folder expanded. The outline is a child of [ClassroomProvider](../../../packages/web/src/components/classroom/classroom-context.tsx), which [ClassroomPage](../../../packages/web/src/components/classroom/classroom-page.tsx) keys by the selected material ID. Selecting a different material remounts that subtree. React creates a fresh empty set, even when both exercises belong to the same lecture.
+[ClassroomOutline](../../../packages/web/src/components/classroom/classroom-outline.tsx) used to keep a local set of closed module and lecture IDs. An empty set displays every folder expanded. The outline is a child of [ClassroomProvider](../../../packages/web/src/components/classroom/classroom-context.tsx), which [ClassroomPage](../../../packages/web/src/components/classroom/classroom-page.tsx) keys by the selected material ID. Selecting a different material remounts that subtree. React used to create a fresh empty set, even when both exercises belonged to the same lecture.
 
 The key also gives each lesson a fresh workspace. Keep it. Moving the set into the keyed provider or its frame would leave it subject to the same reset.
 
-## Proposed behavior
+## Behavior
 
 | Event | Folder state |
 | --- | --- |
@@ -36,7 +36,7 @@ The key also gives each lesson a fresh workspace. Keep it. Moving the set into t
 
 ## Where the state belongs
 
-Use a small client provider under the existing `ClassLiveProvider` in the [shared class workspace layout](<../../../packages/web/src/app/(studio)/academy/[academySlug]/teach/classes/[classId]/(workspace)/layout.tsx>). Its parent is already keyed by academy and class. Both the classroom entry page and individual material pages share this layout. The provider lasts for the mounted workspace and keeps folder state separate from roster and presence updates.
+[ClassroomOutlineProvider](../../../packages/web/src/components/classroom/classroom-outline-state.tsx) sits under the existing `ClassLiveProvider` in the [shared class workspace layout](<../../../packages/web/src/app/(studio)/academy/[academySlug]/teach/classes/[classId]/(workspace)/layout.tsx>). The live provider is already keyed by academy and class. Both the classroom entry page and individual material pages share this layout. The outline provider lasts for the mounted workspace and keeps folder state separate from roster and presence updates.
 
 Store only closed folders in memory. Identify each by course ID, folder kind and stable ID. Derive the tree from the existing authorized outline and the selected material from the route. Only an explicit folder toggle changes the set. Renaming or reordering folders keeps their choices, and new folders start expanded.
 

@@ -45,6 +45,211 @@ async function token(page: Page) {
     ).toString(),
   ).access_token as string;
 }
+const htmlExample = `<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Document</title>
+</head>
+<body>
+    <div>
+        Hello. HTML.
+    </div>
+</body>
+</html>`;
+const cssExample = `/* 카드 스타일 */
+.card {
+    color: #336699;
+    padding: 12px;
+}`;
+const jsExample = `// 인사말 출력하기
+const message = "안녕하세요 👋";
+console.log(message);
+`;
+
+function example(language: string, filename: string, source: string) {
+  const escaped = source.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+  return `<pre data-language="${language}" data-filename="${filename}"><code class="language-${language}">${escaped}</code></pre>`;
+}
+
+test("Web syntax colors preserve the lesson source across readers", async ({ page, browser, request }) => {
+  await mkdir(shots, { recursive: true });
+  const author = await fixture(request, "lab_head");
+  const learner = await fixture(request, "student", author.id);
+  const student = await browser.newPage({ baseURL: "http://127.0.0.1:3309", viewport: { width: 1440, height: 1000 } });
+  try {
+    await student.context().addCookies([
+      { name: "i18next", value: "ko", url: "http://127.0.0.1:3309" },
+      { name: "cove-theme", value: "light", url: "http://127.0.0.1:3309" },
+    ]);
+    await enter(page, author);
+    await enter(student, learner);
+    const seeded = await request.post(`${provider}/fixtures/${author.id}/classroom`, {
+      data: { studentFixtureId: learner.id, emptyWork: true, webCourse: true },
+    });
+    expect(seeded.ok(), await seeded.text()).toBe(true);
+    const room = await seeded.json();
+    const slug = author.academy.slug, classId = room.classes[0].id;
+    const saveLesson = async (title: string, body: string, sideBody?: string) => {
+      const response = await request.post(api + "/explanations", {
+        headers: { Authorization: "Bearer " + (await token(page)) },
+        data: {
+          academyId: author.academy.id, courseId: room.courseId, lectureId: room.lectureId,
+          title, body, sideBody, isVisible: true,
+        },
+      });
+      expect(response.ok(), await response.text()).toBe(true);
+      return (await response.json()).materialId as string;
+    };
+    const html = example("html", "01-02.html", htmlExample);
+    const practice = await saveLesson("01-02 [실습] div 태그 실습 ①",
+      '<div data-callout="practice">div 태그를 사용하여 실습해 봅니다.</div><h2>입력 ( 01-02.html )</h2>' +
+      html + example("css", "style.css", cssExample) + example("javascript", "app.js", jsExample));
+    const lesson = (id: string) => routes.academyLearnMaterial(slug, id, "EXPLANATION", { classId });
+    const contentReads: string[] = [];
+    student.on("request", req => {
+      if (req.method() === "GET" && new URL(req.url()).pathname.startsWith("/api/explanations")) contentReads.push(req.url());
+    });
+    const htmlTag = (target: Page) => target.frameLocator("article iframe").first().locator(".syntax-tag").first();
+    const capture = (target: Page, name: string) =>
+      target.screenshot({ path: resolve(shots, `syntax-${name}.png`), animations: "disabled" });
+    await student.goto(lesson(practice));
+    const reader = student.frameLocator("article iframe").first();
+    const source = reader.locator(".cove-code-source").first();
+    const checkColors = async () => {
+      await expect(htmlTag(student)).toHaveText("html");
+      await expect(htmlTag(student)).toHaveCSS("color", "rgb(232, 143, 151)");
+      await expect(source.locator(".syntax-attribute").first()).toHaveCSS("color", "rgb(229, 181, 128)");
+      await expect(source.locator(".syntax-string").first()).toHaveCSS("color", "rgb(168, 207, 137)");
+      const css = reader.locator(".cove-code-source").nth(1);
+      await expect(css.locator(".syntax-attribute").first()).toHaveText("color");
+      await expect(css.locator(".syntax-value").first()).toHaveCSS("color", "rgb(134, 189, 242)");
+      const js = reader.locator(".cove-code-source").nth(2);
+      await expect(js.locator(".syntax-keyword")).toHaveCSS("color", "rgb(198, 160, 246)");
+      await expect(js.locator(".syntax-comment")).toHaveCSS("color", "rgb(154, 165, 177)");
+      await expect(reader.locator(".cove-code-example").first()).toHaveCSS("background-color", "rgb(30, 30, 30)");
+      await expect(source).toHaveCSS("color", "rgb(226, 232, 240)");
+      expect(await source.textContent()).toBe(htmlExample);
+      expect(await reader.locator(".cove-code-numbers").first().textContent()).toBe(
+        Array.from({ length: 14 }, (_, i) => i + 1).join("\n"),
+      );
+      const gutter = (await reader.locator(".cove-code-numbers").first().boundingBox())!;
+      const tag = (await htmlTag(student).boundingBox())!;
+      expect(Math.abs(tag.y + tag.height / 2 - (gutter.y + 28 + 1.5 * 24.5))).toBeLessThan(2);
+    };
+    await expect(reader.locator(".cove-code-header").first()).toHaveText("01-02.html · HTML");
+    await checkColors();
+    expect(contentReads).toEqual([]);
+    await capture(student, "html");
+    const examples = reader.locator(".cove-code-example");
+    await examples.first().screenshot({ path: resolve(shots, "syntax-html-detail.png") });
+    await student.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+    const copy = reader.locator(".cove-copy-button");
+    for (const [index, text] of [htmlExample, cssExample, jsExample].entries()) {
+      await copy.nth(index).click();
+      await expect.poll(() => student.evaluate(() => navigator.clipboard.readText())).toBe(text);
+    }
+    await examples.last().scrollIntoViewIfNeeded();
+    await expect(copy.last()).toHaveText("복사");
+    await examples.nth(1).screenshot({ path: resolve(shots, "syntax-css.png") });
+    await examples.nth(2).screenshot({ path: resolve(shots, "syntax-js.png") });
+    await capture(student, "css-js");
+    await student.context().addCookies([{ name: "cove-theme", value: "dark", url: "http://127.0.0.1:3309" }]);
+    await student.reload();
+    await expect(student.locator("html")).toHaveClass(/dark/);
+    await checkColors();
+    await capture(student, "dark");
+    await student.setViewportSize({ width: 390, height: 844 });
+    await checkColors();
+    await source.scrollIntoViewIfNeeded();
+    await capture(student, "narrow");
+    const beforeCopy = (await copy.first().boundingBox())!;
+    expect(await source.evaluate(pre => {
+      pre.scrollLeft = pre.scrollWidth;
+      return pre.scrollLeft > 0 && pre.ownerDocument.documentElement.scrollWidth <= pre.ownerDocument.documentElement.clientWidth;
+    })).toBe(true);
+    expect((await copy.first().boundingBox())!.x).toBeCloseTo(beforeCopy.x, 0);
+    await copy.first().click();
+    await expect.poll(() => student.evaluate(() => navigator.clipboard.readText())).toBe(htmlExample);
+    await student.setViewportSize({ width: 1440, height: 1000 });
+    await student.reload();
+    await checkColors();
+
+    await page.goto(routes.academyLearnMaterial(slug, practice, "EXPLANATION", { preview: true }));
+    await page.getByRole("link", { name: /Edit explanation|설명 자료 수정/ }).click();
+    await expect(page.locator(".tiptap pre").first()).toHaveText(htmlExample);
+    await expect(page.locator(".tiptap .syntax-tag")).toHaveCount(0);
+    await page.getByRole("tab", { name: /Student preview|학생 화면 미리보기/ }).click();
+    await expect(htmlTag(page)).toHaveCSS("color", "rgb(232, 143, 151)");
+    await capture(page, "preview");
+    await page.goto(routes.academyClassroomMaterial(slug, classId, practice));
+    await expect(htmlTag(page)).toHaveCSS("color", "rgb(232, 143, 151)");
+    await capture(page, "teaching");
+    const selectedSource = (target: Page) => target.frameLocator("article iframe").first()
+      .locator(".cove-code-source").first().evaluate(pre => {
+        const selection = pre.ownerDocument.getSelection()!;
+        selection.selectAllChildren(pre);
+        const text = selection.toString();
+        selection.removeAllRanges();
+        return text;
+      });
+    expect(await selectedSource(page)).toBe(htmlExample);
+    await page.goto(routes.academyTeachStudentLive(slug, classId, room.studentMembershipId));
+    await expect(htmlTag(page)).toHaveCSS("color", "rgb(232, 143, 151)", { timeout: 45_000 });
+    await capture(page, "live");
+    expect(await selectedSource(page)).toBe(htmlExample);
+    for (const [from, to] of [[student, page], [page, student]] as const) {
+      const pointer = to.locator('[data-testid="peer-pointer"][data-peer-surface="statement"]');
+      await expect.poll(async () => {
+        const tag = (await htmlTag(from).boundingBox())!;
+        await from.mouse.move(tag.x + 2, tag.y + 5);
+        await from.mouse.move(tag.x + tag.width / 2, tag.y + tag.height / 2, { steps: 3 });
+        if (!(await pointer.isVisible())) return false;
+        const marker = await pointer.boundingBox();
+        const target = (await htmlTag(to).boundingBox())!;
+        return !!marker && marker.x >= target.x - 6 && marker.x <= target.x + target.width + 6
+          && Math.abs(marker.y - (target.y + target.height / 2)) < 12;
+      }, { timeout: 12_000, message: "Peer pointer stays on the highlighted line" }).toBe(true);
+    }
+
+    // Compare the same reader route and exclude link preloads for other course pages.
+    const scripts = () => student.evaluate(() => performance.getEntriesByType("resource")
+      .filter(entry => (entry as PerformanceResourceTiming).initiatorType === "script")
+      .map(entry => new URL(entry.name).pathname).filter(path => path.endsWith(".js")));
+    const plain = await saveLesson("Plain source", example("plaintext", "notes.txt", htmlExample));
+    await student.goto(lesson(plain));
+    await expect(source).toHaveText(htmlExample);
+    await expect(source.locator("span")).toHaveCount(0);
+    const uncolored = new Set(await scripts());
+    await student.goto(lesson(practice));
+    await checkColors();
+    const highlighted = await scripts();
+    const extra = highlighted.filter(url => !uncolored.has(url));
+    console.info("WEB_SYNTAX additional scripts", extra);
+    if (process.env.COVE_WEB_COURSES_PRODUCTION === "1") {
+      expect(extra.length).toBeGreaterThan(0);
+      // Simulate failure when fetching just the deferred scripts on a fresh navigation.
+      let blocked = 0;
+      await student.route("**/*.js", route => {
+        if (!extra.includes(new URL(route.request().url()).pathname)) return route.continue();
+        blocked++;
+        return route.abort();
+      });
+      await student.goto(lesson(practice));
+      await expect(source).toHaveText(htmlExample);
+      await expect.poll(() => blocked).toBeGreaterThan(0);
+      await student.evaluate(() => navigator.clipboard.writeText(""));
+      await copy.first().click();
+      await expect.poll(() => student.evaluate(() => navigator.clipboard.readText())).toBe(htmlExample);
+      await expect(source.locator(".syntax-tag")).toHaveCount(0);
+    }
+  } finally {
+    await student.close();
+  }
+});
+
 test("Web authoring, six-material student lecture and teacher reading reports on localhost", async ({
   page,
   browser,
@@ -211,7 +416,7 @@ test("Web authoring, six-material student lecture and teacher reading reports on
         '<svg xmlns="http://www.w3.org/2000/svg" width="600" height="180"><rect width="600" height="180" fill="#f4f7fb"/><text x="28" y="74" font-family="sans-serif" font-size="32" fill="#16181d">Hello, web!</text><text x="28" y="122" font-family="sans-serif" font-size="18" fill="#5a6270">My first HTML page</text></svg>',
       ),
     });
-  await expect(page.locator(".tiptap img")).toBeVisible();
+  await expect(page.getByRole("img", { name: "expected-result.svg", exact: true })).toBeVisible();
   await page.screenshot({
     path: resolve(shots, "03-author-templates-and-side-pane.png"),
     fullPage: true, animations: 'disabled',
@@ -284,6 +489,9 @@ test("Web authoring, six-material student lecture and teacher reading reports on
     name: /Resize instructions|너비 조절/,
   });
   await expect(divider).toBeVisible();
+  const referenceTag = student.frameLocator('[data-collab-anchor="statement:reference"] iframe').locator('.syntax-tag').first();
+  await expect(referenceTag).toHaveText('div');
+  await expect(referenceTag).toHaveCSS('color', 'rgb(232, 143, 151)');
   await divider.focus();
   const before = Number(await divider.getAttribute("aria-valuenow"));
   await student.keyboard.press("ArrowRight");
@@ -296,6 +504,7 @@ test("Web authoring, six-material student lecture and teacher reading reports on
   const resized = await divider.getAttribute("aria-valuenow");
   await student.reload();
   await expect(divider).toHaveAttribute("aria-valuenow", resized!);
+  await expect(referenceTag).toHaveText('div');
   await expect(student.locator('article[data-collab-surface="statement"]')).toHaveCount(2);
   await expect.poll(() => student.locator('article[data-collab-surface="statement"]').evaluateAll(cards => cards.every(card => {
     const pane = card.parentElement!; const style = getComputedStyle(card);
@@ -478,12 +687,15 @@ test("Web authoring, six-material student lecture and teacher reading reports on
   await student.goto(routes.academyLearnMaterial(slug, splitId, 'EXPLANATION', { classId }));
   await expect(student.locator('[data-collab-anchor="statement:reference"]')).toBeVisible();
   await expect(student.locator('article h2').last()).toHaveText('참고 자료');
+  await expect(referenceTag).toHaveCSS('color', 'rgb(232, 143, 151)');
   await student.screenshot({ path: resolve(shots, '17-two-pane-korean-light.png'), fullPage: true, animations: 'disabled' });
   await appearance(student, 'ko', 'dark'); await student.reload();
   await expect(student.locator('html')).toHaveClass(/dark/);
+  await expect(referenceTag).toHaveCSS('color', 'rgb(232, 143, 151)');
   await student.screenshot({ path: resolve(shots, '18-two-pane-korean-dark-desktop.png'), fullPage: true, animations: 'disabled' });
   await student.setViewportSize({ width: 390, height: 844 });
   await student.getByRole('tab', { name: '참고 자료', exact: true }).click();
+  await expect(referenceTag).toHaveCSS('color', 'rgb(232, 143, 151)');
   await student.screenshot({ path: resolve(shots, '19-two-pane-korean-dark-mobile.png'), fullPage: true, animations: 'disabled' });
   await student.setViewportSize({ width: 1440, height: 1000 });
   await appearance(teacher, 'ko', 'dark');

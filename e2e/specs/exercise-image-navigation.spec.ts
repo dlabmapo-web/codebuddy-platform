@@ -42,9 +42,7 @@ test('private problem images follow Student Next, Previous, outline, and browser
   async function visiblePicture(index: number) {
     await expect(page).toHaveURL(materialUrl(index));
     await expect(page.getByRole('heading', { name: `Image problem ${index}`, exact: true })).toBeVisible();
-    // The translated frame title differs by locale; the description is the
-    // only rich-text frame in this fixture, so locate it independently of copy.
-    const image = page.frameLocator('iframe').getByRole('img', { name: `Picture for problem ${index}` });
+    const image = page.locator('[data-lesson-body]').getByRole('img', { name: `Picture for problem ${index}` });
     await expect(image).toBeVisible();
     await expect.poll(() => image.evaluate((node: HTMLImageElement) => node.complete && node.naturalWidth > 0)).toBe(true);
     await expect(page.locator('.monaco-editor[data-image-navigation-editor="retained"]')).toHaveCount(1);

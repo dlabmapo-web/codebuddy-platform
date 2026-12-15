@@ -46,12 +46,14 @@ function readableColor(foreground: Rgb, background: Rgb, minimum: number): Rgb {
 
 const cssColor = (rgb: Rgb) => `rgb(${rgb.join(', ')})`;
 
-/** Fix rendered text in the script-free lesson frame without changing saved HTML. */
-export function enhanceRichTextContrast(frame: HTMLIFrameElement, root: HTMLElement) {
+/** Adjust only the current reading surface, leaving saved HTML untouched. */
+export function enhanceRichTextContrast(surface: HTMLElement, root: HTMLElement) {
   const document = root.ownerDocument;
   const view = document.defaultView;
-  if (!view || document.readyState === 'loading' || measuredRoots.has(root) ||
-    view.getComputedStyle(document.documentElement).colorScheme !== 'dark') return;
+  if (!view || measuredRoots.has(root)) return;
+  const framed = surface !== root;
+  if (framed && document.readyState === 'loading') return;
+  if (view.getComputedStyle(framed ? document.documentElement : root).colorScheme !== 'dark') return;
 
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 1;
@@ -101,7 +103,7 @@ export function enhanceRichTextContrast(frame: HTMLIFrameElement, root: HTMLElem
     return background;
   }
 
-  const backdrop = backgroundOf(frame, readingBackdrop);
+  const backdrop = backgroundOf(surface, readingBackdrop);
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   const changes: { node: Node; foreground: Rgb; backing: boolean }[] = [];
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {

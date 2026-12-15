@@ -112,14 +112,17 @@ test("Web syntax colors preserve the lesson source across readers", async ({ pag
     student.on("request", req => {
       if (req.method() === "GET" && new URL(req.url()).pathname.startsWith("/api/explanations")) contentReads.push(req.url());
     });
-    const htmlTag = (target: Page) => target.frameLocator("article iframe").first().locator(".syntax-tag").first();
+    const htmlTag = (target: Page) => (target === student
+      ? target.locator("article [data-lesson-body]").first()
+      : target.frameLocator("article iframe").first()).locator(".syntax-tag").first();
     const capture = (target: Page, name: string) =>
       target.screenshot({ path: resolve(shots, `syntax-${name}.png`), animations: "disabled" });
     await student.goto(lesson(practice));
-    const reader = student.frameLocator("article iframe").first();
+    const reader = student.locator("article [data-lesson-body]").first();
     const source = reader.locator(".cove-code-source").first();
     const checkColors = async () => {
       await expect(htmlTag(student)).toHaveText("html");
+      await expect(reader.locator('[data-callout="practice"]')).toHaveCSS("margin-top", "0px");
       await expect(htmlTag(student)).toHaveCSS("color", "rgb(232, 143, 151)");
       await expect(source.locator(".syntax-attribute").first()).toHaveCSS("color", "rgb(229, 181, 128)");
       await expect(source.locator(".syntax-string").first()).toHaveCSS("color", "rgb(168, 207, 137)");
@@ -467,7 +470,7 @@ test("Web authoring, six-material student lecture and teacher reading reports on
   expect((await viewResponse).ok()).toBe(true);
   await expect(student.locator("article h1").first()).toContainText("[실습]");
   await expect(
-    student.frameLocator("article iframe").first().locator(".cove-code-header"),
+    student.locator("article [data-lesson-body]").first().locator(".cove-code-header"),
   ).toContainText("index.html");
   await student.screenshot({
     path: resolve(shots, "04-student-practice-desktop.png"),
@@ -476,7 +479,7 @@ test("Web authoring, six-material student lecture and teacher reading reports on
   await student.getByRole("link", { name: /^Next$|^다음$/ }).click();
   await expect(student).toHaveURL(new RegExp(missionId));
   await expect(
-    student.frameLocator("article iframe").locator('[data-callout="mission"]'),
+    student.locator("article [data-lesson-body]").locator('[data-callout="mission"]'),
   ).toBeVisible();
   await student.screenshot({
     path: resolve(shots, "05-student-mission-desktop.png"),
@@ -489,7 +492,7 @@ test("Web authoring, six-material student lecture and teacher reading reports on
     name: /Resize instructions|너비 조절/,
   });
   await expect(divider).toBeVisible();
-  const referenceTag = student.frameLocator('[data-collab-anchor="statement:reference"] iframe').locator('.syntax-tag').first();
+  const referenceTag = student.locator('[data-collab-anchor="statement:reference"] [data-lesson-body]').locator('.syntax-tag').first();
   await expect(referenceTag).toHaveText('div');
   await expect(referenceTag).toHaveCSS('color', 'rgb(232, 143, 151)');
   await divider.focus();

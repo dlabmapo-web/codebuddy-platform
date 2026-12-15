@@ -1,6 +1,7 @@
 'use client';
 
-import { lessonProse } from '@/components/studio/lesson-prose';
+import { lessonProse } from './lesson-prose';
+import { lessonMarkup } from './lesson-markup';
 import * as React from 'react';
 import { enhanceCodeExamples, codeExampleFrameStyles, type CodeExampleLabels } from '@/components/explanation/code-example-frame';
 
@@ -16,13 +17,8 @@ import { privateImageIds, withPrivateImages } from '@/lib/lesson-images';
 import { protectLessonLiterals, withAnonymousImageCors } from './rich-text-html';
 import { enhanceRichTextContrast } from './rich-text-contrast';
 
-/**
- * The content with its `cove-asset:` images resolved through the page's
- * `PrivateImageContext`. The frame is a separate, script-free document, so
- * the pictures are swapped in before it is built. Without a resolver, or for
- * an image the reader may not see, the alt text stays in a neutral box.
- */
-function usePrivateImages(content: string) {
+/** A missing entry is still loading. A null entry displays the alt text. */
+function useImageUrls(content: string) {
   const resolve = usePrivateImageResolver();
   const ids = React.useMemo(() => privateImageIds(content), [content]);
   const key = ids.join(',');
@@ -34,27 +30,10 @@ function usePrivateImages(content: string) {
       .then((entries) => { if (active) setUrls(new Map(entries)); });
     return () => { active = false; };
   }, [key, resolve]);
-  if (!key) return content;
-  return withPrivateImages(content, resolve ? urls : new Map(ids.map((id) => [id, null])));
+  return React.useMemo(() => resolve ? urls : new Map(ids.map((id) => [id, null] as const)), [ids, resolve, urls]);
 }
 
-/**
- * Authored HTML stays in an iframe so it can never restyle or script the
- * studio around it. `allow-same-origin` (without `allow-scripts`) keeps script
- * execution blocked while letting us measure the content and size the frame to
- * it — a fixed height would otherwise leave a large blank gap under short
- * descriptions.
- */
-export function RichTextFrame({
-  content,
-  codeExamples,
-  fallbackHeight = 288,
-  minHeight = 60,
-  openLinksInNewTab = false,
-  padding,
-  title,
-  translateProse = false,
-}: {
+type ReaderProps = {
   content: string;
   codeExamples?: CodeExampleLabels;
   minHeight?: number;
@@ -64,13 +43,85 @@ export function RichTextFrame({
   padding?: number;
   title: string;
   translateProse?: boolean;
-}) {
+};
+
+/** Standard lesson prose belongs to the page so the browser can translate
+ * it in place. Only the narrow, reserialized reading subset may enter it. */
+export function RichTextFrame(props: ReaderProps) {
+  const { content, translateProse } = props;
+  const markup = React.useMemo(() => translateProse ? lessonMarkup(content) : null, [content, translateProse]);
+  if (markup === null) return <SandboxedReader {...props} />;
+  return <LessonBody key={markup} {...props} markup={markup} />;
+}
+
+function LessonBody({ content, markup, codeExamples, minHeight = 60, padding = 16, title }: ReaderProps & { markup: string }) {
+  const { theme } = useTheme();
+  const ref = React.useRef<HTMLDivElement>(null);
+  const urls = useImageUrls(content);
+  // Keep React out of Chrome's translated text nodes and the enhanced code
+  // controls when images resolve or the surrounding workspace rerenders.
+  const html = React.useMemo(() => ({ __html: markup }), [markup]);
+  React.useEffect(() => {
+    const root = ref.current;
+    if (!root) return;
+    for (const image of root.querySelectorAll<HTMLImageElement>('img[data-lesson-image]')) {
+      const url = urls.get(image.dataset.lessonImage!);
+      if (url === null) {
+        const missing = document.createElement('span');
+        missing.className = 'cove-image-missing';
+        missing.textContent = image.alt;
+        image.replaceWith(missing);
+      } else if (url && image.getAttribute('src') !== url) {
+        image.crossOrigin = 'anonymous';
+        image.src = url;
+      }
+    }
+  }, [theme, urls]);
+
+  React.useEffect(() => {
+    const root = ref.current;
+    if (!root) return;
+    const dispose = codeExamples && enhanceCodeExamples(root, codeExamples);
+    if (theme === 'dark') enhanceRichTextContrast(root, root);
+    root.dataset.readerReady = 'true';
+    return dispose;
+  }, [theme, codeExamples]);
+
+  return (
+    <>
+      <style>{lessonStyles(theme, Boolean(codeExamples))}</style>
+      <div
+        key={theme}
+        ref={ref}
+        role="group"
+        aria-label={title}
+        data-lesson-body={theme}
+        style={{ padding, minHeight }}
+        {...lessonProse(true)}
+        dangerouslySetInnerHTML={html}
+      />
+    </>
+  );
+}
+
+// Previews, protected views and unsupported imports keep the original sandbox.
+function SandboxedReader({
+  content,
+  codeExamples,
+  fallbackHeight = 288,
+  minHeight = 60,
+  openLinksInNewTab = false,
+  padding,
+  title,
+  translateProse = false,
+}: ReaderProps) {
   const frameRef = React.useRef<HTMLIFrameElement>(null);
   const [measured, setMeasured] = React.useState<number | null>(null);
   // The shell is rebuilt when the theme changes, which reloads the frame. That
   // is the point: a separate document cannot be restyled from out here.
   const { theme } = useTheme();
-  const html = usePrivateImages(content);
+  const urls = useImageUrls(content);
+  const html = withPrivateImages(content, urls);
 
   const srcDoc = React.useMemo(
     () => previewDocument(html, padding, theme, Boolean(codeExamples), translateProse),
@@ -271,20 +322,44 @@ export function previewDocument(
 ) {
   const html = content.trim().length > 0 ? withAnonymousImageCors(content) : '';
   const body = translateProse ? protectLessonLiterals(html) : html;
-  const palette = framePalettes[theme];
+  const { variables, typography, rules } = readingStyles(theme, codeExamples);
   return `<!doctype html><html translate="${translateProse ? 'yes' : 'no'}"><head><meta charset="utf-8"><style>
-:root{color-scheme:${palette.scheme};--lesson-practice:#fc5004;--lesson-mission:#f6cc44;--on-lesson-callout:#0b1017;--warning:${palette.warning}}
+:root{${variables}}
+*{box-sizing:border-box}
+html,body{margin:0;background:transparent}
+body{padding:0;${typography}}
+#cove-rich-text-root{display:flow-root;padding:${padding}px;min-width:0}
+#cove-rich-text-root>:first-child{margin-top:0}
+#cove-rich-text-root>:last-child{margin-bottom:0}
+${rules}
+</style></head><body><div id="cove-rich-text-root"${translateProse ? ' translate="yes"' : ''}>${body}</div></body></html>`;
+}
+
+function lessonStyles(theme: FrameTheme, codeExamples: boolean) {
+  const { variables, typography, rules } = readingStyles(theme, codeExamples);
+  // Native CSS nesting scopes the same rules to this reader. Undo the
+  // app's list and image resets to match the teaching frame. The edge
+  // margins must win even over div[data-callout] to align shared pointers.
+  return `[data-lesson-body="${theme}"]{
+    ${variables};${typography};display:flow-root;min-width:0;overflow-wrap:anywhere;
+    img{display:inline}
+    ul,ol{list-style:revert}
+    ${rules}
+    &>:first-child{margin-top:0!important}
+    &>:last-child{margin-bottom:0!important}
+  }`;
+}
+
+function readingStyles(theme: FrameTheme, codeExamples: boolean) {
+  const palette = framePalettes[theme];
+  const variables = `color-scheme:${palette.scheme};--lesson-practice:#fc5004;--lesson-mission:#f6cc44;--on-lesson-callout:#0b1017;--warning:${palette.warning}`;
+  const typography = `font-family:"Pretendard Variable",Pretendard,system-ui,sans-serif;color:${palette.text};font-size:16px;line-height:1.75;letter-spacing:-0.006em;word-break:break-word`;
+  const rules = `
 div[data-callout]{margin:1em 0;padding:6px 16px;border-radius:6px;text-align:center;font-size:1.125em;font-weight:500;line-height:1.5}
 div[data-callout="practice"]{background:var(--lesson-practice);color:var(--on-lesson-callout)}
 div[data-callout="mission"]{background:var(--lesson-mission);color:var(--on-lesson-callout)}
 div[data-callout="note"]{background:${palette.tableHeader};color:${palette.text}}
 div[data-callout="warning"]{background:color-mix(in srgb,var(--warning) 14%,transparent);color:${palette.text}}
-*{box-sizing:border-box}
-html,body{margin:0;background:transparent}
-body{padding:0;font-family:"Pretendard Variable",Pretendard,system-ui,sans-serif;color:${palette.text};font-size:16px;line-height:1.75;letter-spacing:-0.006em;word-break:break-word}
-#cove-rich-text-root{display:flow-root;padding:${padding}px;min-width:0}
-#cove-rich-text-root>:first-child{margin-top:0}
-#cove-rich-text-root>:last-child{margin-bottom:0}
 p{margin:0 0 0.75em}
 h1,h2,h3,h4{margin:1.25em 0 0.5em;font-weight:700;line-height:1.35}
 h1{font-size:1.75em}h2{font-size:1.5em}h3{font-size:1.25em}h4{font-size:1.125em}
@@ -305,6 +380,6 @@ table{border-collapse:collapse;width:100%;margin:0 0 0.75em;font-size:0.875em}
 th,td{border:1px solid ${palette.rule};padding:6px 9px;text-align:left}
 th{background:${palette.tableHeader};font-weight:700}
 hr{border:0;border-top:1px solid ${palette.rule};margin:1.2em 0}
-${codeExamples ? codeExampleFrameStyles : ''}
-</style></head><body><div id="cove-rich-text-root"${translateProse ? ' translate="yes"' : ''}>${body}</div></body></html>`;
+${codeExamples ? codeExampleFrameStyles : ''}`;
+  return { variables, typography, rules };
 }

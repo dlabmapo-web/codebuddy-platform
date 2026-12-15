@@ -415,7 +415,7 @@ test('Problem description divider resizes, collapses and reopens independently o
     const description = learner.locator(`[id="${await collapse.getAttribute('aria-controls')}"]`);
     await expect(description).toBeVisible();
 
-    const block = learner.frameLocator('iframe[title="Problem"]').locator('.cove-code-example--corner');
+    const block = learner.locator('[data-testid="problem-statement"] [data-lesson-body]').locator('.cove-code-example--corner');
     const copy = block.getByRole('button', { name: 'Copy', exact: true });
     await expect(copy).toBeVisible();
     const blockBox = (await block.boundingBox())!;
@@ -647,7 +647,7 @@ test('Split View keeps tutor selection and maps pointers after collapsing the de
 
     await restore.press('Enter');
     await page.getByRole('tab', { name: /problem|instructions/i }).click();
-    await learner.frameLocator('iframe[title="Problem"]').getByText('Imported charcoal instruction').hover();
+    await learner.locator('[data-testid="problem-statement"] [data-lesson-body]').getByText('Imported charcoal instruction').hover();
     const statementArrow = page.locator('[data-testid="peer-pointer"][data-peer-surface="statement"]');
     await expect(statementArrow).toBeVisible();
     await page.getByRole('button', { name: 'Hide problem description' }).press('Enter');

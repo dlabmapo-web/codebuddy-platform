@@ -172,18 +172,19 @@ test('the arrow lands on the same content at different scroll offsets', async ()
 /**
  * Where authored text sits on this screen, in viewport pixels.
  *
- * The statement is a separate document, so its text is measured inside the
- * frame and carried out through the frame's box. On the teacher's screen an
- * ancestor scales that frame to fit; the scale is read from the two widths.
+ * Student text already has viewport coordinates. For the teacher's preview,
+ * account for the frame's origin and the surrounding canvas scale.
  */
 async function statementTextBox(page: Page, text: string) {
   return page.evaluate((text) => {
     const frame = document.querySelector<HTMLIFrameElement>(
       '[data-collab-surface="statement"] iframe',
     );
-    const inner = frame?.contentDocument;
-    if (!frame || !inner?.body) return null;
-    const walker = inner.createTreeWalker(inner.body, NodeFilter.SHOW_TEXT);
+    const root = frame?.contentDocument?.body ??
+      document.querySelector('[data-collab-surface="statement"] [data-lesson-body]');
+    if (!root) return null;
+    const inner = root.ownerDocument;
+    const walker = inner.createTreeWalker(root, NodeFilter.SHOW_TEXT);
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
       const at = node.textContent?.indexOf(text) ?? -1;
       if (at < 0) continue;
@@ -191,6 +192,7 @@ async function statementTextBox(page: Page, text: string) {
       range.setStart(node, at);
       range.setEnd(node, at + text.length);
       const word = range.getBoundingClientRect();
+      if (!frame) return { x: word.x, y: word.y, width: word.width, height: word.height };
       const outer = frame.getBoundingClientRect();
       const scale = frame.offsetWidth > 0 ? outer.width / frame.offsetWidth : 1;
       return {

@@ -547,8 +547,8 @@ for (const engine of ['Chromium', 'WebKit'] as const) {
       await learner.getByRole('link').filter({ hasText: 'Add two numbers' }).click();
       await expect(learner.getByRole('heading', { name: 'Add two numbers', exact: true })).toBeVisible();
       const studentStatement = learner.getByTestId('problem-statement');
-      await expect(studentStatement.frameLocator('iframe').getByText('Read two numbers and print their sum.', { exact: true })).toBeVisible();
-      await expect.poll(() => studentStatement.locator('iframe').evaluate(frame => frame.getBoundingClientRect().height)).toBeLessThan(160);
+      await expect(studentStatement.locator('[data-lesson-body]').getByText('Read two numbers and print their sum.', { exact: true })).toBeVisible();
+      await expect.poll(() => studentStatement.locator('[data-lesson-body]').evaluate(frame => frame.getBoundingClientRect().height)).toBeLessThan(160);
       for (const text of ['Two integers separated by a space.', 'One integer: their sum.', 'Each integer is between 0 and 100.']) await expect(studentStatement.getByText(text, { exact: true })).toBeVisible();
       await staff.goto(root + '/teach/classes');
       await expect(staff.getByText('1 solving', { exact: true })).toBeVisible();

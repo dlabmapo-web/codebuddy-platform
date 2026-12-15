@@ -98,8 +98,6 @@ export function ProblemStatement({
       >
         {hasDescription ? (
           <Section title={t('learn:workspace.problem')}>
-            {/* Authored HTML stays sandboxed — it must never restyle or script
-                the workspace around it. */}
             <RichTextFrame
               translateProse={translateProse}
               content={exercise.description}

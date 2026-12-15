@@ -103,7 +103,7 @@ test('Dark Learn text reaches readable contrast', async ({ page, browser, reques
   await expect(pdf.locator('.react-pdf__Page__canvas').first()).toBeVisible({ timeout: 60_000 });
   await screenshot('02-pdf-fit-page.png');
   await page.getByRole('tab', { name: 'Problem statement' }).click();
-  const statement = page.frameLocator('iframe[title="Problem"]');
+  const statement = page.locator('[data-testid="problem-statement"] [data-lesson-body]');
   for (const text of ['Imported charcoal instruction', 'Imported gray hint', 'Imported blue emphasis', 'White on a dark highlight']) {
     await readable(statement.getByText(text, { exact: true }));
   }
@@ -622,59 +622,36 @@ for (const target of ['en', 'vi', null] as const) {
         await expect(locator).toHaveText(inLanguage, { timeout: 35_000 });
         if (target) await expect(locator).not.toHaveText(/[가-힣]/);
       };
-      // A frame replaced after Chrome translated the page can stay Korean.
-      // Check the real browser translation of its reading copy in that case.
-      const frameProse = async (pane: Locator, name: string) => {
-        const paragraph = pane.contentFrame().locator('p').first();
-        await expect(paragraph).toBeVisible();
-        if (target) {
-          await expect(paragraph).not.toHaveText(/[가-힣]/, {timeout: 5000}).catch(() => {});
-          if (/[가-힣]/.test(await paragraph.innerText())) {
-            const copy = pane.locator('..').getByTestId('translation-text');
-            await copy.locator('summary').click();
-            await prose(copy.locator('p'));
-            await expect(copy.locator('p')).not.toContainText('안녕');
-            console.log(name, 'Chrome translated the plain reading copy');
-            return;
-          }
-        }
-        await prose(paragraph);
-        console.log(name, target ? 'translated in frame' : 'original in frame');
-      };
       try {
         await open(urls.problem, 'Problem');
-        const frame = page.frameLocator('[data-testid="problem-statement"] iframe');
+        const body = page.getByTestId('problem-statement').locator('[data-lesson-body]');
         await expect(page.locator('meta[name="google"]')).toHaveCount(0);
         await expect(page.locator('.monaco-editor').first()).toBeVisible();
-        await prose(frame.locator('p').first());
+        await prose(body.locator('p').first());
         await prose(page.locator('[data-testid="problem-statement"] dd').first());
-        await expect(frame.locator('pre')).toHaveText('print("안녕")');
+        await expect(body.locator('pre')).toHaveText('print("안녕")');
         await expect(page.getByTestId('problem-statement').locator('article pre').last()).toHaveText('안녕');
         await expect(page.locator('.monaco-editor .view-lines').first()).toContainText('안녕');
         await expect(page.getByRole('button', { name: '실행', exact: true })).toBeVisible();
-        console.log('Problem', await frame.locator('p').first().innerText());
+        console.log('Problem', await body.locator('p').first().innerText());
         await shot('problem');
-        const readable = page.getByTestId('problem-statement').getByTestId('translation-text');
-        if (target) {
-          await readable.locator('summary').click();
-          await prose(readable.locator('p'));
-          await expect(readable.locator('p')).not.toContainText('안녕');
-          await shot('reading-copy');
-          await readable.locator('summary').click();
-        } else {
-          await expect(readable).toBeHidden();
-        }
+        await expect(page.getByTestId('translation-text')).toHaveCount(0);
         await page.getByTestId('open-hints').click();
         await page.getByTestId('reveal-hint').click();
         await prose(page.getByRole('dialog').locator('p[translate="yes"]'));
         await shot('hint');
         await page.keyboard.press('Escape');
         await open(urls.lesson, 'Lesson');
-        const panes = page.locator('iframe[translate="yes"]');
+        const panes = page.locator('[data-lesson-body][translate="yes"]');
         await expect(panes).toHaveCount(2);
-        const left = panes.first().contentFrame(), right = panes.last().contentFrame();
-        await frameProse(panes.first(), 'Instructions');
-        await frameProse(panes.last(), 'Reference');
+        const left = panes.first(), right = panes.last();
+        await expect(page.getByTestId('translation-text')).toHaveCount(0);
+        await prose(left.locator('p').first());
+        await prose(left.locator('[data-callout]'));
+        await prose(left.locator('p').last());
+        await prose(right.locator('p').first());
+        await prose(right.locator('h2'));
+        console.log('Direct panes', await left.locator('p').first().innerText(), await right.locator('p').innerText());
         await expect(right.locator('pre')).toHaveText('<div class="greeting">안녕</div>');
         await expect.poll(() => left.locator('img').evaluate(el => (el as HTMLImageElement).naturalWidth)).toBe(320);
         await shot('lesson');
@@ -687,7 +664,8 @@ for (const target of ['en', 'vi', null] as const) {
         await shot('quiz');
         await open(urls.short, 'Written response');
         await prose(page.locator('h2 span[translate="yes"]'));
-        await frameProse(page.locator('aside iframe'), 'Written instructions');
+        await prose(page.locator('aside [data-lesson-body] p').first());
+        await expect(page.getByTestId('translation-text')).toHaveCount(0);
         await page.locator('textarea').first().fill('Python');
         await expect(page.locator('textarea').first()).toHaveValue('Python');
         await shot('short');
@@ -730,8 +708,8 @@ test('Chrome translation DOM changes preserve the student workspace and answers'
     await expect(meta).toHaveCount(0);
     await expect(page.locator('html')).toHaveAttribute('translate', 'no');
     const statement = page.getByTestId('problem-statement');
-    const frame = statement.locator('iframe').contentFrame();
-    const reader = frame.locator('#cove-rich-text-root');
+    const reader = statement.locator('[data-lesson-body]');
+    await expect(statement.locator('iframe,details')).toHaveCount(0);
     await expect(reader).toHaveAttribute('translate', 'yes');
     await expect(reader.locator('code').first()).toHaveAttribute('translate', 'no');
     await expect(reader.locator('pre')).toHaveAttribute('translate', 'no');
@@ -747,8 +725,7 @@ test('Chrome translation DOM changes preserve the student workspace and answers'
     await expect(statement.locator('article pre').last()).toHaveText('안녕');
     await expect(editor.locator('.view-lines')).toContainText('print("안녕")  # draft preserved');
     await expect(page.getByText('Saved', { exact: true }).first()).toBeVisible();
-    await expect.poll(async () => (await statement.locator('iframe').boundingBox())!.height -
-      (await reader.boundingBox())!.height).toBeGreaterThanOrEqual(-1);
+    expect(await reader.evaluate(node => node.scrollHeight - node.clientHeight)).toBeLessThanOrEqual(1);
     await page.evaluate(() => {
       // Monaco also prepares a ClipboardItem on pointer events in WebKit.
       // Isolate both paths from the system clipboard during the copy checks.
@@ -759,13 +736,12 @@ test('Chrome translation DOM changes preserve the student workspace and answers'
         writeText: async (text: string) => { document.body.dataset.copied = text; },
       } });
     });
-    // Script-free WebKit frames do not dispatch the Copy handler to the
-    // parent. Keep that sandbox intact and test the source on both engines.
     await expect(reader.getByRole('button')).toHaveCount(1);
-    if (browserName === 'chromium') {
-      await reader.getByRole('button').click();
-      await expect(page.locator('body')).toHaveAttribute('data-copied', 'print("안녕")');
-    }
+    // The teaching frame trims the last block's margin. An extra line of
+    // space here would move all shared pointers below the code example.
+    await expect(reader.locator('.cove-code-example').last()).toHaveCSS('margin-bottom', '0px');
+    await reader.getByRole('button').click();
+    await expect(page.locator('body')).toHaveAttribute('data-copied', 'print("안녕")');
     await statement.locator('article button').last().click();
     await expect(page.locator('body')).toHaveAttribute('data-copied', '안녕');
     await page.evaluate(() => Reflect.deleteProperty(navigator, 'clipboard'));
@@ -783,10 +759,10 @@ test('Chrome translation DOM changes preserve the student workspace and answers'
 
     await page.context().addCookies([{name:'cove-theme',value:'dark',url:'http://127.0.0.1:3309'}]);
     await navigate(urls.lesson);
-    const panes = page.locator('iframe[translate="yes"]');
+    const panes = page.locator('[data-lesson-body][translate="yes"]');
     await expect(panes).toHaveCount(2);
-    const left = panes.first().contentFrame(), right = panes.last().contentFrame();
-    await expect(left.locator('#cove-rich-text-root')).toHaveAttribute('translate','yes');
+    const left = panes.first(), right = panes.last();
+    await expect(left).toHaveAttribute('translate','yes');
     await expect(right.locator('.cove-code-example')).toHaveAttribute('translate','no');
     await expect(page.locator('html')).toHaveAttribute('data-theme','dark');
     expect(await replaceReadingText(page)).toBeGreaterThanOrEqual(6);
@@ -821,10 +797,7 @@ test('Chrome translation DOM changes preserve the student workspace and answers'
 
     await navigate(urls.short);
     const field = page.locator('textarea').first();
-    // Wait for the reader's first client-side measurement. WebKit can
-    // otherwise fill the server HTML before the saved answer is restored.
-    await expect(page.locator('aside iframe')).toBeVisible();
-    await expect(page.locator('aside iframe')).not.toHaveCSS('height', '288px');
+    await expect(page.locator('aside [data-lesson-body]')).toHaveAttribute('data-reader-ready', 'true');
     await field.fill('Python');
     await expect(submit).toBeEnabled();
     await expect(page.locator('h2 span[translate="yes"]')).toBeVisible();
@@ -844,7 +817,7 @@ test('Chrome translation DOM changes preserve the student workspace and answers'
     await expect(meta).toHaveCount(1);
     await staff.goto(urls.lesson + '&preview=true');
     await expect(staff.locator('meta[name="google"][content="notranslate"]')).toHaveCount(1);
-    await expect(staff.locator('iframe[translate="yes"]')).toHaveCount(0);
+    await expect(staff.locator('[data-lesson-body],iframe[translate="yes"]')).toHaveCount(0);
     expect(errors).toEqual([]);
   } finally {
     await staff.close();

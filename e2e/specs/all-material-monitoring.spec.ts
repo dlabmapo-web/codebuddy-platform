@@ -599,7 +599,9 @@ test('Chrome translation stays local while a teacher follows a student', async (
     await expect(other.getByTestId('problem-statement').filter({ visible: true }).first()).toBeVisible();
     await learner.bringToFront();
     await learner.goto(open(room.materialId));
-    const statement = (p: Page) => p.locator('[data-collab-surface="statement"] iframe:visible').first().contentFrame();
+    const statement = (p: Page) => p === teacher
+      ? p.locator('[data-collab-surface="statement"] iframe:visible').first().contentFrame()
+      : p.locator('[data-collab-surface="statement"] [data-lesson-body]:visible').first();
     const canvas = (p: Page) => p.locator('[data-collab-canvas="statement"]:visible').first();
     await expect(statement(learner).locator('h2')).toHaveText('첫 인사 출력하기');
     await learner.bringToFront();
@@ -609,30 +611,23 @@ test('Chrome translation stays local while a teacher follows a student', async (
     await expect(canvas(teacher)).toHaveAttribute('data-collab-material', room.materialId);
     await expect(canvas(learner)).toBeVisible();
     await expect(statement(teacher).locator('h2')).toHaveText('첫 인사 출력하기');
-    await expect(teacher.locator('iframe[translate="yes"]')).toHaveCount(0);
+    await expect(teacher.locator('iframe[translate="yes"], [data-lesson-body]')).toHaveCount(0);
     // The initial statement can paint before the live document has joined.
     const initial = 'print("안녕")  # before translation';
     await visibleCode(learner, initial);
     await expect.poll(() => visibleCode(teacher)).toBe(initial);
     await expect.poll(async () => Math.abs(await canvas(learner).evaluate(n => n.clientWidth) -
       await canvas(teacher).evaluate(n => n.clientWidth))).toBeLessThan(2);
-    // WebKit did not forward pointer events from the script-free iframe in
-    // the original Korean layout. Exercise the translated input instructions
-    // on that engine and the paragraph inside the sandbox in Chromium.
-    const paragraph = (page: Page) => browserName === 'webkit'
-      ? canvas(page).locator('dd').first().evaluate(node => {
-          const p = node.getBoundingClientRect();
-          return { x: p.x + p.width / 3, y: p.y + p.height / 2 };
-        })
-      : canvas(page).locator('iframe:visible').first().evaluate((frame: HTMLIFrameElement) => {
-          const outer = frame.getBoundingClientRect();
-          const p = frame.contentDocument!.querySelector('p')!.getBoundingClientRect();
-          const scale = outer.width / frame.offsetWidth;
-          return { x: outer.x + (p.x + p.width / 3) * scale, y: outer.y + (p.y + p.height / 2) * scale };
-        });
-    const point = async (from: Page, to: Page) => {
+    // Teacher previews remain sandboxed. WebKit does not forward pointer
+    // events out of that frame, so use the input instructions in that direction.
+    const paragraph = async (page: Page, useInput: boolean) => {
+      const target = useInput ? canvas(page).locator('dd') : statement(page).locator('p');
+      const box = (await target.first().boundingBox())!;
+      return { x: box.x + box.width / 3, y: box.y + box.height / 2 };
+    };
+    const point = async (from: Page, to: Page, useInput = false) => {
       const start = (await canvas(from).boundingBox())!, end = (await canvas(to).boundingBox())!;
-      const { x, y } = await paragraph(from);
+      const { x, y } = await paragraph(from, useInput);
       // The shared statement uses the same scale on both axes. Heights can
       // differ when hints or longer translations are visible on one side.
       const scale = end.width / start.width;
@@ -641,10 +636,11 @@ test('Chrome translation stays local while a teacher follows a student', async (
       await from.mouse.move(x - 8, y);
       await from.mouse.move(x, y, {steps: 5});
       await pointerAt(to, expected);
-      return Math.abs(expected.y - (await paragraph(to)).y);
+      return Math.abs(expected.y - (await paragraph(to, useInput)).y);
     };
     expect(await point(learner, teacher)).toBeLessThan(3);
-    expect(await point(teacher, learner)).toBeLessThan(3);
+    if (browserName !== 'webkit') expect(await point(teacher, learner)).toBeLessThan(3);
+    expect(await point(teacher, learner, true)).toBeLessThan(3);
     await expect(learner.getByTestId('peer-pointer')).toBeHidden({timeout: 5500});
     await expect(teacher.getByTestId('peer-pointer')).toBeVisible();
     expect(await replaceReadingText(learner)).toBeGreaterThan(0);

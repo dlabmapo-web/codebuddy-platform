@@ -66,6 +66,7 @@
     "dompurify": "3.4.8",
     "fflate": "0.8.3",
     "hls.js": "^1.7.3",
+    "htmlparser2": "10.1.0",
     "i18next": "^26.3.1",
     "i18next-resources-to-backend": "^1.2.1",
     "jose": "^6.2.3",

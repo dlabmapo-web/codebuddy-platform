@@ -37,17 +37,18 @@ function highlightExample(block: HTMLElement, target: HTMLElement, language: str
   };
 }
 
-/** Parent-owned controls enhance a script-disabled iframe using DOM/text APIs. */
+/** Scope controls to this reader, even when two panes share one document. */
 export function enhanceCodeExamples(
-  document: Document,
+  root: Document | HTMLElement,
   labels: CodeExampleLabels,
   writeText: (text: string) => Promise<void> = async (text) => {
     await navigator.clipboard.writeText(text);
   },
 ): () => void {
   const cleanup: Array<() => void> = [];
-  for (const pre of document.querySelectorAll<HTMLPreElement>('pre')) {
+  for (const pre of root.querySelectorAll<HTMLPreElement>('pre')) {
     if (pre.dataset.codeExampleReady) continue;
+    const document = pre.ownerDocument;
     const code = pre.querySelector('code');
     const source = code?.textContent ?? pre.textContent ?? '';
     const block = document.createElement('section');

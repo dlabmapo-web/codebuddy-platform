@@ -1,4 +1,15 @@
 {
+  "translation": {
+    "translate": "Dịch",
+    "device": "Bạn có thể dịch hướng dẫn trên thiết bị này. Chrome có thể tải gói ngôn ngữ khi dùng lần đầu.",
+    "english": "Dịch sang tiếng Anh",
+    "vietnamese": "Dịch sang tiếng Việt",
+    "loading": "Đang chuẩn bị bản dịch…",
+    "unavailable": "Không thể dịch trên thiết bị này. Hãy sao chép hướng dẫn hoặc bật Google Dịch trong phần cài đặt ngôn ngữ của Chrome.",
+    "copy": "Sao chép hướng dẫn",
+    "original": "Xem bản gốc",
+    "ready": "Bản dịch"
+  },
   "title": "Về kết quả của bạn",
   "case": "Đánh giá {{number}}",
   "rule": {

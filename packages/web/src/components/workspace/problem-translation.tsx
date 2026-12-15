@@ -1,5 +1,6 @@
 'use client';
 
+import { useTranslation } from 'react-i18next';
 import { Languages } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Modal, ModalContent, ModalTrigger } from '@/components/studio/primitives';
@@ -71,14 +72,14 @@ async function translateLine({ prose, join }: ReturnType<typeof instructions>[nu
 // The portal keeps the statement, editor and shared pointer coordinates intact.
 // Only the student can request translation. No draft or sample values are read.
 export function ProblemTranslation(props: Instructions) {
-  const { t } = useLayoutTranslation('learn');
+  const { t } = useTranslation('learning-help');
   const [open, setOpen] = useState(false);
   return (
     <Modal open={open} onOpenChange={setOpen}>
       <ModalTrigger type="button" data-testid="translate-problem"
         className="ml-auto inline-flex h-7 shrink-0 items-center gap-1 rounded-md px-2 text-xs font-semibold text-brand hover:bg-brand-soft">
         <Languages aria-hidden className="size-4" />
-        {t('workspace.translation.translate')}
+        {t('translation.translate')}
       </ModalTrigger>
       {open && <TranslationDialog {...props} close={() => setOpen(false)} />}
     </Modal>
@@ -86,7 +87,8 @@ export function ProblemTranslation(props: Instructions) {
 }
 
 function TranslationDialog({ description, inputFormat, outputFormat, constraints, close }: Instructions & { close: () => void }) {
-  const { t, i18n } = useLayoutTranslation(['learn', 'common']);
+  const { t, i18n } = useTranslation('learning-help');
+  const { t: layout } = useLayoutTranslation(['learn', 'common']);
   const [lines] = useState(() => instructions({ description, inputFormat, outputFormat, constraints }));
   const source = lines.map(line => line.join(line.prose)).join('\n');
   const target = i18n.language === 'vi' ? 'vi' : 'en';
@@ -141,11 +143,11 @@ function TranslationDialog({ description, inputFormat, outputFormat, constraints
     }
   }
 
-  const message = status === 'unavailable' ? t('learn:workspace.translation.unavailable')
-    : status === 'loading' ? t('learn:workspace.translation.loading')
-    : result ? t('learn:workspace.translation.ready') : t('learn:workspace.translation.device');
+  const message = status === 'unavailable' ? t('translation.unavailable')
+    : status === 'loading' ? t('translation.loading')
+    : result ? t('translation.ready') : t('translation.device');
   return (
-    <ModalContent title={t('learn:workspace.problem')} translate="no">
+    <ModalContent title={layout('learn:workspace.problem')} translate="no">
       <div className="min-h-0 overflow-auto px-6 py-4">
         <p role="status" className="mb-3 text-sm text-sub">{message}</p>
         <p lang={result ? target : 'ko'} className="select-text whitespace-pre-wrap break-words text-sm leading-6 text-ink">{result || source}</p>
@@ -154,14 +156,14 @@ function TranslationDialog({ description, inputFormat, outputFormat, constraints
         {status !== 'unavailable' && (
           <button type="button" disabled={status === 'loading'} className="rounded-lg bg-brand px-3 py-2 text-on-brand disabled:opacity-60"
             onClick={result ? () => setResult('') : translate}>
-            {result ? t('learn:workspace.translation.original') : target === 'vi'
-              ? t('learn:workspace.translation.vietnamese') : t('learn:workspace.translation.english')}
+            {result ? t('translation.original') : target === 'vi'
+              ? t('translation.vietnamese') : t('translation.english')}
           </button>
         )}
         {!result && <button type="button" className="rounded-lg px-2 py-2 text-brand hover:bg-brand-soft" onClick={copyOriginal}>
-          {copy ? t(`learn:workspace.${copy}`) : t('learn:workspace.translation.copy')}
+          {copy ? layout(`learn:workspace.${copy}`) : t('translation.copy')}
         </button>}
-        <button type="button" className="ml-auto rounded-lg px-2 py-2 text-sub hover:bg-accent" onClick={close}>{t('common:action.close')}</button>
+        <button type="button" className="ml-auto rounded-lg px-2 py-2 text-sub hover:bg-accent" onClick={close}>{layout('common:action.close')}</button>
       </div>
     </ModalContent>
   );

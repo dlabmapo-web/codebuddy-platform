@@ -4,6 +4,15 @@
 
 Branch `fix/student-multi-tab-live-monitoring` · code baseline `6e08bded`
 
+## Follow-up to the original implementation
+
+The [first browser run](../../qa/2026-12-15-chrome-lesson-translation.md) showed that Chrome could skip embedded instructions. The [updated reader and test results](../../qa/2026-12-15-direct-lesson-translation.md) supersede the frame approach for ordinary student text.
+
+- [x] Parse and rebuild supported markup for the main page. Keep the sandbox for unsupported imports and protected screens.
+- [x] Preserve examples, image content and editor values. Update late private pictures without replacing translated text.
+- [x] Require real translations of the problem, both lesson columns and written instructions in installed Chrome. Fail if standard content needs a reading copy.
+- [x] Check draft recovery, copy controls, answers, responsive layout and live teacher monitoring.
+
 ## 1. Establish what Chrome actually translates
 
 - [x] Before coding, read the installed Next.js guides `05-server-and-client-components.md` and `14-metadata-and-og-images.md` in `packages/web/node_modules/next/dist/docs/01-app/01-getting-started/`. Check [RootLayout](../../../packages/web/src/app/layout.tsx) and the actual head on a direct load and after client navigation.

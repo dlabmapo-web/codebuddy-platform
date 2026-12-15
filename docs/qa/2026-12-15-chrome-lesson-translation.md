@@ -2,6 +2,8 @@
 
 **December 15, 2026** · [Pangyo campus request](../superpowers/specs/2026-12-15-chrome-lesson-translation-design.md) · [Implementation plan](../superpowers/plans/2026-12-15-chrome-lesson-translation-implementation.md)
 
+> **Earlier implementation.** See the [direct student reader checks](2026-12-15-direct-lesson-translation.md) for the current behavior and screenshots. The reading copy is now limited to unsupported imports.
+
 Tested locally on `fix/student-multi-tab-live-monitoring` at `94ef4c19`. The gallery combines captures from repeated tests of the same synthetic lessons.
 
 ## How students use it

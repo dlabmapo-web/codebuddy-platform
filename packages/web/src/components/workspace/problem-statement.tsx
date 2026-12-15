@@ -10,22 +10,28 @@ import { useLayoutTranslation } from '@/i18n';
 
 import { ExampleCard } from './example-card';
 import { HintsDialog } from './hints-dialog';
+import { ProblemTranslation } from './problem-translation';
 import { StatementCanvas } from './statement-canvas';
 
 function Section({
+  action,
   children,
   title,
   icon: Icon = BookOpen,
 }: {
+  action?: React.ReactNode;
   children: React.ReactNode;
   title: string;
   icon?: LucideIcon;
 }) {
   return (
     <section>
-      <h3 className="flex items-center gap-2.5 border-b border-border pb-3 text-[12px] font-bold uppercase tracking-wide text-sub">
-        <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-brand-soft text-brand"><Icon aria-hidden className="size-4" /></span>{title}
-      </h3>
+      <div className="flex items-center gap-2 border-b border-border pb-3">
+        <h3 className="flex items-center gap-2.5 text-[12px] font-bold uppercase tracking-wide text-sub">
+          <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-brand-soft text-brand"><Icon aria-hidden className="size-4" /></span>{title}
+        </h3>
+        {action}
+      </div>
       <div className="mt-3">{children}</div>
     </section>
   );
@@ -97,7 +103,10 @@ export function ProblemStatement({
         data-testid="problem-statement"
       >
         {hasDescription ? (
-          <Section title={t('learn:workspace.problem')}>
+          <Section title={t('learn:workspace.problem')} action={translateProse && /[가-힣]/.test(exercise.description) && (
+            <ProblemTranslation key={exercise.materialId} description={exercise.description}
+              inputFormat={exercise.inputFormat} outputFormat={exercise.outputFormat} constraints={exercise.constraints} />
+          )}>
             <RichTextFrame
               translateProse={translateProse}
               content={exercise.description}

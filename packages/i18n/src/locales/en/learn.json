@@ -88,6 +88,17 @@
     "SOLVED": "Solved"
   },
   "workspace": {
+    "translation": {
+      "translate": "Translate",
+      "device": "You can translate these instructions on this device. Chrome may download a language pack the first time.",
+      "english": "Translate to English",
+      "vietnamese": "Translate to Vietnamese",
+      "loading": "Preparing the translation…",
+      "unavailable": "On-device translation is unavailable. You can copy the instructions or turn on Google Translate in Chrome’s language settings.",
+      "copy": "Copy instructions",
+      "original": "Show original",
+      "ready": "Translation"
+    },
     "problem": "Problem",
     "format": "Format",
     "input": "Input",

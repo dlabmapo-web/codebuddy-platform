@@ -631,6 +631,63 @@ async function translationRoom(request: APIRequestContext, staff: Page, student:
   };
 }
 
+test('Chrome translation fallback in the English student interface', async ({ page: staff, request, browserName }, info) => {
+  test.skip(browserName !== 'chromium' || process.env.COVE_NATIVE_TRANSLATE !== '1', 'Opt in to installed Chrome');
+  await withLessonChrome(null, async page => {
+    const urls = await translationRoom(request, staff, page);
+    await page.goto(urls.problem);
+    const output = process.env.COVE_TRANSLATION_SHOTS ?? info.outputDir;
+    await mkdir(output, { recursive: true });
+    const statement = page.getByTestId('problem-statement');
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+    await expect(statement.locator('pre').first()).toContainText('print("안녕")');
+    await expect(page.locator('.monaco-editor .view-lines').first()).toContainText('안녕');
+    await page.getByTestId('translate-problem').click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toContainText('인사말을 출력하는');
+    await expect(dialog).toContainText('print');
+    await expect(dialog).not.toContainText('안녕');
+    await expect(dialog).toContainText('입력은 없습니다.');
+    await page.screenshot({ path: resolve(output, 'translation-options.png') });
+    const trigger = dialog.getByRole('button', { name: 'Translate to English' });
+    if (await trigger.isVisible()) {
+      await trigger.click();
+      await expect(dialog.getByRole('status')).toHaveText(/^(Translation|On-device translation is unavailable.*)$/, { timeout: 120_000 });
+    }
+    const result = dialog.locator('[lang="en"]');
+    if (process.env.COVE_REQUIRE_DEVICE_TRANSLATION === '1') await expect(result).toBeVisible();
+    if (await result.isVisible()) {
+      await expect(result).toContainText(/[a-z]{3}/i);
+      await expect(result).toContainText('print');
+      expect(await result.innerText()).toContain('\n\n');
+      await expect(result).not.toContainText(/[가-힣]/);
+      console.info('On-device translation', await result.innerText());
+      await page.screenshot({ path: resolve(output, 'on-device-translation.png') });
+      await dialog.getByRole('button', { name: 'Show original' }).click();
+    } else {
+      await expect(dialog.getByRole('status')).toContainText('unavailable');
+      console.info('On-device translation unavailable in this profile. Verifying copy.');
+      await page.screenshot({ path: resolve(output, 'translation-copy.png') });
+    }
+    // Keep the system clipboard untouched, even in the installed browser.
+    await page.evaluate(() => {
+      Object.defineProperty(navigator, 'clipboard', { value: {
+        writeText: async (text: string) => { document.body.dataset.copiedInstructions = text; },
+      } });
+    });
+    await dialog.getByRole('button', { name: 'Copy instructions' }).click();
+    await expect(dialog.getByText('Copied')).toBeVisible();
+    const copied = await page.locator('body').getAttribute('data-copied-instructions');
+    expect(copied).toContain('인사말을 출력하는');
+    expect(copied).toContain('print');
+    expect(copied).not.toContain('안녕');
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+    await expect(statement.locator('pre').first()).toContainText('print("안녕")');
+    await expect(page.locator('.monaco-editor .view-lines').first()).toContainText('안녕');
+  });
+});
+
 for (const target of ['en', 'vi', null] as const) {
   test(`Chrome translation in installed Chrome · ${target ?? 'disabled'}`, async ({ page: staff, request, browserName }, info) => {
     test.skip(browserName !== 'chromium' || process.env.COVE_NATIVE_TRANSLATE !== '1', 'Opt in to installed Chrome and network translation');

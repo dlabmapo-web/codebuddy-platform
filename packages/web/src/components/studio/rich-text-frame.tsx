@@ -1,6 +1,6 @@
 'use client';
 
-import { lessonProse } from './lesson-prose';
+import { lessonProse, readingText } from './lesson-prose';
 import { lessonMarkup } from './lesson-markup';
 import * as React from 'react';
 import { enhanceCodeExamples, codeExampleFrameStyles, type CodeExampleLabels } from '@/components/explanation/code-example-frame';
@@ -253,14 +253,7 @@ function TranslationText({ content }: { content: string }) {
   // node browser-owned until the keyed source changes.
   const prepare = React.useCallback((paragraph: HTMLParagraphElement | null) => {
     if (!paragraph) return;
-    // Template contents are inert. No asset fetches or author HTML in
-    // the outer page. Only plain text leaves the template.
-    const template = document.createElement('template');
-    template.innerHTML = content;
-    const root = template.content;
-    for (const node of root.querySelectorAll('script,style,template,iframe,pre,code,kbd,samp,img,button,input,textarea,[hidden],[aria-hidden="true"],[translate="no"]')) node.remove();
-    for (const node of root.querySelectorAll('p,br,div,li,h1,h2,h3,h4,h5,h6,tr,td,th,blockquote')) node.after('\n');
-    paragraph.textContent = (root.textContent ?? '').replace(/\n+/g, '\n').trim();
+    paragraph.textContent = readingText(content);
   }, [content]);
   return (
     <details

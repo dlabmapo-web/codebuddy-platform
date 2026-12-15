@@ -37,3 +37,16 @@ it('limits translation to opted-in descriptions of formats and constraints', () 
   expect(render()).not.toContain('translate="yes"');
   expect(render(true).match(/translate="yes"/g)).toHaveLength(3);
 });
+
+it('offers the Korean translation dialog only on the eligible student surface', () => {
+  const exercise = {
+    materialId: 'test', inputFormat: '', outputFormat: '', constraints: '',
+    sampleTestCases: [], hiddenTestCaseCount: 0, hints: [],
+  } as unknown as LearnExercise;
+  const render = (description: string, translateProse: boolean) => renderToStaticMarkup(
+    <ProblemStatement exercise={{ ...exercise, description }} revealedHints={0} translateProse={translateProse} />,
+  );
+  expect(render('<p>두 수의 합을 출력하세요.</p>', true)).toContain('translate-problem');
+  expect(render('<p>두 수의 합을 출력하세요.</p>', false)).not.toContain('translate-problem');
+  expect(render('<p>Print the sum.</p>', true)).not.toContain('translate-problem');
+});

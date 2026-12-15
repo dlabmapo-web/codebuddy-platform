@@ -2,13 +2,13 @@
 
 **Medium priority · Improvement** · Pangyo campus feedback, December 12, 2026
 
-**Proposed** · [Implementation and test plan](../plans/2026-12-15-web-code-syntax-highlighting-implementation.md)
+**Implemented December 15, 2026** · [Implementation and test plan](../plans/2026-12-15-web-code-syntax-highlighting-implementation.md) · [Browser screenshots and results](../../qa/2026-12-15-web-code-syntax-highlighting.md)
 
 ## What students should see
 
-The campus asked for the same visual cues students used in Elice web classes. In Cove's screenshot of the `div` practice lesson, the 14 lines of `01-02.html` have a single foreground color. Beginners have to pick out the tag, attribute, quoted value and page text by punctuation alone.
+The campus asked for the same visual cues students used in Elice web classes. In the original Cove screenshot of the `div` practice lesson, the 14 lines of `01-02.html` have a single foreground color. Beginners have to pick out the tag, attribute, quoted value and page text by punctuation alone.
 
-The [course audit](../../research/2026-11-16-elice-web-courses-parity-audit.md) identifies [Elice course 793620](https://dlab.elice.io/lxp/courses/793620/lectures/all) as DM-WB-1. The [archived screenshot of that same exercise](../../research/assets/2026-11-16-elice-web-courses/02-text-practice-html.jpg) shows pink tag names, amber attributes, green values and light body text on a dark background. That November 16 capture is the visual reference for this proposal.
+The [course audit](../../research/2026-11-16-elice-web-courses-parity-audit.md) identifies [Elice course 793620](https://dlab.elice.io/lxp/courses/793620/lectures/all) as DM-WB-1. The [archived screenshot of that same exercise](../../research/assets/2026-11-16-elice-web-courses/02-text-practice-html.jpg) shows pink tag names, amber attributes, green values and light body text on a dark background. That November 16 capture is the visual reference for the implementation.
 
 For `<html lang="en">`, a student should be able to distinguish `html`, `lang` and `"en"` at a glance. For `<div>Hello. HTML.</div>`, the two tag names should match and the text between them should remain neutral. **Copy must still put the exact original source on the clipboard.**
 
@@ -19,7 +19,7 @@ For `<html lang="en">`, a student should be able to distinguish `html`, `lang` a
 - Keep the dark code surface in both site themes. Preserve Cove's filename and language header, line numbers, indentation, horizontal scrolling, text selection and localized Copy button.
 - Leave inline code, ordinary prose, problem statements with a corner-only Copy button, the editable Tiptap surface and the runnable programming editor unchanged. Other languages retain their current appearance. No new author settings or translations are needed.
 
-## Proposed colors
+## Code colors
 
 These are Cove palette choices inspired by the reference. The ratios below are calculated against the existing `#1E1E1E` background. Verify the rendered colors in both themes, including after dark-mode contrast correction.
 
@@ -37,7 +37,7 @@ Apply color alone. Keep the existing font metrics so the line gutter, text selec
 
 ## Rendering decisions
 
-The [editor](../../../packages/web/src/components/editor/code-example.tsx) already emits language metadata and escaped source. The [sanitizer](../../../packages/api/src/explanations/explanation-html.ts) preserves those fields. [ExplanationContent](../../../packages/web/src/components/explanation/explanation-content.tsx) passes each pane to [RichTextFrame](../../../packages/web/src/components/studio/rich-text-frame.tsx). Its [code example enhancer](../../../packages/web/src/components/explanation/code-example-frame.ts) builds the header, gutter and Copy button but currently applies one inherited foreground to the source.
+The [editor](../../../packages/web/src/components/editor/code-example.tsx) already emits language metadata and escaped source. The [sanitizer](../../../packages/api/src/explanations/explanation-html.ts) preserves those fields. [ExplanationContent](../../../packages/web/src/components/explanation/explanation-content.tsx) passes each pane to [RichTextFrame](../../../packages/web/src/components/studio/rich-text-frame.tsx). Its [code example enhancer](../../../packages/web/src/components/explanation/code-example-frame.ts) builds the header, gutter and Copy button. It previously applied one foreground color to the whole block. The [tokenizer](../../../packages/web/src/components/explanation/code-example-tokens.ts) now supplies ranges for each supported language.
 
 Extend the full example path in that enhancer. Read the source once and show it immediately. Load the web language parsers in the parent application only when an eligible block exists. Use token offsets to wrap original text slices in fixed, locally styled spans inside the iframe. Keep its script restrictions and the saved lesson HTML intact. The example must never create live elements from the code it displays.
 

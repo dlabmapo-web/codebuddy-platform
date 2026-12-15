@@ -794,15 +794,15 @@ function ProgrammingWorkspace({
             // the statement against Monaco's intrinsic width.
             style={{ flexBasis: `${statementWidth}%` }}
           >
-            <GradingNotice exercise={exercise} />
-          <ExerciseReferencePane key={exercise.materialId} academyId={academyId} exercise={exercise}>
-            <ProblemStatement
-              collaborating={monitoring.collaborating}
-              exercise={exercise}
-              onReadingWidth={setStatementReadingWidth}
-              onRevealHint={handleRevealHint}
-              revealedHints={revealedHints}
-            />
+            <ExerciseReferencePane key={exercise.materialId} academyId={academyId} exercise={exercise}
+              notice={<GradingNotice exercise={exercise} />}>
+              <ProblemStatement
+                collaborating={monitoring.collaborating}
+                exercise={exercise}
+                onReadingWidth={setStatementReadingWidth}
+                onRevealHint={handleRevealHint}
+                revealedHints={revealedHints}
+              />
             </ExerciseReferencePane>
           </section>
 

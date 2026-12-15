@@ -369,6 +369,12 @@ test('PDF keyboard navigation in Teaching and Learn', async ({ page: teacher, br
     await input.press('Enter');
     await expect(student.getByTestId('terminal').getByText('5', { exact: true })).toBeVisible();
     await slide(student, 2);
+    const toolbar = reader(student).getByRole('button', { name: 'Toggle fullscreen' });
+    await expect(toolbar).toBeInViewport({ ratio: 1 });
+    await expect.poll(() => toolbar.evaluate(button => {
+      const rect = button.getBoundingClientRect();
+      return button.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
+    })).toBe(true);
     await capture(student, 'student-reference');
 
     // The new shortcut hints keep the original translated accessible names.
@@ -424,7 +430,9 @@ test('PDF lessons open in Fit page', async ({ page, browser, request }) => {
       await expect(canvas).toBeVisible({ timeout: 60_000 });
       await expect.poll(() => canvas.evaluate((element) => {
         const page = element.getBoundingClientRect();
-        const viewport = element.closest('.react-pdf__Document')!.parentElement!.getBoundingClientRect();
+        // The canvas can be replaced between polling and measuring after a resize.
+        const viewport = element.closest('[role="region"]')?.getBoundingClientRect();
+        if (!element.isConnected || !viewport || !page.width || !page.height) return false;
         return page.left >= viewport.left && page.right <= viewport.right &&
           page.top >= viewport.top && page.bottom <= viewport.bottom;
       })).toBe(true);

@@ -709,21 +709,19 @@ function ReviewCopyBody({ data, ...props }: PrivateProps & { data: ReviewData })
             style={manualReview ? ({"--statement-width": `${statementWidth}%`} as React.CSSProperties) : { flexBasis: `${statementWidth}%` }}
           >
             {data.kind === "programming" && reference.data ? (
-              <>
-                {!manualReview ? <GradingNotice exercise={reference.data.exercise} /> : null}
-                <ExerciseReferencePane
-                  key={props.materialId}
-                  academyId={props.academyId}
+              <ExerciseReferencePane
+                key={props.materialId}
+                academyId={props.academyId}
+                exercise={reference.data.exercise}
+                notice={!manualReview ? <GradingNotice exercise={reference.data.exercise} /> : null}
+                teacher
+                preview
+              >
+                <ProblemStatement
                   exercise={reference.data.exercise}
-                  teacher
-                  preview
-                >
-                  <ProblemStatement
-                    exercise={reference.data.exercise}
-                    revealedHints={reference.data.exercise.hints.length}
-                  />
-                </ExerciseReferencePane>
-              </>
+                  revealedHints={reference.data.exercise.hints.length}
+                />
+              </ExerciseReferencePane>
             ) : (
               <div className="p-5">
                 <h3 className="mb-4 flex items-center gap-2.5 border-b border-border pb-3 text-xs font-bold uppercase text-sub">

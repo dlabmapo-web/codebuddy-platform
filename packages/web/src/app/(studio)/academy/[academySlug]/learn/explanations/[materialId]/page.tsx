@@ -15,3 +15,5 @@ export default async function ExplanationPage({ params, searchParams }: {
   const [initial, { resources }] = await Promise.all([readExplanation(identity.academyId, materialId, search.classId, preview), initTranslations(locale, namespaces)]);
   return <PageTranslationsProvider locale={locale} namespaces={namespaces} resources={resources}><ExplanationLesson key={materialId} academyId={identity.academyId} materialId={materialId} classId={search.classId} preview={preview} initial={initial} canAuthor={identity.via !== 'platform' && rolesHavePermission(identity.roles, 'curriculum.manage')} staff={!identity.roles.includes('STUDENT')} /></PageTranslationsProvider>;
 }
+
+export { lessonMetadata as generateMetadata } from '../../lesson-metadata';

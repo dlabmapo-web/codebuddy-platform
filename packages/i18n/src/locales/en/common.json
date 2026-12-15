@@ -9,6 +9,7 @@
   "action": {
     "cancel": "Cancel",
     "copy": "Copy",
+    "translation_text": "View text for translation",
     "delete": "Delete",
     "keep": "Keep",
     "save": "Save",

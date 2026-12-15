@@ -1,5 +1,6 @@
 'use client';
 
+import { lessonProse } from '@/components/studio/lesson-prose';
 import type { LearnHint } from '@cove/shared';
 import { Lightbulb } from 'lucide-react';
 import * as React from 'react';
@@ -31,7 +32,9 @@ export function HintsDialog({
   hints,
   onRevealHint,
   revealedHints,
+  translateProse = false,
 }: {
+  translateProse?: boolean;
   hints: readonly LearnHint[];
   /**
    * Present only on the student surface. Its absence is what tells this
@@ -126,7 +129,7 @@ export function HintsDialog({
                   <span className="sr-only">
                     {t('workspace.hint_n', { number: index + 1 })}
                   </span>
-                  <p className="whitespace-pre-wrap text-[14px] leading-6">
+                  <p key={hint.content} {...lessonProse(translateProse)} className="whitespace-pre-wrap text-[14px] leading-6">
                     {hint.content}
                   </p>
                 </li>

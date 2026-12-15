@@ -142,3 +142,5 @@ function isUuid(value: string | undefined): value is string {
     /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value)
   );
 }
+
+export { lessonMetadata as generateMetadata } from '../../lesson-metadata';

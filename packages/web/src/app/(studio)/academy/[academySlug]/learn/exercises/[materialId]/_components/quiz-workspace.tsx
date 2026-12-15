@@ -1,4 +1,5 @@
 "use client";
+import { lessonProse } from '@/components/studio/lesson-prose';
 import * as React from "react";
 import { SubmissionSummary } from "@/components/workspace/submission-summary";
 import { useRouter } from "next/navigation";
@@ -83,6 +84,8 @@ export function QuizWorkspace({
       ? submission.result
       : null;
   const feedback = result?.quiz;
+  const translateProse = !selectedSubmission;
+  const question = feedback?.title ?? exercise.title;
   const choices = feedback?.choices ?? exercise.quiz?.choices ?? [];
   const answer = feedback?.selectedChoiceId ?? draft.code;
   const coursePath =
@@ -123,10 +126,11 @@ export function QuizWorkspace({
       />
       <main className="min-h-0 flex-1 overflow-auto p-5">
         <div className="mx-auto max-w-3xl space-y-5 rounded-xl border border-border bg-card p-6">
-          <h2 className="text-xl font-bold">
-            {feedback?.title ?? exercise.title}
+          <h2 key={question} {...lessonProse(translateProse)} className="text-xl font-bold">
+            {question}
           </h2>
           <RichTextFrame
+            translateProse={translateProse}
             title={exercise.title}
             content={feedback?.description ?? exercise.description}
             padding={0}
@@ -150,7 +154,7 @@ export function QuizWorkspace({
                   checked={answer === choice.id}
                   onChange={() => draft.setCode(choice.id)}
                 />
-                <span className="whitespace-pre-wrap break-words font-mono text-sm">
+                <span key={choice.text} {...lessonProse(translateProse)} className="whitespace-pre-wrap break-words font-mono text-sm">
                   {choice.text}
                 </span>
               </label>

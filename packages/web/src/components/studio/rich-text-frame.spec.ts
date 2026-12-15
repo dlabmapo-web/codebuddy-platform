@@ -69,3 +69,13 @@ describe('withAnonymousImageCors', () => {
       );
   });
 });
+
+it('includes literal exclusions before Chrome first sees an opted-in frame', () => {
+  const body = '<p title="Display <code>">문제</p><PRE data-language="html"><code>&lt;div&gt;안녕&lt;/div&gt;\n</code></PRE><img src="x">';
+  const shell = previewDocument(body, 0, 'light', true, true);
+  expect(shell).toContain('<html translate="yes">');
+  expect(shell).toContain('<div id="cove-rich-text-root" translate="yes">');
+  expect(shell).toContain('<p title="Display <code>">문제</p>');
+  expect(shell).toContain('<PRE translate="no" data-language="html"><code translate="no">&lt;div&gt;안녕&lt;/div&gt;\n</code></PRE>');
+  expect(shell).toContain('<img translate="no" crossorigin="anonymous" src="x">');
+});

@@ -797,6 +797,7 @@ function ProgrammingWorkspace({
             <ExerciseReferencePane key={exercise.materialId} academyId={academyId} exercise={exercise}
               notice={<GradingNotice exercise={exercise} />}>
               <ProblemStatement
+                translateProse={!selected}
                 collaborating={monitoring.collaborating}
                 exercise={exercise}
                 onReadingWidth={setStatementReadingWidth}

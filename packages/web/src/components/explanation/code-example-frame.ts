@@ -51,6 +51,7 @@ export function enhanceCodeExamples(
     const code = pre.querySelector('code');
     const source = code?.textContent ?? pre.textContent ?? '';
     const block = document.createElement('section');
+    block.setAttribute('translate', 'no');
     block.className = labels.corner ? 'cove-code-example cove-code-example--corner' : 'cove-code-example';
     const originalClass = pre.className;
     pre.replaceWith(block);

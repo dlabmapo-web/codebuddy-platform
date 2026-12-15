@@ -1,5 +1,6 @@
 'use client';
 
+import { lessonProse } from '@/components/studio/lesson-prose';
 import * as React from 'react';
 import { enhanceCodeExamples, codeExampleFrameStyles, type CodeExampleLabels } from '@/components/explanation/code-example-frame';
 
@@ -9,9 +10,10 @@ import { isOpenableRichTextLink } from '@/lib/open-rich-text-link';
 import { useTheme } from '@/lib/theme/theme-provider';
 
 import { usePrivateImageResolver } from '@/components/editor/private-image-context';
+import { useLayoutTranslation } from '@/i18n';
 import { privateImageIds, withPrivateImages } from '@/lib/lesson-images';
 
-import { withAnonymousImageCors } from './rich-text-html';
+import { protectLessonLiterals, withAnonymousImageCors } from './rich-text-html';
 import { enhanceRichTextContrast } from './rich-text-contrast';
 
 /**
@@ -51,6 +53,7 @@ export function RichTextFrame({
   openLinksInNewTab = false,
   padding,
   title,
+  translateProse = false,
 }: {
   content: string;
   codeExamples?: CodeExampleLabels;
@@ -60,6 +63,7 @@ export function RichTextFrame({
   openLinksInNewTab?: boolean;
   padding?: number;
   title: string;
+  translateProse?: boolean;
 }) {
   const frameRef = React.useRef<HTMLIFrameElement>(null);
   const [measured, setMeasured] = React.useState<number | null>(null);
@@ -67,6 +71,11 @@ export function RichTextFrame({
   // is the point: a separate document cannot be restyled from out here.
   const { theme } = useTheme();
   const html = usePrivateImages(content);
+
+  const srcDoc = React.useMemo(
+    () => previewDocument(html, padding, theme, Boolean(codeExamples), translateProse),
+    [html, padding, theme, codeExamples, translateProse],
+  );
 
   React.useEffect(() => {
     const frame = frameRef.current;
@@ -164,9 +173,9 @@ export function RichTextFrame({
       disposeCode.forEach(dispose => dispose());
       detachPointerBridge();
     };
-  }, [html, minHeight, theme, codeExamples, openLinksInNewTab]);
+  }, [srcDoc, minHeight, theme, codeExamples, openLinksInNewTab]);
 
-  return (
+  return (<>
     <iframe
       // Unmeasured content shows at a generous height rather than collapsing.
       className="w-full border-0 bg-transparent"
@@ -174,10 +183,42 @@ export function RichTextFrame({
       // Native links work in WebKit's script-free frames, where click listeners do not.
       sandbox={openLinksInNewTab ? 'allow-same-origin allow-popups allow-popups-to-escape-sandbox' : 'allow-same-origin'}
       scrolling="no"
-      srcDoc={previewDocument(html, padding, theme, Boolean(codeExamples))}
+      srcDoc={srcDoc}
       style={{ height: measured ?? fallbackHeight }}
       title={title}
+      {...lessonProse(translateProse)}
     />
+    {translateProse && <TranslationText key={content} content={content} />}
+  </>);
+}
+
+// Chrome sometimes finishes translating the page before a streamed iframe
+// loads. Let students open a text-only copy in the translated document. Keep
+// the normal reader and the original, sandboxed content in place.
+function TranslationText({ content }: { content: string }) {
+  const { t } = useLayoutTranslation('common');
+  // Chrome scans collapsed text during the initial pass. Waiting for a
+  // click to insert it can miss that pass entirely. Keep this one text
+  // node browser-owned until the keyed source changes.
+  const prepare = React.useCallback((paragraph: HTMLParagraphElement | null) => {
+    if (!paragraph) return;
+    // Template contents are inert. No asset fetches or author HTML in
+    // the outer page. Only plain text leaves the template.
+    const template = document.createElement('template');
+    template.innerHTML = content;
+    const root = template.content;
+    for (const node of root.querySelectorAll('script,style,template,iframe,pre,code,kbd,samp,img,button,input,textarea,[hidden],[aria-hidden="true"],[translate="no"]')) node.remove();
+    for (const node of root.querySelectorAll('p,br,div,li,h1,h2,h3,h4,h5,h6,tr,td,th,blockquote')) node.after('\n');
+    paragraph.textContent = (root.textContent ?? '').replace(/\n+/g, '\n').trim();
+  }, [content]);
+  return (
+    <details
+      className="mt-2 hidden [html.translated-ltr_&:has(p:not(:empty))]:block [html.translated-rtl_&:has(p:not(:empty))]:block"
+      data-testid="translation-text"
+    >
+      <summary className="cursor-pointer text-sm font-medium text-brand">{t('action.translation_text')}</summary>
+      <p ref={prepare} translate="yes" className="mt-2 whitespace-pre-line break-words rounded-md bg-surface p-3 text-base leading-7 text-ink" />
+    </details>
   );
 }
 
@@ -226,10 +267,12 @@ export function previewDocument(
   padding = 16,
   theme: FrameTheme = 'light',
   codeExamples = false,
+  translateProse = false,
 ) {
-  const body = content.trim().length > 0 ? withAnonymousImageCors(content) : '';
+  const html = content.trim().length > 0 ? withAnonymousImageCors(content) : '';
+  const body = translateProse ? protectLessonLiterals(html) : html;
   const palette = framePalettes[theme];
-  return `<!doctype html><html><head><meta charset="utf-8"><style>
+  return `<!doctype html><html translate="${translateProse ? 'yes' : 'no'}"><head><meta charset="utf-8"><style>
 :root{color-scheme:${palette.scheme};--lesson-practice:#fc5004;--lesson-mission:#f6cc44;--on-lesson-callout:#0b1017;--warning:${palette.warning}}
 div[data-callout]{margin:1em 0;padding:6px 16px;border-radius:6px;text-align:center;font-size:1.125em;font-weight:500;line-height:1.5}
 div[data-callout="practice"]{background:var(--lesson-practice);color:var(--on-lesson-callout)}
@@ -263,5 +306,5 @@ th,td{border:1px solid ${palette.rule};padding:6px 9px;text-align:left}
 th{background:${palette.tableHeader};font-weight:700}
 hr{border:0;border-top:1px solid ${palette.rule};margin:1.2em 0}
 ${codeExamples ? codeExampleFrameStyles : ''}
-</style></head><body><div id="cove-rich-text-root">${body}</div></body></html>`;
+</style></head><body><div id="cove-rich-text-root"${translateProse ? ' translate="yes"' : ''}>${body}</div></body></html>`;
 }

@@ -1,3 +1,4 @@
+import { replaceReadingText } from '../support/lesson-translation';
 import { test, expect, type Page, type APIRequestContext, type BrowserContext } from '@playwright/test';
 import { resolve } from 'node:path';
 import { routes } from '../../packages/web/src/lib/routes';
@@ -577,3 +578,90 @@ for (const role of ['lab_head', 'instructor', 'tutor'] as const) {
     }
   });
 }
+
+test('Chrome translation stays local while a teacher follows a student', async ({ browser, browserName, page: teacher, request }) => {
+  const manager = await fixture(request, 'lab_head');
+  const student = await fixture(request, 'student', manager.id);
+  const context = await browser.newContext({ baseURL: 'http://127.0.0.1:3309', viewport: {width: 1440, height: 1000} });
+  const learner = await context.newPage();
+  try {
+    await enter(teacher, manager);
+    await enter(learner, student);
+    const seeded = await request.post(provider + '/fixtures/' + manager.id + '/classroom', {
+      data: { studentFixtureId: student.id, lessonTranslation: true, includeProblemCodeExample: true, emptyWork: true },
+    });
+    expect(seeded.ok(), await seeded.text()).toBe(true);
+    const room = await seeded.json();
+    const slug = manager.academy.slug, classId = room.classes[0].id;
+    const open = (id: string) => routes.academyLearnMaterial(slug, id, 'PROGRAMMING_EXERCISE', { classId });
+    const other = await context.newPage();
+    await other.goto(open(room.materialId));
+    await expect(other.getByTestId('problem-statement').filter({ visible: true }).first()).toBeVisible();
+    await learner.bringToFront();
+    await learner.goto(open(room.materialId));
+    const statement = (p: Page) => p.locator('[data-collab-surface="statement"] iframe:visible').first().contentFrame();
+    const canvas = (p: Page) => p.locator('[data-collab-canvas="statement"]:visible').first();
+    await expect(statement(learner).locator('h2')).toHaveText('첫 인사 출력하기');
+    await learner.bringToFront();
+    await learner.locator('.monaco-editor .view-line:visible').first().click();
+    await learner.keyboard.press('End');
+    await teacher.goto(routes.academyTeachStudentLive(slug, classId, room.studentMembershipId));
+    await expect(canvas(teacher)).toHaveAttribute('data-collab-material', room.materialId);
+    await expect(canvas(learner)).toBeVisible();
+    await expect(statement(teacher).locator('h2')).toHaveText('첫 인사 출력하기');
+    await expect(teacher.locator('iframe[translate="yes"]')).toHaveCount(0);
+    // The initial statement can paint before the live document has joined.
+    const initial = 'print("안녕")  # before translation';
+    await visibleCode(learner, initial);
+    await expect.poll(() => visibleCode(teacher)).toBe(initial);
+    await expect.poll(async () => Math.abs(await canvas(learner).evaluate(n => n.clientWidth) -
+      await canvas(teacher).evaluate(n => n.clientWidth))).toBeLessThan(2);
+    // WebKit did not forward pointer events from the script-free iframe in
+    // the original Korean layout. Exercise the translated input instructions
+    // on that engine and the paragraph inside the sandbox in Chromium.
+    const paragraph = (page: Page) => browserName === 'webkit'
+      ? canvas(page).locator('dd').first().evaluate(node => {
+          const p = node.getBoundingClientRect();
+          return { x: p.x + p.width / 3, y: p.y + p.height / 2 };
+        })
+      : canvas(page).locator('iframe:visible').first().evaluate((frame: HTMLIFrameElement) => {
+          const outer = frame.getBoundingClientRect();
+          const p = frame.contentDocument!.querySelector('p')!.getBoundingClientRect();
+          const scale = outer.width / frame.offsetWidth;
+          return { x: outer.x + (p.x + p.width / 3) * scale, y: outer.y + (p.y + p.height / 2) * scale };
+        });
+    const point = async (from: Page, to: Page) => {
+      const start = (await canvas(from).boundingBox())!, end = (await canvas(to).boundingBox())!;
+      const { x, y } = await paragraph(from);
+      // The shared statement uses the same scale on both axes. Heights can
+      // differ when hints or longer translations are visible on one side.
+      const scale = end.width / start.width;
+      const expected = {x: end.x + scale * (x - start.x), y: end.y + scale * (y - start.y)};
+      await from.bringToFront();
+      await from.mouse.move(x - 8, y);
+      await from.mouse.move(x, y, {steps: 5});
+      await pointerAt(to, expected);
+      return Math.abs(expected.y - (await paragraph(to)).y);
+    };
+    expect(await point(learner, teacher)).toBeLessThan(3);
+    expect(await point(teacher, learner)).toBeLessThan(3);
+    await expect(learner.getByTestId('peer-pointer')).toBeHidden({timeout: 5500});
+    await expect(teacher.getByTestId('peer-pointer')).toBeVisible();
+    expect(await replaceReadingText(learner)).toBeGreaterThan(0);
+    await expect(statement(learner).locator('p').first()).toContainText('Longer replacement');
+    await expect(statement(teacher).locator('p').first()).toContainText('인사말');
+    await expect(statement(other).locator('p').first()).toContainText('인사말');
+    await expect.poll(async () => (await canvas(learner).boundingBox())!.height).toBeGreaterThan(
+      (await canvas(teacher).evaluate(n => n.clientHeight)));
+    console.info('Simulated reflow, distance from teacher paragraph centre in px', await point(learner, teacher));
+    const edit = 'print("안녕")  # same draft';
+    await visibleCode(learner, edit);
+    await expect.poll(() => visibleCode(teacher)).toBe(edit);
+    await replaceReadingText(learner, true);
+    await expect(statement(learner).locator('h2')).toHaveText('첫 인사 출력하기');
+    await expect(statement(learner).locator('p').first()).toContainText('인사말');
+    expect(await point(learner, teacher)).toBeLessThan(3);
+  } finally {
+    await context.close();
+  }
+});

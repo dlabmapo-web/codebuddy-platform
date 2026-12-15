@@ -11,6 +11,8 @@ export async function generateMetadata(): Promise<Metadata> {
   const locale = await getLocale();
   const { t } = await initTranslations(locale, ['common']);
   return {
+    // Student readers override this single entry. The shell stays protected.
+    other: { google: 'notranslate' },
     title: t('brand.name'),
     description: t('brand.wordmark_alt'),
   };
@@ -30,24 +32,21 @@ export default async function RootLayout({
   return (
     // `data-theme` drives the `system` half of the dark variant and tells the
     // switcher which option is selected; `className` drives the explicit half.
-    // No `suppressHydrationWarning`: server and client read the same cookie and
-    // agree on both attributes, so there is nothing to suppress.
+    // Chrome can add translated-ltr and change lang before hydration. Allow
+    // these document attribute changes without suppressing checks in the body.
     /*
-     * Studio ships its own interface translations. Browser translation
-     * rewrites text nodes underneath
-     * React, which breaks reconciliation with `insertBefore` errors. The
-     * exercise workspace is the worst place for that: a student loses the
-     * code they were writing. `translate="no"` covers the standard
-     * attribute; the meta covers Google's older opt-out.
+     * Keep React controls and editors protected even on lesson pages. A
+     * translator replacing their text nodes can break insertBefore and lose
+     * a draft. Only isolated reading content opts back in.
      */
     <html
       className={themeClassName(theme)}
       data-theme={theme}
       lang={locale}
       translate="no"
+      suppressHydrationWarning
     >
       <head>
-        <meta content="notranslate" name="google" />
         <style>{copyButtonStyles}</style>
       </head>
       <body>

@@ -29,7 +29,7 @@ export function ExampleCard({
   const { t } = useLayoutTranslation('learn');
 
   return (
-    <article className="min-w-0 overflow-hidden rounded-lg border border-border p-4">
+    <article translate="no" className="min-w-0 overflow-hidden rounded-lg border border-border p-4">
       <header className="mb-3">
         <h4 className="text-[13.5px] font-bold">
           {t('workspace.example_n', { number: index + 1 })}

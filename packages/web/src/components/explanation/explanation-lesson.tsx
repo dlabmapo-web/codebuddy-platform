@@ -49,7 +49,7 @@ export function ExplanationLesson({ academyId, materialId, classId, preview, can
     </LessonHeader>
     <div className="relative flex min-h-0 flex-1">
       <WorkspaceCurriculumNavigator context={navigation.context} displayedMaterialId={materialId} open={open} panelId={panelId} onClose={close} onSelect={navigation.navigate} error={navigation.failed} onRetry={navigation.retry} />
-      <div className={data.sideBody ? "min-h-0 min-w-0 flex-1" : "min-w-0 flex-1 overflow-y-auto px-3 sm:px-6"}><ExplanationContent title={data.title} body={data.body} sideBody={data.sideBody} images={data.images} lectureTitle={data.lecture.title} onRetry={() => void query.refetch()} /></div>
+      <div className={data.sideBody ? "min-h-0 min-w-0 flex-1" : "min-w-0 flex-1 overflow-y-auto px-3 sm:px-6"}><ExplanationContent translateProse={!staff && !preview} title={data.title} body={data.body} sideBody={data.sideBody} images={data.images} lectureTitle={data.lecture.title} onRetry={() => void query.refetch()} /></div>
     </div>
     <LessonFooter previous={navigation.previous} next={navigation.next} index={navigation.index} total={navigation.total} />
   </main>;

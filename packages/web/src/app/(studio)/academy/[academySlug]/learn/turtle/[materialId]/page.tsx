@@ -9,3 +9,5 @@ export default async function Page({params,searchParams}:{params:Promise<{academ
  const [{user},initialWorkspace]=await Promise.all([getAccount(),readManualWorkspace({academyId,materialId,preview,classId:query.classId})]);
  return <ManualWorkspace key={`${user.id}:${materialId}:${query.preview ?? "false"}`} userId={user.id} academyId={academyId} materialId={materialId} classId={query.classId} preview={preview} initialWorkspace={initialWorkspace}/>;
 }
+
+export { lessonMetadata as generateMetadata } from '../../lesson-metadata';

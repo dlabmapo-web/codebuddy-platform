@@ -29,3 +29,5 @@ export default async function Page({
     />
   );
 }
+
+export { lessonMetadata as generateMetadata } from '../../lesson-metadata';

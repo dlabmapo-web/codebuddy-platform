@@ -457,6 +457,7 @@ export function ManualWorkspace({
     review = attempt?.reviews[0];
   const drawing = data.type === "TURTLE_EXERCISE";
   const instructionHtml = choice ? loadedInstructions : data.config.description;
+  const translateProse = !preview && !classroom && !data.practice;
   const showInstructions = drawing || Boolean(instructionHtml.replace(/<[^>]*>/g, '').trim() || /<(?:img|video|iframe)\b/i.test(instructionHtml) || (preview && data.config.modelAnswer));
   const submissionPanels = <>{attempt ? (
             <section ref={resultPanel} className="mx-5 mb-5 rounded-lg border border-border bg-canvas/50 p-4 sm:mx-6">
@@ -597,11 +598,13 @@ export function ManualWorkspace({
           <h2 className="mb-4 flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-sub"><BookOpen aria-hidden className="size-4" />{mt("activity_instructions")}</h2>
           {choice ? (
             <ChoiceRich
+              translateProse={translateProse}
               content={loadedInstructions}
               scope={{ ...target, classId: selectedClass, preview }}
             />
           ) : (
             <div {...anchorProps('statement:instructions')}><ManualImageProvider scope={{ ...target, classId: selectedClass, preview }}><RichTextFrame
+              translateProse={translateProse}
               content={data.config.description}
               title={mt("activity_instructions")}
             /></ManualImageProvider></div>
@@ -651,6 +654,7 @@ export function ManualWorkspace({
           ) : loadedChoice ? (
             <div {...surfaceProps('answer')} className="min-h-0 flex-1 overflow-y-auto">
               <ChoiceOptions
+                translateProse={translateProse}
                 definition={loadedChoice}
                 selected={choiceSelected}
                 onChange={(ids) => {
@@ -665,7 +669,7 @@ export function ManualWorkspace({
             </div>
           ) : (
             <div className="min-h-0 flex-1 overflow-y-auto">
-              <WrittenAnswerCard question={short?.question} hint={data.config.hint} answer={answer} disabled={busy}
+              <WrittenAnswerCard translateProse={translateProse} question={short?.question} hint={data.config.hint} answer={answer} disabled={busy}
                 onChange={(value) => { setAnswer(value); setDirty(true); setSaved(mt("unsaved_changes")); }} />
               {submissionPanels}
             </div>

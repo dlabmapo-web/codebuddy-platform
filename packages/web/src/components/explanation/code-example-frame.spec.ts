@@ -207,3 +207,15 @@ it('adds a corner copy button without changing the authored code block or adding
   expect(document.body.firstElementChild).toBe(pre);
   expect(document.querySelector('button')).toBeNull();
 });
+
+it('keeps the entire enhanced example out of page translation in both layouts', async () => {
+  for (const mode of [labels, { ...labels, corner: true as const }]) {
+    document.body.innerHTML = '<pre data-language="html"><code>안녕</code></pre>';
+    const dispose = enhanceCodeExamples(document, mode);
+    enhanceCodeExamples(document, mode);
+    await vi.dynamicImportSettled();
+    expect(document.querySelector('.cove-code-example')?.getAttribute('translate')).toBe('no');
+    expect(document.querySelectorAll('.cove-code-example')).toHaveLength(1);
+    dispose();
+  }
+});

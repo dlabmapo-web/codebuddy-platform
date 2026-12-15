@@ -21,7 +21,7 @@ The clean fixture run passed 45 API and database tests across four files. The se
 
 The graded LCD assignment had a 100-point maximum. The authoring test created a separate exercise with an 80-point maximum so it could safely change the rubric. During a clean browser run, the LCD sketch used 3,134 bytes of flash on the Uno and 3,794 on the Mega. Both reported 263 bytes of RAM. The workspace displayed 2.9 seconds for that Run. This single observation cannot predict classroom latency.
 
-Chromium used a test double for Web Serial. A physical Arduino, bootloader reset, port permissions, LEDs, LCD wiring and actual serial traffic still need the [desk checks](2026-12-14-arduino-classroom.md#3-verify-hardware-at-a-desk). No claim of hardware qualification follows from these screenshots.
+The 14 December tests used simulated Web Serial ports. The following day's test used a physical A.I MakeWare. See the [desk checks](2026-12-14-arduino-classroom.md#3-verify-hardware-at-a-desk) for the remaining hardware cases.
 
 ## Physical A.I MakeWare check on 15 December 2026
 
@@ -30,11 +30,11 @@ One USB-only A.I MakeWare controller was tested on macOS 26.6.2 using the [manuf
 | Step | Observation |
 | --- | --- |
 | Local compilation in Chrome 159.0.8154.59 | An initial run timed out under local resource pressure. An extra brace in the test input then produced diagnostics and kept Upload disabled. After correcting the input, both targets built successfully. The fresh build took 1.93 seconds from click to result, with 1.4 seconds reported for the run. The repeated build reused the result. |
-| Browser USB selection | Chrome did not establish a connection within 160 seconds. Physical upload and monitoring through Web Serial remain unverified. |
+| First browser USB attempt | The port chooser timed out. The following direct serial test verified the board independently before repeating the browser workflow. |
 | Physical upload over the Mac serial port | A temporary local serial adapter ran Cove's `avr.ts` programming routine against the checked Uno HEX at 115200 baud. The protocol took 476 ms after reset. All 12 pages of 128 bytes matched on readback, including final padding. |
 | Execution after reset | The board printed `Cove ready` at 9600 baud. It echoed two different random messages byte for byte, each in 21.6 ms. The adapter closed the port. |
 
-The sketch used no external components. To repeat the [browser check](../operations/arduino-exercises.md#ai-makeware-over-usb), use the following sketch and confirm the startup line and two fresh replies in Cove.
+The direct serial test used this sketch with no external components.
 
 ```cpp
 void setup() {
@@ -47,7 +47,21 @@ void loop() {
 }
 ```
 
-The physical Uno R3, Mega 2560, visible Blink, LCD and classroom rollout checks remain open.
+### Student Upload in Chrome passed
+
+On branch revision `73d29e07`, the student exercised the [documented Elice sequence](https://help.elice.io/help/en/docs/elicelxp/for-student/etc/arduino) in a local Cove classroom. The board was plugged in and initially disconnected in the UI. The **Serial echo** starter omits the startup line above. Chrome used its own Web Serial API throughout this test.
+
+1. [Compile](assets/2026-12-15-arduino/dual-build.png) built the sketch for Uno R3 and Mega 2560. The first click took 6.88 seconds to show the result on the development server. After reopening the window, the repeated build reused the result in 185 ms. The screenshot shows that repeat.
+2. The student clicked **Upload** and selected the port. The test accepted the MakeWare confirmation after checking the connected USB bridge. Cove fetched the Uno firmware, verified its digest, checked the processor, wrote the firmware and read it back. **Upload verified** appeared 1.62 seconds after confirmation, excluding time spent choosing the port.
+3. The [Serial monitor](assets/2026-12-15-arduino/makeware-chrome.png) displayed two distinct random messages echoed by the board at 9600 baud. **Disconnect** released the Mac serial port.
+
+To repeat the [MakeWare check](../operations/arduino-exercises.md#ai-makeware-over-usb), click Upload directly after Compile to exercise the chooser. Confirm the board identity before allowing a write. This test covers one board and browser. Physical Uno R3, Mega 2560, visible Blink, LCD and classroom rollout checks remain open.
+
+### Coverage of course topics
+
+Eight original sketches based on the [course inspection](../research/2026-12-14-elice-arduino-course.md) each produced validated firmware for both targets. The checks covered a button and LED, serial echo, I²C LCD with `init()`, a passive buzzer, analog sensor readings, a button controller, interrupts with PWM, and a project header using Wire and LCD. A deliberate syntax error and a missing library each produced file diagnostics and no firmware on either target.
+
+Only serial echo ran on the physical controller. The other checks establish compiler support for the tested patterns. The remaining lesson files, library dependencies and separate Week 9 test still need review. Arduino programming exercises currently support regular lectures with practice or manual review. The inspected Elice grading scripts returned a placeholder zero. Cove keeps the submission pending until the teacher publishes a grade.
 
 ## Synchronized compile tests
 

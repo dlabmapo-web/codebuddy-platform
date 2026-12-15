@@ -209,6 +209,46 @@ test('Dark Learn text reaches readable contrast', async ({ page, browser, reques
   await screenshot('15-exam-short-answer.png');
 });
 
+test('student outline remembers open and closed lectures across material changes', async ({ page, browser, request }, info) => {
+  const author = await fixture(request, 'lab_head');
+  const learner = await fixture(request, 'student', author.id);
+  await enter(page, author);
+  const student = await browser.newPage({ baseURL: 'http://127.0.0.1:3309', viewport: { width: 1440, height: 1120 } });
+  try {
+    await enter(student, learner);
+    const response = await request.post(provider + '/fixtures/' + author.id + '/classroom', {
+      data: { studentFixtureId: learner.id, emptyWork: true, includePdf: true, includeSecondProgramming: true },
+    });
+    expect(response.ok(), await response.text()).toBe(true);
+    const room = await response.json();
+    await student.route('https://dlab-sso-provider.invalid/storage/v1/object/sign/**', route => route.fulfill({
+      path: resolve('e2e/fixtures/lecture-material.pdf'), contentType: 'application/pdf', headers: { 'Access-Control-Allow-Origin': '*' },
+    }));
+    await student.goto(routes.academyLearnMaterial(author.academy.slug, room.pdfMaterialId, 'PDF_DOCUMENT', {
+      classId: room.classes[0].id,
+    }));
+    const other = student.getByRole('button', { name: /Another chapter/ });
+    const current = student.getByRole('button', { name: /Addition lesson/ });
+    await expect(other).toHaveAttribute('aria-expanded', 'false');
+    await other.click();
+    await expect(other).toHaveAttribute('aria-expanded', 'true');
+    await student.getByRole('button', { name: /Explain your addition/ }).click();
+    await expect(student).toHaveURL(new RegExp(room.writtenMaterialId));
+    await expect(other).toHaveAttribute('aria-expanded', 'true', { timeout: 5000 });
+    await expect(current).toHaveAttribute('aria-expanded', 'true');
+    await student.screenshot({ path: info.outputPath('open-lectures.png') });
+    await other.click();
+    await student.getByRole('button', { name: /Lesson reference PDF/ }).click();
+    await expect(student).toHaveURL(new RegExp(room.pdfMaterialId));
+    await expect(student.getByTestId('pdf-reader').locator('canvas').first()).toBeVisible();
+    await expect(other).toHaveAttribute('aria-expanded', 'false');
+    await expect(current).toHaveAttribute('aria-expanded', 'true');
+    await student.screenshot({ path: info.outputPath('collapsed-lecture.png') });
+  } finally {
+    await student.close();
+  }
+});
+
 test('PDF keyboard navigation in Teaching and Learn', async ({ page: teacher, browser, request }, info) => {
   const academy = await request.post(provider + '/fixtures', { data: { role: 'lab_head', enableVietnamese: true } });
   expect(academy.ok(), await academy.text()).toBe(true);

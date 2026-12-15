@@ -2,7 +2,7 @@
 
 **Improvement · Medium priority** · Pangyo campus, December 12, 2026
 
-**Proposed** · [Implementation and test plan](../plans/2026-12-15-slide-keyboard-navigation-implementation.md)
+**Implemented locally, December 15, 2026** · [Implementation and test plan](../plans/2026-12-15-slide-keyboard-navigation-implementation.md) · [Browser results and screenshots](../../qa/2026-12-15-slide-keyboard-navigation.md)
 
 ## What the campus asked for
 
@@ -10,17 +10,17 @@
 
 “I’d like to be able to move through the slides with the keyboard.”
 
-A teacher presenting a lesson should be able to focus the slide once and move forward and backward without reaching for the mouse. The campus requested keyboard navigation. The key choices and focus rules below are proposals.
+A teacher presenting a lesson should be able to focus the slide once and move forward and backward without reaching for the mouse. The campus requested keyboard navigation. The shortcuts and focus rules below describe Cove's implementation.
 
 **Example.** On slide 1 of 3, press → twice to reach slide 3. Press → again and stay on slide 3. Press ← to return to slide 2. Throughout this sequence the same lesson stays selected, the page number follows the slide, and the teacher can keep presenting in fullscreen.
 
 ## Which viewer changes
 
-Cove [converts PPT and PPTX uploads to PDF](../../../packages/api/src/documents/presentation-converter.ts) when the author saves them. A stored slide deck and an uploaded PDF use the same [PdfReader](../../../packages/web/src/components/pdf/pdf-reader.tsx). Its [PdfCanvas](../../../packages/web/src/components/pdf/pdf-canvas.tsx) already has previous and next buttons, a page number field, fit and zoom controls and fullscreen. Today, a presenter can tab to a button and activate it, but the slide surface has no page shortcuts.
+Cove [converts PPT and PPTX uploads to PDF](../../../packages/api/src/documents/presentation-converter.ts) when the author saves them. A stored slide deck and an uploaded PDF use the same [PdfReader](../../../packages/web/src/components/pdf/pdf-reader.tsx). Its [PdfCanvas](../../../packages/web/src/components/pdf/pdf-canvas.tsx) already has previous and next buttons, a page number field, fit and zoom controls and fullscreen. Previously, a presenter had to focus and activate a button or enter a page number. The slide itself now accepts keyboard shortcuts.
 
 The primary case is [Teaching view](../../../packages/web/src/components/classroom/classroom-page.tsx). The same behavior applies in the [student lesson](../../../packages/web/src/components/pdf/pdf-lesson.tsx), a visible [exercise reference](../../../packages/web/src/components/pdf/exercise-reference-pane.tsx), previews and [live observation](../../../packages/web/src/components/monitoring/observed-material-view.tsx). Page turns stay within the open document. Only the existing course controls change lessons.
 
-## Proposed shortcuts
+## Shortcuts
 
 | Key | Result while the slide or a page arrow has focus |
 | --- | --- |

@@ -8,9 +8,20 @@ const profiles = {
 export class BoardMismatch extends Error {}
 export class VerificationError extends Error {}
 
-/** Reject ambiguous USB bridges. These identifiers choose which bootloader to
- * ask for a processor signature. They never authorize writing on their own. */
-export function boardHint({ usbVendorId: vid, usbProductId: pid }: { usbVendorId?: number; usbProductId?: number }): Board {
+type UsbInfo = { usbVendorId?: number; usbProductId?: number };
+
+// The CH340 is shared by many unrelated products. Require an explicit
+// MakeWare selection for this port and still verify the chip before writing.
+export function isCh340(info: UsbInfo) {
+  return info.usbVendorId === 0x1a86 && info.usbProductId === 0x7523;
+}
+
+export function boardHint(info: UsbInfo, confirmed?: 'makeware'): Board {
+  if (confirmed === 'makeware') {
+    if (!isCh340(info)) throw new BoardMismatch();
+    return 'uno';
+  }
+  const { usbVendorId: vid, usbProductId: pid } = info;
   if ((vid === 0x2341 && (pid === 1 || pid === 0x0243 || pid === 0x006a)) ||
       ((vid === 0x2341 || vid === 0x2a03) && pid === 0x0043)) return 'uno';
   if ((vid === 0x2341 && (pid === 0x0210 || pid === 0x0242)) ||

@@ -4,8 +4,8 @@ import * as React from 'react';
 import { useTranslation } from 'react-i18next';
 import { Send, Trash2 } from 'lucide-react';
 
-import { BoardMismatch, VerificationError } from '@/lib/arduino/avr';
-import { boards, BuildError, firmware, type Board, type Build } from '@/lib/arduino/builds';
+import { BoardMismatch, isCh340, VerificationError } from '@/lib/arduino/avr';
+import { BuildError, firmware, type Build } from '@/lib/arduino/builds';
 import { choosePort, Device, SerialTimeout } from '@/lib/arduino/serial';
 
 type Notice = 'serialTimeout' | 'verifyFailed' | 'uploadUnavailable' | 'unsupported' | 'opening' | 'wrongBoard' | 'portError' | 'uploadFailed' | 'verified' | 'writing' | 'verifying'
@@ -13,8 +13,9 @@ type Notice = 'serialTimeout' | 'verifyFailed' | 'uploadUnavailable' | 'unsuppor
 const scrollback = 32_768;
 
 export function useDevice(build: Build | null) {
+  const { t } = useTranslation('arduino');
   const port = React.useRef<Device | null>(null);
-  const [board, setBoard] = React.useState<Board | null>(null);
+  const [boardName, setBoardName] = React.useState<string | null>(null);
   const [baud, setBaud] = React.useState(9600);
   const [text, setText] = React.useState('');
   const [busy, setBusy] = React.useState(false);
@@ -40,7 +41,7 @@ export function useDevice(build: Build | null) {
   React.useLayoutEffect(() => {
     const onHide = () => {
       release();
-      setBoard(null);
+      setBoardName(null);
       setBusy(false);
       setNotice(null);
     };
@@ -51,7 +52,7 @@ export function useDevice(build: Build | null) {
   function lost(device: Device) {
     if (device !== port.current) return;
     release();
-    setBoard(null);
+    setBoardName(null);
     setBusy(false);
     setNotice('portError');
   }
@@ -77,7 +78,7 @@ export function useDevice(build: Build | null) {
       if (port.current && kind === 'toggle') {
         const previous = port.current;
         port.current = null;
-        setBoard(null);
+        setBoardName(null);
         await previous.disconnect();
         setNotice(null);
         return;
@@ -87,7 +88,12 @@ export function useDevice(build: Build | null) {
         if (!selection) { setNotice('unsupported'); return; }
         const selected = await selection;
         if (signal.aborted) return;
-        port.current = new Device(selected);
+        const bridge = isCh340(selected.getInfo());
+        if (bridge && !window.confirm(t('confirmMakeWare'))) {
+          setNotice(null);
+          return;
+        }
+        port.current = new Device(selected, bridge ? 'makeware' : undefined);
       }
       const device = port.current;
       if (kind === 'upload' && build) {
@@ -101,7 +107,7 @@ export function useDevice(build: Build | null) {
       if (signal.aborted) return;
       await monitor(device, rate);
       if (signal.aborted) return;
-      setBoard(device.board);
+      setBoardName(device.label);
       setBaud(rate);
       setNotice(kind === 'upload' ? 'verified' : null);
     } catch (error) {
@@ -109,7 +115,7 @@ export function useDevice(build: Build | null) {
       if (error instanceof DOMException && error.name === 'NotFoundError') { setNotice(null); return; }
       const previous = port.current;
       port.current = null;
-      setBoard(null);
+      setBoardName(null);
       await previous?.disconnect().catch(() => {});
       setNotice(error instanceof BuildError ? (error.reason === 'unavailable' ? 'uploadUnavailable' : error.reason) :
         error instanceof SerialTimeout ? 'serialTimeout' : error instanceof VerificationError ? 'verifyFailed' : error instanceof BoardMismatch ? 'wrongBoard' :
@@ -130,7 +136,7 @@ export function useDevice(build: Build | null) {
   }
 
   return {
-    board, baud, text, busy, notice, percent, send,
+    boardName, baud, text, busy, notice, percent, send,
     toggle: () => action('toggle'),
     upload: () => action('upload'),
     changeBaud: (rate: number) => action('baud', rate),
@@ -144,7 +150,7 @@ export function SerialPanel({ device, stale }: { device: ReturnType<typeof useDe
   const [input, setInput] = React.useState('');
   const [ending, setEnding] = React.useState('\n');
   const [sending, setSending] = React.useState(false);
-  const locked = device.busy || !device.board || sending;
+  const locked = device.busy || !device.boardName || sending;
   const progress = device.notice === 'verifying' || device.notice === 'writing';
   const log = React.useRef<HTMLPreElement | null>(null);
   React.useEffect(() => {
@@ -154,7 +160,7 @@ export function SerialPanel({ device, stale }: { device: ReturnType<typeof useDe
   return <div className="flex h-full min-h-36 flex-col gap-1.5 px-3 py-2">
     <div className="flex flex-wrap items-center gap-2">
       <span role="status" className={device.notice && !device.busy && device.notice !== 'verified' ? 'text-amber-300' : 'text-teal-200'}>
-        {device.notice ? t(device.notice) : device.board ? `${boards[device.board]} · ${t('connected')}` : t('serialHint')}
+        {device.notice ? t(device.notice) : device.boardName ? `${device.boardName} · ${t('connected')}` : t('serialHint')}
         {progress ? ` ${device.percent}%` : ''}
       </span>
       {stale && device.notice === 'verified' && <span className="text-amber-300">{t('stale')}</span>}

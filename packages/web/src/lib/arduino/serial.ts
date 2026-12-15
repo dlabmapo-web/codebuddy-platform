@@ -1,5 +1,5 @@
 import { boardHint, program, type Progress } from './avr';
-import type { Board } from './builds';
+import { boards, type Board } from './builds';
 
 export class SerialTimeout extends Error {}
 
@@ -34,6 +34,7 @@ async function bounded<T>(task: Promise<T>, timeout: number, interrupt: () => vo
  * terminal, exercise draft, console log, analytics or keyboard history. */
 export class Device {
   readonly board: Board;
+  readonly label: string;
   private opened = false;
   private closed = false;
   private reader?: ReadableStreamDefaultReader<Uint8Array>;
@@ -42,8 +43,9 @@ export class Device {
   private interrupted?: Promise<void>;
   private opening?: Promise<void>;
 
-  constructor(private readonly port: SerialPort) {
-    this.board = boardHint(port.getInfo());
+  constructor(private readonly port: SerialPort, confirmed?: 'makeware') {
+    this.board = boardHint(port.getInfo(), confirmed);
+    this.label = confirmed === 'makeware' ? 'A.I MakeWare (Uno)' : boards[this.board];
   }
 
   private async open(baudRate: number) {

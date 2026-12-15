@@ -58,6 +58,17 @@ describe('AVR uploader', () => {
     expect(() => boardHint({})).toThrow(BoardMismatch);
     expect(() => boardHint({usbVendorId: 0x8888, usbProductId: 0x0043})).toThrow(BoardMismatch);
   });
+  it('requires a confirmed MakeWare and a matching processor behind a CH340', async () => {
+    const bridge = { usbVendorId: 0x1a86, usbProductId: 0x7523 };
+    expect(() => boardHint(bridge)).toThrow(BoardMismatch);
+    expect(() => boardHint({ ...bridge, usbProductId: 0x7522 }, 'makeware')).toThrow(BoardMismatch);
+    expect(() => boardHint({ usbVendorId: 0x2341, usbProductId: 0x42 }, 'makeware')).toThrow(BoardMismatch);
+    const profile = boardHint(bridge, 'makeware');
+    expect(profile).toBe('uno');
+    const wrong = bootloader('uno', { wrongChip: true });
+    await expect(program(profile, tiny, wrong.exchange, vi.fn(), () => true)).rejects.toThrow(BoardMismatch);
+    expect(wrong.writes).toBe(0);
+  });
   it.each([
     '', ':00000001FF', tiny.replace('F2', 'F1'), tiny.slice(0, -12),
     tiny + '\n:00000001FF', tiny.replace(':00000001FF', tiny),
@@ -111,13 +122,16 @@ describe('browser serial ownership', () => {
       await result;
     } finally { vi.unstubAllGlobals(); }
   });
-  it('pauses serial echo for flash and verification, then restores the selected baud and releases the port', async () => {
+  it.each([
+    { label: 'Uno R3', usbVendorId: 0x2341, usbProductId: 0x43, confirmation: undefined },
+    { label: 'A.I MakeWare (Uno)', usbVendorId: 0x1a86, usbProductId: 0x7523, confirmation: 'makeware' as const },
+  ])('pauses serial echo on $label for flash and verification, then restores baud and releases the port', async ({ label, usbVendorId, usbProductId, confirmation }) => {
     const fake = bootloader('uno');
     const logs: string[] = [];
     const lost = vi.fn();
     let incoming: ReadableStreamDefaultController<Uint8Array>;
     const port = {
-      getInfo: () => ({usbVendorId: 0x2341, usbProductId: 0x43}),
+      getInfo: () => ({usbVendorId, usbProductId}),
       setSignals: vi.fn(async () => {}),
       readable: null as ReadableStream<Uint8Array> | null,
       writable: null as WritableStream<Uint8Array> | null,
@@ -134,7 +148,9 @@ describe('browser serial ownership', () => {
         expect(port.writable?.locked).toBe(false);
       }),
     };
-    const device = new Device(port);
+    const device = new Device(port, confirmation);
+    expect(device.board).toBe('uno');
+    expect(device.label).toBe(label);
     await device.monitor(9600, text => logs.push(text), lost);
     await device.send('안녕');
     await device.upload(tiny, vi.fn(), () => true);

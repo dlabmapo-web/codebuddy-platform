@@ -23,6 +23,32 @@ The graded LCD assignment had a 100-point maximum. The authoring test created a 
 
 Chromium used a test double for Web Serial. A physical Arduino, bootloader reset, port permissions, LEDs, LCD wiring and actual serial traffic still need the [desk checks](2026-12-14-arduino-classroom.md#3-verify-hardware-at-a-desk). No claim of hardware qualification follows from these screenshots.
 
+## Physical A.I MakeWare check on 15 December 2026
+
+One USB-only A.I MakeWare controller was tested on macOS 26.6.2 using the [manufacturer's Uno profile](https://makeware.co.kr/help/product/ai-makeware/?knowledge_support_filter=getting-started). The USB bridge reported `1a86:7523` and the bootloader returned processor signature `1e 95 0f`. The bridge ID alone cannot identify the board.
+
+| Step | Observation |
+| --- | --- |
+| Local compilation in Chrome 159.0.8154.59 | An initial run timed out under local resource pressure. An extra brace in the test input then produced diagnostics and kept Upload disabled. After correcting the input, both targets built successfully. The fresh build took 1.93 seconds from click to result, with 1.4 seconds reported for the run. The repeated build reused the result. |
+| Browser USB selection | Chrome did not establish a connection within 160 seconds. Physical upload and monitoring through Web Serial remain unverified. |
+| Physical upload over the Mac serial port | A temporary local serial adapter ran Cove's `avr.ts` programming routine against the checked Uno HEX at 115200 baud. The protocol took 476 ms after reset. All 12 pages of 128 bytes matched on readback, including final padding. |
+| Execution after reset | The board printed `Cove ready` at 9600 baud. It echoed two different random messages byte for byte, each in 21.6 ms. The adapter closed the port. |
+
+The sketch used no external components. To repeat the [browser check](../operations/arduino-exercises.md#ai-makeware-over-usb), use the following sketch and confirm the startup line and two fresh replies in Cove.
+
+```cpp
+void setup() {
+  Serial.begin(9600);
+  Serial.println("Cove ready");
+}
+
+void loop() {
+  if (Serial.available()) Serial.write(Serial.read());
+}
+```
+
+The physical Uno R3, Mega 2560, visible Blink, LCD and classroom rollout checks remain open.
+
 ## Synchronized compile tests
 
 A local Apple silicon Mac with 8 GiB of memory ran the real admission service, database, Redis queue and compiler. Each synthetic student started a separate Blink build for both boards. The runner measured request start to persisted terminal state, excluding the web UI, campus networks and USB. Percentiles cover **successful builds only**. Incomplete builds are separate failures.

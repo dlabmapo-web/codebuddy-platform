@@ -58,6 +58,15 @@ pnpm --filter @cove/api start:arduino
 
 Use Studio to choose Arduino when creating a course. Add a programming exercise in a regular lecture. Select a starter and optionally add headers. Choose practice only or teacher review. Publish the lesson and assign it to a class. A student can compile without a board, inspect diagnostics, or hand in a valid project for grading independently of compilation. A matching board, a supported Web Serial browser and a secure context are needed for USB. Use the same baud rate in the sketch and monitor.
 
+### A.I MakeWare over USB
+
+The [MakeWare setup guide](https://makeware.co.kr/help/product/ai-makeware/?knowledge_support_filter=getting-started) specifies the Arduino Uno profile. Use a USB data cable in the board's **COM** port. For a first test, use a board with only USB attached and permission to replace the existing sketch.
+
+1. In a desktop Web Serial browser, open **Serial echo** or an equivalent exercise that echoes received bytes at 9600 baud. Click **Compile**.
+2. Click **Connect** and select the board's USB serial port. Confirm **A.I MakeWare** only when you know which device you selected. Cancel if unsure. The CH340 USB identifier `1a86:7523` is shared with other devices. Cove asks again after disconnecting.
+3. Check for **A.I MakeWare (Uno)**, then click **Upload**. Cove checks the Uno processor signature before writing and reads each programmed page back before reporting **Upload verified**.
+4. In **Serial monitor**, select **9600 baud** and allow the board to restart. Send a short unique message. Check for the same text in the output, then click **Disconnect**. A red power light alone does not verify communication.
+
 ## Tune a dedicated worker
 
 Start with one active slot and no standby. Measure CPU, available memory, worker queue time and the impact on normal Cove traffic. Try one standby only when there is headroom for another container. The repeated local benchmark used two slots and one standby. This permits **three simultaneous containers**, including one with no student code. Each container has its own CPU, memory and PID limits. Reserve capacity for the supervisor, Docker and all other services. The laptop test configuration is not an AWS sizing recommendation.

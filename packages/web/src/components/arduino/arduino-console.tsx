@@ -6,7 +6,7 @@ import * as React from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { useLayoutTranslation } from '@/i18n';
-import { BuildError, active, boards, cancelBuild, observeBuild, startBuild, type ArduinoScope, type Build } from '@/lib/arduino/builds';
+import { BuildError, active, cancelBuild, observeBuild, startBuild, type ArduinoScope, type Build } from '@/lib/arduino/builds';
 import { inspectSketch } from '@/lib/arduino/sketch';
 import { BuildOutput, RunHistory, type Reveal } from './build-output';
 import { SerialPanel, useDevice } from './serial-panel';
@@ -190,11 +190,11 @@ export function ArduinoConsole({
         className={action} onClick={() => { setTab('review'); onSubmit(); }}>
         {submitting ? <LoaderCircle className="size-3.5 animate-spin" /> : <Send className="size-3.5" />}{learn('workspace.submit')}
       </button>}
-      <button className={`${action} ml-auto ${usb.board ? 'text-teal-300' : ''}`}
-        type="button" title={usb.board ? boards[usb.board] : t('disconnected')} disabled={deviceBusy}
+      <button className={`${action} ml-auto ${usb.boardName ? 'text-teal-300' : ''}`}
+        type="button" title={usb.boardName ?? t('disconnected')} disabled={deviceBusy}
         onClick={() => { setTab('serial'); void usb.toggle(); }}>
-        {usb.board ? <PlugZap className="size-3.5" /> : <Plug className="size-3.5" />}
-        {usb.board ? t('disconnect') : t('connect')}
+        {usb.boardName ? <PlugZap className="size-3.5" /> : <Plug className="size-3.5" />}
+        {usb.boardName ? t('disconnect') : t('connect')}
       </button>
       <button type="button" className="p-1 text-white/70 hover:text-white" aria-label={t('help')} title={t('help')} onClick={toggleHelp}><CircleHelp className="size-4" /></button>
     </div>
@@ -208,8 +208,8 @@ export function ArduinoConsole({
         </button>;
       })}
       <span className="ml-auto inline-flex shrink-0 items-center gap-1.5 text-[11px] text-white/65">
-        <span className={`size-1.5 rounded-full ${usb.board ? 'bg-teal-300' : 'bg-white/40'}`} />
-        {usb.board ? boards[usb.board] : t('disconnected')}
+        <span className={`size-1.5 rounded-full ${usb.boardName ? 'bg-teal-300' : 'bg-white/40'}`} />
+        {usb.boardName ?? t('disconnected')}
       </span>
     </div>
     <div className="min-h-16 flex-1 overflow-y-auto" key={tab}>

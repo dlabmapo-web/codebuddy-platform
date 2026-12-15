@@ -148,6 +148,36 @@ describe('Arduino learner console', () => {
     expect(button('connect').disabled).toBe(false);
     expect(button('workspace.submit').disabled).toBe(false);
   });
+  it('asks about MakeWare before opening CH340 and forgets the selection on disconnect', async () => {
+    const open = vi.fn().mockResolvedValue(undefined);
+    const close = vi.fn().mockResolvedValue(undefined);
+    const port = {
+      getInfo: () => ({ usbVendorId: 0x1a86, usbProductId: 0x7523 }),
+      open, close, readable: new ReadableStream(), writable: new WritableStream(),
+    };
+    const requestPort = vi.fn().mockResolvedValue(port);
+    vi.stubGlobal('isSecureContext', true);
+    vi.stubGlobal('navigator', { serial: { requestPort } });
+    const confirm = vi.fn().mockReturnValue(false);
+    vi.stubGlobal('confirm', confirm);
+    await render();
+    await click('compile');
+    await act(async () => Events.latest.emit(success));
+    await click('upload');
+    expect(confirm).toHaveBeenCalledWith('confirmMakeWare');
+    expect(open).not.toHaveBeenCalled();
+    expect(request).toHaveBeenCalledOnce();
+    confirm.mockReturnValueOnce(true);
+    await click('connect');
+    expect(open).toHaveBeenCalledWith({ baudRate: 9600 });
+    expect(host.textContent).toContain('A.I MakeWare (Uno)');
+    await click('disconnect');
+    expect(close).toHaveBeenCalledOnce();
+    await click('connect');
+    expect(confirm).toHaveBeenCalledTimes(3);
+    expect(open).toHaveBeenCalledOnce();
+    expect(host.textContent).not.toContain('A.I MakeWare (Uno)');
+  });
   it('hides practice-only hand-in and refuses empty editable files even if a read-only header contains text', async () => {
     await render({practiceOnly:true});
     expect(button('workspace.submit')).toBeUndefined();

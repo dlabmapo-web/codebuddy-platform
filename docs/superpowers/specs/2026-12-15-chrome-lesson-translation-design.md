@@ -1,6 +1,6 @@
 # Translate problem descriptions and lesson text in Chrome
 
-**Proposed · Pangyo campus feedback, December 11, 2026** · [Implementation and test plan](../plans/2026-12-15-chrome-lesson-translation-implementation.md)
+**Implemented locally · Pangyo campus feedback, December 11, 2026** · [Implementation and test plan](../plans/2026-12-15-chrome-lesson-translation-implementation.md) · [Browser results and screenshots](../../qa/2026-12-15-chrome-lesson-translation.md)
 
 ## What students need
 
@@ -28,8 +28,8 @@ The first release covers student lesson readers. Keep authoring, staff review, t
 
 ## Why this needs a targeted change
 
-- [Cove's root layout](../../../packages/web/src/app/layout.tsx) sets `translate="no"` and Google's `notranslate` metadata. Browser changes to text nodes previously caused React rendering errors and put unsaved drafts at risk. Keep protections for interactive content and unrelated pages.
-- [Problem descriptions](../../../packages/web/src/components/workspace/problem-statement.tsx) and [lesson bodies](../../../packages/web/src/components/explanation/explanation-content.tsx) use a script-disabled [RichTextFrame](../../../packages/web/src/components/studio/rich-text-frame.tsx). Format instructions, hints and [quiz choices](../../../packages/web/src/components/manual/choice-options.tsx) also appear in the surrounding page. Test both documents. The [HTML translation attribute](https://html.spec.whatwg.org/multipage/dom.html#the-translate-attribute) expresses which content is eligible. Real Chrome behavior with the page opt-out and sandboxed frames still needs verification.
+- [Cove's root layout](../../../packages/web/src/app/layout.tsx) sets `translate="no"` and Google's `notranslate` metadata by default. [Student lesson metadata](../../../packages/web/src/app/%28studio%29/academy/%5BacademySlug%5D/learn/lesson-metadata.ts) clears the Google entry for eligible readers. Browser changes to text nodes previously caused React rendering errors and put unsaved drafts at risk. Keep protections for interactive content and unrelated pages.
+- [Problem descriptions](../../../packages/web/src/components/workspace/problem-statement.tsx) and [lesson bodies](../../../packages/web/src/components/explanation/explanation-content.tsx) use a script-disabled [RichTextFrame](../../../packages/web/src/components/studio/rich-text-frame.tsx). Format instructions, hints and [quiz choices](../../../packages/web/src/components/manual/choice-options.tsx) also appear in the surrounding page. The [HTML translation attribute](https://html.spec.whatwg.org/multipage/dom.html#the-translate-attribute) marks eligible text in both documents. Chrome can skip a frame that finishes loading after it translates the page. Students can then open **View text for translation** beneath that frame.
 - Only the student's local display may change. Keep original content, draft data and answer IDs as the source for copying, saving, running, grading and monitoring. Never send translated text through collaboration or store it in lesson HTML.
 
 ## Acceptance criteria

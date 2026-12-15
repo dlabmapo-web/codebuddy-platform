@@ -10,7 +10,8 @@ vi.mock('@/i18n', () => ({useLayoutTranslation:()=>({t:(key:string)=>key})}));
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 vi.mock('@/components/classroom/classroom-context',()=>({useClassroom:()=>null}));
 vi.mock('@/lib/pdf-api', () => ({ pdfApi: { read: vi.fn() } }));
-vi.mock('@/lib/monitoring/student-presence', () => ({ useStudentPresence: () => ({ publishObservation: vi.fn() }) }));
+const publishObservation = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/monitoring/student-presence', () => ({ useStudentPresence: () => ({ publishObservation }) }));
 vi.mock('react-pdf', () => ({
   pdfjs: { GlobalWorkerOptions: {} },
   // React-PDF's Suspense mode propagates failed loads to the page boundary.
@@ -41,6 +42,109 @@ class WorkspaceBoundary extends Component<{ children: React.ReactNode }, { faile
 }
 
 afterEach(() => { vi.unstubAllGlobals(); vi.clearAllMocks(); });
+
+function press(target: Element, key: string, options: KeyboardEventInit = {}) {
+  const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...options });
+  act(() => { target.dispatchEvent(event); });
+  return event;
+}
+
+it.each([1, 3])('turns a %i-page document only from the focused reader and its page arrows', async (pageCount) => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+  vi.mocked(pdfApi.read).mockResolvedValue({ url: 'ready', pdf: { pageCount, originalFilename: 'slides.pdf' } } as never);
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
+  const host = document.createElement('div');
+  document.body.append(host);
+  const root = createRoot(host);
+  try {
+    await act(() => root.render(<QueryClientProvider client={queryClient}>
+      <PdfCanvas academyId="academy" materialId="slides" />
+    </QueryClientProvider>));
+    await vi.waitFor(async () => {
+      await act(async () => { await Promise.resolve(); });
+      expect(host.textContent).toContain('PDF page 1');
+    });
+    const viewport = host.querySelector<HTMLElement>('[role="region"][aria-label="pdf.page"]')!;
+    expect(viewport.tabIndex).toBe(0);
+    expect(viewport.getAttribute('aria-keyshortcuts')?.split(' ').sort()).toEqual(
+      ['ArrowLeft', 'ArrowRight', 'End', 'Home', 'PageDown', 'PageUp'],
+    );
+    const previous = host.querySelector<HTMLButtonElement>('[aria-label="pdf.previous_page"]')!;
+    const next = host.querySelector<HTMLButtonElement>('[aria-label="pdf.next_page"]')!;
+    const number = host.querySelector<HTMLInputElement>('input[aria-label="pdf.page"]')!;
+    const check = (page: number) => {
+      expect(viewport.textContent).toContain('PDF page ' + page);
+      expect(number.value).toBe(String(page));
+      expect(previous.disabled).toBe(page === 1);
+      expect(next.disabled).toBe(page === pageCount);
+      expect(viewport.querySelector(`[data-collab-anchor="pdf-page:${page}"]`)).not.toBeNull();
+    };
+    expect(document.activeElement).not.toBe(viewport);
+    viewport.focus();
+    const turn = (key: string, page: number) => {
+      const event = press(viewport, key);
+      check(Math.min(page, pageCount));
+      expect(event.defaultPrevented).toBe(true);
+      expect(document.activeElement).toBe(viewport);
+    };
+    turn('ArrowRight', 2);
+    for (const modifier of ['ctrlKey', 'metaKey', 'altKey', 'shiftKey', 'isComposing']) {
+      expect(press(viewport, 'ArrowLeft', { [modifier]: true }).defaultPrevented).toBe(false);
+    }
+    for (const key of ['Tab', 'Escape', ' ', 'Enter', 'ArrowDown']) {
+      expect(press(viewport, key).defaultPrevented).toBe(false);
+    }
+    viewport.addEventListener('keydown', event => event.preventDefault(), { once: true });
+    press(viewport, 'Home');
+    expect(press(viewport, 'Home', { keyCode: 229 }).defaultPrevented).toBe(false);
+    expect(press(viewport, 'ArrowRight', { repeat: true }).defaultPrevented).toBe(true);
+    check(Math.min(2, pageCount));
+    viewport.scrollTop = 16;
+    turn('ArrowRight', 3);
+    expect(viewport.scrollTop).toBe(pageCount === 1 ? 16 : 0);
+    viewport.scrollTop = 25;
+    turn('ArrowRight', 3);
+    expect(viewport.scrollTop).toBe(25);
+    turn('ArrowLeft', 2);
+    turn('PageUp', 1);
+    turn('ArrowLeft', 1);
+    turn('PageDown', 2);
+    turn('End', 3);
+    turn('Home', 1);
+    for (const input of host.querySelectorAll('input')) {
+      input.focus();
+      expect(press(input, 'End').defaultPrevented).toBe(false);
+      check(1);
+    }
+    if (pageCount > 1) {
+      viewport.focus();
+      act(() => {
+        for (const key of ['ArrowRight', 'ArrowRight', 'ArrowRight', 'ArrowLeft']) {
+          viewport.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+        }
+      });
+      check(2);
+      turn('Home', 1);
+      next.focus();
+      press(next, 'PageDown');
+      check(2);
+      press(next, 'ArrowRight');
+      check(3);
+      expect(document.activeElement).toBe(viewport);
+      previous.focus();
+      press(previous, 'Home');
+      check(1);
+      expect(document.activeElement).toBe(viewport);
+    }
+    expect(publishObservation).toHaveBeenLastCalledWith('slides', { pdfPage: 1 });
+    expect(pdfApi.read).toHaveBeenCalledTimes(1);
+  } finally {
+    await act(() => root.unmount());
+    queryClient.clear();
+    host.remove();
+  }
+});
 
 it('opens in Fit page and keeps the chosen fit mode when turning a page', async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
@@ -165,12 +269,15 @@ it('realigns to an unchanged student page only on an explicit alignment', async 
   try {
     await render(1);
     await vi.waitFor(async () => { await act(async () => { await Promise.resolve(); }); expect(host.textContent).toContain('PDF page 1'); });
-    await act(() => host.querySelector<HTMLButtonElement>('button[aria-label="pdf.next_page"]')!.click());
+    const viewport = host.querySelector<HTMLElement>('[role="region"]')!;
+    viewport.focus();
+    press(viewport, 'ArrowRight');
     expect(host.textContent).toContain('PDF page 2');
     await render(1);
     expect(host.textContent).toContain('PDF page 2');
     await render(2);
     expect(host.textContent).toContain('PDF page 1');
+    expect(publishObservation).not.toHaveBeenCalled();
   } finally {
     await act(() => root.unmount()); queryClient.clear(); host.remove();
   }

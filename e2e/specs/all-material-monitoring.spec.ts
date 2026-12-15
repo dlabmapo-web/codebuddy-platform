@@ -1,5 +1,6 @@
 import { test, expect, type Page, type APIRequestContext, type BrowserContext } from '@playwright/test';
 import { resolve } from 'node:path';
+import { routes } from '../../packages/web/src/lib/routes';
 const provider = 'http://127.0.0.1:4320';
 type Fixture = { id: string; academy: { id: string; slug: string } };
 async function fixture(request: APIRequestContext, role: string, parentFixtureId?: string): Promise<Fixture> {
@@ -18,7 +19,7 @@ async function enter(page: Page, fixture: Fixture) {
   expect(response.status()).toBe(302);
   const target = new URL(response.headers().location!); target.searchParams.set('fixture', fixture.id);
   await page.goto(provider + '/os/authorize?' + target.searchParams);
-  await expect(page).toHaveURL(new RegExp('/academy/' + fixture.academy.slug + '$'));
+  await expect(page).toHaveURL(new RegExp('/academy/' + fixture.academy.slug + '/(?:classes|teach/classes|learn/classes)$'));
 }
 async function media(context: BrowserContext) {
   await context.route('https://os.dlabcampus.com/**', route => route.abort());
@@ -53,6 +54,55 @@ async function pointerAt(page: Page, expected: { x: number; y: number }) {
     return Math.max(Math.abs(box.left + 4.5 * (20 / 24) - expected.x), Math.abs(box.top + 2.5 * (20 / 24) - expected.y));
   }, expected)).toBeLessThan(2);
 }
+
+test('live PDF keyboard navigation keeps teacher and student pages independent', async ({ browser, page, request }) => {
+  const manager = await fixture(request, 'lab_head');
+  const student = await fixture(request, 'student', manager.id);
+  const learner = await browser.newPage({ baseURL: 'http://127.0.0.1:3309' });
+  try {
+    await media(page.context());
+    await media(learner.context());
+    await enter(page, manager);
+    await enter(learner, student);
+    const seeded = await request.post(`${provider}/fixtures/${manager.id}/classroom`, {
+      data: { studentFixtureId: student.id, includePdf: true, pdfPageCount: 2 },
+    });
+    expect(seeded.ok(), await seeded.text()).toBe(true);
+    const room = await seeded.json();
+    const slug = manager.academy.slug, classId = room.classes[0].id;
+    const paper = (target: Page, n: number) => target.locator(`[data-collab-anchor="pdf-page:${n}"] canvas`);
+    const slides = (target: Page) => target.getByTestId('pdf-reader').getByRole('region');
+    const position = page.getByTestId('student-pdf-position');
+    await learner.goto(routes.academyLearnMaterial(slug, room.pdfMaterialId, 'PDF_DOCUMENT', { classId }));
+    await expect(paper(learner, 1)).toBeVisible();
+    await page.goto(routes.academyTeachStudentLive(slug, classId, room.studentMembershipId));
+    await expect(position).toContainText('1');
+    await slides(page).press('ArrowRight');
+    await expect(paper(page, 2)).toBeVisible();
+    await expect(paper(learner, 1)).toBeVisible();
+    await expect(position).toContainText('1');
+    await slides(page).press('Home');
+    await slides(learner).press('PageDown');
+    await expect(position).toContainText('2');
+    await expect(paper(page, 1)).toBeVisible();
+
+    // Reopening the live material aligns both readers to the student's second page.
+    const course = page.getByRole('complementary', { name: 'Course', exact: true });
+    await course.getByRole('button').filter({ hasText: 'Explain your addition' }).click();
+    await expect(page.getByRole('heading', { name: 'Explain your addition', exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Return to live', exact: true }).click();
+    await expect(paper(page, 2)).toBeVisible();
+    await expect(paper(learner, 2)).toBeVisible();
+    for (const [from, to] of [[learner, page], [page, learner]] as const) {
+      const source = (await paper(from, 2).boundingBox())!;
+      const target = (await paper(to, 2).boundingBox())!;
+      await from.mouse.move(source.x + source.width / 2, source.y + source.height / 3, { steps: 4 });
+      await pointerAt(to, { x: target.x + target.width / 2, y: target.y + target.height / 3 });
+    }
+  } finally {
+    await learner.close();
+  }
+});
 
 for (const role of ['lab_head', 'instructor', 'tutor'] as const) {
   test(`${role} recovers an unavailable coding watch after PDF without either person refreshing`, async ({ browser, page, request }, info) => {

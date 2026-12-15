@@ -208,6 +208,188 @@ test('Dark Learn text reaches readable contrast', async ({ page, browser, reques
   await screenshot('15-exam-short-answer.png');
 });
 
+test('PDF keyboard navigation in Teaching and Learn', async ({ page: teacher, browser, request }, info) => {
+  const academy = await request.post(provider + '/fixtures', { data: { role: 'lab_head', enableVietnamese: true } });
+  expect(academy.ok(), await academy.text()).toBe(true);
+  const manager: Fixture = await academy.json();
+  const learner = await fixture(request, 'student', manager.id);
+  const tutor = await fixture(request, 'tutor', manager.id);
+  const owner = await browser.newPage({ baseURL: 'http://127.0.0.1:3309' });
+  try {
+    await enter(owner, manager);
+  } finally {
+    await owner.close();
+  }
+  const student = await browser.newPage({ baseURL: 'http://127.0.0.1:3309', viewport: { width: 1440, height: 960 } });
+  const reader = (target: Page) => target.getByTestId('pdf-reader');
+  const slides = (target: Page) => reader(target).getByRole('region');
+  const pageField = (target: Page) => reader(target).getByRole('spinbutton', { name: /PDF page|PDF 페이지/ });
+  const slide = async (target: Page, n: number) => {
+    const sheet = reader(target).locator(`[data-collab-anchor="pdf-page:${n}"]`);
+    await expect(sheet.locator('canvas')).toBeVisible({ timeout: 60_000 });
+    await expect(sheet.locator('.react-pdf__Page__textContent')).toContainText(`0${n} / 03`);
+    await expect(pageField(target)).toHaveValue(String(n));
+    await expect(reader(target).getByRole('button', { name: /Previous PDF page|이전 PDF 페이지/ })).toBeEnabled({ enabled: n > 1 });
+    await expect(reader(target).getByRole('button', { name: /Next PDF page|다음 PDF 페이지/ })).toBeEnabled({ enabled: n < 3 });
+  };
+  const capture = (target: Page, name: string) =>
+    target.screenshot({ path: info.outputPath(name + '.png'), animations: 'disabled' });
+  const documentReads: string[] = [];
+  try {
+    for (const target of [teacher, student]) {
+      // Use a real three-slide PowerPoint export. Only the signed storage object is stubbed.
+      await target.context().route('https://dlab-sso-provider.invalid/storage/v1/object/sign/**', route =>
+        route.fulfill({ path: resolve('e2e/fixtures/addition-slides.pdf'), contentType: 'application/pdf',
+          headers: { 'Access-Control-Allow-Origin': '*', 'Cross-Origin-Resource-Policy': 'cross-origin' } }));
+      target.on('request', req => {
+        if (req.method() === 'GET' && new URL(req.url()).pathname === '/api/documents') documentReads.push(req.url());
+      });
+    }
+    await enter(teacher, tutor);
+    await enter(student, learner);
+    const seeded = await request.post(`${provider}/fixtures/${manager.id}/classroom`, {
+      data: { studentFixtureId: learner.id, teacherFixtureId: tutor.id, emptyWork: true,
+        includePdf: true, pdfPageCount: 3, materialLoading: true },
+    });
+    expect(seeded.ok(), await seeded.text()).toBe(true);
+    const room = await seeded.json();
+    const slug = manager.academy.slug, classId = room.classes[0].id;
+    await teacher.context().addCookies([{ name: 'i18next', value: 'ko', url: 'http://127.0.0.1:3309' }]);
+    await teacher.setViewportSize({ width: 1440, height: 960 });
+    await teacher.goto(routes.academyClassroomMaterial(slug, classId, room.pdfMaterialId));
+    await slide(teacher, 1);
+    await student.goto(routes.academyLearnMaterial(slug, room.pdfMaterialId, 'PDF_DOCUMENT', { classId }));
+    await slide(student, 1);
+    const teacherUrl = teacher.url(), studentUrl = student.url();
+    const initialReads = documentReads.length;
+    const surface = slides(teacher);
+    await expect(surface).toHaveAccessibleName('PDF 페이지');
+    await expect(reader(teacher).getByRole('button', { name: '다음 PDF 페이지' })).toHaveAttribute('title', '다음 PDF 페이지 (→)');
+    // Keyboard-only entry, then no refocusing between turns.
+    await expect(surface).not.toBeFocused();
+    for (let i = 0; i < 35 && !await surface.evaluate(el => el === document.activeElement); i++) {
+      await teacher.keyboard.press('Tab');
+    }
+    await expect(surface).toBeFocused();
+    await capture(teacher, 'teacher-1');
+    const turn = async (key: string, n: number) => {
+      await teacher.keyboard.press(key);
+      await slide(teacher, n);
+      await expect(surface).toBeFocused();
+      expect(teacher.url()).toBe(teacherUrl);
+    };
+    await turn('ArrowRight', 2);
+    await capture(teacher, 'teacher-2');
+    await turn('ArrowRight', 3);
+    await turn('ArrowRight', 3);
+    await turn('ArrowLeft', 2);
+    await turn('Home', 1);
+    await turn('PageUp', 1);
+    await turn('End', 3);
+    await turn('PageUp', 2);
+    await turn('PageDown', 3);
+    await slide(student, 1);
+    const fullscreen = reader(teacher).getByRole('button', { name: '전체 화면 전환' });
+    await fullscreen.click();
+    await expect(surface).toBeFocused();
+    const mode = () => reader(teacher).evaluate(el => document.fullscreenElement === el
+      ? 'native' : getComputedStyle(el).position === 'fixed' ? 'fallback' : 'normal');
+    await expect.poll(mode).not.toBe('normal');
+    console.info('SLIDE_FULLSCREEN', info.project.name, await mode());
+    await turn('ArrowLeft', 2);
+    await turn('ArrowRight', 3);
+    await capture(teacher, 'fullscreen-3');
+    await fullscreen.click();
+    await expect.poll(mode).toBe('normal');
+    await reader(teacher).evaluate(el => {
+      el.requestFullscreen = () => Promise.reject(new Error('Fullscreen denied'));
+    });
+    await fullscreen.click();
+    await expect.poll(mode).toBe('fallback');
+    await turn('Home', 1);
+    await fullscreen.click();
+    await expect.poll(mode).toBe('normal');
+
+    await reader(student).getByRole('button', { name: 'Fit width' }).click();
+    await slides(student).locator('.react-pdf__Page').click({ position: { x: 34, y: 28 } });
+    await expect(slides(student)).toBeFocused();
+    await student.keyboard.press('PageDown');
+    await slide(student, 2);
+    await expect(reader(student).getByRole('button', { name: 'Fit width' })).toHaveAttribute('aria-pressed', 'true');
+    const zoom = reader(student).getByRole('spinbutton', { name: /zoom/i });
+    await zoom.fill('150');
+    await zoom.press('Home');
+    await pageField(student).press('ArrowRight');
+    await slide(student, 2);
+    await slides(student).press('End');
+    await slide(student, 3);
+    await expect(zoom).toHaveValue('150');
+    await reader(student).getByRole('button', { name: 'Fit page' }).click();
+    await student.getByRole('button', { name: 'Close the course outline' }).click();
+    await student.setViewportSize({ width: 390, height: 844 });
+    await slides(student).press('ArrowLeft');
+    await slide(student, 2);
+    await expect(reader(student).locator('canvas')).toBeInViewport({ ratio: 0.99 });
+    await expect(pageField(student)).toBeInViewport();
+    await capture(student, 'student-narrow');
+    await slide(teacher, 1);
+    expect(student.url()).toBe(studentUrl);
+    expect(documentReads).toHaveLength(initialReads);
+
+    await student.setViewportSize({ width: 1440, height: 960 });
+    await student.goto(routes.academyLearnMaterial(slug, room.materialId, 'PROGRAMMING_EXERCISE', { classId }));
+    await slide(student, 1);
+    const closeOutline = student.getByRole('button', { name: 'Close the course outline' });
+    if (await closeOutline.isVisible()) await closeOutline.click();
+    await slides(student).press('ArrowRight');
+    await slide(student, 2);
+    const pane = student.getByTestId('exercise-reference-pane');
+    const tabs = pane.getByRole('tab');
+    await tabs.first().press('ArrowRight');
+    await expect(tabs.last()).toHaveAttribute('aria-selected', 'true');
+    await expect(reader(student)).toBeHidden();
+    const editor = student.locator('.monaco-editor').first();
+    await editor.locator('.view-line').filter({ hasText: 'print(' }).click();
+    await student.keyboard.press('End');
+    await student.keyboard.type('  # Add the numberx');
+    await student.keyboard.press('ArrowLeft');
+    await student.keyboard.press('Delete');
+    await student.keyboard.type('s');
+    await tabs.last().press('Home');
+    await expect(tabs.first()).toHaveAttribute('aria-selected', 'true');
+    await slide(student, 2);
+    await expect(editor.locator('.view-lines')).toContainText('print(a + b)  # Add the numbers');
+    await student.getByRole('button', { name: 'Run', exact: true }).click({ timeout: 60_000 });
+    const input = student.getByRole('textbox', { name: /program input/i });
+    await input.fill('2 4');
+    await input.press('ArrowLeft');
+    await input.press('Delete');
+    await input.press('3');
+    await expect(input).toHaveValue('2 3');
+    await input.press('Enter');
+    await expect(student.getByTestId('terminal').getByText('5', { exact: true })).toBeVisible();
+    await slide(student, 2);
+    await capture(student, 'student-reference');
+
+    // The new shortcut hints keep the original translated accessible names.
+    await student.context().addCookies([{
+      name: `cove_academy_locale_${manager.academy.id}`, value: 'vi', url: 'http://127.0.0.1:3309',
+    }]);
+    await student.goto(studentUrl);
+    await expect(slides(student)).toHaveAccessibleName('PDF trang');
+    const next = reader(student).getByRole('button', { name: 'PDF trang tiếp theo', exact: true });
+    await expect(next).toHaveAttribute('title', 'PDF trang tiếp theo (→)');
+    await next.press('ArrowRight');
+    await expect(reader(student).getByRole('spinbutton', { name: 'PDF trang' })).toHaveValue('2');
+    await student.setViewportSize({ width: 390, height: 844 });
+    await next.press('End');
+    await expect(slides(student)).toBeFocused();
+    await expect(reader(student).getByRole('spinbutton', { name: 'PDF trang' })).toHaveValue('3');
+  } finally {
+    await student.close();
+  }
+});
+
 test('PDF lessons open in Fit page', async ({ page, browser, request }) => {
   const author = await fixture(request, 'lab_head');
   const learner = await fixture(request, 'student', author.id);

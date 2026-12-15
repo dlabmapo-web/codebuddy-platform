@@ -1,6 +1,7 @@
 'use client';
 import { MaterialReadFailure } from '@/components/workspace/material-read-failure';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { type KeyboardEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { isImeComposing } from '@/lib/workspace/terminal-keys';
 import { surfaceProps, anchorProps } from '@/lib/monitoring/awareness/surfaces';
 import { Document, Page, pdfjs } from 'react-pdf';
 import { ensureReadableStreamIterator } from '@/lib/readable-stream-iterator';
@@ -32,6 +33,12 @@ const options = {
   enableXfa: false,
   stopAtErrors: true,
 };
+type PageTurn = -1 | 1 | 'first' | 'last';
+const pageKeys = new Map<string, PageTurn>([
+  ['ArrowLeft', -1], ['PageUp', -1], ['Home', 'first'],
+  ['ArrowRight', 1], ['PageDown', 1], ['End', 'last'],
+]);
+const pageShortcuts = Array.from(pageKeys.keys()).join(' ');
 const button =
   'grid size-9 shrink-0 place-items-center rounded-md text-brand transition-colors hover:bg-brand/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40 disabled:cursor-not-allowed disabled:text-sub/35 disabled:hover:bg-transparent';
 const group = 'flex h-[42px] shrink-0 items-center gap-0.5 rounded-lg border border-border bg-card p-0.5 shadow-sm';
@@ -69,6 +76,12 @@ export function PdfCanvas({
   const [error, setError] = useState<string>();
   const [inputError, setInputError] = useState(false);
   const [page, setPage] = useState(initialPage ?? 1);
+  useLayoutEffect(() => {
+    if (viewport.current) {
+      viewport.current.scrollTop = 0;
+      viewport.current.scrollLeft = 0;
+    }
+  }, [page]);
   const [alignment, setAlignment] = useState({ page: initialPage, revision: alignmentRevision });
   const { publishObservation } = useStudentPresence();
   if (alignment.page !== initialPage || alignment.revision !== alignmentRevision) {
@@ -135,6 +148,7 @@ export function PdfCanvas({
     } catch {
       setFallback(true);
     }
+    viewport.current?.focus({ preventScroll: true });
   }
   const changeZoom = (value: number) => {
     if (Number.isFinite(value)) {
@@ -145,6 +159,29 @@ export function PdfCanvas({
   if (query.isError) return <MaterialReadFailure embedded error={query.error}
     retry={() => void load()} retrying={query.isFetching} />;
   if (!data) return <p role="status" className="p-6 text-sub">{t('pdf.loading')}</p>;
+
+  const turnPage = (turn: PageTurn) => {
+    const last = data.pdf.pageCount;
+    const destination = (current: number) => turn === 'first' ? 1 : turn === 'last' ? last
+      : Math.min(last, Math.max(1, current + turn));
+    const target = destination(page);
+    if (target !== page) {
+      // A disabled page button drops focus. Keep the reverse shortcut available.
+      if (target === 1 || target === last) viewport.current?.focus({ preventScroll: true });
+      setInputError(false);
+    }
+    setPage(destination);
+  };
+  const onPageKeyDown = (event: KeyboardEvent<HTMLElement>) => {
+    // Only the slide surface and page arrows own these shortcuts, never a child control.
+    if (event.target !== event.currentTarget || event.defaultPrevented || event.ctrlKey ||
+        event.metaKey || event.altKey || event.shiftKey || isImeComposing(event.nativeEvent)) return;
+    const turn = pageKeys.get(event.key);
+    if (turn === undefined) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (!event.repeat) turnPage(turn);
+  };
 
   return (
     <div
@@ -164,7 +201,9 @@ export function PdfCanvas({
           </button>
         </p>
       ) : null}
-      <div ref={viewport} className="min-h-0 flex-1 overflow-auto p-4">
+      <div ref={viewport} role="region" tabIndex={0} aria-label={t('pdf.page')}
+        aria-keyshortcuts={pageShortcuts} onKeyDown={onPageKeyDown}
+        className="min-h-0 flex-1 overflow-auto p-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand">
         {/* Renew failed URLs here without taking down the surrounding code workspace. */}
         <Document
           suspense={false}
@@ -237,8 +276,8 @@ export function PdfCanvas({
           </div>
           <div className="flex flex-col items-center gap-1" role="group" aria-label={t('pdf.page')}>
             <div className={group}>
-              <button type="button" className={button} title={t('pdf.previous_page')} aria-label={t('pdf.previous_page')}
-                disabled={page <= 1} onClick={() => setPage((n) => n - 1)}>
+              <button type="button" className={button} title={`${t('pdf.previous_page')} (←)`} aria-label={t('pdf.previous_page')}
+                disabled={page <= 1} onKeyDown={onPageKeyDown} onClick={() => turnPage(-1)}>
                 <ChevronLeft aria-hidden className="size-4" />
               </button>
               <label className="flex h-9 items-center gap-1.5 pr-1 text-xs tabular-nums text-sub">
@@ -252,8 +291,8 @@ export function PdfCanvas({
                   }} />
                 <span className="whitespace-nowrap">/ {data.pdf.pageCount}</span>
               </label>
-              <button type="button" className={button} title={t('pdf.next_page')} aria-label={t('pdf.next_page')}
-                disabled={page >= data.pdf.pageCount} onClick={() => setPage((n) => n + 1)}>
+              <button type="button" className={button} title={`${t('pdf.next_page')} (→)`} aria-label={t('pdf.next_page')}
+                disabled={page >= data.pdf.pageCount} onKeyDown={onPageKeyDown} onClick={() => turnPage(1)}>
                 <ChevronRight aria-hidden className="size-4" />
               </button>
             </div>

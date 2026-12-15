@@ -21,7 +21,7 @@ The clean fixture run passed 45 API and database tests across four files. The se
 
 The graded LCD assignment had a 100-point maximum. The authoring test created a separate exercise with an 80-point maximum so it could safely change the rubric. During a clean browser run, the LCD sketch used 3,134 bytes of flash on the Uno and 3,794 on the Mega. Both reported 263 bytes of RAM. The workspace displayed 2.9 seconds for that Run. This single observation cannot predict classroom latency.
 
-The 14 December tests used simulated Web Serial ports. The following day's test used a physical A.I MakeWare. See the [desk checks](2026-12-14-arduino-classroom.md#3-verify-hardware-at-a-desk) for the remaining hardware cases.
+The 14 December tests used simulated Web Serial ports. The following day’s tests used a physical A.I MakeWare and a Coding Array Starter V3. See the [desk checks](2026-12-14-arduino-classroom.md#3-verify-hardware-at-a-desk) for the remaining hardware cases.
 
 ## Physical A.I MakeWare check on 15 December 2026
 
@@ -57,11 +57,34 @@ On branch revision `73d29e07`, the student exercised the [documented Elice seque
 
 To repeat the [MakeWare check](../operations/arduino-exercises.md#ai-makeware-over-usb), click Upload directly after Compile to exercise the chooser. Confirm the board identity before allowing a write. This test covers one board and browser. Physical Uno R3, Mega 2560, visible Blink, LCD and classroom rollout checks remain open.
 
-### Coverage of course topics
+## Physical Coding Array light sensor check on 15 December 2026
+
+On revision `5e2e26fe`, a Coding Array Starter V3 Educational Version with an ATmega328P reported USB ID `2341:0043`. Cove selected the Uno R3 profile. This test used the student workspace on localhost in Chrome 159.0.8154.59 on macOS 26.6.2. The kit needed only its USB data cable and the built-in Photo Cell on A1.
+
+1. **Compile** passed for Uno and Mega. The development server showed the result 3.15 seconds after the click. The Uno sketch used 1,908 bytes of flash and 198 bytes of RAM.
+2. After the student clicked **Upload** and chose the port, Cove checked the Uno firmware digest and processor signature, wrote the program and verified it by reading it back. **Upload verified** appeared approximately 1.6 seconds after the firmware request began. The Mega build was compile-only.
+3. The **Serial monitor** displayed 759 readings at 9600 baud. During the cover and uncover test, A1 [fell from 603 to 238](assets/2026-12-15-arduino/coding-array-shade.png) and [rose back to 594](assets/2026-12-15-arduino/coding-array-recovery.png). These are raw readings. Expect values to vary with room lighting. **Disconnect** released the port while the board was still plugged in.
+
+To repeat, get permission to replace the board’s program. Compile and upload this sketch, cover the small sensor marked **Photo Cell / A1** for four seconds, then uncover it. Check that the readings change in both directions.
+
+```cpp
+void setup() {
+  Serial.begin(9600);
+}
+
+void loop() {
+  int light = analogRead(A1);
+  Serial.print("Light A1: ");
+  Serial.println(light);
+  delay(250);
+}
+```
+
+## Coverage of course topics
 
 Eight original sketches based on the [course inspection](../research/2026-12-14-elice-arduino-course.md) each produced validated firmware for both targets. The checks covered a button and LED, serial echo, I²C LCD with `init()`, a passive buzzer, analog sensor readings, a button controller, interrupts with PWM, and a project header using Wire and LCD. A deliberate syntax error and a missing library each produced file diagnostics and no firmware on either target.
 
-Only serial echo ran on the physical controller. The other checks establish compiler support for the tested patterns. The remaining lesson files, library dependencies and separate Week 9 test still need review. Arduino programming exercises currently support regular lectures with practice or manual review. The inspected Elice grading scripts returned a placeholder zero. Cove keeps the submission pending until the teacher publishes a grade.
+The physical checks covered serial echo on MakeWare and the A1 light sensor on Coding Array. The other checks establish compiler support for the tested patterns. The remaining lesson files, library dependencies and separate Week 9 test still need review. Arduino programming exercises currently support regular lectures with practice or manual review. The inspected Elice grading scripts returned a placeholder zero. Cove keeps the submission pending until the teacher publishes a grade.
 
 ## Synchronized compile tests
 

@@ -527,6 +527,8 @@ export function useDraftAutosave({
   return {
     acceptCollaborationSnapshot,
     hasLocalEdits: dirty,
+    draftBase: lastSyncedCode ?? canonicalStarter,
+    reportConflict: React.useCallback(() => setConflict(true), []),
     code,
     setCode: applyLocalEdit,
     resetTo: applyLocalEdit,

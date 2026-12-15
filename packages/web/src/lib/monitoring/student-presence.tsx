@@ -4,12 +4,17 @@ import {
   monitoringClientEvents,
   monitoringProtocolVersion,
   monitoringTiming,
+  monitoringServerEvents,
+  studentSourceChangedSchema,
+  type StudentSourceChanged,
+  type PresencePublishPayload,
   shouldPublishActivity,
   observationEvents,
   type ObservationWork,
 } from '@cove/shared';
 import * as React from 'react';
 import type { Socket } from 'socket.io-client';
+import { useLayoutTranslation } from '@/i18n';
 
 import type {
   ConnectionEvent,
@@ -27,7 +32,11 @@ type OpenMaterial = {
   classId: string;
 };
 
+type PresenceReason = NonNullable<PresencePublishPayload['reason']>;
+
 type StudentPresence = {
+  /** A decision is valid only for this connection and the selected material. */
+  source: StudentSourceChanged | null;
   /**
    * The student's one academy-scoped realtime connection.
    *
@@ -64,6 +73,7 @@ type StudentPresence = {
  * signal it was never going to send.
  */
 const noop: StudentPresence = {
+  source: null,
   watching: false,
   publishObservation: () => undefined,
   socket: null,
@@ -83,10 +93,8 @@ export function useStudentPresence(): StudentPresence {
 /**
  * The student's presence, published for as long as they are in this academy.
  *
- * Mounted once by the academy layout so it survives navigation. There must be
- * exactly one of these per student: presence is a single row per class in the
- * registry, and a second publisher would fight the first over what the student
- * has open, flipping the teacher's roster between Online and Solving.
+ * Mounted once per tab by the academy layout. All tabs report their location,
+ * but only the connection chosen by the server publishes live work.
  *
  * It reports; it never decides. The server reads these signals and derives the
  * state, which is what stops a modified client from calling itself Solving
@@ -100,7 +108,11 @@ export function StudentPresenceProvider({
   children: React.ReactNode;
 }) {
   const { socket, state, report } = useMonitoringSocket();
+  const [source, setSource] = React.useState<StudentSourceChanged | null>(null);
+  const sourceRef = React.useRef<StudentSourceChanged | null>(null);
+  const sequenceRef = React.useRef(0);
   const [watching, setWatching] = React.useState(false);
+  const [refreshRequired, setRefreshRequired] = React.useState(false);
   const workRef = React.useRef<{ materialId: string; work: ObservationWork; dirty: boolean } | null>(null);
   const revisionRef = React.useRef(0);
   const ownerRef = React.useRef<symbol | null>(null);
@@ -112,17 +124,18 @@ export function StudentPresenceProvider({
   }, []);
   const materialRef = React.useRef<OpenMaterial | null>(null);
   const activeRef = React.useRef(false);
-  const visibilityRef = React.useRef<'VISIBLE' | 'HIDDEN'>('VISIBLE');
+  const pageHiddenRef = React.useRef(false);
   const lastPublishedAtRef = React.useRef<number | null>(null);
-  const publishRef = React.useRef<() => void>(() => undefined);
+  const publishRef = React.useRef<(reason: PresenceReason) => void>(() => undefined);
 
   const markActive = React.useCallback(() => {
+    if (document.hidden || pageHiddenRef.current) return;
     activeRef.current = true;
     // Straight out rather than on the next beat, so Solving lands within
     // seconds of the keystroke that earned it. The floor keeps continuous
     // typing and a moving pointer down to one frame per interval.
     if (shouldPublishActivity(lastPublishedAtRef.current, Date.now())) {
-      publishRef.current();
+      publishRef.current('state');
     }
   }, []);
 
@@ -130,7 +143,7 @@ export function StudentPresenceProvider({
     activeRef.current = false;
     // A stop signal is never throttled: leaving a tab or pausing a lesson must
     // close the server's interval before another cadence can be billed.
-    publishRef.current();
+    publishRef.current('state');
   }, []);
 
   const setOpenMaterial = React.useCallback(
@@ -139,6 +152,7 @@ export function StudentPresenceProvider({
       ownerRef.current = owner;
       const previous = materialRef.current;
       materialRef.current = material;
+      if (workRef.current && workRef.current.materialId !== material?.materialId) workRef.current = null;
       // Opening or leaving an exercise moves the student between Solving and
       // Online, so it goes out immediately rather than waiting for a beat.
       if (
@@ -146,13 +160,18 @@ export function StudentPresenceProvider({
         previous?.courseId !== material?.courseId ||
         previous?.classId !== material?.classId
       ) {
-        publishRef.current();
+        publishRef.current('state');
       }
       return () => {
         if (ownerRef.current !== owner) return;
-        materialRef.current = null;
-        workRef.current = null;
-        publishRef.current();
+        // React runs the previous effect's cleanup before the next material
+        // registers. Do not report a synthetic trip through the dashboard.
+        queueMicrotask(() => {
+          if (ownerRef.current !== owner) return;
+          materialRef.current = null;
+          workRef.current = null;
+          publishRef.current('state');
+        });
       };
     },
     [],
@@ -161,8 +180,16 @@ export function StudentPresenceProvider({
   React.useEffect(() => {
     if (!socket) return;
 
-    const publish = () => {
-      if (!socket.connected) return;
+    let disposed = false;
+    let incompatible = false;
+    let connectedOnce = false;
+    let queued: PresenceReason | null = null;
+    let lastIntent: number | null = null;
+    const hidden = () => pageHiddenRef.current || document.hidden;
+    const publish = (reason: PresenceReason) => {
+      if (!socket.connected || disposed || incompatible) return;
+      const visible = !hidden();
+      const focused = visible && document.hasFocus();
       lastPublishedAtRef.current = Date.now();
       socket.emit(monitoringClientEvents.presencePublish, {
         protocolVersion: monitoringProtocolVersion,
@@ -170,20 +197,59 @@ export function StudentPresenceProvider({
         materialId: materialRef.current?.materialId ?? null,
         courseId: materialRef.current?.courseId ?? null,
         classId: materialRef.current?.classId ?? null,
-        visibility: visibilityRef.current,
-        active: activeRef.current,
+        visibility: visible ? 'VISIBLE' : 'HIDDEN',
+        focused,
+        reason: !focused && (reason === 'focus' || reason === 'input') ? 'state' : reason,
+        sequence: ++sequenceRef.current,
+        active: visible && activeRef.current,
       });
       activeRef.current = false;
-      if (workRef.current) workRef.current.dirty = true;
+      if (workRef.current && reason === 'heartbeat') workRef.current.dirty = true;
     };
     publishRef.current = publish;
 
-    const onVisibility = () => {
-      visibilityRef.current = document.hidden ? 'HIDDEN' : 'VISIBLE';
-      publish();
+    // Read the settled browser state once for each burst of focus/visibility
+    // events. A focus event is intent. A reconnect or an idle beat isn't.
+    const schedule = (reason: PresenceReason) => {
+      if (queued) {
+        if (reason === 'focus') queued = reason;
+        return;
+      }
+      queued = reason;
+      queueMicrotask(() => {
+        const reason = queued;
+        queued = null;
+        if (reason) publish(reason);
+      });
     };
-
-    const onActivity = () => markActive();
+    const onFocus = () => schedule('focus');
+    const onVisibility = () => {
+      if (hidden()) activeRef.current = false;
+      schedule('state');
+    };
+    const onPageHide = () => {
+      pageHiddenRef.current = true;
+      activeRef.current = false;
+      queued = null;
+      publish('state');
+    };
+    const onPageShow = () => {
+      pageHiddenRef.current = false;
+      schedule('state');
+    };
+    const onActivity = (event: Event) => {
+      if (hidden()) return;
+      // Scroll, mouse drift and editor callbacks can be programmatic. Only
+      // direct input in a focused window can take over from another tab.
+      if (event.type !== 'pointermove' && event.type !== 'scroll' && document.hasFocus() &&
+          shouldPublishActivity(lastIntent, Date.now())) {
+        lastIntent = Date.now();
+        activeRef.current = true;
+        if (!sourceRef.current?.selected || shouldPublishActivity(lastPublishedAtRef.current, lastIntent)) {
+          publish('input');
+        }
+      } else markActive();
+    };
     const onVideoProgress = (event: Event) => {
       const video = event.target;
       if (!(video instanceof HTMLMediaElement)) return;
@@ -195,17 +261,22 @@ export function StudentPresenceProvider({
 
     // Presence describes this connection. Send only the current material and
     // activity on rejoin, including changes made during the interruption.
-    socket.on('connect', publish);
-    if (socket.connected) publish();
-    const timer = setInterval(publish, monitoringTiming.presenceHeartbeatMs);
+    const onConnect = () => {
+      publish(connectedOnce ? 'reconnect' : 'initial');
+      connectedOnce = true;
+    };
+    const timer = setInterval(() => publish('heartbeat'), monitoringTiming.presenceHeartbeatMs);
     const publishWork = () => {
       const entry = workRef.current;
       const material = materialRef.current;
-      if (!socket.connected || !entry?.dirty || !material?.classId || entry.materialId !== material.materialId) return;
+      const decision = sourceRef.current;
+      if (!socket.connected || !entry?.dirty || !material?.classId || entry.materialId !== material.materialId ||
+          !decision?.selected || decision.classId !== material.classId || decision.materialId !== material.materialId) return;
       socket.timeout(5000).emit(observationEvents.publish, { academyId, classId: material.classId, materialId: entry.materialId,
-        revision: ++revisionRef.current, work: entry.work }, (failure: Error | null, accepted: boolean) => {
-        if (!failure && accepted && workRef.current === entry) entry.dirty = false;
-      });
+        sourceRevision: decision.sourceRevision, revision: ++revisionRef.current, work: entry.work },
+        (failure: Error | null, accepted: boolean) => {
+          if (!failure && accepted && workRef.current === entry && sourceRef.current === decision) entry.dirty = false;
+        });
     };
     const requestWork = () => { if (workRef.current) workRef.current.dirty = true; publishWork(); };
     const onIndicator = (event: { watching: boolean; revision: number }) => {
@@ -213,12 +284,49 @@ export function StudentPresenceProvider({
       indicatorRevisionRef.current = event.revision;
       setWatching(event.watching === true);
     };
-    const disconnected = () => setWatching(false);
+    const onSource = (data: unknown) => {
+      const parsed = studentSourceChangedSchema.safeParse(data);
+      if (!socket.connected || incompatible || !parsed.success) return;
+      const next = parsed.data;
+      const previous = sourceRef.current;
+      if (previous && previous.sourceRevision >= next.sourceRevision) return;
+      sourceRef.current = next;
+      setSource(next);
+      if (next.selected) {
+        requestWork();
+      } else {
+        activeRef.current = false;
+      }
+    };
+    const disconnected = () => {
+      sourceRef.current = null;
+      setSource(null);
+      setWatching(false);
+      activeRef.current = false;
+    };
+    // A fallback after a different tab disconnects is reauthorized from
+    // this tab's current location, even if its last beat was lost.
+    const confirmLocation = () => publish('state');
+    const requireRefresh = () => {
+      // A protocol upgrade must never force a reload over an unsaved edit.
+      incompatible = true;
+      disconnected();
+      setRefreshRequired(true);
+    };
+    socket.on(monitoringServerEvents.protocolRefreshRequired, requireRefresh);
+    socket.on(monitoringServerEvents.sourceRequested, confirmLocation);
+    socket.on(monitoringServerEvents.sourceChanged, onSource);
+    socket.on('connect', onConnect);
+    if (socket.connected) onConnect();
     socket.on(observationEvents.request, requestWork);
     socket.on(observationEvents.indicator, onIndicator);
     socket.on('disconnect', disconnected);
     const workTimer = setInterval(publishWork, 500);
-    globalThis.document?.addEventListener('visibilitychange', onVisibility);
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('focus', onFocus);
+    window.addEventListener('blur', onVisibility);
+    window.addEventListener('pagehide', onPageHide);
+    window.addEventListener('pageshow', onPageShow);
     for (const type of LEARNING_ACTIVITY_EVENTS) {
       globalThis.addEventListener(type, onActivity, {
         capture: true,
@@ -236,7 +344,15 @@ export function StudentPresenceProvider({
       socket.off(observationEvents.request, requestWork);
       socket.off(observationEvents.indicator, onIndicator);
       socket.off('disconnect', disconnected);
-      globalThis.document?.removeEventListener('visibilitychange', onVisibility);
+      disposed = true;
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('focus', onFocus);
+      window.removeEventListener('blur', onVisibility);
+      window.removeEventListener('pagehide', onPageHide);
+      window.removeEventListener('pageshow', onPageShow);
+      socket.off(monitoringServerEvents.protocolRefreshRequired, requireRefresh);
+      socket.off(monitoringServerEvents.sourceRequested, confirmLocation);
+      socket.off(monitoringServerEvents.sourceChanged, onSource);
       for (const type of LEARNING_ACTIVITY_EVENTS) {
         globalThis.removeEventListener(type, onActivity, { capture: true });
       }
@@ -244,19 +360,29 @@ export function StudentPresenceProvider({
       globalThis.document?.removeEventListener('timeupdate', onVideoProgress, true);
       globalThis.document?.removeEventListener('pause', onVideoStop, true);
       globalThis.document?.removeEventListener('ended', onVideoStop, true);
-      socket.off('connect', publish);
+      socket.off('connect', onConnect);
       publishRef.current = () => undefined;
     };
   }, [academyId, closeActivity, markActive, socket]);
 
   const value = React.useMemo(
-    () => ({ academyId, markActive, report, setOpenMaterial, socket, state, watching, publishObservation }),
-    [academyId, markActive, report, setOpenMaterial, socket, state, watching, publishObservation],
+    () => ({ academyId, markActive, report, setOpenMaterial, socket, state, watching, publishObservation, source }),
+    [academyId, markActive, report, setOpenMaterial, socket, state, watching, publishObservation, source],
   );
 
   return (
     <StudentPresenceContext.Provider value={value}>
       {children}
+      {refreshRequired ? <MonitoringRefreshNotice /> : null}
     </StudentPresenceContext.Provider>
+  );
+}
+
+function MonitoringRefreshNotice() {
+  const { t } = useLayoutTranslation('errors');
+  return (
+    <div role="alert" className="fixed bottom-4 left-1/2 z-50 -translate-x-1/2 rounded-lg border border-warning bg-card px-4 py-3 text-sm text-ink shadow">
+      {t('MONITORING_REFRESH_REQUIRED')}
+    </div>
   );
 }

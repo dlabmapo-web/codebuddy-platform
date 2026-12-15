@@ -195,6 +195,7 @@ function MonitorContent(props: {
     setCodeAttached(true);
   useMaterialPointerPublisher({
     socket: watch.socket,
+    sourceRevision: current?.sourceRevision,
     academyId,
     classId,
     membershipId,

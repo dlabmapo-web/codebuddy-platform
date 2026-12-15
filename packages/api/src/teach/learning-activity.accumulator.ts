@@ -140,9 +140,11 @@ export class LearningActivityAccumulator implements OnModuleInit, OnModuleDestro
    * visible learning surface of this academy and course, and foreground. This
    * decides what the beat is worth and whether a minute is due.
    */
-  async record(signal: ActivitySignal): Promise<void> {
+  async record(signal: ActivitySignal, current?: () => Promise<boolean>): Promise<void> {
     const key = stateKey(signal.membershipId, signal.classId, signal.courseId);
-    await this.withStateLock(key, () => this.recordLocked(key, signal));
+    await this.withStateLock(key, async () => {
+      if (!current || await current()) await this.recordLocked(key, signal);
+    });
   }
 
   private async recordLocked(
@@ -243,9 +245,11 @@ export class LearningActivityAccumulator implements OnModuleInit, OnModuleDestro
    * key then lapses with its unflushed seconds — an undercount, which is the
    * safe direction for a number a teacher reads as "at least this much".
    */
-  async close(membershipId: string, classId: string, courseId: string): Promise<void> {
+  async close(membershipId: string, classId: string, courseId: string, current?: () => Promise<boolean>): Promise<void> {
     const key = stateKey(membershipId, classId, courseId);
-    await this.withStateLock(key, () => this.closeLocked(key));
+    await this.withStateLock(key, async () => {
+      if (!current || await current()) await this.closeLocked(key);
+    });
   }
 
   private async closeLocked(key: string): Promise<void> {

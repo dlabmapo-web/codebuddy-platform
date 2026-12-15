@@ -149,7 +149,17 @@ export const watchStartPayloadSchema = commandBase.extend({
   protocolVersion: z.number().int().positive().optional(),
 });
 
-export const studentBindingFetchSchema = commandBase.extend({ academyId: z.uuid(), classId: z.uuid(), materialId: z.uuid() });
+// Allocation belongs to the server. The publisher echoes the selection it saw.
+export const sourceRevisionSchema = z.number().int().positive().max(Number.MAX_SAFE_INTEGER);
+export const studentSourceChangedSchema = z.object({
+  selected: z.boolean(),
+  sourceRevision: sourceRevisionSchema,
+  materialId: z.uuid().nullable(),
+  classId: z.uuid().nullable(),
+});
+export type StudentSourceChanged = z.infer<typeof studentSourceChangedSchema>;
+
+export const studentBindingFetchSchema = commandBase.extend({ sourceRevision: sourceRevisionSchema.optional(), academyId: z.uuid(), classId: z.uuid(), materialId: z.uuid() });
 
 /** Stopping names the watch to stop, so a stale tab cannot close a live one. */
 export const watchStopPayloadSchema = commandBase.extend({
@@ -195,6 +205,10 @@ export const presencePublishPayloadSchema = z.object({
   courseId: z.uuid().nullable(),
   classId: z.uuid().nullable(),
   visibility: workspaceVisibilitySchema,
+  // Optional at parse time so old clients can receive protocol.refresh.required.
+  focused: z.boolean().optional(),
+  reason: z.enum(["initial", "focus", "state", "input", "heartbeat", "reconnect"]).optional(),
+  sequence: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER).optional(),
   /** True when the student edited, ran, pointed, or navigated since the last beat. */
   active: z.boolean(),
 });
@@ -250,6 +264,7 @@ export const documentUpdatePayloadSchema = commandBase.extend({
 });
 
 export const awarenessUpdatePayloadSchema = z.object({
+  sourceRevision: sourceRevisionSchema.optional(),
   draftId: z.uuid(),
   identity: watchIdentitySchema.optional(),
   /** Monotonic for one Socket.IO client; prevents async authorization reorder. */
@@ -279,6 +294,7 @@ export const awarenessUpdatePayloadSchema = z.object({
  * outputs are not absent by convention here — there is no field to put them in.
  */
 export const runActivityPayloadSchema = z.object({
+  sourceRevision: sourceRevisionSchema.optional(),
   draftId: z.uuid(),
   clientRunId: z.uuid(),
   lifecycle: z.enum(["STARTED", "COMPLETED", "FAILED", "CANCELLED"]),
@@ -296,6 +312,7 @@ export const runActivityPayloadSchema = z.object({
  * choose what the teacher is told about it.
  */
 export const resultPublishPayloadSchema = z.object({
+  sourceRevision: sourceRevisionSchema.optional(),
   draftId: z.uuid(),
   submissionId: z.uuid(),
 });
@@ -314,6 +331,7 @@ export const classSnapshotEventSchema = presenceSnapshotSchema;
 export const presenceChangedEventSchema = presenceDeltaSchema;
 
 export const watchStartedEventSchema = z.object({
+  sourceRevision: sourceRevisionSchema.optional(),
   classId: z.uuid(),
   studentMembershipId: z.uuid(),
   materialId: z.uuid(),
@@ -450,6 +468,7 @@ export const runChangedEventSchema = runActivityPayloadSchema;
  * outputs, internal failure reasons, and worker diagnostics have no field.
  */
 export const resultChangedEventSchema = z.object({
+  sourceRevision: sourceRevisionSchema.optional(),
   draftId: z.uuid(),
   submissionId: z.uuid(),
   /**
@@ -570,6 +589,8 @@ export const monitoringServerEvents = {
   helpRequestChanged: "help.request.changed",
   classSnapshot: "class.snapshot",
   presenceChanged: "presence.changed",
+  sourceChanged: "student.source.changed",
+  sourceRequested: "student.source.requested",
   watchStarted: "watch.started",
   watchEnded: "watch.ended",
   /** Aggregate, versioned, student-scoped. The indicator answers to this. */

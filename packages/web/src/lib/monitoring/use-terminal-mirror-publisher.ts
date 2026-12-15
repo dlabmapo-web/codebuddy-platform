@@ -24,12 +24,14 @@ import { createTerminalMirror, type MirrorCursor } from './terminal-mirror';
  */
 export function useTerminalMirrorPublisher({
   draftId,
+  sourceRevision,
   socket,
   subscribeTerminal,
   readTranscript,
 }: {
   /** The watched draft, or null when nobody is watching. */
   draftId: string | null;
+  sourceRevision?: number;
   socket: Socket | null;
   subscribeTerminal: (listener: (event: TerminalEvent) => void) => () => void;
   readTranscript: () => TerminalTranscript;
@@ -50,7 +52,9 @@ export function useTerminalMirrorPublisher({
       cursor: cursorRef.current,
       draftId,
       // The transcript snapshot on rejoin includes everything produced offline.
-      send: (event, payload) => { if (socket.connected) socket.emit(event, payload); },
+      send: (event, payload) => {
+        if (socket.connected) socket.emit(event, { ...(payload as object), sourceRevision });
+      },
     });
 
     let timer: ReturnType<typeof setTimeout> | null = null;
@@ -73,14 +77,13 @@ export function useTerminalMirrorPublisher({
     };
 
     const onSnapshotRequest = (request: TerminalSnapshotRequest) => {
-      if (request?.draftId !== draftId) return;
+      if (request?.draftId !== draftId || request.sourceRevision !== sourceRevision) return;
       disarm();
       mirror.snapshot(readTranscript());
     };
 
     const onConnect = () => {
-      const transcript = readTranscript();
-      if (transcript.clientRunId) mirror.snapshot(transcript);
+      mirror.snapshot(readTranscript());
     };
 
     const unsubscribe = subscribeTerminal(onTerminalEvent);
@@ -91,7 +94,9 @@ export function useTerminalMirrorPublisher({
     // next execution to see anything. The server asks too, but its request can
     // arrive before this subscription exists — so the first thing a newly
     // watched terminal does is describe itself.
-    if (readTranscript().clientRunId) mirror.snapshot(readTranscript());
+    // An empty transcript is meaningful too. A duplicate tab can have the
+    // same draft ID but no run, and must clear the previous tab's output.
+    mirror.snapshot(readTranscript());
 
     return () => {
       unsubscribe();
@@ -102,5 +107,5 @@ export function useTerminalMirrorPublisher({
       );
       disarm();
     };
-  }, [draftId, readTranscript, socket, subscribeTerminal]);
+  }, [draftId, sourceRevision, readTranscript, socket, subscribeTerminal]);
 }

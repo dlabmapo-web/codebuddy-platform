@@ -1,3 +1,4 @@
+import { sourceRevisionSchema } from "./events.js";
 import { z } from "zod";
 
 import { monitoringLimits } from "./monitoring.js";
@@ -123,6 +124,7 @@ const countSchema = z.number().int().nonnegative().max(10_000);
  * has nothing to be believed about.
  */
 const terminalRunBase = z.object({
+  sourceRevision: sourceRevisionSchema.optional(),
   draftId: z.uuid(),
   clientRunId: z.uuid(),
   at: z.iso.datetime(),
@@ -217,6 +219,7 @@ export const terminalSnapshotMessageSchema = terminalRunBase
 
 /** The draft this mirror belonged to is no longer the one on screen. */
 export const terminalClearMessageSchema = z.object({
+  sourceRevision: sourceRevisionSchema.optional(),
   kind: z.literal("clear"),
   draftId: z.uuid(),
   at: z.iso.datetime(),
@@ -268,7 +271,7 @@ export type TerminalMirrorEvent = z.infer<typeof terminalMirrorEventSchema>;
  * repairing itself — which is the same discipline the monitoring indicator
  * follows.
  */
-export const terminalSnapshotRequestSchema = z.object({ draftId: z.uuid(), identity: z.object({ sessionId: z.uuid(), visitId: z.uuid(), generation: z.number().int().positive() }).optional() });
+export const terminalSnapshotRequestSchema = z.object({ sourceRevision: sourceRevisionSchema.optional(), draftId: z.uuid(), identity: z.object({ sessionId: z.uuid(), visitId: z.uuid(), generation: z.number().int().positive() }).optional() });
 export type TerminalSnapshotRequest = z.infer<
   typeof terminalSnapshotRequestSchema
 >;

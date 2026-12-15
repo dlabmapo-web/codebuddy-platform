@@ -790,8 +790,12 @@ for (const [role, locale] of [['lab_head', 'en'], ['instructor', 'ko'], ['tutor'
       await capture(page, '05c-student-client-navigation-handoff-live');
 
       await learner.goto(routes.academyLearnMaterial(slug, data.writtenMaterialId, 'WRITTEN_RESPONSE', { classId }));
-      await learner.locator('textarea').first().fill('LIVE WRITTEN RESPONSE');
+      // The server-rendered textarea can be visible before React restores
+      // the draft. Wait for the mounted learner to announce this lesson.
       await expect(page.getByText(locale === 'ko' ? 'Explain your addition 실시간' : 'Live on Explain your addition', { exact: true })).toBeVisible();
+      const answer = learner.locator('textarea').first();
+      await answer.fill('LIVE WRITTEN RESPONSE');
+      await expect(answer).toHaveValue('LIVE WRITTEN RESPONSE');
       await learner.locator('textarea').first().hover(); await expect(page.locator(markers)).toHaveCount(0);
       await expect.poll(() => code(page)).toContain('UPDATED WHILE PREVIEWING');
       await capture(page, '06-student-changes-lesson-instructor-stays');

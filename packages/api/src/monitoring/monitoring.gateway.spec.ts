@@ -1,6 +1,7 @@
 import { AppException } from "../common/app-exception.js";
 import {
   monitoringLimits,
+  monitoringProtocolVersion,
   monitoringRooms,
   monitoringServerEvents,
   monitoringTiming,
@@ -97,13 +98,21 @@ function createGateway(overrides?: {
   } as unknown as Server;
 
   const presence = {
+    currentSource: vi.fn().mockResolvedValue({ socketGeneration: "generation-1", socketId: "student-a",
+      classId, materialId, sourceRevision: 1, interruptedAt: null }),
+    nextSourceOrder: vi.fn().mockResolvedValue(1),
+    commitLocation: vi.fn().mockResolvedValue({ previous: null, revision: 1 }),
+    selectSource: vi.fn().mockImplementation(async current => ({ current, revision: 1, changed: false })),
+    isSelected: vi.fn().mockResolvedValue(true),
+    hasSource: vi.fn().mockResolvedValue(false),
+    dropSource: vi.fn().mockResolvedValue({ changed: true, previous: { socketGeneration: "generation-1" }, current: null }),
     markInterrupted: vi
       .fn()
       .mockImplementation(overrides?.markInterrupted ?? (async () => null)),
     // Enough of the registry for the publish path. A movement event is decided
     // before any of this matters, so the roster half is deliberately inert.
     isAvailable: true,
-    publish: vi.fn().mockResolvedValue(null),
+    publish: vi.fn().mockImplementation(async signal => ({ ...signal, state: "SOLVING" })),
     clear: vi.fn().mockResolvedValue(undefined),
     nextVersion: vi.fn().mockResolvedValue(null),
     snapshot: vi
@@ -209,6 +218,7 @@ function createSocket(data: Record<string, unknown>): TestSocket {
   const emitted: Emission[] = [];
   const broadcast: Emission[] = [];
   const socket = {
+    id: "student-a",
     data: {
       identity: { authUserId: "auth-user" },
       generation: "generation-1",
@@ -755,7 +765,7 @@ function studentSocket(overrides?: {
 }): TestSocket {
   return createSocket({
     student: {
-      academyId,
+      academyId, classId, sourceRevision: 1,
       membershipId: studentMembershipId,
       classes: [{ classId, membershipId: studentMembershipId }],
       materialId,
@@ -767,7 +777,7 @@ function studentSocket(overrides?: {
 }
 
 const startBody = {
-  kind: "start",
+  kind: "start", sourceRevision: 1,
   draftId,
   clientRunId,
   sequence: 0,
@@ -779,7 +789,7 @@ const startBody = {
 };
 
 const appendBody = (sequence: number, text = "42\n") => ({
-  kind: "append",
+  kind: "append", sourceRevision: 1,
   draftId,
   clientRunId,
   sequence,
@@ -809,7 +819,7 @@ describe("terminal mirroring", () => {
     await gateway.terminalStart(socket, startBody);
     await gateway.terminalAppend(socket, appendBody(1));
     await gateway.terminalState(socket, {
-      kind: "state",
+      kind: "state", sourceRevision: 1,
       draftId,
       clientRunId,
       sequence: 2,
@@ -817,7 +827,7 @@ describe("terminal mirroring", () => {
       awaitingInput: true,
     });
     await gateway.terminalFinish(socket, {
-      kind: "finish",
+      kind: "finish", sourceRevision: 1,
       draftId,
       clientRunId,
       sequence: 3,
@@ -935,7 +945,7 @@ describe("terminal mirroring", () => {
     expect(socket.disconnected).toBe(false);
     // Lifecycle still gets through: the run has to be able to end.
     await gateway.terminalFinish(socket, {
-      kind: "finish",
+      kind: "finish", sourceRevision: 1,
       draftId,
       clientRunId,
       sequence: sequence + 1,
@@ -972,7 +982,7 @@ describe("terminal mirroring", () => {
     await gateway.terminalStart(socket, startBody);
 
     await gateway.terminalSnapshot(socket, {
-      kind: "snapshot",
+      kind: "snapshot", sourceRevision: 1,
       draftId,
       clientRunId,
       sequence: 9,
@@ -996,7 +1006,7 @@ describe("terminal mirroring", () => {
     expect(mirrored(socket).at(-1)).toMatchObject({ payload: { sequence: 10 } });
   });
 
-  it("restores student and draft authorization from a cold reconnect snapshot", async () => {
+  it("restores the authenticated draft after a cold reconnect selects this tab", async () => {
     const prisma = {
       exerciseDraft: {
         findFirst: vi.fn().mockResolvedValue({ course: { academyId } }),
@@ -1009,10 +1019,10 @@ describe("terminal mirroring", () => {
       },
     };
     const { gateway } = createGateway({ prisma });
-    const socket = createSocket({ student: null });
+    const socket = studentSocket({ draftId: null });
 
     await gateway.terminalSnapshot(socket, {
-      kind: "snapshot",
+      kind: "snapshot", sourceRevision: 1,
       draftId,
       clientRunId,
       sequence: 7,
@@ -1027,10 +1037,10 @@ describe("terminal mirroring", () => {
 
     expect(prisma.exerciseDraft.findFirst).toHaveBeenCalledWith({
       where: {
-        id: draftId,
+        id: draftId, materialId,
         user: { authUserId: "auth-user" },
       },
-      select: { course: { select: { academyId: true } } },
+      select: { id: true },
     });
     expect(terminalStateOf(socket)).toMatchObject({
       sequence: 7,
@@ -1042,12 +1052,34 @@ describe("terminal mirroring", () => {
     });
   });
 
+  it("ignores an old terminal clear and snapshot when the original tab wins again", async () => {
+    const { gateway } = createGateway();
+    const socket = studentSocket();
+    socket.data.student!.sourceRevision = 3;
+    await gateway.terminalStart(socket, { ...startBody, sourceRevision: 3 });
+    await gateway.terminalClear(socket, { kind: "clear", draftId, at, sourceRevision: 1 });
+    await gateway.terminalSnapshot(socket, {
+      ...startBody, kind: "snapshot", sequence: 9, passedCount: 0, truncated: false,
+    });
+    expect(socket.data.invalidPayloads).toBe(0);
+    expect(mirrored(socket)).toHaveLength(1);
+    expect(terminalStateOf(socket)).toMatchObject({ sequence: 0 });
+  });
+
+  it("drops work after election even if the previous tab missed its notification", async () => {
+    const { gateway, presence } = createGateway();
+    const socket = studentSocket();
+    presence.isSelected.mockResolvedValue(false);
+    await gateway.terminalStart(socket, startBody);
+    expect(mirrored(socket)).toHaveLength(0);
+  });
+
   it("clears the mirror and forgets the run when the draft is replaced", async () => {
     const { gateway } = createGateway();
     const socket = studentSocket();
     await gateway.terminalStart(socket, startBody);
 
-    await gateway.terminalClear(socket, { kind: "clear", draftId, at });
+    await gateway.terminalClear(socket, { kind: "clear", draftId, at, sourceRevision: 1 });
 
     expect(mirrored(socket).at(-1)).toMatchObject({
       payload: { kind: "clear", origin: "STUDENT" },
@@ -1080,10 +1112,9 @@ describe("terminalResync", () => {
 
     expect(emissions).toEqual([
       {
-        room: monitoringRooms.student(academyId, studentMembershipId),
+        room: "student-a",
         event: monitoringServerEvents.terminalSnapshotRequest,
-        // A draft id, and nothing that could identify who asked.
-        payload: { draftId },
+        payload: { draftId, sourceRevision: 1 },
       },
     ]);
   });
@@ -1395,16 +1426,18 @@ describe("student movement", () => {
 
   function createStudent(options?: { assigned?: boolean; material?: unknown }) {
     const prisma = {
-      material: {
-        findFirst: vi.fn().mockImplementation(({ where }: { where: { id: string } }) =>
-          options?.material === undefined
-            ? Promise.resolve(materialRow(where.id))
-            : Promise.resolve(options.material),
-        ),
-      },
-      class: { findMany: vi.fn().mockResolvedValue([
-        { id: classId, courseAssignments: options?.assigned === false ? [] : [{ courseId }] },
-      ]) },
+      $queryRaw: vi.fn().mockImplementation(async (_parts, ...args) => {
+        const id = args.find(item => item === materialId || item === otherMaterialId);
+        const material = options?.material === undefined ? (id ? materialRow(id) : null) : options.material as ReturnType<typeof materialRow> | null;
+        const course = options?.assigned !== false && (material || (!id && args.includes(courseId)));
+        return [{ classId, courseId: course ? courseId : null, materialId: course && material ? material.id : null,
+          type: material?.type, path: course && material ? {
+            course: material.lecture.courseModule.course,
+            module: { id: material.lecture.courseModule.id, title: material.lecture.courseModule.title },
+            lecture: { id: material.lecture.id, title: material.lecture.title },
+            exercise: { materialId: material.id, title: material.title },
+          } : null }];
+      }),
       classEnrollment: { updateMany: vi.fn().mockResolvedValue({ count: 1 }) },
     };
     const harness = createGateway({ prisma });
@@ -1422,22 +1455,67 @@ describe("student movement", () => {
         publishedContext: new Map(),
       },
     });
+    let sequence = 0;
     const publish = (
       material: string | null,
       openCourseId: string | null = material ? courseId : null,
       visibility: "VISIBLE" | "HIDDEN" = "VISIBLE",
     ) =>
       harness.gateway.presencePublish(socket, {
-        protocolVersion: 3,
+        protocolVersion: monitoringProtocolVersion,
         academyId,
         materialId: material,
         courseId: openCourseId,
         classId: openCourseId ? classId : null,
-        visibility,
+        visibility, focused: visibility === "VISIBLE", reason: "state", sequence: ++sequence,
         active: true,
       });
     return { ...harness, socket, publish, prisma };
   }
+
+  it("requires old clients to refresh before they can participate in election", async () => {
+    const { socket, gateway, presence } = createStudent();
+    await gateway.presencePublish(socket, {
+      academyId, classId, courseId, materialId, visibility: "VISIBLE", active: true,
+      protocolVersion: monitoringProtocolVersion - 1,
+    });
+    expect(socket.emitted).toContainEqual(expect.objectContaining({ event: monitoringServerEvents.protocolRefreshRequired }));
+    expect(presence.nextSourceOrder).not.toHaveBeenCalled();
+    expect(presence.selectSource).not.toHaveBeenCalled();
+  });
+
+  it("skips work and learning time for a losing signal or a superseded access check", async () => {
+    const { socket, publish, presence, activity, prisma } = createStudent();
+    presence.selectSource.mockResolvedValueOnce({
+      current: { socketGeneration: "different-tab" }, changed: false, revision: 2,
+    });
+    await publish(materialId);
+    expect(prisma.$queryRaw).not.toHaveBeenCalled();
+    presence.commitLocation.mockResolvedValueOnce(null);
+    await publish(materialId);
+    expect(presence.publish).not.toHaveBeenCalled();
+    expect(activity.record).not.toHaveBeenCalled();
+    expect(socket.data.student!.materialId).toBeNull();
+  });
+
+  it("asks a fallback to confirm its location without interrupting the class", async () => {
+    const { gateway, socket, presence, emissions, activity } = createStudent();
+    presence.dropSource.mockResolvedValueOnce({ changed: true, current: { socketId: "fallback" } });
+    await gateway.handleDisconnect(socket);
+    expect(emissions).toContainEqual(expect.objectContaining({ room: "fallback", event: monitoringServerEvents.sourceRequested }));
+    expect(activity.close).not.toHaveBeenCalled();
+    expect(presence.markInterrupted).not.toHaveBeenCalled();
+  });
+
+  it("uses the last verified class if the fallback closes before it can publish", async () => {
+    const { gateway, socket, presence, activity } = createStudent();
+    socket.data.student!.classes = [];
+    presence.dropSource.mockResolvedValueOnce({ changed: true, current: null,
+      committed: { classIds: [classId], classId, courseId, socketGeneration: "prior" } });
+    await gateway.handleDisconnect(socket);
+    expect(activity.close).toHaveBeenCalledWith(studentMembershipId, classId, courseId, expect.any(Function));
+    expect(presence.markInterrupted).toHaveBeenCalledWith(academyId, classId, studentMembershipId, "prior");
+  });
 
   it("refreshes enrollment for a student who joined a class after socket connection", async () => {
     const { socket, publish, presence, prisma } = createStudent();
@@ -1445,15 +1523,15 @@ describe("student movement", () => {
     await publish(materialId);
     expect(socket.data.student!.classes).toEqual([{ classId, membershipId: studentMembershipId }]);
     expect(presence.publish).toHaveBeenCalledWith(expect.objectContaining({ classId, materialId, courseId }));
-    expect(prisma.class.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ academyId, status: 'ACTIVE', enrollments: expect.any(Object) }) }));
+    expect(prisma.$queryRaw).toHaveBeenCalledTimes(1);
   });
 
   it("clears presence when the student no longer belongs to a previously cached class", async () => {
     const { socket, publish, presence, prisma } = createStudent();
-    prisma.class.findMany.mockResolvedValueOnce([]);
+    prisma.$queryRaw.mockResolvedValueOnce([]);
     await publish(materialId);
     expect(socket.data.student!.classes).toEqual([]);
-    expect(presence.clear).toHaveBeenCalledWith(academyId, classId, studentMembershipId);
+    expect(presence.clear).toHaveBeenCalledWith(academyId, classId, studentMembershipId, { socketGeneration: "generation-1", sourceRevision: 1 });
     expect(presence.publish).not.toHaveBeenCalled();
     expect(socket.data.student!.materialId).toBeNull();
   });
@@ -1545,7 +1623,7 @@ describe("student movement", () => {
       available: true,
     });
     expect(activity.record).toHaveBeenCalledWith(
-      expect.objectContaining({ courseId, active: true }),
+      expect.objectContaining({ courseId, active: true }), expect.any(Function),
     );
   });
 
@@ -1555,7 +1633,7 @@ describe("student movement", () => {
     await publish(null, courseId, "HIDDEN");
 
     expect(activity.record).toHaveBeenCalledWith(
-      expect.objectContaining({ courseId, active: false }),
+      expect.objectContaining({ courseId, active: false }), expect.any(Function),
     );
   });
 
@@ -1626,12 +1704,12 @@ describe("direct live page watch", () => {
     Object.assign(presence, { currentSource: vi.fn().mockResolvedValue({ socketGeneration: 'generation-1', materialId }) });
     watchSessions.list.mockResolvedValue([{ draftId }] as never);
     watchSessions.summarize.mockResolvedValue({ watcherCount: 1, indicator: 'HELPING' } as never);
-    const socket = createSocket({ student: { academyId, membershipId: studentMembershipId, classId, materialId, classes: [{ classId }] } });
-    const result = await gateway.studentBindingFetch(socket, { eventId: crypto.randomUUID(), academyId, classId, materialId });
+    const socket = createSocket({ student: { academyId, membershipId: studentMembershipId, classId, materialId, sourceRevision: 1, classes: [{ classId }] } });
+    const result = await gateway.studentBindingFetch(socket, { eventId: crypto.randomUUID(), academyId, classId, sourceRevision: 1, materialId });
     expect(result).toMatchObject({ ok: true, data: { draftId, materialId, classId, indicator: 'HELPING' } });
     expect(prisma.exerciseDraft.findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ userId: claim.studentUserId, materialId }) }));
     prisma.exerciseDraft.findFirst.mockClear();
-    const denied = await gateway.studentBindingFetch(socket, { eventId: crypto.randomUUID(), academyId, classId, materialId: crypto.randomUUID() });
+    const denied = await gateway.studentBindingFetch(socket, { eventId: crypto.randomUUID(), academyId, classId, sourceRevision: 1, materialId: crypto.randomUUID() });
     expect(denied).toMatchObject({ ok: false, code: 'MONITORING_STUDENT_UNAVAILABLE' });
     expect(prisma.exerciseDraft.findFirst).not.toHaveBeenCalled();
   });
@@ -1656,7 +1734,7 @@ describe("direct live page watch", () => {
     Object.assign(visits, { start: vi.fn().mockResolvedValue({ id: visitId, startedAt: new Date(), replaced: null }) });
     const socket = createSocket({});
     try {
-      const result = await gateway.watchStart(socket, { eventId: crypto.randomUUID(), academyId, classId, studentMembershipId, sessionId, protocolVersion: 3, autoEdit,
+      const result = await gateway.watchStart(socket, { eventId: crypto.randomUUID(), academyId, classId, studentMembershipId, sessionId, protocolVersion: monitoringProtocolVersion, autoEdit,
         materialId: '80000000-0000-4000-8000-000000000099' });
       expect(result.ok).toBe(true);
       if (result.ok) expect(result.data.mode).toBe(mode);
@@ -1672,7 +1750,7 @@ describe("direct live page watch", () => {
     const { gateway, watchSessions } = createGateway();
     Object.assign(gateway, { requireClassClaim: vi.fn().mockRejectedValue(new AppException('MONITORING_ACCESS_DENIED', 403)) });
     const result = await gateway.watchStart(createSocket({}), { eventId: crypto.randomUUID(), academyId, classId,
-      studentMembershipId, sessionId, protocolVersion: 3, autoEdit: true });
+      studentMembershipId, sessionId, protocolVersion: monitoringProtocolVersion, autoEdit: true });
     expect(result).toMatchObject({ ok: false, code: 'MONITORING_ACCESS_DENIED' });
     expect(watchSessions.register).not.toHaveBeenCalled();
   });

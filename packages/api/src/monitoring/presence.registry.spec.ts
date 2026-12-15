@@ -52,6 +52,7 @@ function fakeRedis() {
         _script: string,
         _keyCount: number,
         key: string,
+        sourceKey: string,
         generation: string,
         now: string,
       ) => {
@@ -60,8 +61,10 @@ function fakeRedis() {
         const stored = JSON.parse(raw) as {
           socketGeneration: string;
           interruptedAt: number | null;
+          sourceRevision?: number;
         };
-        if (stored.socketGeneration !== generation) return null;
+        if (stored.socketGeneration !== generation || stored.interruptedAt !== null ||
+          (stored.sourceRevision && strings.has(sourceKey))) return null;
         stored.interruptedAt = Number(now);
         const updated = JSON.stringify(stored);
         strings.set(key, updated);
@@ -245,6 +248,7 @@ describe("PresenceRegistry", () => {
   it("is unavailable without Redis rather than pretending to be live", async () => {
     const offline = new PresenceRegistry(null);
     expect(offline.isAvailable).toBe(false);
+    await expect(offline.hasSource(academyId, membershipId)).resolves.toBe(true);
     await expect(offline.snapshot(academyId, classId)).resolves.toBeNull();
   });
 

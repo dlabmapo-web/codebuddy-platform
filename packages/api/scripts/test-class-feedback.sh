@@ -42,4 +42,13 @@ else
   pnpm --filter @cove/api build
 fi
 pnpm --filter @cove/api exec vitest run src/classes/class-feedback.integration.spec.ts
+for feedback_arg in "$@"; do
+  case "$feedback_arg" in
+    e2e/monitoring-reconnect.playwright.config.ts|--config=e2e/monitoring-reconnect.playwright.config.ts)
+      MONITORING_TEST_REDIS_URL="$COVE_DLAB_TEST_REDIS_URL" pnpm --filter @cove/api exec vitest run \
+        src/monitoring/student-tabs.integration.spec.ts src/monitoring/student-source.redis.spec.ts
+      break
+      ;;
+  esac
+done
 pnpm exec playwright test --config e2e/class-feedback.playwright.config.ts "$@"

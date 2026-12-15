@@ -122,6 +122,7 @@ export function LiveWorkspace({
     studentMembershipId: membershipId,
     displayedMaterialId: selectedMaterialId ?? context.exercise?.exercise.materialId ?? null,
     autoEdit: !requireExplicitCodeEdit,
+    sourceRevision: observation?.sourceRevision,
     availableCode: selectedCodeIsCurrent && observation.source && observation.materialId &&
       observation.state !== 'OFFLINE' && observation.state !== 'RECONNECTING'
       ? { materialId: observation.materialId, source: observation.source } : null,

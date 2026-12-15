@@ -2,7 +2,7 @@
 
 **High-priority bug** · Pangyo campus report, December 11, 2026
 
-**Proposed design** · December 15, 2026 · `feat/cove-studio-v2` at `f60f1e18`
+**Implemented locally** · December 15, 2026 · `feat/cove-studio-v2` at `f60f1e18`
 
 [Implementation plan and verification](../plans/2026-12-15-student-multi-tab-live-monitoring-implementation.md)
 
@@ -10,7 +10,7 @@
 
 A student leaves exercise A and the dashboard open in other tabs, then works on exercise B. A teacher who opens Live should see B, the student's edits and the output from B. If the student stops typing to think, the teacher should still see B. Closing A should have no visible effect.
 
-The campus reported unreliable live code with several student tabs open. The exact failure still needs to be reproduced. The following race is visible in the v2 code. There is no evidence in the report that students lost saved work.
+The campus reported unreliable live code with several student tabs open. The [local replay and browser checks](../../qa/2026-12-15-student-multi-tab.md) reproduced the following race in the original v2 gateway and verified the fix. There is no evidence in the report that students lost saved work.
 
 1. Each tab mounts its own [student presence provider](../../../packages/web/src/lib/monitoring/student-presence.tsx). Even a background page initially assumes it is visible. Every connected tab reports its current material or an empty selection on a 15-second timer.
 2. The [gateway](../../../packages/api/src/monitoring/monitoring.gateway.ts) orders updates within one socket. The [presence registry](../../../packages/api/src/monitoring/presence.registry.ts) writes one record per academy, class and student. A later heartbeat from A can replace B's socket and material. A dashboard heartbeat can clear the material.
@@ -22,7 +22,7 @@ This fix concerns one student with several tabs. Preserve [independent teacher w
 
 Select one authenticated student connection per academy and student membership. Each class keeps one roster entry. Only the class in which the selected tab has an authorized material receives that material's identity and work. Other enrolled classes see online presence without course details.
 
-| Student action | Proposed result |
+| Student action | Expected result |
 | --- | --- |
 | Open a background exercise or dashboard, or let it reconnect | The current source stays selected. Background heartbeats only renew that tab's availability. |
 | Bring B to the foreground, including a second window | Select B on a visible focus transition, without waiting for typing or a heartbeat. If two windows report focus, the latest genuine focus or deliberate foreground input wins. |

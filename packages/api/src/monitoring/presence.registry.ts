@@ -14,6 +14,24 @@ import {
   monitoringKeyPrefix,
   type MonitoringRedis,
 } from "./monitoring.tokens.js";
+import {
+  clearSelectedScript,
+  commitLocationScript,
+  maxSourceCandidates,
+  publishSelectedScript,
+  selectSourceScript,
+  sourceKey,
+  updateSelectedScript,
+  type CommittedLocation,
+  type SourceDecision,
+  type SourceIdentity,
+  type SourceSignal,
+  type VerifiedLocation,
+} from "./student-source.js";
+
+export { sourceKey, type CommittedLocation, type SourceDecision, type SourceIdentity, type SourceSignal } from "./student-source.js";
+
+const sourceRevisionKey = `${monitoringKeyPrefix}source-revision`;
 
 /**
  * Who is connected, in Redis, with a TTL.
@@ -31,6 +49,8 @@ type StoredPresence = {
   classId: string;
   /** Distinguishes a reconnect from a second tab of the same student. */
   socketGeneration: string;
+  socketId?: string;
+  sourceRevision?: number;
   materialId: string | null;
   courseId: string | null;
   visibility: WorkspaceVisibility;
@@ -46,6 +66,8 @@ export type PresenceSignal = {
   classId: string;
   studentMembershipId: string;
   socketGeneration: string;
+  socketId?: string;
+  sourceRevision?: number;
   materialId: string | null;
   courseId: string | null;
   visibility: WorkspaceVisibility;
@@ -72,7 +94,10 @@ if not raw then return nil end
 
 local decoded, stored = pcall(cjson.decode, raw)
 if not decoded then return nil end
-if stored.socketGeneration ~= ARGV[1] then return nil end
+if stored.socketGeneration ~= ARGV[1] or stored.interruptedAt ~= cjson.null then return nil end
+-- Only the last tab can start grace, after its election key was removed.
+-- This also fences A's old disconnect during B's authorization or after A → B → A.
+if stored.sourceRevision and redis.call('EXISTS', KEYS[2]) == 1 then return nil end
 
 stored.interruptedAt = tonumber(ARGV[2])
 local updated = cjson.encode(stored)
@@ -101,7 +126,127 @@ export class PresenceRegistry {
 
   async currentSource(academyId: string, classId: string, membershipId: string) {
     const redis = this.client();
-    return redis ? this.read(redis, academyId, classId, membershipId) : null;
+    if (!redis) return null;
+    try {
+      const [raw, elected] = await redis.mget(
+        presenceKey(academyId, classId, membershipId),
+        sourceKey(academyId, membershipId),
+      );
+      const row = raw ? parse(raw) : null;
+      if (!row?.sourceRevision) return elected ? null : row;
+      if (row.interruptedAt !== null) return elected ? null : row;
+      return matchesSource(elected, row.socketGeneration, row.sourceRevision) ? row : null;
+    } catch (error) {
+      this.fail(error);
+      return null;
+    }
+  }
+
+  selectSource(signal: SourceSignal): Promise<SourceDecision | null> {
+    return this.elect(signal.academyId, signal.studentMembershipId, signal.socketGeneration, signal);
+  }
+
+  /** Obtain this before awaiting identity lookups or an earlier socket command. */
+  async nextSourceOrder(): Promise<number | null> {
+    const redis = this.client();
+    if (!redis) return null;
+    try {
+      const [seconds, microseconds] = await redis.time();
+      return Number(seconds) * 1_000_000 + Number(microseconds);
+    } catch (error) {
+      this.fail(error);
+      return null;
+    }
+  }
+
+  dropSource(academyId: string, studentMembershipId: string, socketGeneration: string): Promise<SourceDecision | null> {
+    return this.elect(academyId, studentMembershipId, socketGeneration);
+  }
+
+  async commitLocation(
+    academyId: string,
+    membershipId: string,
+    source: SourceIdentity,
+    location: VerifiedLocation,
+  ): Promise<{ previous: CommittedLocation | null; revision: number } | null> {
+    const redis = this.client();
+    if (!redis) return null;
+    const key = sourceKey(academyId, membershipId);
+    try {
+      const raw = await redis.eval(
+        commitLocationScript, 3, `${key}:committed`, key, sourceRevisionKey,
+        source.socketGeneration, source.sourceRevision, JSON.stringify(location),
+      );
+      if (typeof raw !== "string") return null;
+      const result = JSON.parse(raw) as { previous: CommittedLocation | null; revision: number };
+      if (result.previous) result.previous.classIds ??= [];
+      return result;
+    } catch (error) {
+      this.fail(error);
+      return null;
+    }
+  }
+
+  /** Close the last learning interval only when Redis confirms nobody took over. */
+  async hasSource(academyId: string, membershipId: string): Promise<boolean> {
+    const redis = this.client();
+    if (!redis) return true;
+    try {
+      return await redis.exists(sourceKey(academyId, membershipId)) !== 0;
+    } catch (error) {
+      this.fail(error);
+      return true;
+    }
+  }
+
+  async isSelected(
+    academyId: string,
+    studentMembershipId: string,
+    socketGeneration: string,
+    revision: number,
+  ): Promise<boolean> {
+    const redis = this.client();
+    if (!redis) return false;
+    try {
+      const elected = await redis.get(sourceKey(academyId, studentMembershipId));
+      return matchesSource(elected, socketGeneration, revision);
+    } catch (error) {
+      this.fail(error);
+      return false;
+    }
+  }
+
+  /** Null is a duplicate, out-of-order or retired signal, or degraded Redis. */
+  private async elect(
+    academyId: string,
+    studentMembershipId: string,
+    socketGeneration: string,
+    signal?: SourceSignal,
+  ): Promise<SourceDecision | null> {
+    const redis = this.client();
+    if (!redis) return null;
+    const key = sourceKey(academyId, studentMembershipId);
+    try {
+      const raw = await redis.eval(
+        selectSourceScript,
+        4,
+        key,
+        `${key}:candidates`,
+        sourceRevisionKey,
+        `${key}:committed`,
+        socketGeneration,
+        signal ? JSON.stringify(signal) : "",
+        presenceTtlMs,
+        maxSourceCandidates,
+      );
+      if (typeof raw !== "string") return null;
+      const result = JSON.parse(raw) as SourceDecision;
+      if (result.committed) result.committed.classIds ??= [];
+      return result;
+    } catch (error) {
+      this.fail(error);
+      return null;
+    }
   }
 
   /**
@@ -114,16 +259,38 @@ export class PresenceRegistry {
     const redis = this.client();
     if (!redis) return null;
     const now = Date.now();
+    if (signal.sourceRevision !== undefined) {
+      try {
+        const raw = await redis.eval(
+          publishSelectedScript,
+          3,
+          presenceKey(signal.academyId, signal.classId, signal.studentMembershipId),
+          sourceKey(signal.academyId, signal.studentMembershipId),
+          indexKey(signal.academyId, signal.classId),
+          signal.socketGeneration,
+          signal.sourceRevision,
+          JSON.stringify(signal),
+          now,
+        );
+        const stored = typeof raw === "string" ? parse(raw) : null;
+        return stored ? toEntry(stored, now) : null;
+      } catch (error) {
+        this.fail(error);
+        return null;
+      }
+    }
     const previous = await this.read(
       redis,
       signal.academyId,
       signal.classId,
       signal.studentMembershipId,
     );
+    if (previous?.sourceRevision !== undefined) return null;
     const stored: StoredPresence = {
       studentMembershipId: signal.studentMembershipId,
       classId: signal.classId,
       socketGeneration: signal.socketGeneration,
+      socketId: signal.socketId,
       materialId: signal.materialId,
       courseId: signal.courseId,
       visibility: signal.visibility,
@@ -142,7 +309,9 @@ export class PresenceRegistry {
     classId: string,
     studentMembershipId: string,
     run: NonNullable<PresenceEntry["run"]>,
+    source?: SourceIdentity,
   ): Promise<PresenceEntry | null> {
+    if (source) return this.updateSelected(academyId, classId, studentMembershipId, source, "run", run);
     return this.mutate(academyId, classId, studentMembershipId, (stored, now) => ({
       ...stored,
       run,
@@ -155,7 +324,9 @@ export class PresenceRegistry {
     classId: string,
     studentMembershipId: string,
     submissionId: string,
+    source?: SourceIdentity,
   ): Promise<PresenceEntry | null> {
+    if (source) return this.updateSelected(academyId, classId, studentMembershipId, source, "latestSubmissionId", submissionId);
     return this.mutate(academyId, classId, studentMembershipId, (stored) => ({
       ...stored,
       latestSubmissionId: submissionId,
@@ -181,8 +352,9 @@ export class PresenceRegistry {
     try {
       const raw = await redis.eval(
         markInterruptedScript,
-        1,
+        2,
         presenceKey(academyId, classId, studentMembershipId),
+        sourceKey(academyId, studentMembershipId),
         socketGeneration,
         now.toString(),
         presenceTtlMs.toString(),
@@ -202,10 +374,25 @@ export class PresenceRegistry {
     academyId: string,
     classId: string,
     studentMembershipId: string,
+    source?: SourceIdentity,
   ): Promise<void> {
     const redis = this.client();
     if (!redis) return;
     try {
+      if (source) {
+        await redis.eval(
+          clearSelectedScript,
+          4,
+          presenceKey(academyId, classId, studentMembershipId),
+          sourceKey(academyId, studentMembershipId),
+          indexKey(academyId, classId),
+          versionKey(academyId, classId),
+          source.socketGeneration,
+          source.sourceRevision,
+          studentMembershipId,
+        );
+        return;
+      }
       await redis.del(
         presenceKey(academyId, classId, studentMembershipId),
       );
@@ -287,6 +474,37 @@ export class PresenceRegistry {
     }
   }
 
+  private async updateSelected(
+    academyId: string,
+    classId: string,
+    membershipId: string,
+    source: SourceIdentity,
+    field: "run" | "latestSubmissionId",
+    value: NonNullable<PresenceEntry["run"]> | string,
+  ): Promise<PresenceEntry | null> {
+    const redis = this.client();
+    if (!redis) return null;
+    const now = Date.now();
+    try {
+      const raw = await redis.eval(
+        updateSelectedScript,
+        2,
+        presenceKey(academyId, classId, membershipId),
+        sourceKey(academyId, membershipId),
+        source.socketGeneration,
+        source.sourceRevision,
+        field,
+        JSON.stringify(value),
+        now,
+      );
+      const stored = typeof raw === "string" ? parse(raw) : null;
+      return stored ? toEntry(stored, now) : null;
+    } catch (error) {
+      this.fail(error);
+      return null;
+    }
+  }
+
   private async mutate(
     academyId: string,
     classId: string,
@@ -299,7 +517,7 @@ export class PresenceRegistry {
     const stored = await this.read(redis, academyId, classId, studentMembershipId);
     // Nothing to attach a run or an interruption to: the connection already
     // expired, and reviving it here would resurrect a student who left.
-    if (!stored) return null;
+    if (!stored || stored.sourceRevision !== undefined) return null;
     return this.write(redis, academyId, change(stored, now), now);
   }
 
@@ -369,6 +587,12 @@ export class PresenceRegistry {
   recover(): void {
     this.degraded = false;
   }
+}
+
+function matchesSource(raw: string | null, generation: string, revision: number): boolean {
+  if (!raw) return false;
+  const selected = JSON.parse(raw) as Pick<SourceDecision, "current" | "revision">;
+  return selected.revision === revision && selected.current?.socketGeneration === generation;
 }
 
 export function presenceKey(

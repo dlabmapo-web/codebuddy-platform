@@ -1,3 +1,4 @@
+import { sourceRevisionSchema } from './events.js';
 import { z } from 'zod';
 import { collaborationPointerSchema, collaborationCursorSchema, collaborationSurfaceSchema } from './monitoring.js';
 import { materialTypeSchema } from '../content/course.js';
@@ -28,10 +29,12 @@ export const observationWorkSchema = z.object({
 }).strict();
 export type ObservationWork = z.infer<typeof observationWorkSchema>;
 export const observationPublishSchema = z.object({
+  sourceRevision: sourceRevisionSchema.optional(),
   academyId: z.uuid(), classId: z.uuid(), materialId: z.uuid(), revision: z.number().int().nonnegative(),
   work: observationWorkSchema,
 });
 export const observationSnapshotSchema = observationScopeSchema.extend({
+  sourceRevision: sourceRevisionSchema.optional(),
   materialId: z.uuid().nullable(), type: materialTypeSchema.nullable(), path: navigatorPathSchema.nullable(),
   state: z.enum(['SOLVING', 'ONLINE', 'IDLE', 'RECONNECTING', 'OFFLINE']),
   source: z.string().nullable(), revision: z.number().int().nonnegative(),
@@ -52,6 +55,7 @@ export type ObservedMaterial = z.infer<typeof observedMaterialSchema>;
 
 // Awareness is ephemeral and travels separately from potentially large work snapshots.
 export const observationAwarenessSchema = z.object({
+  sourceRevision: sourceRevisionSchema.optional(),
   academyId: z.uuid(), classId: z.uuid(), materialId: z.uuid(),
   sequence: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
   focus: collaborationSurfaceSchema.nullable(),

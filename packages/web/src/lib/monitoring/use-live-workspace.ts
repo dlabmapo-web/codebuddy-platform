@@ -75,6 +75,7 @@ export function useLiveWorkspace({
   studentMembershipId,
   autoEdit = false,
   availableCode,
+  sourceRevision,
   displayedMaterialId,
 }: {
   academyId: string;
@@ -83,6 +84,8 @@ export function useLiveWorkspace({
   autoEdit?: boolean;
   /** Selected-code availability is advisory; every retry is authorized by the server. */
   availableCode?: { materialId: string; source: string } | null;
+  /** The observed student's selected tab, independent of the teacher visit. */
+  sourceRevision?: number;
   /** Independent lesson selection; suppress outgoing awareness while reading elsewhere. */
   displayedMaterialId?: string | null;
 }) {
@@ -152,6 +155,22 @@ export function useLiveWorkspace({
     React.useState<TerminalTranscript>(emptyTranscript);
   const terminalRef = React.useRef<TerminalTranscript>(emptyTranscript);
   const resyncedAtRef = React.useRef(0);
+  const sourceRevisionRef = React.useRef(0);
+  React.useLayoutEffect(() => {
+    sourceRevisionRef.current = 0;
+  }, [academyId, studentMembershipId]);
+  const acceptSource = React.useCallback((revision?: number) => {
+    if ((revision ?? 0) < sourceRevisionRef.current) return false;
+    if (revision && revision > sourceRevisionRef.current) {
+      sourceRevisionRef.current = revision;
+      resyncedAtRef.current = 0;
+      terminalRef.current = emptyTranscript;
+      setTerminal(emptyTranscript);
+      setRun(null);
+      setResult(null);
+    }
+    return true;
+  }, []);
 
   /**
    * One document per watch, not one per mounted page.
@@ -551,14 +570,14 @@ export function useLiveWorkspace({
       recoveredAvailabilityRef.current = null;
       return;
     }
-    const key = `${academyId}:${classId}:${studentMembershipId}:${availableMaterialId}:${availableSource}`;
+    const key = `${academyId}:${classId}:${studentMembershipId}:${availableMaterialId}:${availableSource}:${sourceRevision ?? 0}`;
     const needsHandoff = !denied && !ended && session !== null &&
       session.materialId !== availableMaterialId;
     if (!socket?.connected || state === 'revoked' || refreshRequired || switching || pendingRecovery ||
       (!needsHandoff && denied !== 'MONITORING_STUDENT_UNAVAILABLE') || recoveredAvailabilityRef.current === key) return;
     recoveredAvailabilityRef.current = key;
     follow();
-  }, [academyId, classId, studentMembershipId, availableMaterialId, availableSource, denied,
+  }, [academyId, classId, studentMembershipId, availableMaterialId, availableSource, sourceRevision, denied,
     socket, state, refreshRequired, switching, pendingRecovery, follow, session, ended]);
 
   /* ---------------------------------------------------------- the document */
@@ -664,10 +683,20 @@ export function useLiveWorkspace({
   }, [socket]);
 
   React.useEffect(() => {
+    if (!sourceRevision || sourceRevision <= sourceRevisionRef.current) return;
+    // The observation and coding sockets can arrive in either order. Refresh
+    // only the student mirror, never the teacher's watch or private terminal.
+    acceptSource(sourceRevision);
+    if (availableMaterialId && availableMaterialId === sessionRef.current?.materialId) {
+      requestTerminalSnapshot();
+    }
+  }, [acceptSource, availableMaterialId, requestTerminalSnapshot, sourceRevision]);
+
+  React.useEffect(() => {
     if (!socket) return;
 
     const onTerminal = (event: TerminalMirrorEvent) => {
-      if (event.draftId !== sessionRef.current?.draftId) return;
+      if (event.draftId !== sessionRef.current?.draftId || !acceptSource(event.sourceRevision)) return;
       const { outcome, transcript } = applyTerminalEvent(
         terminalRef.current,
         event,
@@ -683,7 +712,7 @@ export function useLiveWorkspace({
     return () => {
       socket.off(monitoringServerEvents.terminalChanged, onTerminal);
     };
-  }, [requestTerminalSnapshot, socket]);
+  }, [acceptSource, requestTerminalSnapshot, socket]);
 
   /* -------------------------------------------------- activity and results */
 
@@ -694,11 +723,11 @@ export function useLiveWorkspace({
     // describes the previous exercise, and showing it beside this one's code
     // is the same fault as showing the wrong code.
     const onRun = (event: RunActivityPayload) => {
-      if (event.draftId !== sessionRef.current?.draftId) return;
+      if (event.draftId !== sessionRef.current?.draftId || !acceptSource(event.sourceRevision)) return;
       setRun(event);
     };
     const onResult = (event: ResultChangedEvent) => {
-      if (event.draftId !== sessionRef.current?.draftId) return;
+      if (event.draftId !== sessionRef.current?.draftId || !acceptSource(event.sourceRevision)) return;
       setResult(event);
     };
     /**
@@ -816,7 +845,7 @@ export function useLiveWorkspace({
         onRefreshRequired,
       );
     };
-  }, [socket, pendingUpdates]);
+  }, [acceptSource, socket, pendingUpdates]);
 
   /* -------------------------------------------------------------- awareness */
 
@@ -831,6 +860,7 @@ export function useLiveWorkspace({
     draftId: session?.draftId ?? null,
     identity: session ? identityOf(session) : null,
     peerOrigin: 'STUDENT',
+    studentGeneration: sourceRevision,
     remoteCursor: staysUntilCleared,
     remotePointer: staysUntilCleared,
     socket,

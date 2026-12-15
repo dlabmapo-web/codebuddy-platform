@@ -8,20 +8,24 @@ import { PrismaService } from '../database/prisma.service.js';
 import { MonitoringAccessService, type MonitoringStudentClaim } from './monitoring-access.service.js';
 import { MonitoringVisitService } from './monitoring-visit.service.js';
 import { WatchSessionRegistry, type WatchLease } from './watch-session.registry.js';
-import { PresenceRegistry, presenceKey } from './presence.registry.js';
+import { PresenceRegistry, presenceKey, sourceKey, type SourceIdentity } from './presence.registry.js';
+import type { StudentLocation } from './student-location.js';
 import { MONITORING_REDIS, monitoringKeyPrefix, type MonitoringRedis } from './monitoring.tokens.js';
 import { toPublicErrorCode } from './monitoring-event-mapper.js';
 import type { SocketRateLimiter } from './socket-rate-limit.js';
 
 type Scope = { academyId: string; classId: string; membershipId: string };
+type VerifiedLocation = StudentLocation & SourceIdentity;
 type Observation = { claim: MonitoringStudentClaim; lease: WatchLease };
 type ObservationSocket = Socket & { data: {
   identity: SupabaseIdentity; generation: string; limiter: SocketRateLimiter;
   observation?: Observation; observationStarts?: Promise<unknown>;
-  student?: { academyId: string; membershipId: string; classId: string | null; materialId: string | null; classes: Array<{ classId: string }> } | null;
+  student?: { sourceRevision?: number; academyId: string; membershipId: string; classId: string | null; materialId: string | null; classes: Array<{ classId: string }> } | null;
   observationSequence?: number;
+  observationRevision?: number;
   teacherPointerSequence?: number;
   teacherPointer?: TeacherObservationAwarenessEvent;
+  teacherPointerSocketId?: string;
 } };
 const keyFor = (scope: Scope) => `${monitoringKeyPrefix}observation:${scope.academyId}:${scope.classId}:${scope.membershipId}`;
 
@@ -114,7 +118,8 @@ export class MaterialObservationGateway {
     const current = socket.data.observation; delete socket.data.observation;
     if (!current) return;
     const pointer = socket.data.teacherPointer; delete socket.data.teacherPointer;
-    if (pointer) this.server.to(monitoringRooms.student(current.claim.academyId, current.claim.studentMembershipId)).emit(
+    const recipient = socket.data.teacherPointerSocketId; delete socket.data.teacherPointerSocketId;
+    if (pointer && recipient) this.server.to(recipient).emit(
       observationEvents.teacherAwareness, { ...pointer, sequence: pointer.sequence + 1, pointer: null, editor: null, focus: null, sentAt: Date.now() });
     await socket.leave(monitoringRooms.watchContext(current.claim.academyId, current.claim.classId, current.claim.studentMembershipId));
     const ended = await Promise.allSettled([this.watches.end(current.lease), this.visits.end(current.lease.visitId, 'CONNECTION_EXPIRED')]);
@@ -128,40 +133,64 @@ export class MaterialObservationGateway {
   }
   onModuleDestroy() { for (const timer of this.timers.values()) clearInterval(timer); }
 
-  async activityChanged(scope: Scope) {
+  async activityChanged(scope: Scope, verified?: VerifiedLocation) {
     if (!this.redis || !this.server) return;
-    const snapshot = await this.snapshot(scope);
+    const snapshot = await this.snapshot(scope, verified);
+    if (!snapshot) return;
     this.server.to(monitoringRooms.watchContext(scope.academyId, scope.classId, scope.membershipId))
       .emit(observationEvents.snapshot, snapshot);
     // Student heartbeats also clear indicators for crashed/expired watchers.
     await this.indicator(scope);
   }
 
-  async snapshot(scope: Scope): Promise<ObservationSnapshot> {
-    const source = await this.presence.currentSource(scope.academyId, scope.classId, scope.membershipId);
-    const state = source ? resolveLiveState({ connection: source.interruptedAt === null ? 'CONNECTED' : 'INTERRUPTED',
-      interruptedAt: source.interruptedAt, materialId: source.materialId, visibility: source.visibility, lastActivityAt: source.lastActivityAt }, Date.now()) : 'OFFLINE';
+  async snapshot(scope: Scope): Promise<ObservationSnapshot>;
+  async snapshot(scope: Scope, verified: VerifiedLocation | undefined): Promise<ObservationSnapshot | null>;
+  async snapshot(scope: Scope, verified?: VerifiedLocation): Promise<ObservationSnapshot | null> {
+    // Assign the sequence before any slow lookups. A late response can never
+    // have a higher sequence than the handoff that superseded it.
     const sequenceKey = keyFor(scope) + ':sequence';
     const sequence = this.redis ? await this.redis.incr(sequenceKey) : 0;
-    await this.redis?.pexpire(sequenceKey, monitoringWatchLease.ttlMs * 4);
+    const [source] = await Promise.all([
+      this.presence.currentSource(scope.academyId, scope.classId, scope.membershipId),
+      this.redis?.pexpire(sequenceKey, monitoringWatchLease.ttlMs * 4),
+    ]);
+    // A heartbeat already checked all enrollments and the lesson in one read.
+    // A stale result cannot trigger another lookup or publish its old location.
+    if (verified && (!source || source.interruptedAt !== null || scope.classId !== verified.classId ||
+      source.socketGeneration !== verified.socketGeneration || source.sourceRevision !== verified.sourceRevision ||
+      source.materialId !== verified.materialId || source.courseId !== verified.courseId)) return null;
+    const state = source ? resolveLiveState({ connection: source.interruptedAt === null ? 'CONNECTED' : 'INTERRUPTED',
+      interruptedAt: source.interruptedAt, materialId: source.materialId, visibility: source.visibility, lastActivityAt: source.lastActivityAt }, Date.now()) : 'OFFLINE';
     const base: ObservationSnapshot = { ...scope, materialId: null, type: null, path: null,
-      source: source?.socketGeneration ?? null, revision: 0, sequence, state, work: null, observedAt: new Date().toISOString() };
-    if (!source?.materialId || base.state === 'OFFLINE') return base;
-    // Recheck the complete read predicate; stale presence never grants content access.
-    const row = await this.prisma.material.findFirst({ where: { id: source.materialId,
+      source: source?.socketGeneration ?? null, sourceRevision: source?.sourceRevision, revision: 0,
+      sequence, state, work: null, observedAt: new Date().toISOString() };
+    if (!source?.materialId || !source.sourceRevision || base.state === 'OFFLINE') return base;
+    const [lesson, raw] = await Promise.all([
+      verified ?? this.readLesson(scope, source.materialId),
+      this.redis?.get(keyFor(scope)),
+    ]);
+    if (verified && !await this.presence.isSelected(scope.academyId, scope.membershipId,
+      verified.socketGeneration, verified.sourceRevision)) return null;
+    if (!lesson?.path || !lesson.type) return base;
+    let stored: { materialId: string; source: string; sourceRevision: number; revision: number; work: ObservationWork } | null = null;
+    try { stored = raw ? JSON.parse(raw) : null; } catch { /* A missing transient snapshot is recoverable. */ }
+    const current = source.interruptedAt === null && stored?.materialId === source.materialId &&
+      stored.source === source.socketGeneration && stored.sourceRevision === source.sourceRevision;
+    return { ...base, materialId: source.materialId, type: lesson.type, path: lesson.path,
+      revision: current && stored ? stored.revision : 0, work: current && stored ? stored.work : null };
+  }
+
+  /** Initial watches, renewals and work events independently recheck visibility. */
+  private async readLesson(scope: Scope, materialId: string) {
+    const row = await this.prisma.material.findFirst({ where: { id: materialId,
       AND: [ { isVisible: true, lecture: { isVisible: true, courseModule: { isVisible: true,
         course: { academyId: scope.academyId, isVisible: true, classAssignments: { some: { classId: scope.classId } } } } } } ] },
       select: { id: true, title: true, type: true, lecture: { select: { id: true, title: true,
         courseModule: { select: { id: true, title: true, course: { select: { id: true, title: true } } } } } } } });
-    if (!row) return base;
-    const raw = await this.redis?.get(keyFor(scope));
-    let stored: { materialId: string; source: string; revision: number; work: ObservationWork } | null = null;
-    try { stored = raw ? JSON.parse(raw) : null; } catch { /* A missing transient snapshot is recoverable. */ }
-    const current = stored?.materialId === row.id && stored.source === source.socketGeneration;
-    return { ...base, materialId: row.id, type: row.type, path: { course: row.lecture.courseModule.course,
+    if (!row) return null;
+    return { type: row.type, path: { course: row.lecture.courseModule.course,
       module: { id: row.lecture.courseModule.id, title: row.lecture.courseModule.title },
-      lecture: { id: row.lecture.id, title: row.lecture.title }, exercise: { materialId: row.id, title: row.title } },
-      revision: current && stored ? stored.revision : 0, work: current && stored ? stored.work : null };
+      lecture: { id: row.lecture.id, title: row.lecture.title }, exercise: { materialId: row.id, title: row.title } } };
   }
 
   @SubscribeMessage(observationEvents.publish)
@@ -170,14 +199,19 @@ export class MaterialObservationGateway {
     if (!parsed.success || !this.redis || !socket.data.limiter.take('observation.publish')) return;
     try {
       const input = parsed.data;
+      if (!input.sourceRevision) return;
       const self = await this.access.requireStudentSelf(socket.data.identity, input.academyId);
       const scope = { academyId: input.academyId, classId: input.classId, membershipId: self.membershipId };
       const source = await this.presence.currentSource(scope.academyId, scope.classId, scope.membershipId);
-      if (!source || source.socketGeneration !== socket.data.generation || source.materialId !== input.materialId) return;
-      const enrolled = await this.prisma.classEnrollment.findFirst({ where: { classId: input.classId, membershipId: self.membershipId,
-        class: { academyId: input.academyId, status: 'ACTIVE' } }, select: { classId: true } });
-      if (!enrolled) return;
-      const material = await this.prisma.material.findUnique({ where: { id: input.materialId }, select: { type: true, manualMaterial: { select: { multipleChoice: true } } } });
+      if (!source || source.interruptedAt !== null || source.sourceRevision !== input.sourceRevision ||
+        source.socketGeneration !== socket.data.generation || source.materialId !== input.materialId) return;
+      const [enrolled, material] = await Promise.all([
+        this.prisma.classEnrollment.findFirst({ where: { classId: input.classId, membershipId: self.membershipId,
+          class: { academyId: input.academyId, status: 'ACTIVE' } }, select: { classId: true } }),
+        this.prisma.material.findUnique({ where: { id: input.materialId },
+          select: { type: true, manualMaterial: { select: { multipleChoice: true } } } }),
+      ]);
+      if (!enrolled || !material) return;
       const work = input.work;
       // Drop fields that do not belong to this server-resolved material type.
       let safe: ObservationWork = {};
@@ -191,19 +225,28 @@ export class MaterialObservationGateway {
           (choice.data.selectionMode === 'SINGLE' && (work.choices?.length ?? 0) > 1)) return;
         safe = { choices: work.choices ?? [] };
       }
-      const payload = JSON.stringify({ materialId: input.materialId, source: source.socketGeneration, revision: input.revision, work: safe });
+      const payload = JSON.stringify({ materialId: input.materialId, source: source.socketGeneration,
+        sourceRevision: input.sourceRevision, revision: input.revision, work: safe });
+      // A new tab can win while enrollment is being checked. Its class row may
+      // still be pending. Check the election and the projection in one operation.
       const accepted = await this.redis.eval(`
-        local source = redis.call('GET', KEYS[1])
-        if not source then return 0 end
-        source = cjson.decode(source)
-        if source.socketGeneration ~= ARGV[1] or source.materialId ~= ARGV[2] then return 0 end
+        local row, elected = redis.call('GET', KEYS[1]), redis.call('GET', KEYS[3])
+        if not row or not elected then return 0 end
+        local source, choice = cjson.decode(row), cjson.decode(elected)
+        local epoch = tonumber(ARGV[3])
+        if source.socketGeneration ~= ARGV[1] or source.materialId ~= ARGV[2]
+            or source.interruptedAt ~= cjson.null or source.sourceRevision ~= epoch
+            or choice.revision ~= epoch or choice.current.socketGeneration ~= ARGV[1]
+            or choice.current.materialId ~= ARGV[2] or choice.current.classId ~= source.classId then return 0 end
         local old = redis.call('GET', KEYS[2])
         if old then old = cjson.decode(old)
-          if old.source == ARGV[1] and old.materialId == ARGV[2] and old.revision >= tonumber(ARGV[3]) then return 0 end
+          if old.source == ARGV[1] and old.materialId == ARGV[2] and old.sourceRevision == epoch
+              and old.revision >= tonumber(ARGV[4]) then return 0 end
         end
-        redis.call('SET', KEYS[2], ARGV[4], 'PX', ARGV[5]) return 1`, 2,
+        redis.call('SET', KEYS[2], ARGV[5], 'PX', ARGV[6]) return 1`, 3,
         presenceKey(scope.academyId, scope.classId, scope.membershipId), keyFor(scope),
-        source.socketGeneration, input.materialId, String(input.revision), payload, String(monitoringWatchLease.ttlMs));
+        sourceKey(scope.academyId, scope.membershipId), source.socketGeneration, input.materialId,
+        input.sourceRevision, input.revision, payload, monitoringWatchLease.ttlMs);
       if (accepted === 1) await this.activityChanged(scope);
       return accepted === 1;
     } catch { /* Transient observation failure must not break student saving. */ }
@@ -217,13 +260,16 @@ export class MaterialObservationGateway {
     // This claim is established by authenticated presence, and refreshed by its
     // heartbeats. A client cannot nominate another membership in this event.
     const self = socket.data.student;
-    if (!self || self.academyId !== input.academyId || self.classId !== input.classId ||
+    if (!input.sourceRevision || !self || self.sourceRevision !== input.sourceRevision ||
+      self.academyId !== input.academyId || self.classId !== input.classId ||
       self.materialId !== input.materialId || !self.classes.some((item: { classId: string }) => item.classId === input.classId) ||
-      input.sequence <= (socket.data.observationSequence ?? -1)) return;
+      (input.sourceRevision === socket.data.observationRevision && input.sequence <= (socket.data.observationSequence ?? -1))) return;
     socket.data.observationSequence = input.sequence;
+    socket.data.observationRevision = input.sourceRevision;
     const source = await this.presence.currentSource(input.academyId, input.classId, self.membershipId).catch(() => null);
-    if (!source || source.socketGeneration !== socket.data.generation || source.materialId !== input.materialId ||
-      input.sequence !== socket.data.observationSequence) return;
+    if (!source || source.interruptedAt !== null || source.socketGeneration !== socket.data.generation ||
+      source.materialId !== input.materialId || source.sourceRevision !== input.sourceRevision ||
+      input.sourceRevision !== socket.data.observationRevision || input.sequence !== socket.data.observationSequence) return;
     this.server.to(monitoringRooms.watchContext(input.academyId, input.classId, self.membershipId)).volatile.emit(
       observationEvents.awareness, { ...input, membershipId: self.membershipId, source: source.socketGeneration, sentAt: Date.now() });
   }
@@ -234,17 +280,21 @@ export class MaterialObservationGateway {
     const current = socket.data.observation;
     if (!parsed.success || !current || !socket.data.limiter.take('observation.teacherAwareness')) return;
     const input = parsed.data; const claim = current.claim;
-    if (input.academyId !== claim.academyId || input.classId !== claim.classId || input.membershipId !== claim.studentMembershipId ||
-      input.sequence <= (socket.data.teacherPointerSequence ?? -1)) return;
+    if (input.academyId !== claim.academyId || input.classId !== claim.classId ||
+      input.membershipId !== claim.studentMembershipId || input.sequence <= (socket.data.teacherPointerSequence ?? -1)) return;
     socket.data.teacherPointerSequence = input.sequence;
     const [lease, source] = await Promise.all([this.watches.isCurrent(current.lease),
       this.presence.currentSource(claim.academyId, claim.classId, claim.studentMembershipId)]).catch(() => [null, null]);
-    if (!lease || !source || source.interruptedAt !== null || source.materialId !== input.materialId ||
+    if (!lease || !source?.socketId || !source.sourceRevision ||
+      (input.sourceRevision !== undefined && source.sourceRevision !== input.sourceRevision) ||
+      source.interruptedAt !== null || source.materialId !== input.materialId ||
       socket.data.observation !== current || socket.data.teacherPointerSequence !== input.sequence) return;
-    const event: TeacherObservationAwarenessEvent = { ...input, peerId: `teacher:${current.lease.visitId}`,
+    const event: TeacherObservationAwarenessEvent = { ...input, sourceRevision: source.sourceRevision,
+      peerId: `teacher:${current.lease.visitId}`,
       generation: current.lease.generation, source: source.socketGeneration, sentAt: Date.now() };
     socket.data.teacherPointer = event;
-    this.server.to(monitoringRooms.student(claim.academyId, claim.studentMembershipId)).volatile.emit(observationEvents.teacherAwareness, event);
+    socket.data.teacherPointerSocketId = source.socketId;
+    this.server.to(source.socketId).volatile.emit(observationEvents.teacherAwareness, event);
   }
 
   private async indicator(scope: Scope) {

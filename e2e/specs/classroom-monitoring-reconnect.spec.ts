@@ -56,10 +56,12 @@ async function browserSession(page: Page) {
 // Observe the protocol without holding, closing or rewriting the connections.
 function observe(page: Page) {
   type Channel = { expires: number; renewals: number };
+  type Source = { selected: boolean; sourceRevision: number; materialId: string | null; classId: string | null };
   const active = new Set<Channel>();
   const endedReasons: string[] = [];
   const rejected: Record<string, number> = {};
-  const events = { active, endedReasons, rejected, rateLimited: 0, documents: 0, joins: 0, leaves: 0, watchStarts: 0, documentSyncs: 0, closedTransports: 0 };
+  const events = { active, endedReasons, rejected, rateLimited: 0, documents: 0, joins: 0, leaves: 0, watchStarts: 0, documentSyncs: 0, closedTransports: 0,
+    source: undefined as Source | undefined, hiddenHeartbeats: 0 };
   page.on('request', req => {
     if (req.isNavigationRequest() && req.frame() === page.mainFrame()) events.documents++;
   });
@@ -75,6 +77,8 @@ function observe(page: Page) {
     const leave = () => { if (active.delete(channel)) events.leaves++; };
     socket.on('framesent', ({ payload }) => {
       if (typeof payload !== 'string') return;
+      if (payload.includes('["presence.publish"') && payload.includes('"visibility":"HIDDEN"') &&
+          payload.includes('"reason":"heartbeat"')) events.hiddenHeartbeats++;
       if (payload.startsWith('40/monitoring,')) {
         channel.expires = expiry(JSON.parse(payload.slice(payload.indexOf(',') + 1)).token);
       }
@@ -91,6 +95,10 @@ function observe(page: Page) {
     });
     socket.on('framereceived', ({ payload }) => {
       if (typeof payload !== 'string') return;
+      if (payload.startsWith('42/monitoring,["student.source.changed",')) {
+        const [, source] = JSON.parse(payload.slice(payload.indexOf('[')));
+        events.source = source;
+      }
       if (payload.startsWith('40/monitoring,')) { events.joins++; active.add(channel); }
       if (payload.startsWith('41/monitoring')) leave();
       const updateReply = /^(?:43|46\d+-)\/monitoring,(\d+)\[/.exec(payload);
@@ -168,7 +176,7 @@ async function expectStoredClassDrafts(memberships: string[], materialId: string
         [memberships, materialId],
       );
       return rows.map(row => row.code);
-    }, { message: 'All 18 durable student drafts', intervals: [1_000, 3_000] }).toEqual(programs);
+    }, { message: `All ${programs.length} durable student drafts`, intervals: [1_000, 3_000] }).toEqual(programs);
   } finally {
     await db.end();
   }
@@ -410,8 +418,7 @@ test('six live students keep the same monitoring connections through idle and ac
   }
 });
 
-async function openLargeClass(browser: Browser, tokenSeconds?: number) {
-  const size = 18;
+async function openLargeClass(browser: Browser, tokenSeconds?: number, size = 18, includeSecondProgramming = false) {
   const owner = await openAccount(browser, 'lab_head', 'Class manager');
   const parent = owner.profile.id;
   const tutor = await openAccount(browser, 'tutor', 'Assigned teacher', parent, tokenSeconds);
@@ -429,20 +436,22 @@ async function openLargeClass(browser: Browser, tokenSeconds?: number) {
   }
   const first = students[0]!;
   const setup = await owner.page.request.post(provider + '/fixtures/' + parent + '/classroom', {
-    data: { studentFixtureId: first.profile.id, teacherFixtureId: tutor.profile.id },
+    data: { studentFixtureId: first.profile.id, teacherFixtureId: tutor.profile.id, includeSecondProgramming },
   });
   expect(setup.ok(), await setup.text()).toBe(true);
-  const { classes, materialId } = await setup.json();
+  const { classes, materialId, secondProgrammingMaterialId } = await setup.json();
   const classId = classes[0].id as string;
   const scope = owner.profile.academy;
-  const enrolled = await owner.page.request.post(rpc + '/academyClasses/addStudents', {
-    headers: { Authorization: 'Bearer ' + (await browserSession(owner.page)).access_token },
-    data: { json: { academyId: scope.id, classId, membershipIds: students.slice(1).map(s => s.membership) } },
-  });
-  expect(enrolled.ok(), await enrolled.text()).toBe(true);
+  if (students.length > 1) {
+    const enrolled = await owner.page.request.post(rpc + '/academyClasses/addStudents', {
+      headers: { Authorization: 'Bearer ' + (await browserSession(owner.page)).access_token },
+      data: { json: { academyId: scope.id, classId, membershipIds: students.slice(1).map(s => s.membership) } },
+    });
+    expect(enrolled.ok(), await enrolled.text()).toBe(true);
+  }
   await owner.page.context().close();
   // Stagger the initial editor downloads on the local machine. All editors
-  // stay open, and each editing and execution round starts across all 18 at once.
+  // stay open, and each editing and execution round starts across the class at once.
   for (let i = 0; i < size; i += 3) {
     await Promise.all(students.slice(i, i + 3).map(async ({ page }) => {
       await page.goto(routes.academyLearnExercise(scope.slug, materialId, { classId }));
@@ -451,11 +460,275 @@ async function openLargeClass(browser: Browser, tokenSeconds?: number) {
   }
   await teacher.goto(routes.academyClassroom(scope.slug, classId));
   const roster = teacher.getByTestId('classroom-live-counts');
-  const counts = '18 online · 0 offline · 18 solving';
+  const counts = `${size} online · 0 offline · ${size} solving`;
   await expect(roster).toHaveText(counts);
-  console.log('All 18 signed-in student editors are open and the roster shows ' + counts);
+  console.log(new Date().toISOString(), 'All signed-in student editors are open and the roster shows ' + counts);
 
-  return { scope, classId, materialId, students, teacher, teacherEvents, counts, roster };
+  return { scope, classId, materialId, secondProgrammingMaterialId, students, teacher, teacherEvents, counts, roster };
+}
+
+// Playwright emulates focus in *each* Chromium page. Drive only the browser
+// lifecycle signals here. Login, input, presence, sockets and Python stay real.
+async function studentTabVisibility(page: Page, foreground: boolean) {
+  if (foreground) await page.bringToFront();
+  const state = await page.evaluate(visible => {
+    Object.defineProperties(document, {
+      hidden: { configurable: true, get: () => !visible },
+      visibilityState: { configurable: true, get: () => visible ? 'visible' : 'hidden' },
+      hasFocus: { configurable: true, value: () => visible },
+    });
+    if (!visible) window.dispatchEvent(new Event('blur'));
+    document.dispatchEvent(new Event('visibilitychange'));
+    if (visible) window.dispatchEvent(new Event('focus'));
+    return [document.hidden, document.visibilityState, document.hasFocus()];
+  }, foreground);
+  expect(state).toEqual([!foreground, foreground ? 'visible' : 'hidden', foreground]);
+}
+
+for (const size of [1, 20]) {
+  test(`student tabs with ${size} learner${size === 1 ? '' : 's'}: live code and Python output follow the active tab`, async ({ browser }, info) => {
+    test.setTimeout((size === 1 ? 5 : 15) * 60_000);
+    const { scope, classId, materialId, secondProgrammingMaterialId, students, teacher, teacherEvents, roster, counts } =
+      await openLargeClass(browser, undefined, size, true);
+    const first = students[0]!;
+    const monitor = teacher.getByTestId('programming-monitor');
+    const backToLive = teacher.getByRole('button', { name: 'Return to live', exact: true });
+    const log = (message: string) => console.log(new Date().toISOString(), `[${size}]`, message);
+    const capture = async (name: string) => {
+      await expect(roster).toHaveText(counts);
+      const path = resolve('outputs/student-multi-tab', `${size}-${name}.png`);
+      await teacher.screenshot({ path, animations: 'disabled' });
+      await info.attach(name, { path, contentType: 'image/png' });
+    };
+    const select = async (membership: string) => {
+      await teacher.getByRole('button', { name: /^Switch student,/ }).click();
+      const href = routes.academyTeachStudentLive(scope.slug, classId, membership);
+      await teacher.getByRole('dialog').locator(`a[href="${href}"]`).first().click();
+      await expect(teacher).toHaveURL(studio + href);
+    };
+    const expectLive = async (id: string) => {
+      await expect(monitor).toHaveAttribute('data-displayed-material', id);
+      await expect(monitor).toHaveAttribute('data-pointer-source-material', id);
+      await expect(monitor).toHaveAttribute('data-display-mode', 'live');
+      await expect(teacher.getByTestId('observation-connection')).toHaveText('Live');
+      await expect(backToLive).toHaveCount(0);
+    };
+    const selected = async (events: ReturnType<typeof observe>, id: string) => {
+      await expect.poll(() => events.source, { timeout: 20_000 })
+        .toMatchObject({ selected: true, materialId: id, classId });
+      log(`Selected ${id} at source revision ${events.source!.sourceRevision}`);
+    };
+    const secondTab = async (id: string) => {
+      // Share the original browser session. A second sign-in would test
+      // two independent sessions instead of a duplicated student tab.
+      const page = await first.page.context().newPage();
+      const events = observe(page);
+      await page.goto(routes.academyLearnExercise(scope.slug, id, { classId }));
+      await expect.poll(() => visibleCode(page)).toBeTruthy();
+      await studentTabVisibility(page, true);
+      await selected(events, id);
+      return { page, events };
+    };
+    const publishRun = async (page: Page, value: number) => {
+      await typeCode(page, `print(${value})`);
+      await run(page, String(value));
+      await expectMirror(teacher, value);
+      log(`Teacher received live code and output ${value}`);
+    };
+    try {
+      const base = 61001;
+      await select(first.membership);
+      await expectLive(materialId);
+      await studentTabVisibility(first.page, true);
+      await selected(first.events, materialId);
+      await publishRun(first.page, base);
+      const dashboard = await first.page.context().newPage();
+      const dashboardEvents = observe(dashboard);
+      await dashboard.addInitScript(() => {
+        Object.defineProperties(document, {
+          hidden: { configurable: true, get: () => true },
+          visibilityState: { configurable: true, get: () => 'hidden' },
+          hasFocus: { configurable: true, value: () => false },
+        });
+      });
+      await dashboard.goto(routes.academy(scope.slug));
+      await expect.poll(() => dashboardEvents.source?.selected).toBe(false);
+      await expectLive(materialId);
+      await studentTabVisibility(first.page, false);
+      const other = await secondTab(secondProgrammingMaterialId);
+      // The two exercises deliberately have identical titles. The teacher
+      // keeps their current lesson until choosing to follow the new one.
+      await expect(backToLive).toBeVisible();
+      await expect(monitor).toHaveAttribute('data-displayed-material', materialId);
+      await backToLive.click();
+      await expectLive(secondProgrammingMaterialId);
+      await publishRun(other.page, 62002);
+      const beforeHeartbeat = first.events.hiddenHeartbeats;
+      const beforeDashboard = dashboardEvents.hiddenHeartbeats;
+      const activeRevision = other.events.source!.sourceRevision;
+      const starts = teacherEvents.watchStarts;
+      const started = Date.now();
+      await expect.poll(() => Math.min(
+        first.events.hiddenHeartbeats - beforeHeartbeat,
+        dashboardEvents.hiddenHeartbeats - beforeDashboard,
+      ), { timeout: 75_000, intervals: [500, 1_000] }).toBeGreaterThanOrEqual(2);
+      log(`Two heartbeats from each background tab in ${Date.now() - started} ms`);
+      await selected(other.events, secondProgrammingMaterialId);
+      expect(other.events.source!.sourceRevision).toBe(activeRevision);
+      expect(teacherEvents.watchStarts).toBe(starts);
+      expect(first.events.source?.selected).toBe(false);
+      expect(dashboardEvents.source?.selected).toBe(false);
+      await dashboard.close();
+      await expectLive(secondProgrammingMaterialId);
+      await expectMirror(teacher, 62002);
+      await capture('second-exercise');
+      await typeCode(teacher, 'print(62003)');
+      await expect.poll(() => visibleCode(other.page)).toBe('print(62003)');
+      expect(await visibleCode(first.page)).toBe(`print(${base})`);
+      await run(other.page, '62003');
+      await expectMirror(teacher, 62003);
+      await expectStoredClassDrafts([first.membership], secondProgrammingMaterialId, ['print(62003)']);
+      const switched = Date.now();
+      await studentTabVisibility(other.page, false);
+      await studentTabVisibility(first.page, true);
+      await selected(first.events, materialId);
+      log(`Focus alone selected the first tab in ${Date.now() - switched} ms`);
+      await backToLive.click();
+      await expectLive(materialId);
+      await publishRun(first.page, 63001);
+      await capture('back-to-first-exercise');
+      await other.page.close();
+      await expectStoredClassDrafts([first.membership], materialId, ['print(63001)']);
+
+      // Reopen this exact draft in another tab. No lesson change or manual
+      // teacher navigation should be needed to receive the new terminal.
+      await studentTabVisibility(first.page, false);
+      const duplicate = await secondTab(materialId);
+      await expect.poll(() => visibleCode(duplicate.page)).toBe('print(63001)');
+      await expectLive(materialId);
+      await expect(teacher.getByTestId('mirrored-terminal').filter({ visible: true }).getByText('63001', { exact: true })).toHaveCount(0);
+      await publishRun(duplicate.page, 64001);
+      await capture('duplicate-draft');
+      const previousRevision = duplicate.events.source!.sourceRevision;
+      await studentTabVisibility(duplicate.page, false);
+      await studentTabVisibility(first.page, true);
+      await selected(first.events, materialId);
+      expect(first.events.source!.sourceRevision).toBeGreaterThan(previousRevision);
+      await expectLive(materialId);
+      await expect.poll(() => visibleCode(first.page)).toBe('print(64001)');
+      await expect(teacher.getByTestId('mirrored-terminal').filter({ visible: true }).first()).toContainText('63001');
+      await typeCode(teacher, 'print(64002)');
+      await expect.poll(() => visibleCode(first.page)).toBe('print(64002)');
+      // Keep every student and the duplicate tab open while the class runs.
+      // One teacher visits the live views sequentially while all students stay connected.
+      const programs = students.map((_, i) => `print(${65001 + i})`);
+      await Promise.all(students.map(({ page }, i) => typeCode(page, programs[i]!)));
+      await Promise.all(students.map(({ page }, i) => run(page, String(65001 + i))));
+      for (const [i, student] of students.entries()) {
+        if (i) await select(student.membership);
+        await expectLive(materialId);
+        await expectMirror(teacher, 65001 + i);
+        log(`Verified learner ${i + 1}/${size}, code and Python output ${65001 + i}`);
+      }
+      await capture('class-live');
+      if (size === 1) {
+        // Close the foreground tab while the original tab is still hidden.
+        // Recovery must not depend on the student typing or refocusing.
+        await studentTabVisibility(first.page, false);
+        await studentTabVisibility(duplicate.page, true);
+        await selected(duplicate.events, materialId);
+        await expect.poll(() => first.events.source?.selected).toBe(false);
+        await expect(teacher.getByTestId('mirrored-terminal').filter({ visible: true }).first()).toContainText('64001');
+        const closed = Date.now();
+        await duplicate.page.close();
+        await selected(first.events, materialId);
+        await expectMirror(teacher, 65001);
+        log(`Foreground closure restored original terminal in ${Date.now() - closed} ms`);
+        await capture('foreground-closed');
+      } else {
+        await duplicate.page.close();
+      }
+      await expectLive(materialId);
+      await expectMirror(teacher, 65000 + size);
+      if (size > 1) {
+        await teacher.getByRole('button', { name: /^Switch student,/ }).click();
+        await expect(teacher.getByRole('dialog')).toContainText(counts);
+        await capture('class-roster');
+      }
+      await expectStoredClassDrafts(students.map(s => s.membership), materialId, programs);
+      expect(teacherEvents.rateLimited).toBe(0);
+      expect(students.map(s => s.events.rateLimited)).toEqual(students.map(() => 0));
+      log(`${counts}. All ${size} saved drafts matched.`);
+    } finally {
+      await Promise.all([teacher.context(), ...students.map(s => s.page.context())].map(context => context.close()));
+    }
+  });
+}
+
+// The headless shell emulates focus on all pages. With locally installed
+// Chrome, also exercise native focus transitions between visible windows.
+if (process.env.COVE_E2E_CHROME_FOCUS === '1') {
+  test.use({ channel: 'chrome' });
+  test('student tabs switch via browser focus before the teacher opens Live', async ({ browser }, info) => {
+    const { scope, classId, students, teacher, materialId, secondProgrammingMaterialId, roster, counts } =
+      await openLargeClass(browser, undefined, 1, true);
+    const first = students[0]!;
+    const context = first.page.context();
+    const other = await context.newPage();
+    const dashboard = await context.newPage();
+    const secondEvents = observe(other);
+    const dashboardEvents = observe(dashboard);
+    const pages = [first.page, other, dashboard];
+    const focus = async (page: Page) => {
+      await page.bringToFront();
+      await expect.poll(() => Promise.all(pages.map(p => p.evaluate(() => document.hasFocus() && !document.hidden))),
+        { timeout: 10_000 }).toEqual(pages.map(p => p === page));
+    };
+    try {
+      await other.goto(routes.academyLearnExercise(scope.slug, secondProgrammingMaterialId, { classId }));
+      await expect.poll(() => visibleCode(other)).toBeTruthy();
+      await dashboard.goto(routes.academy(scope.slug));
+      await expect.poll(() => dashboardEvents.source).toBeDefined();
+      // Disable emulation after navigation has created the final renderer.
+      for (const page of pages) {
+        const session = await context.newCDPSession(page);
+        await session.send('Emulation.setFocusEmulationEnabled', { enabled: false });
+      }
+      await focus(first.page);
+      await expect.poll(() => first.events.source, { timeout: 10_000 }).toMatchObject({ selected: true, materialId });
+      await focus(dashboard);
+      await expect.poll(() => dashboardEvents.source, { timeout: 10_000 }).toMatchObject({ selected: true, materialId: null });
+      await expect(roster).toHaveText('1 online · 0 offline · 0 solving', { timeout: 10_000 });
+      await focus(other);
+      await expect.poll(() => secondEvents.source, { timeout: 10_000 }).toMatchObject({ selected: true, materialId: secondProgrammingMaterialId });
+      await expect(roster).toHaveText(counts);
+      await typeCode(other, 'print(72002)');
+      await run(other, '72002');
+      await teacher.getByRole('button', { name: /^Switch student,/ }).click();
+      const href = routes.academyTeachStudentLive(scope.slug, classId, first.membership);
+      await teacher.getByRole('dialog').locator(`a[href="${href}"]`).first().click();
+      const monitor = teacher.getByTestId('programming-monitor');
+      await expect(monitor).toHaveAttribute('data-displayed-material', secondProgrammingMaterialId);
+      await expectMirror(teacher, 72002);
+      for (const [page, name] of [[other, 'student'], [teacher, 'teacher']] as const) {
+        const path = resolve('outputs/student-multi-tab', `chrome-${name}.png`);
+        await page.screenshot({ path, animations: 'disabled' });
+        await info.attach(name, { path, contentType: 'image/png' });
+      }
+      const revision = secondEvents.source!.sourceRevision;
+      await focus(first.page);
+      await expect.poll(() => first.events.source?.sourceRevision).toBeGreaterThan(revision);
+      expect(first.events.source).toMatchObject({ selected: true, materialId });
+      await teacher.getByRole('button', { name: 'Return to live', exact: true }).click();
+      await expect(monitor).toHaveAttribute('data-displayed-material', materialId);
+      await typeCode(first.page, 'print(73001)');
+      await run(first.page, '73001');
+      await expectMirror(teacher, 73001);
+      await expect(roster).toHaveText(counts);
+    } finally {
+      await Promise.all([teacher.context().close(), context.close()]);
+    }
+  });
 }
 
 test('18 students work concurrently and stay connected through 31 idle minutes', async ({ browser }) => {

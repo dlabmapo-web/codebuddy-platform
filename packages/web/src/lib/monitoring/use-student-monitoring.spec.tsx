@@ -3,7 +3,7 @@ import React, { Activity, act, useEffect } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, expect, it, vi } from 'vitest';
 import * as Y from 'yjs';
-import { encodeFileBundle, monitoringClientEvents, monitoringServerEvents } from '@cove/shared';
+import { encodeFileBundle, monitoringClientEvents, monitoringServerEvents, type StudentSourceChanged } from '@cove/shared';
 import { MonacoModelDouble } from './monaco-model-double';
 import type { BundleHost } from './yjs-bundle';
 import { useStudentMonitoring } from './use-student-monitoring';
@@ -16,14 +16,14 @@ const setup = vi.hoisted(() => {
   socket.timeout.mockReturnValue(socket);
   const report = vi.fn((event: { type: string }) => { if (event.type === 'synchronized') state.connection = 'live'; });
   const binding = vi.fn<(...args: unknown[]) => { destroy: () => void }>(() => ({ destroy: vi.fn() }));
-  const state = { academyId, classId, materialId, draftId, handlers, socket, report, connection: 'live' as 'live' | 'resynchronizing' | 'reconnecting', binding, open: vi.fn(() => () => {}), mark: vi.fn() };
+  const state = { source: undefined as StudentSourceChanged | null | undefined, academyId, classId, materialId, draftId, handlers, socket, report, connection: 'live' as 'live' | 'resynchronizing' | 'reconnecting', binding, open: vi.fn(() => () => {}), mark: vi.fn() };
   return state;
 });
-vi.mock('./student-presence', () => ({ useStudentPresence: () => ({ socket: setup.socket, academyId: setup.academyId, state: setup.connection, report: setup.report, setOpenMaterial: setup.open, markActive: setup.mark }) }));
+vi.mock('./student-presence', () => ({ useStudentPresence: () => ({ source: setup.source, socket: setup.socket, academyId: setup.academyId, state: setup.connection, report: setup.report, setOpenMaterial: setup.open, markActive: setup.mark }) }));
 vi.mock('./awareness/use-awareness', () => ({ useAwareness: () => ({ peers: [], remote: { pointer: null, cursor: null } }) }));
 vi.mock('./yjs-monaco', () => ({ bindYTextToMonaco: setup.binding }));
 vi.mock('./use-terminal-mirror-publisher', () => ({ useTerminalMirrorPublisher: () => {} }));
-afterEach(() => { setup.connection = 'live'; setup.socket.connected = true; setup.handlers.clear(); vi.clearAllMocks(); vi.unstubAllGlobals(); });
+afterEach(() => { setup.source = undefined; setup.connection = 'live'; setup.socket.connected = true; setup.handlers.clear(); vi.clearAllMocks(); vi.unstubAllGlobals(); });
 it.each([
   [false, 'live'], [true, 'live'], [false, 'resynchronizing'], [true, 'resynchronizing'],
 ] as const)('reacquires a restored coding page and preserves only an unsaved handoff (%s, %s)', async (hasLocalEdits, initialConnection) => {
@@ -202,4 +202,55 @@ it.each([false, true])('merges edits before, during and at rejoin with a concurr
     expect(read()).toBe(format('APQRB', 'xTy'));
     expect(text.toString()).toBe(read());
   } finally { await act(() => root.unmount()); authority.destroy(); }
+});
+
+it('recovers only the selected duplicate tab and discards a stale sync acknowledgement across A → B → A', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  const host = document.createElement('div'); const root = createRoot(host);
+  const terminal = {} as Parameters<typeof useStudentMonitoring>[0]['terminal'];
+  const editor = { getModel: () => ({}), onDidChangeCursorSelection: () => ({ dispose() {} }), onDidChangeModelContent: () => ({ dispose() {} }) };
+  function Harness() {
+    const { phase, registerEditor, publishRun } = useStudentMonitoring({
+      classId: setup.classId, courseId: setup.academyId, materialId: setup.materialId,
+      ready: true, hasLocalEdits: false, teacherLabel: 'Teacher', terminal,
+    });
+    useEffect(() => registerEditor(editor as never), [registerEditor]);
+    return <button onClick={() => publishRun({ clientRunId: 'test', lifecycle: 'COMPLETED', sampleCount: 0, passedCount: 0, output: 'ok' })}>{phase}</button>;
+  }
+  const select = (sourceRevision: number, selected: boolean) => {
+    setup.source = { classId: setup.classId, materialId: setup.materialId, sourceRevision, selected };
+    return act(() => root.render(<Harness />));
+  };
+  const syncs: Array<() => void> = [];
+  const source = new Y.Doc();
+  source.getText('code').insert(0, 'newer student work');
+  const started = { classId: setup.classId, materialId: setup.materialId, studentMembershipId: setup.academyId, draftId: setup.draftId,
+    indicator: 'HELPING', startedAt: new Date().toISOString() };
+  setup.socket.emit.mockImplementation((name: string, data: { sourceRevision?: number }, reply?: (...args: unknown[]) => void) => {
+    if (name === monitoringClientEvents.studentBindingFetch) reply?.(null, { ok: true, data: { ...started, sourceRevision: data.sourceRevision } });
+    if (name === monitoringClientEvents.documentSync) syncs.push(() => reply?.({ ok: true, data: {
+      draftId: setup.draftId, update: Y.encodeStateAsUpdate(source), stateVector: Y.encodeStateVector(source),
+    } }));
+  });
+  try {
+    await select(1, false);
+    await act(() => { for (const handler of setup.handlers.get(monitoringServerEvents.watchStarted) ?? []) handler({ ...started, sourceRevision: 1 }); });
+    expect(syncs).toHaveLength(0);
+    await select(2, true);
+    await select(3, false);
+    await select(4, true);
+    expect(syncs).toHaveLength(2);
+    await act(() => syncs[0]!());
+    expect(setup.binding).not.toHaveBeenCalled();
+    await act(() => syncs[1]!());
+    expect(setup.binding).toHaveBeenCalledTimes(1);
+    await select(4, true);
+    expect(syncs).toHaveLength(2);
+    await act(() => host.querySelector('button')!.click());
+    expect(setup.socket.emit).toHaveBeenCalledWith(monitoringClientEvents.runActivity, expect.objectContaining({ sourceRevision: 4 }));
+    await select(5, false);
+    await act(() => host.querySelector('button')!.click());
+    expect(setup.socket.emit.mock.calls.filter(([name]) => name === monitoringClientEvents.runActivity)).toHaveLength(1);
+    expect(host.textContent).toBe('bound');
+  } finally { await act(() => root.unmount()); source.destroy(); }
 });

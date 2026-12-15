@@ -108,6 +108,8 @@ export function useAwareness({
   remotePointer,
   socket,
   publishEnabled = true,
+  sourceRevision,
+  studentGeneration,
   statementWidth,
 }: {
   /** Null until a shared document exists; publishing is off until then. */
@@ -132,6 +134,10 @@ export function useAwareness({
   socket: Socket | null;
   /** Keep receiving the live document while a different lesson is displayed. */
   publishEnabled?: boolean;
+  /** Only student publishers carry the selected tab revision. */
+  sourceRevision?: number;
+  /** An observation handoff invalidates a held student pointer immediately. */
+  studentGeneration?: number;
   /**
    * The student's statement width, sent with every packet so a teacher can lay
    * the statement out exactly as the student reads it. Students only.
@@ -233,8 +239,8 @@ export function useAwareness({
    * an idle expiry.
    */
   const peers = React.useMemo(
-    () => peersOn(received, draftId),
-    [draftId, received],
+    () => peersOn(received, draftId).filter(peer => studentGeneration === undefined || peer.generation >= studentGeneration),
+    [draftId, received, studentGeneration],
   );
   const remote: RemoteAwareness = peers[0] ?? idleAwarenessState;
   // Extracted so the expiry effects below have statically checkable
@@ -258,6 +264,7 @@ export function useAwareness({
       const channel = reliable ? socket : socket.volatile;
       channel.emit(monitoringClientEvents.awarenessUpdate, {
         draftId: currentDraft,
+        ...(sourceRevision !== undefined ? { sourceRevision } : {}),
         sequence: nextAwarenessSequence(socket),
         cursor: suppressedRef.current ? null : cursorRef.current,
         pointer: suppressedRef.current || pointerRef.current?.code ? null : pointerRef.current,
@@ -266,7 +273,7 @@ export function useAwareness({
         ...(identityRef.current ? { identity: identityRef.current } : {}),
       });
     },
-    [socket],
+    [socket, sourceRevision],
   );
 
   // A new width is a new layout for every watching teacher; it goes out at
@@ -440,13 +447,14 @@ export function useAwareness({
       cursorRef.current = null;
       socket.emit(monitoringClientEvents.awarenessUpdate, {
         draftId,
+        ...(sourceRevision !== undefined ? { sourceRevision } : {}),
         sequence: nextAwarenessSequence(socket),
         cursor: null,
         pointer: null,
         ...(identityRef.current ? { identity: identityRef.current } : {}),
       });
     };
-  }, [draftId, socket]);
+  }, [draftId, socket, sourceRevision]);
 
   /* ------------------------------------------------------------- incoming */
 

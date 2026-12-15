@@ -731,6 +731,150 @@ if (process.env.COVE_E2E_CHROME_FOCUS === '1') {
   });
 }
 
+type CodeCell = { lineNumber: number; column: number };
+async function editorCell(page: Page, cell: CodeCell) {
+  return page.evaluate(cell => {
+    type Editor = {
+      getDomNode(): HTMLElement | null;
+      getPosition(): { lineNumber: number; column: number } | null;
+      getScrolledVisiblePosition(cell: CodeCell): { left: number; top: number; height: number } | null;
+    };
+    const { monaco } = window as unknown as { monaco: { editor: { getEditors(): Editor[] } } };
+    const editor = monaco.editor.getEditors().find(e => e.getDomNode()?.getClientRects().length)!;
+    const rect = editor.getDomNode()!.getBoundingClientRect();
+    const pixel = editor.getScrolledVisiblePosition(cell)!;
+    return { x: rect.x + pixel.left, y: rect.y + pixel.top, height: pixel.height, caret: editor.getPosition() };
+  }, cell);
+}
+
+// The editor shares the mouse arrow. The blinking insertion point is local.
+// Measure the arrow tip against the receiver's independently laid out character.
+async function expectPeerArrow(receiver: Page, cell: CodeCell) {
+  const arrow = receiver.locator('[data-testid="peer-pointer"][data-peer-surface="editor"]');
+  await expect(arrow).toBeVisible({ timeout: 5_000 });
+  const to = await editorCell(receiver, cell);
+  let error = Infinity;
+  await expect.poll(async () => {
+    const box = await arrow.boundingBox();
+    if (!box) return Infinity;
+    // The 20px SVG has its tip at (4.5, 2.5) in a 24-unit viewBox.
+    error = Math.max(Math.abs(box.x + 4.5 * (20 / 24) - (to.x + 1)),
+      Math.abs(box.y + 2.5 * (20 / 24) - (to.y + to.height / 2)));
+    return error;
+  }, { timeout: 2_500, intervals: [50, 100] }).toBeLessThanOrEqual(2);
+  return { x: to.x, error };
+}
+
+async function checkPeerPosition(sender: Page, receiver: Page, cell: CodeCell, label: string) {
+  const from = await editorCell(sender, cell);
+  await sender.mouse.click(from.x + 1, from.y + from.height / 2);
+  expect((await editorCell(sender, cell)).caret).toMatchObject(cell);
+  const { x, error } = await expectPeerArrow(receiver, cell);
+  expect(Math.abs(x - from.x)).toBeGreaterThan(20);
+  await expect(receiver.locator('.cove-peer-cursor')).toHaveCount(0);
+  console.log(label, { ...cell, error });
+}
+
+test('teacher tabs for different students keep code, cursors and terminals separate', async ({ browser }, info) => {
+  const size = process.env.COVE_E2E_TEACHER_CLASS_SIZE === '20' ? 20 : 2;
+  const { scope, classId, materialId, students, teacher, counts, teacherEvents } = await openLargeClass(browser, undefined, size);
+  const context = teacher.context();
+  const second = await context.newPage();
+  const secondEvents = observe(second);
+  const tabs = [teacher, second];
+  const [a, b] = [students[0]!.page, students[1]!.page];
+  const live = async (tab: Page) => {
+    await expect(tab.getByTestId('observation-connection').filter({ visible: true }).first()).toHaveText('Live');
+    await expect(tab.getByTestId('classroom-live-counts').filter({ visible: true }).first()).toHaveText(counts);
+  };
+  const capture = async (page: Page, name: string) => {
+    const path = resolve('outputs/teacher-tabs', size + '-' + name + '.png');
+    await page.screenshot({ path, animations: 'disabled', caret: 'initial' });
+    await info.attach(name, { path, contentType: 'image/png' });
+  };
+  const program = (student: number, n: number) => [
+    '# Learner ' + student, 'first = ' + n, 'second = 7', 'total = first + second', 'print(total)',
+  ].join('\n');
+  const [one, two] = [program(1, 1200), program(2, 2300)];
+  try {
+    await Promise.all(tabs.map(async (tab, i) => {
+      await tab.setViewportSize({ width: 1280, height: 880 });
+      await tab.goto(routes.academyTeachStudentLive(scope.slug, classId, students[i]!.membership));
+      await live(tab);
+      await expect.poll(() => visibleCode(tab)).toBeTruthy();
+      if (process.env.COVE_E2E_CHROME_FOCUS === '1') {
+        await (await context.newCDPSession(tab)).send('Emulation.setFocusEmulationEnabled', { enabled: false });
+      }
+    }));
+    const focus = async (page: Page) => {
+      await page.bringToFront();
+      if (process.env.COVE_E2E_CHROME_FOCUS === '1') {
+        const open = tabs.filter(tab => !tab.isClosed());
+        await expect.poll(() => Promise.all(open.map(tab => tab.evaluate(() => document.hasFocus()))))
+          .toEqual(open.map(tab => tab === page));
+      }
+    };
+    await focus(teacher);
+    const starts = [teacherEvents.watchStarts, secondEvents.watchStarts];
+    await Promise.all([typeCode(a, one), typeCode(b, two)]);
+    await Promise.all([run(a, '1207'), run(b, '2307')]);
+    for (const [i, tab] of tabs.entries()) {
+      await expect.poll(() => visibleCode(tab)).toBe(i ? two : one);
+      await expect(tab.getByTestId('mirrored-terminal').filter({ visible: true }).first())
+        .toContainText(i ? '2307' : '1207');
+    }
+    const memberships = students.slice(0, 2).map(student => student.membership);
+    await expectStoredClassDrafts(memberships, materialId, [one, two]);
+    // The teacher's other tab is in the background while the students move.
+    await checkPeerPosition(a, teacher, { lineNumber: 4, column: 9 }, 'Learner 1 to teacher A');
+    await checkPeerPosition(b, second, { lineNumber: 5, column: 7 }, 'Learner 2 to teacher B');
+    await expectPeerArrow(teacher, { lineNumber: 4, column: 9 });
+    await capture(teacher, 'teacher-a');
+    await capture(a, 'learner-1-sender');
+    await focus(second);
+    await capture(second, 'teacher-b');
+    // Resizing the live pane should reproject a stationary student's arrow.
+    const before = await editorCell(second, { lineNumber: 5, column: 7 });
+    await second.setViewportSize({ width: 1600, height: 950 });
+    await expect.poll(async () => Math.abs((await editorCell(second, { lineNumber: 5, column: 7 })).x - before.x))
+      .toBeGreaterThan(20);
+    await expectPeerArrow(second, { lineNumber: 5, column: 7 });
+
+    await checkPeerPosition(second, b, { lineNumber: 4, column: 17 }, 'Teacher B to learner 2');
+    await expect(a.getByTestId('peer-pointer')).toHaveCount(0);
+    await capture(b, 'learner-2');
+    await focus(teacher);
+    await checkPeerPosition(teacher, a, { lineNumber: 3, column: 10 }, 'Teacher A to learner 1');
+    await expectPeerArrow(b, { lineNumber: 4, column: 17 });
+    await capture(a, 'learner-1');
+    await expect(a.getByTestId('peer-pointer')).toHaveCount(0, { timeout: 5_000 });
+    await expect(b.getByTestId('peer-pointer')).toHaveCount(0, { timeout: 5_000 });
+    await expectPeerArrow(teacher, { lineNumber: 4, column: 9 });
+    await expectPeerArrow(second, { lineNumber: 5, column: 7 });
+    await expect.poll(() => visibleCode(b)).toBe(two);
+    await expect.poll(() => visibleCode(a)).toBe(one);
+    expect([teacherEvents.watchStarts, secondEvents.watchStarts]).toEqual(starts);
+    await teacher.close();
+    await focus(second);
+    await live(second);
+    await typeCode(second, 'print(2308)');
+    await expect.poll(() => visibleCode(b)).toBe('print(2308)');
+    await run(b, '2308');
+    await expectMirror(second, 2308);
+    expect(await visibleCode(a)).toBe(one);
+    expect(secondEvents.watchStarts).toBe(starts[1]);
+    await expectStoredClassDrafts(memberships, materialId, [one, 'print(2308)']);
+    // Point to the same digit from each side for a direct visual comparison.
+    const digit = { lineNumber: 1, column: 7 };
+    await checkPeerPosition(b, second, digit, 'Learner 2 after teacher A closed');
+    await checkPeerPosition(second, b, digit, 'Teacher B after teacher A closed');
+    await capture(second, 'after-a-closed');
+    await capture(b, 'learner-2-after-a-closed');
+  } finally {
+    await Promise.all([context.close(), ...students.map(student => student.page.context().close())]);
+  }
+});
+
 test('18 students work concurrently and stay connected through 31 idle minutes', async ({ browser }) => {
   test.skip(process.env.COVE_E2E_REAL_IDLE !== '1', 'Run the elapsed-time classroom check explicitly.');
   test.setTimeout(55 * 60_000);

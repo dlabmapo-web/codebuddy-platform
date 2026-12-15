@@ -39,6 +39,22 @@ The second exercise has no grading setup in the fixture. The checks cover code e
 
 ![Teacher's roster showing 20 online and 20 solving, with Learner 20's program and output 65020](assets/2026-12-15-student-multi-tab/20-class-roster.png)
 
+## One teacher with two Live tabs
+
+One teacher signed in once and opened separate Live tabs for Learners 1 and 2. The check ran in local Chrome with two students, then with 20 connected. Only two teacher tabs were open. Chrome focus emulation was disabled on both teacher pages, and the test checked which page held focus.
+
+- [Tab A](assets/2026-12-15-student-multi-tab/20-teacher-a.png) received Learner 1's program, output 1207 and pointer on line 4, column 9. [Tab B](assets/2026-12-15-student-multi-tab/20-teacher-b.png) received Learner 2's program, output 2307 and pointer on line 5, column 7 while A had focus.
+- Returning to B and resizing it from 1280 to 1600 pixels wide kept the arrow anchored to the same character. The [teacher's pointer on Learner 2's screen](assets/2026-12-15-student-multi-tab/20-learner-2.png) stayed separate from the [one on Learner 1's screen](assets/2026-12-15-student-multi-tab/20-learner-1.png).
+- Closing A left B live. A teacher edit to B reached only Learner 2. The test verified both saved drafts and the new output 2308, with no additional watch start in B.
+
+The test clicks a known character in the sender's editor and measures the arrow tip relative to the same character on the receiver's layout. The measured error was under one CSS pixel in both directions. The [mouse pointer design](../superpowers/specs/2026-11-03-bidirectional-material-pointers-design.md) keeps each person's text caret local. Teacher arrows fade on the student side after three idle seconds. Student arrows stay visible to the teacher.
+
+In this comparison both people intentionally pointed at the first digit of `2308`, line 1, column 7. Each label names the person who sent that arrow.
+
+| Teacher sees Learner 2's arrow | Learner 2 sees the teacher's arrow |
+| --- | --- |
+| ![Learner 2's arrow in the teacher editor](assets/2026-12-15-student-multi-tab/20-after-a-closed.png) | ![Teacher's arrow in the student editor](assets/2026-12-15-student-multi-tab/20-learner-2-after-a-closed.png) |
+
 ## SQL statements per operation
 
 Prisma query events gave the same counts with one and four enrollments. Each row measures one corresponding presence operation. The two background rows combine an exercise and a dashboard. The counts exclude login, teacher navigation and unrelated requests.
@@ -60,12 +76,13 @@ Prisma query events gave the same counts with one and four enrollments. Each row
 
 ## Reproduce locally
 
-Use Docker and the repository's Playwright installation. The test harness uses disposable databases. Screenshots appear in `outputs/student-multi-tab/`.
+Use Docker and the repository's Playwright installation. The test harness uses disposable databases. Screenshots appear in `outputs/student-multi-tab/` and `outputs/teacher-tabs/`.
 
 ```sh
 NODE_OPTIONS=--max-old-space-size=5120 pnpm e2e:monitoring:reconnect --grep 'student tabs with|teacher roster filters' --trace off
 # Requires a local Google Chrome installation.
 COVE_E2E_CHROME_FOCUS=1 NODE_OPTIONS=--max-old-space-size=5120 pnpm e2e:monitoring:reconnect --grep 'switch via browser focus' --trace off
+COVE_E2E_CHROME_FOCUS=1 COVE_E2E_TEACHER_CLASS_SIZE=20 NODE_OPTIONS=--max-old-space-size=5120 pnpm e2e:monitoring:reconnect --grep 'teacher tabs for different' --trace off
 ```
 
 Before deployment, verify mixed-version rollout and rollback on staging. Protocol v4 requires compatible API and web clients. The tests cover the refresh request for older clients. They do not simulate a rolling deployment, an entire lesson on campus Wi-Fi, or 20 simultaneous teacher editors.

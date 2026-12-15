@@ -8,7 +8,8 @@ import { Queue, Worker } from 'bullmq';
 import { Redis } from 'ioredis';
 import { PrismaService } from '../database/prisma.service.js';
 import { redisConnection } from '../judge/judge.queue.js';
-import { compile } from './compiler.js';
+import { CompilerPool } from './compiler.js';
+import { CompileCache } from './compile-cache.js';
 import {
   artifactTTL,
   buildDeadline,
@@ -63,6 +64,10 @@ const connection = redisConnection(url);
 const queue = new Queue(queueName, { connection });
 const pub = new Redis(url);
 const sub = new Redis(url);
+const standby = Number(process.env.ARDUINO_STANDBY ?? '0');
+if (!Number.isInteger(standby) || standby < 0 || standby > concurrency) throw Error('Invalid standby slots');
+const pool = new CompilerPool(image, standby);
+const cache = new CompileCache(pool.compile);
 const live = new Map<string, AbortController>();
 const notify = (id: string) => pub.publish(queueName, id).catch(() => 0);
 await sub.subscribe(queueName + '-cancel');
@@ -78,7 +83,18 @@ const worker = new Worker<{ id: string }>(
     const claim = await db.arduinoBuild.updateManyAndReturn({
       where: { id, profile, status: 'queued', createdAt: { gt: new Date(Date.now() - queueDeadline) } },
       data: { status: 'building', lease },
-      select: { code: true, academyId: true, fingerprint: true, sourceHash: true },
+      select: {
+        code: true,
+        academyId: true,
+        fingerprint: true,
+        sourceHash: true,
+        userId: true,
+        classId: true,
+        materialId: true,
+        practice: true,
+        preview: true,
+        isStarter: true,
+      },
     });
     const row = claim[0];
     if (!row) return;
@@ -89,7 +105,8 @@ const worker = new Worker<{ id: string }>(
       await notify(id);
       if (!enabled('COMPILE', row.academyId)) throw Error('disabled');
       if (sketchHash(profile, row.fingerprint, row.code) !== row.sourceHash) throw Error('Invalid snapshot');
-      const results = await compile(row.code, controller.signal);
+      const results = await cache.run(row, controller.signal);
+      controller.signal.throwIfAborted();
       const success = results.every((r) => r.ok);
       const targets = results.map(({ hex, ...target }) =>
         success && hex ? { ...target, sha256: sha(hex), size: Buffer.byteLength(hex) } : target,
@@ -139,6 +156,9 @@ async function sweep() {
   if (sweeping) return;
   sweeping = true;
   try {
+    const counts = cache.sweep();
+    if (counts.compiled || counts.joined || counts.cached)
+      console.log('Arduino builds', JSON.stringify(counts));
     const now = Date.now();
     await pub.set(queueName + '-online', '1', 'EX', 45);
     const [expired, abandoned] = await Promise.all([
@@ -193,6 +213,7 @@ const timer = setInterval(
 async function shutdown() {
   clearInterval(timer);
   await worker.close();
+  await pool.close();
   await Promise.all([pub.quit(), sub.quit(), queue.close(), db.$disconnect()]);
 }
 process.once('SIGINT', () => void shutdown());

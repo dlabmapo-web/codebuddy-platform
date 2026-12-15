@@ -20,6 +20,7 @@ export const targetSchema = z.object({
   ok: z.boolean(),
   diagnostics: z.string().max(65536),
   durationMs: z.number().int().nonnegative(),
+  cached: z.boolean().optional(),
   sha256: z.string().optional(),
   size: z.number().optional(),
 });

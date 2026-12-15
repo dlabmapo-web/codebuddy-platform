@@ -42,6 +42,22 @@ pnpm --filter @cove/shared --filter @cove/i18n --filter @cove/grading-runtime bu
 pnpm --filter @cove/api build
 pnpm --filter @cove/api exec vitest run src/arduino src/learn/programming-review.integration.spec.ts src/content/navigation-performance.integration.spec.ts
 node packages/api/dist/src/arduino/worker.js > "$out/worker.log" 2>&1 & pids+=($!)
+# Service-only qualification keeps web development processes out of the measurements.
+if [[ "${1:-}" == "--burst" ]]; then
+  for i in {1..40}; do
+    if grep -q 'compiler ready' "$out/worker.log"; then break; fi
+    sleep 1
+  done
+  grep -q 'compiler ready' "$out/worker.log"
+  campuses="${2:-1}"
+  students="${3:-50}"
+  workloads=("${@:4}")
+  if [[ ${#workloads[@]} -eq 0 ]]; then workloads=(unique); fi
+  for workload in "${workloads[@]}"; do
+    node packages/api/scripts/arduino-classroom.mjs "$campuses" "$students" "$workload"
+  done
+  exit 0
+fi
 node packages/api/scripts/arduino-e2e-server.mjs > "$out/api.log" 2>&1 & pids+=($!)
 export COVE_DLAB_E2E=1 DLAB_SSO_ENABLED=false BFF_SHARED_SECRET=local-arduino-bff-secret-only-never-production
 export NEXT_PUBLIC_ARDUINO_ENABLED=true NEXT_PUBLIC_SITE_URL=http://127.0.0.1:3317 NEXT_PUBLIC_API_URL=http://127.0.0.1:4317/api/rpc INTERNAL_API_RPC_URL=http://127.0.0.1:4317/api/rpc
@@ -59,5 +75,5 @@ node packages/api/scripts/arduino-author-test.mjs
 node packages/api/scripts/arduino-gallery.mjs "$rt"
 cp "$rt/index.html" "$out/"
 if [[ "${1:-}" == "--classroom" ]]; then
-  node packages/api/scripts/arduino-classroom.mjs "${2:-4}" "${3:-50}"
+  node packages/api/scripts/arduino-classroom.mjs "${2:-4}" "${3:-50}" "${4:-unique}"
 fi

@@ -4,7 +4,12 @@ import { spawnSync } from 'node:child_process';
 
 const prepare = process.argv[2] === '--prepare-core';
 const files = prepare
-  ? [{ path: 'sketch.ino', content: 'void setup(){} void loop(){}' }]
+  ? [
+      {
+        path: 'sketch.ino',
+        content: '#include <Wire.h>\n#include <LiquidCrystal_I2C.h>\nvoid setup(){} void loop(){}',
+      },
+    ]
   : JSON.parse(readFileSync(0, 'utf8'));
 mkdirSync('data');
 for (const file of ['packages', 'package_index.json', 'library_index.json']) {
@@ -61,7 +66,7 @@ for (const [board, fqbn] of [
   if (prepare) {
     if (run.status !== 0) throw Error(diagnostics);
     mkdirSync(platform);
-    for (const path of ['core', 'build.options.json']) {
+    for (const path of ['core', 'libraries', 'build.options.json']) {
       cpSync(board + '/' + path, platform + '/' + path, { recursive: true, preserveTimestamps: true });
     }
     continue;

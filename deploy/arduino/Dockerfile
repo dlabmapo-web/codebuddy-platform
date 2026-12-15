@@ -5,6 +5,8 @@ ENV HOME=/tmp ARDUINO_DIRECTORIES_DATA=/tmp/data ARDUINO_DIRECTORIES_USER=/opt/a
 WORKDIR /tmp
 RUN mkdir /opt/avr/precompiled && chown 65534:65534 /opt/avr/precompiled
 USER 65534:65534
-# Warm only the immutable platform sources. Never bake student code or sketch outputs.
+# Match the container's one CPU quota, including on large worker hosts.
+ENV GOMAXPROCS=1
+# Warm only the pinned core and libraries. Never bake student sketch outputs.
 RUN node /opt/compile.mjs --prepare-core
 ENTRYPOINT ["node","/opt/compile.mjs"]

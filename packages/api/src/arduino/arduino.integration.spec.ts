@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { ConfigService } from '@nestjs/config';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { arduinoProject, starterBundleFor } from '@cove/shared';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { PrismaClient } from '../generated/prisma/client.js';
 import type { PrismaService } from '../database/prisma.service.js';
 import { AcademyAccessService } from '../authorization/academy-access.service.js';
@@ -158,11 +158,15 @@ describe.skipIf(!url)('Arduino build access and cost on disposable PostgreSQL', 
     });
   }, 30000);
 
+  afterEach(async () => {
+    // History and rate-limit receipts must belong to this case alone.
+    if (db) await db.arduinoBuild.deleteMany({ where: { academyId } });
+    queue.add.mockClear();
+    pub.exists.mockReset().mockResolvedValue(1);
+  });
+
   afterAll(async () => {
-    if (db) {
-      await db.arduinoBuild.deleteMany({ where: { academyId } });
-      await db.$disconnect();
-    }
+    if (db) await db.$disconnect();
     if (storage) await rm(storage, { recursive: true, force: true });
     vi.restoreAllMocks();
     vi.unstubAllEnvs();
@@ -182,6 +186,81 @@ describe.skipIf(!url)('Arduino build access and cost on disposable PostgreSQL', 
     expect((await api.cancel(owner.auth, a.id)).status).toBe('canceled');
     expect(await db.submission.count({ where: { materialId } })).toBe(0);
     expect(await db.exerciseDraft.count({ where: { materialId } })).toBe(0);
+  });
+
+  it('classifies starters on the server and preserves receipts during an outage', async () => {
+    const input = request();
+    const a = await api.start(owner.auth, input);
+    const b = await api.start(peer.auth, { ...request(), code: input.code + ' // edit' });
+    const staff = await api.start(teacher.auth, { ...request(), practice: true, classId: null });
+    const rows = await db.arduinoBuild.findMany({
+      where: { id: { in: [a.id, b.id, staff.id] } },
+      select: { id: true, isStarter: true },
+    });
+    expect(rows.filter((row) => row.isStarter).map((row) => row.id)).toEqual([a.id]);
+    expect(() => startSchema.parse({ ...input, isStarter: true })).toThrow();
+    pub.exists.mockResolvedValueOnce(0);
+    expect(await api.start(owner.auth, input)).toEqual(a);
+    await Promise.all([
+      api.cancel(owner.auth, a.id),
+      api.cancel(peer.auth, b.id),
+      api.cancel(teacher.auth, staff.id),
+    ]);
+    pub.exists.mockResolvedValueOnce(0);
+    await expect(api.start(peer.auth, request())).rejects.toMatchObject({ status: 503 });
+  });
+
+  it('keeps the last academy slot atomic across requests and retains the per-user rate limit', async () => {
+    const students = Array.from({ length: 49 }, person);
+    await db.user.createMany({
+      data: students.map((p) => ({
+        id: p.id,
+        authUserId: p.auth,
+        displayName: p.id,
+        status: 'ACTIVE' as const,
+      })),
+    });
+    const { id } = await api.start(owner.auth, request());
+    const example = await db.arduinoBuild.findUniqueOrThrow({ where: { id } });
+    await api.cancel(owner.auth, id);
+    const fixture = {
+      ...example,
+      targets: [],
+      status: 'queued',
+      finishedAt: null,
+      createdAt: new Date(),
+    };
+    const userIds = students.map((p) => p.id);
+    await db.arduinoBuild.createMany({
+      data: userIds.map((userId) => ({ ...fixture, id: randomUUID(), userId, requestId: randomUUID() })),
+    });
+    try {
+      const attempts = await Promise.allSettled([
+        api.start(owner.auth, request()),
+        api.start(peer.auth, request()),
+      ]);
+      expect(attempts.filter((t) => t.status === 'fulfilled')).toHaveLength(1);
+      expect(attempts.find((t) => t.status === 'rejected')).toMatchObject({ reason: { status: 429 } });
+      expect(await db.arduinoBuild.count({ where: { academyId, status: 'queued' } })).toBe(50);
+    } finally {
+      await db.arduinoBuild.deleteMany({ where: { academyId, status: 'queued' } });
+      await db.user.deleteMany({ where: { id: { in: userIds } } });
+    }
+    const rateIds = Array.from({ length: 12 }, () => randomUUID());
+    await db.arduinoBuild.createMany({
+      data: rateIds.map((id) => ({
+        ...fixture,
+        id,
+        userId: peer.id,
+        status: 'failed',
+        requestId: randomUUID(),
+      })),
+    });
+    try {
+      await expect(api.start(peer.auth, request())).rejects.toMatchObject({ status: 429 });
+    } finally {
+      await db.arduinoBuild.deleteMany({ where: { id: { in: rateIds } } });
+    }
   });
 
   it('keeps admission, owner and list statement counts flat through 32 files and 40 old Runs', async () => {
@@ -225,7 +304,7 @@ describe.skipIf(!url)('Arduino build access and cost on disposable PostgreSQL', 
     });
     const large = await measure();
     expect(large.counts).toEqual(small.counts);
-    expect(small.counts).toEqual({ start: 8, list: 4, owned: 4 });
+    expect(small.counts).toEqual({ start: 4, list: 4, owned: 4 });
     expect(large.page.builds).toHaveLength(25);
     const second = await api.list(owner.auth, scope, large.page.next!);
     expect(second.builds.length).toBeGreaterThan(0);

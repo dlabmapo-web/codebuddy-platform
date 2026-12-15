@@ -11,7 +11,7 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { composeArduinoProject, encodeFileBundle, rolesHavePermission } from '@cove/shared';
+import { composeArduinoProject, encodeFileBundle, rolesHavePermission, starterBundleFor } from '@cove/shared';
 import { Queue } from 'bullmq';
 import { Redis } from 'ioredis';
 import { z } from 'zod';
@@ -67,7 +67,12 @@ const summary = {
   expiresAt: true,
   error: true,
 } as const;
-export function view(row: ArduinoBuild, withSource = false) {
+type BuildSummary = Pick<ArduinoBuild, keyof typeof summary | 'targets'>;
+type Admission = BuildSummary & {
+  outcome: 'created' | 'replay' | 'conflict' | 'invalid' | 'busy' | 'offline';
+};
+
+export function view(row: BuildSummary & { code?: string }, withSource = false) {
   const { id, status, sourceHash, targets, createdAt, finishedAt, expiresAt, error } = row;
   return {
     id,
@@ -182,61 +187,38 @@ export class ArduinoService {
       ]),
     );
     const { queue, pub } = this.connect();
-    // Keep Redis outside the academy lock and the database pool. A classroom
-    // burst can spend longer than Prisma's two-second default waiting for a slot.
+    // Compose before taking locks. Even an invalid or outdated bundle may be
+    // an exact retry of an earlier request, so check the receipt in all cases.
+    const project = storedExerciseProject(raw);
+    const current = project && arduinoFingerprint(project) === input.projectFingerprint;
+    const composed = current && composeArduinoProject(project, input.code);
+    const code = composed && composed.ok ? encodeFileBundle(composed.files) : null;
+    const isStarter = !!(classId && project && code === starterBundleFor(project));
+    const sourceHash = code && sketchHash(profile, input.projectFingerprint, code);
     const online = await pub.exists(queueName + '-online').catch(() => 0);
-    const created = await this.db.$transaction(
-      async (tx) => {
-        await tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(hashtextextended(${'arduino:' + academyId},0))`;
-        const existing = await tx.arduinoBuild.findUnique({
-          where: { userId_requestId: { userId, requestId } },
-        });
-        if (existing) {
-          if (existing.requestHash !== requestHash) throw new ConflictException();
-          return { row: existing, fresh: false };
-        }
-        if (arduinoFingerprint(raw) !== input.projectFingerprint)
-          throw new ConflictException('Project changed');
-        const composed = composeArduinoProject(storedExerciseProject(raw)!, input.code);
-        if (!composed.ok) throw new BadRequestException('Invalid file bundle');
-        const code = encodeFileBundle(composed.files);
-        const [counts] = await tx.$queryRaw<{ mine: number; academy: number; recent: number }[]>`
-        SELECT count(*) FILTER(WHERE user_id=${userId}::uuid AND status IN ('queued','building'))::int AS mine,
-        count(*) FILTER(WHERE academy_id=${academyId}::uuid AND status IN ('queued','building'))::int AS academy,
-        count(*) FILTER(WHERE user_id=${userId}::uuid AND created_at>now()-interval '1 minute')::int AS recent
-        FROM arduino_builds WHERE status IN ('queued','building') OR (user_id=${userId}::uuid AND created_at>now()-interval '1 minute')`;
-        if (counts.mine || counts.academy >= 50 || counts.recent >= 12)
-          throw new HttpException('Compiler busy', 429);
-        if (!online) throw new ServiceUnavailableException('Compiler offline');
-        const row = await tx.arduinoBuild.create({
-          data: {
-            id: randomUUID(),
-            academyId,
-            userId,
-            materialId,
-            classId,
-            practice,
-            preview,
-            requestId,
-            requestHash,
-            profile,
-            code,
-            fingerprint: input.projectFingerprint,
-            sourceHash: sketchHash(profile, input.projectFingerprint, code),
-          },
-        });
-        return { row, fresh: true };
-      },
-      { maxWait: 10000, timeout: 10000 },
-    );
-    if (created.fresh) {
-      const id = created.row.id;
+    const [row] = await this.db.$queryRaw<Admission[]>`
+      SELECT outcome, id, status, source_hash AS "sourceHash", targets, error,
+             created_at AS "createdAt", finished_at AS "finishedAt", expires_at AS "expiresAt"
+      FROM public.admit_arduino_build(
+        ${randomUUID()}::uuid, ${academyId}::uuid, ${userId}::uuid, ${materialId}::uuid,
+        ${classId}::uuid, ${practice}, ${preview}, ${requestId}::uuid, ${requestHash},
+        ${profile}, ${input.projectFingerprint}, ${code}::text, ${sourceHash}::text,
+        ${isStarter}, ${!!online})`;
+    if (row.outcome === 'conflict') throw new ConflictException();
+    if (row.outcome === 'invalid') {
+      if (!current) throw new ConflictException('Project changed');
+      throw new BadRequestException('Invalid file bundle');
+    }
+    if (row.outcome === 'busy') throw new HttpException('Compiler busy', 429);
+    if (row.outcome === 'offline') throw new ServiceUnavailableException('Compiler offline');
+    if (row.outcome === 'created') {
+      const id = row.id;
       // A worker reconciles missed dispatches from durable queued rows.
       void queue
         .add('compile', { id }, { jobId: id, removeOnComplete: true, removeOnFail: true })
         .catch(() => {});
     }
-    return view(created.row);
+    return view(row);
   }
 
   async list(authId: string, scope: Scope, cursor?: string) {

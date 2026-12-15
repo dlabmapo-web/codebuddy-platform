@@ -155,7 +155,17 @@ try {
   await build(true);
   await snap(student, 'compiled');
   await lesson('lcd');
+  const original = await build(true);
+  const originalUrl = origin + '/api/arduino/builds/' + original;
+  const first = await student.request.get(originalUrl + '/firmware/uno');
+  expect(first.status()).toBe(200);
   const lcd = await build(true);
+  expect(lcd).not.toBe(original);
+  await expect(panel.getByText('Reused build', { exact: true })).toHaveCount(2);
+  const repeat = await student.request.get(origin + '/api/arduino/builds/' + lcd + '/firmware/uno');
+  expect(repeat.status()).toBe(200);
+  expect((await first.body()).equals(await repeat.body())).toBe(true);
+  expect((await student.request.get(originalUrl + '/firmware/uno')).status()).toBe(409);
   await snap(student, 'lcd');
   const peer = await open('peer');
   const url = origin + '/api/arduino/builds/' + lcd;

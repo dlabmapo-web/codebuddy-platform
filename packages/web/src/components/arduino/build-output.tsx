@@ -27,14 +27,15 @@ function Diagnostics({ text, reveal }: { text: string; reveal?: Reveal }) {
 
 export function BuildOutput({ build, reveal }: { build: Build; reveal?: Reveal }) {
   const { t } = useTranslation('arduino');
+  const elapsed = build.finishedAt ? Date.parse(build.finishedAt) - Date.parse(build.createdAt) : null;
   return <div className="px-3 py-2">
     <div role="status" className="mb-2 flex items-center gap-2 text-[13px] font-semibold">
       {active(build) ? <LoaderCircle className="size-4 animate-spin text-teal-300" /> :
         build.status === 'succeeded' ? <CheckCircle2 className="size-4 text-emerald-400" /> :
         <CircleX className="size-4 text-rose-400" />}
       {t(build.status)}
-      {build.finishedAt && <span className="ml-auto font-mono text-xs font-normal text-white/55">
-        {((Date.parse(build.finishedAt) - Date.parse(build.createdAt)) / 1000).toFixed(1)} s
+      {elapsed !== null && <span className="ml-auto font-mono text-xs font-normal text-white/55">
+        {elapsed < 100 ? '<0.1' : (elapsed / 1000).toFixed(1)} s
       </span>}
     </div>
     {build.error && <p className="mb-2 text-xs text-rose-300">{build.error}</p>}
@@ -52,7 +53,9 @@ export function BuildOutput({ build, reveal }: { build: Build; reveal?: Reveal }
           </span>
           {target && <span className={target.ok ? 'text-emerald-300' : 'text-rose-300'}>{t(target.ok ? 'success' : 'fail')}</span>}
           {flash && ram && <span className="text-white/65">{t('memory', { flash: `${flash} B`, ram: `${ram} B` })}</span>}
-          {target && <span className="ml-auto font-mono text-white/55">{(target.durationMs / 1000).toFixed(2)} s</span>}
+          {target && <span className="ml-auto font-mono text-white/55">
+            {target.cached ? t('reused') : `${(target.durationMs / 1000).toFixed(2)} s`}
+          </span>}
         </div>
         {log && (target?.ok ? <details className="mt-1">
           <summary className="w-fit cursor-pointer text-white/55 hover:text-white">{t('logs')}</summary>

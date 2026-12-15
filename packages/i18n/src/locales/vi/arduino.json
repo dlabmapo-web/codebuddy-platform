@@ -22,6 +22,7 @@
   "timed_out": "Quá thời gian biên dịch",
   "canceled": "Đã hủy",
   "waiting": "Đang chờ",
+  "reused": "Dùng lại bản biên dịch",
   "success": "Đạt",
   "fail": "Không đạt",
   "memory": "Flash {{flash}} · RAM {{ram}}",

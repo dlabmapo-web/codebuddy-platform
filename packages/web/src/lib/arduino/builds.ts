@@ -14,6 +14,7 @@ export type BuildTarget = {
   board: Board;
   ok: boolean;
   durationMs: number;
+  cached?: boolean;
   diagnostics: string;
   sha256?: string;
   size?: number;

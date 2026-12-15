@@ -4,23 +4,33 @@
 import 'reflect-metadata';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { writeFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import { isAbsolute, join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { ConfigService } from '@nestjs/config';
 import { Redis } from 'ioredis';
 import { arduinoProject, starterBundleFor } from '@cove/shared';
 import { ArduinoService, startSchema } from '../dist/src/arduino/service.js';
-import { active, queueName, queueDeadline, profile } from '../dist/src/arduino/runtime.js';
+import {
+  active,
+  objectPath,
+  queueName,
+  queueDeadline,
+  profile,
+  sha,
+  validHex,
+} from '../dist/src/arduino/runtime.js';
 import { arduinoFingerprint } from '../dist/src/content/exercise-project.js';
 import { AcademyAccessService } from '../dist/src/authorization/academy-access.service.js';
 import { SupportGrantResolver } from '../dist/src/authorization/support-grant.resolver.js';
 import { LearningClassContextService } from '../dist/src/learn/learning-class-context.service.js';
 import { PrismaService } from '../dist/src/database/prisma.service.js';
 
-const [campuses, perCampus] = process.argv.slice(2).map(Number);
+const [campuses, perCampus] = process.argv.slice(2, 4).map(Number);
+const workload = process.argv[4] ?? 'unique';
 if (
-  process.argv.length !== 4 ||
+  process.argv.length > 5 ||
+  !['unique', 'starter', 'mixed', 'lcd'].includes(workload) ||
   !Number.isInteger(campuses) ||
   campuses < 1 ||
   campuses > 4 ||
@@ -29,7 +39,7 @@ if (
   perCampus > 50
 )
   throw Error(
-    'Usage: node packages/api/scripts/arduino-classroom.mjs <campuses 1-4> <students per campus 1-50>',
+    'Usage: node packages/api/scripts/arduino-classroom.mjs <campuses 1-4> <students per campus 1-50> [unique|starter|mixed|lcd]',
   );
 
 const env = process.env;
@@ -104,8 +114,11 @@ try {
     students: Array.from({ length: perCampus }, actor),
   }));
   const project = arduinoProject(
-    'void setup(){ pinMode(LED_BUILTIN,OUTPUT); }\n' +
-      'void loop(){ digitalWrite(LED_BUILTIN,HIGH); delay(100); digitalWrite(LED_BUILTIN,LOW); delay(100); }\n',
+    workload === 'lcd'
+      ? '#include <Wire.h>\n#include <LiquidCrystal_I2C.h>\nLiquidCrystal_I2C lcd(0x27,16,2);\n' +
+          'void setup(){lcd.init();lcd.backlight();lcd.print("Cove 100");}\nvoid loop(){}\n'
+      : 'void setup(){ pinMode(LED_BUILTIN,OUTPUT); }\n' +
+          'void loop(){ digitalWrite(LED_BUILTIN,HIGH); delay(100); digitalWrite(LED_BUILTIN,LOW); delay(100); }\n',
   );
   const code = starterBundleFor(project);
   const projectFingerprint = arduinoFingerprint(project);
@@ -219,7 +232,11 @@ try {
         classId: g.classId,
         materialId: g.material,
         projectFingerprint,
-        code: code + '// Unique sketch ' + g.students[i].id + '\n',
+        // Different firmware, not just a comment that disappears during preprocessing.
+        code:
+          workload === 'starter' || (workload === 'mixed' && i % 2 === 0)
+            ? code
+            : code.replaceAll('100', String(100 + i * campuses + g.n)),
         requestId: randomUUID(),
       }),
     })),
@@ -249,6 +266,7 @@ try {
         where: { id: { in: ids } },
         select: {
           id: true,
+          lease: true,
           createdAt: true,
           finishedAt: true,
           status: true,
@@ -270,24 +288,47 @@ try {
     } while (Date.now() < deadline);
   }
   const byId = new Map(rows.map((row) => [row.id, row]));
-  const results = outcomes.map((o) => {
-    const r = byId.get(o.id);
-    if (!r) return { campus: o.campus, status: o.rejected ? 'rejected-' + o.rejected : 'missing' };
-    const dual = ['uno', 'mega'].every((board) =>
-      r.targets.some((t) => t.board === board && t.ok && t.size > 0 && t.sha256),
-    );
-    const status = r.status === 'succeeded' && !dual ? 'invalid-result' : r.status;
-    const claim = started.get(r.id);
-    const finished = r.finishedAt?.getTime();
-    return {
-      campus: o.campus,
-      status,
-      admissionMs: o.admissionMs,
-      // A queued timeout emits a terminal notification but was never claimed.
-      queueMs: claim && !r.error && r.targets.length ? Math.max(0, claim - r.createdAt.getTime()) : undefined,
-      turnaroundMs: finished ? Math.max(0, finished - o.start) : undefined,
-    };
-  });
+  const hashes = { uno: new Set(), mega: new Set() };
+  const results = await Promise.all(
+    outcomes.map(async (o) => {
+      const r = byId.get(o.id);
+      if (!r) return { campus: o.campus, status: o.rejected ? 'rejected-' + o.rejected : 'missing' };
+      const dual =
+        r.status === 'succeeded' &&
+        r.lease &&
+        (
+          await Promise.all(
+            ['uno', 'mega'].map(async (board) => {
+              const t = r.targets.find((t) => t.board === board && t.ok);
+              const file = await readFile(objectPath(r.id, r.lease, board)).catch(() => null);
+              if (
+                !file ||
+                !t ||
+                file.length !== t.size ||
+                sha(file) !== t.sha256 ||
+                !validHex(file.toString(), board)
+              )
+                return false;
+              hashes[board].add(t.sha256);
+              return true;
+            }),
+          )
+        ).every(Boolean);
+      const status = r.status === 'succeeded' && !dual ? 'invalid-result' : r.status;
+      const claim = started.get(r.id);
+      const finished = r.finishedAt?.getTime();
+      return {
+        campus: o.campus,
+        status,
+        compileMs: r.targets.reduce((sum, t) => sum + t.durationMs, 0),
+        admissionMs: o.admissionMs,
+        // A queued timeout emits a terminal notification but was never claimed.
+        queueMs:
+          claim && !r.error && r.targets.length ? Math.max(0, claim - r.createdAt.getTime()) : undefined,
+        turnaroundMs: finished ? Math.max(0, finished - o.start) : undefined,
+      };
+    }),
+  );
   const stats = (values) => {
     const data = values.filter(Number.isFinite).sort((a, b) => a - b);
     const pct = (n) => data[Math.ceil(data.length * n) - 1] ?? null;
@@ -303,14 +344,25 @@ try {
       counts,
       admissionMs: stats(sample.map((r) => r.admissionMs)),
       queueMs: stats(sample.map((r) => r.queueMs)),
+      compileMs: stats(sample.filter((r) => r.status === 'succeeded').map((r) => r.compileMs)),
       terminalMs: stats(sample.map((r) => r.turnaroundMs)),
       successfulTurnaroundMs: stats(
         sample.filter((r) => r.status === 'succeeded').map((r) => r.turnaroundMs),
       ),
     };
   }
+  const uniquePrograms = new Set(jobs.map((j) => j.input.code)).size;
+  const uniqueFirmware = { uno: hashes.uno.size, mega: hashes.mega.size };
+  const firmwareMatches = Object.values(uniqueFirmware).every((n) => n === uniquePrograms);
   const report = {
     run,
+    workload,
+    image: env.ARDUINO_IMAGE,
+    slots: Number(env.ARDUINO_SLOTS ?? 1),
+    standby: Number(env.ARDUINO_STANDBY ?? 0),
+    uniquePrograms,
+    uniqueFirmware,
+    firmwareMatches,
     profile,
     startedAt: new Date(beginning).toISOString(),
     campuses,
@@ -324,7 +376,7 @@ try {
   await writeFile(file, JSON.stringify(report, null, 2) + '\n', { mode: 0o600, flag: 'wx' });
   console.error('Evidence: ' + file);
   console.log(JSON.stringify(report, null, 2));
-  if (report.all.failedOrIncomplete) process.exitCode = 1;
+  if (report.all.failedOrIncomplete || !firmwareMatches) process.exitCode = 1;
 } finally {
   subscriber?.disconnect();
   await api?.onModuleDestroy();

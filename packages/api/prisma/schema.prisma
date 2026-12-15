@@ -3886,6 +3886,7 @@ model ArduinoBuild {
   fingerprint String
   profile     String
   code        String
+  isStarter   Boolean  @default(false) @map("is_starter")
   status      String   @default("queued")
   lease       String?  @db.Uuid
   targets     Json     @default("[]")
@@ -3900,6 +3901,7 @@ model ArduinoBuild {
 
   @@unique([userId, requestId], map: "arduino_builds_user_request")
   @@index([academyId, userId, materialId, createdAt(sort: Desc)], map: "arduino_scope")
+  @@index([userId, createdAt(sort: Desc)], map: "arduino_user_recent")
   @@index([status, createdAt], map: "arduino_lifecycle")
   @@index([createdAt], map: "arduino_retention")
   @@map("arduino_builds")

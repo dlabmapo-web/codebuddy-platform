@@ -1,8 +1,8 @@
 # Arduino exercises on localhost
 
-14 December 2026 · Experimental · Disabled by default
+15 December 2026 · Experimental · Disabled by default
 
-[Local test results](../qa/2026-12-14-arduino-results.md) · [Classroom qualification](../qa/2026-12-14-arduino-classroom.md) · [Design](../superpowers/specs/2026-12-14-arduino-design.md)
+[50-student timings](../qa/2026-12-15-arduino-bursts.md) · [Local test results](../qa/2026-12-14-arduino-results.md) · [Classroom qualification](../qa/2026-12-14-arduino-classroom.md) · [Design](../superpowers/specs/2026-12-14-arduino-design.md)
 
 ## Run the browser test
 
@@ -21,11 +21,20 @@ ARDUINO_SLOTS=3 pnpm test:arduino:local --classroom 1 50
 ARDUINO_SLOTS=3 pnpm test:arduino:local --classroom 4 50
 ```
 
-The two arguments specify the number of synthetic academies and students per academy. The runner measures admission through persisted terminal state. Only the single-user browser exercise covers the network and UI. A test double implements both serial protocols and stores the bytes written so the uploader must read them back. It cannot qualify electrical behavior, reset timing or physical displays.
+For a service-only test use `--burst`. This runs migrations and integration tests, starts one worker, and avoids running a development web server during the timed waves. Each wave creates new synthetic classes with no existing cached student work. Names after the two numbers choose successive workloads.
+
+```sh
+ARDUINO_SLOTS=2 ARDUINO_STANDBY=1 pnpm test:arduino:local --burst 1 50 unique unique unique unique mixed starter lcd
+ARDUINO_SLOTS=2 ARDUINO_STANDBY=1 pnpm test:arduino:local --burst 2 25 starter unique mixed
+```
+
+The first two arguments specify the number of synthetic academies and students per academy. `unique` is the default and gives each student a different Blink delay. `starter` gives everyone the same starter, `mixed` alternates unchanged and edited programs, and `lcd` varies the text printed by each LCD sketch. The runner verifies every private HEX file's checksum, size and digest, and compares distinct firmware counts on both boards with the number of different sketches. Any mismatch fails the command. JSON evidence and the worker log are in the same local test directory.
+
+The runner measures admission through persisted terminal state. Only the single-user browser exercise covers the network and UI. A test double implements both serial protocols and stores the bytes written so the uploader must read them back. It cannot qualify electrical behavior, reset timing or physical displays.
 
 ## Try the feature in a separate development environment
 
-Use the normal Cove setup with a disposable migrated database and Redis. Run all three Arduino migrations in order. The language enum changes must commit before the project constraint. The builds table uses a private server role. Never expose a shared database or an existing classroom to the test runner.
+Use the normal Cove setup with a disposable migrated database and Redis. Run all four Arduino migrations in order, including `20261215094500_arduino_admission` before updating the API or worker. The language enum changes must commit before the project constraint. The builds table uses a private server role. The new function is security invoker and uses the default PostgreSQL READ COMMITTED isolation level. When the API role differs from the migration owner, provision EXECUTE on `public.admit_arduino_build` for that trusted role alongside its existing table rights. Keep access closed to browser roles. Never expose a shared database or an existing classroom to the test runner.
 
 | Process | Setting | Purpose |
 | --- | --- | --- |
@@ -35,6 +44,7 @@ Use the normal Cove setup with a disposable migrated database and Redis. Run all
 | API | `ARDUINO_UPLOAD_ACADEMIES` | Academies allowed to download current verified firmware |
 | API and worker | `ARDUINO_STORE` | Same absolute, dedicated private directory. Use a restricted service account with a mode 0700 directory |
 | Worker | `ARDUINO_IMAGE` and `ARDUINO_SLOTS` | Immutable Docker image ID and parallel job limit. Default is one slot |
+| Worker | `ARDUINO_STANDBY` | How many unused containers to start ahead of work. Default 0, maximum `ARDUINO_SLOTS` |
 | API and worker | `DATABASE_URL` and `REDIS_URL` | Same private PostgreSQL and Redis services |
 
 An empty list disables that operation. The wildcard `*` is for non-production use only. In the worker environment, build the pinned image, select it by ID, then start the separately built supervisor.
@@ -48,9 +58,19 @@ pnpm --filter @cove/api start:arduino
 
 Use Studio to choose Arduino when creating a course. Add a programming exercise in a regular lecture. Select a starter and optionally add headers. Choose practice only or teacher review. Publish the lesson and assign it to a class. A student can compile without a board, inspect diagnostics, or hand in a valid project for grading independently of compilation. A matching board, a supported Web Serial browser and a secure context are needed for USB. Use the same baud rate in the sketch and monitor.
 
+## Tune a dedicated worker
+
+Start with one active slot and no standby. Measure CPU, available memory, worker queue time and the impact on normal Cove traffic. Try one standby only when there is headroom for another container. The repeated local benchmark used two slots and one standby. This permits **three simultaneous containers**, including one with no student code. Each container has its own CPU, memory and PID limits. Reserve capacity for the supervisor, Docker and all other services. The laptop test configuration is not an AWS sizing recommendation.
+
+- The worker first checks the pinned image. It can launch fresh, empty containers in advance. On assignment a container leaves standby permanently, receives one input, builds sequentially for both boards and exits. The image prebuilds the pinned AVR core, Wire and LiquidCrystal_I2C objects separately for each board. An idle container expires after two minutes. Replenishment is demand-driven. Set `ARDUINO_STANDBY=0` and restart the worker to remove this overhead.
+- The worker can combine concurrent identical builds and reuse validated dual-board results for two minutes. Its in-memory cache holds up to 128 entries and 16 MiB of serialized output. Restarting empties it. Different workers may each compile the same starter. The API alone marks the exact published class starter after restoring read-only files. Reuse across students is restricted to the same academy, class, exercise, project version, profile and source. Edits, practice and preview are scoped to the same user. Time macros and token pasting bypass reuse. Failed or incomplete results never enter the cache.
+- Each click still passes access and quota checks and gets its own Run, lease, private files and expiry. Canceling one request leaves other waiters running. The board rows label cache hits as “Reused build”. To measure student wait, use total turnaround including admission and queue time.
+- During activity, the supervisor logs anonymous counts every 15 seconds. `compiled` counts fresh compiler starts, `joined` counts in-flight matches, and `cached` counts completed matches. These are activity counters. Use the terminal results to measure failures and latency.
+- Apply the additive migration first, then roll out the image, supervisor and API. Keep the academy flags off until qualification passes. Previous Arduino writers default to private builds. If the new worker or API regresses, drain active work, restart the previous Arduino release with its pinned image, and retain the compatible migration.
+
 ## Runtime limits and rollout
 
-- The dedicated worker checks the pinned [profile](../../deploy/arduino/avr-v1.json) at startup. Each job has a fresh unprivileged compiler container, no network or host mounts, one CPU, 1 GiB memory and a temporary 512 MiB filesystem. Keep Docker access with the trusted supervisor, outside the API and the compiler container. The supervisor has access to the database and private storage.
+- The dedicated worker checks the pinned [profile](../../deploy/arduino/avr-v1.json) at startup. Each fresh compilation uses an unprivileged single-use container, no network or host mounts, one CPU, 1 GiB memory and a temporary 512 MiB filesystem. Keep Docker access with the trusted supervisor, outside the API and the compiler container. The supervisor has access to the database and private storage.
 - One active build per user, up to 12 admissions per minute and 50 active builds per academy. A job has 90 seconds to start. The outer compiler deadline is 30 seconds. Redis transports build IDs. PostgreSQL holds the frozen source, state and diagnostics. A worker sweeps overdue jobs, missing queue deliveries, old Runs and expired files every 15 seconds.
 - Both Uno R3 and Mega 2560 must succeed before either firmware file is published. Downloads expire in 15 minutes. Files are private to the owner and checked against the latest scoped Run, project, source and output digests. Run records expire after 30 days. A teaching submission is a separate record.
 - The current store uses private files. Separate worker machines need the same protected storage or an object-storage implementation. Independent per-host directories will break downloads. No worker capacity or hardware support is provisioned by the normal web deployment.

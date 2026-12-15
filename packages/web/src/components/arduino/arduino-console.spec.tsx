@@ -76,6 +76,19 @@ describe('Arduino learner console', () => {
     expect(button('upload').disabled).toBe(true);
     expect(options.onSubmit).not.toHaveBeenCalled();
   });
+  it('labels reused outputs and shows short elapsed times without suggesting a zero-second build', async () => {
+    await render();
+    await click('compile');
+    await act(async () => Events.latest.emit({
+      ...success,
+      finishedAt: '2026-12-12T01:00:00.023Z',
+      targets: success.targets.map(target => ({ ...target, cached: true, durationMs: 0 })),
+    }));
+    expect(host.textContent).toContain('<0.1 s');
+    expect(host.textContent?.match(/reused/g)).toHaveLength(2);
+    expect(host.textContent).not.toContain('0.00 s');
+    expect(button('upload').disabled).toBe(false);
+  });
   it('keeps a newer edit after a late success and allows hand-in without a valid build', async () => {
     await render();
     await click('compile');

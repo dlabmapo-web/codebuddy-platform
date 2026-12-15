@@ -22,6 +22,7 @@
   "timed_out": "Compilation timed out",
   "canceled": "Canceled",
   "waiting": "Waiting",
+  "reused": "Reused build",
   "success": "Passed",
   "fail": "Failed",
   "memory": "Flash {{flash}} · RAM {{ram}}",

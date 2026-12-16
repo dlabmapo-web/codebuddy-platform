@@ -30,7 +30,7 @@ export function BuildOutput({ build, reveal }: { build: Build; reveal?: Reveal }
   const elapsed = build.finishedAt ? Date.parse(build.finishedAt) - Date.parse(build.createdAt) : null;
   return <div className="px-3 py-2">
     <div role="status" className="mb-2 flex items-center gap-2 text-[13px] font-semibold">
-      {active(build) ? <LoaderCircle className="size-4 animate-spin text-teal-300" /> :
+      {active(build) ? <LoaderCircle className="size-4 animate-spin text-blue-300" /> :
         build.status === 'succeeded' ? <CheckCircle2 className="size-4 text-emerald-400" /> :
         <CircleX className="size-4 text-rose-400" />}
       {t(build.status)}
@@ -90,14 +90,14 @@ export function RunHistory({ scope, revision }: { scope: ArduinoScope; revision?
   const files = decodeFileBundle(detail?.code ?? '');
   return <div className="p-2">
     {id && <button type="button" onClick={() => { select(null); setDetail(null); setError(false); }}
-      className="inline-flex items-center gap-1 px-2 py-1 text-teal-300 hover:underline">
+      className="inline-flex items-center gap-1 px-2 py-1 text-blue-300 hover:underline">
       <ChevronLeft className="size-4" />{t('allRuns')}
     </button>}
     {error ? <p role="alert" className="p-2 text-rose-300">{t('unavailable')}</p> :
       id && detail ? <>
         <BuildOutput build={detail} />
         {files?.map(file => <details key={file.path} className="border-t border-white/10 px-3 py-2" open>
-          <summary className="cursor-pointer font-mono text-teal-300"><FileCode2 className="mx-1 inline size-3.5" />{file.path}</summary>
+          <summary className="cursor-pointer font-mono text-blue-300"><FileCode2 className="mx-1 inline size-3.5" />{file.path}</summary>
           <pre className="mt-2 whitespace-pre-wrap break-words font-mono leading-5">{file.content}</pre>
         </details>)}
       </> : id || !rows ? <p className="p-2">{t('loading')}</p> :
@@ -109,11 +109,11 @@ export function RunHistory({ scope, revision }: { scope: ArduinoScope; revision?
           <ChevronRight className="size-4" />
         </button>)}
     {!id && (cursor || page?.next) && <div className="mt-1 flex justify-between border-t border-white/10 pt-1">
-      {cursor && <button type="button" className="inline-flex items-center gap-1 p-2 text-teal-300 hover:underline"
+      {cursor && <button type="button" className="inline-flex items-center gap-1 p-2 text-blue-300 hover:underline"
         onClick={() => { setPage(null); setError(false); setCursors(cursors.slice(0, -1)); }}>
         <ChevronLeft className="size-4" />{t('newer')}
       </button>}
-      {page?.next && <button type="button" className="ml-auto inline-flex items-center gap-1 p-2 text-teal-300 hover:underline"
+      {page?.next && <button type="button" className="ml-auto inline-flex items-center gap-1 p-2 text-blue-300 hover:underline"
         onClick={() => { setPage(null); setError(false); setCursors([...cursors, page.next!]); }}>
         {t('older')}<ChevronRight className="size-4" />
       </button>}

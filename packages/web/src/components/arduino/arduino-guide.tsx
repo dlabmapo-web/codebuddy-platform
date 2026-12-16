@@ -1,7 +1,7 @@
 'use client';
 
 import * as Dialog from '@radix-ui/react-dialog';
-import { ArrowRight, BookOpen, Info } from 'lucide-react';
+import { ArrowRight, BookOpen, Bot, Info } from 'lucide-react';
 import * as React from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -56,37 +56,37 @@ export function ArduinoGuide({ userId, autoOpen, practiceOnly }: {
     </Dialog.Trigger>
     <Dialog.Portal container={visible ? document.fullscreenElement : null}>
       <Dialog.Overlay className="fixed inset-0 z-[80] bg-black/50" />
-      <Dialog.Content className="fixed left-1/2 top-1/2 z-[81] flex max-h-[calc(100dvh-2rem)] w-[min(600px,calc(100%-2rem))] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-3xl bg-[#414141] text-sm text-white shadow-2xl">
+      <Dialog.Content className="fixed left-1/2 top-1/2 z-[81] flex max-h-[calc(100dvh-2rem)] w-[min(600px,calc(100%-2rem))] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-3xl border border-border bg-card text-sm text-ink shadow-2xl">
         <div className="min-h-0 overflow-y-auto overscroll-contain p-5 focus:outline-none" tabIndex={0}>
-          <Dialog.Title className="text-xl font-extrabold tracking-tight sm:text-2xl">
-            <span aria-hidden className="mr-1.5 text-xl">🤖</span>{t('welcome')}
+          <Dialog.Title className="flex items-center gap-2.5 text-xl font-extrabold tracking-tight sm:text-2xl">
+            <Bot aria-hidden className="size-7 shrink-0 text-brand" />{t('welcome')}
           </Dialog.Title>
-          <Dialog.Description className="my-5 leading-5 text-white/90">{t('guideIntro')}</Dialog.Description>
+          <Dialog.Description className="my-5 leading-5 text-ink">{t('guideIntro')}</Dialog.Description>
           <ol className="space-y-3">
             {steps.map(([title, body], index) => <li className="flex gap-3" key={title}>
-              <span aria-hidden className="grid size-6 shrink-0 place-items-center rounded-full bg-[#ad9aff] font-bold text-black">{index + 1}</span>
+              <span aria-hidden className="grid size-6 shrink-0 place-items-center rounded-full bg-brand font-bold text-on-brand">{index + 1}</span>
               <div><h3 className="font-bold leading-6">{title}</h3>
-                <p className="text-[13px] leading-5 text-white/85">{body}</p></div>
+                <p className="text-[13px] leading-5 text-sub">{body}</p></div>
             </li>)}
           </ol>
           <button type="button" aria-expanded={details} onClick={() => setDetails(!details)}
-            className="mt-5 flex w-full items-center gap-3 rounded-[18px] bg-[#2d2d2d] p-3.5 text-left hover:bg-[#272727]">
+            className="mt-5 flex w-full items-center gap-3 rounded-xl border border-brand/15 bg-brand-soft p-3.5 text-left text-brand-deep hover:border-brand/50">
             <BookOpen aria-hidden className="size-5 shrink-0" />
             <span className="flex-1 font-semibold">{t('guideMore')}
-              <span className="block text-xs font-normal leading-5 text-white/85">{t('guideTips')}</span>
+              <span className="block text-xs font-normal leading-5 text-sub">{t('guideTips')}</span>
             </span>
             <ArrowRight aria-hidden className={`size-5 shrink-0 transition-transform ${details ? 'rotate-90' : ''}`} />
           </button>
-          {details && <ul ref={tips} className="mt-3 list-disc space-y-2 pl-5 text-[13px] text-white/85 marker:text-[#ad9aff]">
+          {details && <ul ref={tips} className="mt-3 list-disc space-y-2 pl-5 text-[13px] text-sub marker:text-brand">
             {[t('guide'), t('unsupported'), t('portError'), t('baudHelp'), t('stale')].map(tip => <li key={tip}>{tip}</li>)}
           </ul>}
         </div>
         <div className="flex shrink-0 items-center justify-between gap-3 p-5">
-          <label className="flex cursor-pointer items-center gap-2.5 text-white/90">
-            <input type="checkbox" className="size-4 accent-[#ac99ff] [color-scheme:dark]" checked={skip ?? hidden}
+          <label className="flex cursor-pointer items-center gap-2.5 text-ink">
+            <input type="checkbox" className="size-4 accent-brand" checked={skip ?? hidden}
               onChange={event => setSkip(event.currentTarget.checked)} />{t('dontShow')}
           </label>
-          <Dialog.Close className="h-10 rounded-lg bg-[#606060] px-4 font-semibold hover:bg-[#707070]">{t('close')}</Dialog.Close>
+          <Dialog.Close className="h-10 rounded-lg bg-brand px-4 font-semibold text-on-brand hover:bg-brand-deep">{t('close')}</Dialog.Close>
         </div>
       </Dialog.Content>
     </Dialog.Portal>

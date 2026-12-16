@@ -195,10 +195,10 @@ function SerialMenu({ label, value, options, disabled, onChange }: {
       {options.find(item => item.value === value)?.label}<ChevronDown className="size-3.5" />
     </DropdownMenuTrigger>
     <DropdownMenuContent portalContainer={container} align="end" aria-label={label}
-      className="max-h-[min(18rem,var(--radix-dropdown-menu-content-available-height))] min-w-32 overflow-y-auto border-white/15 bg-[#303040]">
+      className="max-h-[min(18rem,var(--radix-dropdown-menu-content-available-height))] min-w-32 overflow-y-auto border-border bg-card">
       <DropdownMenuRadioGroup value={value} onValueChange={next => { if (next !== value) onChange(next); }}>
         {options.map(item => <DropdownMenuRadioItem key={item.value} value={item.value}
-          className="gap-3 text-xs text-white/85 focus:bg-white/10 focus:text-white data-[state=checked]:text-[#c4b5ff]">
+          className="gap-3 text-xs text-ink focus:bg-brand-soft focus:text-brand-deep data-[state=checked]:text-brand">
           {item.label}{item.value === value && <Check className="ml-auto size-3.5" />}
         </DropdownMenuRadioItem>)}
       </DropdownMenuRadioGroup>
@@ -220,7 +220,7 @@ function SerialGraph({ text }: { text: string }) {
       return <div key={index} className="flex min-h-12 items-center gap-3 text-xs tabular-nums" style={{ height: `${100 / series.length}%` }}>
         <div className="w-24 shrink-0 truncate" title={name}>{name}<br /><strong>{values.at(-1)}</strong></div>
         <svg role="img" aria-label={name} viewBox="0 0 480 40" preserveAspectRatio="none"
-          className={`h-full min-w-0 flex-1 ${index % 2 ? 'text-amber-300' : 'text-teal-300'}`}>
+          className={`h-full min-w-0 flex-1 ${index % 2 ? 'text-amber-300' : 'text-blue-300'}`}>
           <path d="M0 3H480 M0 20H480 M0 37H480" stroke="white" opacity=".15" />
           <polyline points={points} fill="none" stroke="currentColor" vectorEffect="non-scaling-stroke" strokeWidth="2" />
           <circle cx="476" cy={y(values.at(-1)!)} r="2" fill="currentColor" />
@@ -245,13 +245,13 @@ export function SerialPanel({ device, stale }: { device: ReturnType<typeof useDe
 
   return <div className="flex h-full min-h-36 flex-col gap-1.5 px-3 py-2">
     <div className="flex flex-wrap items-center gap-2">
-      <span role="status" className={device.notice && !device.busy && device.notice !== 'verified' ? 'text-amber-300' : 'text-teal-200'}>
+      <span role="status" className={device.notice && !device.busy && device.notice !== 'verified' ? 'text-amber-300' : 'text-blue-200'}>
         {device.notice ? t(device.notice) : device.boardName ? `${device.boardName} · ${t('connected')}` : t('serialHint')}
         {progress ? ` ${device.percent}%` : ''}
       </span>
       {stale && device.notice === 'verified' && <span className="text-amber-300">{t('stale')}</span>}
       <button type="button" aria-pressed={graph} onClick={() => setGraph(value => !value)}
-        className="ml-auto rounded border border-white/20 px-2 py-1 aria-pressed:bg-teal-300 aria-pressed:text-teal-950">{t('plot')}</button>
+        className="ml-auto rounded border border-white/20 px-2 py-1 aria-pressed:bg-brand aria-pressed:text-on-brand">{t('plot')}</button>
       <SerialMenu label={t('baud')} disabled={locked} options={rates} value={String(device.baud)}
         onChange={value => void device.changeBaud(Number(value))} />
       <button onClick={device.clear} type="button" title={t('clear')} aria-label={t('clear')} className="p-1 text-white/65 hover:text-white">
@@ -272,7 +272,7 @@ export function SerialPanel({ device, stale }: { device: ReturnType<typeof useDe
         disabled={locked} placeholder={t('message')} value={input} maxLength={2048} onChange={event => setInput(event.target.value)} />
       <SerialMenu label={t('ending')} disabled={locked} value={device.ending} onChange={device.setEnding}
         options={Object.keys(endings).map(value => ({ value, label: value === 'none' ? t('noEnding') : value }))} />
-      <button type="submit" className="inline-flex items-center gap-1 rounded bg-teal-300 px-2 py-1.5 font-semibold text-teal-950 disabled:opacity-50" disabled={locked}>
+      <button type="submit" className="inline-flex items-center gap-1 rounded bg-brand px-2 py-1.5 font-semibold text-on-brand hover:bg-brand-deep disabled:opacity-50" disabled={locked}>
         <Send className="size-3.5" />{t('send')}
       </button>
     </form>

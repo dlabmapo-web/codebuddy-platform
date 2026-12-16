@@ -49,26 +49,3 @@ export function registerPaircodeTheme(monaco: Monaco) {
     },
   });
 }
-
-export function registerArduinoTheme(monaco: Monaco) {
-  monaco.editor.defineTheme('arduino-lab', {
-    base: 'vs-dark',
-    inherit: true,
-    rules: [
-      { token: 'comment', foreground: '9197A3', fontStyle: 'italic' },
-      { token: 'keyword', foreground: 'D78BE8' },
-      { token: 'string', foreground: '9FCC78' },
-      { token: 'number', foreground: 'E8A15B' },
-      { token: 'identifier', foreground: '65B7F8' },
-      { token: 'type.identifier', foreground: 'EFBE71' },
-    ],
-    colors: {
-      'editor.background': '#22222C',
-      'editor.foreground': '#D1D1D3',
-      'editor.lineHighlightBackground': '#2C313B',
-      'editorLineNumber.foreground': '#A5A4BC',
-      'editorLineNumber.activeForeground': '#FFFFFF',
-      'editor.selectionBackground': '#434668',
-    },
-  });
-}

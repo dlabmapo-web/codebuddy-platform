@@ -111,7 +111,7 @@ export function WorkspaceHeader({
       {participationSwitch}
 
       <ExerciseTimer startedAt={solveStartedAt} />
-      {leaveHref ? <Link href={leaveHref} className={exercise.language === 'ARDUINO' ? 'inline-flex h-8 items-center gap-1.5 rounded-md bg-[#ef5350] px-3 text-[13px] font-semibold text-white hover:bg-red-600' : lessonPrimary}><LogOut className="size-3.5" />{tp('leave')}</Link> : null}
+      {leaveHref ? <Link href={leaveHref} className={lessonPrimary}><LogOut className="size-3.5" />{tp('leave')}</Link> : null}
 
       {saveState === 'idle' ? null : (
         <span

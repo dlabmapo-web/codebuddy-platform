@@ -197,7 +197,6 @@ export function EditorPane({
         {project && isProjectLanguage(language) ? (
           <MultiFileEditor
             key={arduino?.materialId}
-            theme={arduino ? 'arduino-lab' : undefined}
             toolbar={arduino && <div data-testid="exercise-editor-toolbar" className="px-2"><FontSizeControls {...preferences} /></div>}
             readOnly={reviewingSketch}
             code={code}
@@ -230,7 +229,7 @@ export function EditorPane({
 
       <div
         aria-label={t('workspace.resize_terminal')}
-        className={`relative ${arduino ? "h-1 bg-[#22222c] before:opacity-0 hover:before:opacity-100" : "h-3 bg-transparent"} shrink-0 touch-none select-none cursor-row-resize before:absolute before:inset-x-0 before:top-1/2 before:h-px before:-translate-y-1/2 before:bg-border before:transition-all hover:before:h-0.5 hover:before:bg-brand/60 ${
+        className={`relative ${arduino ? "h-1 bg-editor-bg before:opacity-0 hover:before:opacity-100" : "h-3 bg-transparent"} shrink-0 touch-none select-none cursor-row-resize before:absolute before:inset-x-0 before:top-1/2 before:h-px before:-translate-y-1/2 before:bg-border before:transition-all hover:before:h-0.5 hover:before:bg-brand/60 ${
           dragging ? 'before:h-0.5 before:bg-brand' : ''
         }`}
         role="separator"

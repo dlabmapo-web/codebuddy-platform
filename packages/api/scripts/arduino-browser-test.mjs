@@ -154,6 +154,7 @@ try {
   await student.setViewportSize({ width: 1440, height: 778 });
   const guide = student.getByRole('dialog', { name: 'Welcome to the Arduino Lab!' });
   const info = panel.getByRole('button', { name: 'Arduino guide' });
+  const connect = panel.getByRole('button', { name: 'Connect', exact: true });
   const hideGuide = guide.getByRole('checkbox');
   const closeGuide = guide.getByRole('button', { name: 'Close' });
   await lesson('blink');
@@ -164,6 +165,23 @@ try {
   await expect(panel.getByText('Editor connected')).toBeVisible();
   await expect(panel.getByText('Arduino board not connected')).toBeVisible();
   await expect(panel.locator('select')).toHaveCount(0);
+  // At classroom desktop size the four actions and help belong on one row.
+  const controls = await Promise.all([run, upload, submit, connect, info].map(button => button.boundingBox()));
+  for (const [index, box] of controls.entries()) {
+    expect(box).not.toBeNull();
+    expect(Math.abs(box.y - controls[0].y)).toBeLessThan(3);
+    if (index) expect(box.x).toBeGreaterThanOrEqual(controls[index - 1].x + controls[index - 1].width);
+  }
+  // Compare to the active Cove palette so this works in both themes.
+  const brand = await student.evaluate(() => {
+    const sample = document.createElement('span');
+    sample.style.color = 'var(--brand)';
+    document.body.append(sample);
+    const color = getComputedStyle(sample).color;
+    sample.remove();
+    return color;
+  });
+  await expect(connect).toHaveCSS('background-color', brand);
   await build(true);
   await snap(student, 'compiled');
   await lesson('lcd');
@@ -224,7 +242,7 @@ try {
   await info.click();
   await expect(guide.getByRole('listitem')).toHaveCount(3);
   await closeGuide.click();
-  await panel.getByRole('button', { name: 'Connect', exact: true }).click();
+  await connect.click();
   await expect(panel.getByRole('button', { name: 'Disconnect' })).toBeEnabled();
   await expect(panel.getByText(/Uno R3 connected/)).toBeVisible();
   const baud = panel.getByRole('button', { name: 'Baud rate' });

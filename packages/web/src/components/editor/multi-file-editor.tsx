@@ -18,7 +18,7 @@ import * as React from 'react';
 
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/studio/overlays';
 import { useLayoutTranslation } from '@/i18n';
-import { EDITOR_FONT_FAMILY, registerArduinoTheme, registerPaircodeTheme } from '@/lib/monaco/theme';
+import { EDITOR_FONT_FAMILY, registerPaircodeTheme } from '@/lib/monaco/theme';
 import type { BundleHost } from '@/lib/monitoring/yjs-bundle';
 import type { MonacoCodeEditor } from '@/lib/monitoring/yjs-monaco';
 
@@ -77,7 +77,7 @@ export function MultiFileEditor({
   /** The starting bundle, for resetting one file. */
   starterCode?: string;
   onMount?: (editor: MonacoCodeEditor, host: BundleHost) => void;
-  theme?: 'paircode-dark' | 'light' | 'arduino-lab';
+  theme?: 'paircode-dark' | 'light';
   toolbar?: React.ReactNode;
   initialActive?: string;
   /** The file on screen, whenever it changes: for actions on one file, like Copy. */
@@ -106,7 +106,6 @@ export function MultiFileEditor({
   const treeMode = project?.fileTree ?? 'OPEN';
   const [explorerOpen, setExplorerOpen] = React.useState(treeMode === 'OPEN');
   const [naming, setNaming] = React.useState<{ from: string | null; value: string } | null>(null);
-  const lab = theme === 'arduino-lab';
   const [confirm, setConfirm] = React.useState<{ kind: 'delete' | 'reset'; path: string } | null>(null);
 
   const monacoRef = React.useRef<Monaco | null>(null);
@@ -403,7 +402,7 @@ export function MultiFileEditor({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col bg-editor-bg text-[12px] text-white/80">
-      <div className={`flex shrink-0 items-center border-b border-white/10 ${lab ? 'bg-[#2e2e3b]' : 'bg-[#252526]'}`}>
+      <div className="flex shrink-0 items-center border-b border-white/10 bg-[#252526]">
         {treeMode !== 'DISABLED' ? (
           <button
             type="button"
@@ -420,7 +419,7 @@ export function MultiFileEditor({
           {tabs.map((path) => (
             <div
               key={path}
-              className={`group flex shrink-0 items-center gap-1 border-r border-white/10 pl-3 pr-1 ${path === active ? (lab ? 'h-9 border-b-2 border-b-[#a994ff] bg-[#22222c] text-white' : 'bg-editor-bg text-white') : 'text-white/60 hover:bg-white/5'}`}
+              className={`group flex shrink-0 items-center gap-1 border-r border-white/10 pl-3 pr-1 ${path === active ? (toolbar ? 'h-9 border-b-2 border-b-brand bg-editor-bg text-white' : 'bg-editor-bg text-white') : 'text-white/60 hover:bg-white/5'}`}
             >
               <button type="button" role="tab" aria-selected={path === active} onClick={() => setActive(path)} className="flex h-8 items-center gap-1.5">
                 <FileIcon path={path} />
@@ -513,7 +512,7 @@ export function MultiFileEditor({
           ) : null}
           <div className="min-h-0 flex-1">
             <MonacoEditor
-              beforeMount={lab ? registerArduinoTheme : registerPaircodeTheme}
+              beforeMount={registerPaircodeTheme}
               height="100%"
               onMount={handleMount}
               options={{

@@ -84,13 +84,48 @@ void loop() {
 
 Eight original sketches based on the [course inspection](../research/2026-12-14-elice-arduino-course.md) each produced validated firmware for both targets. The checks covered a button and LED, serial echo, I²C LCD with `init()`, a passive buzzer, analog sensor readings, a button controller, interrupts with PWM, and a project header using Wire and LCD. A deliberate syntax error and a missing library each produced file diagnostics and no firmware on either target.
 
-The physical checks covered serial echo on MakeWare and the A1 light sensor on Coding Array. The other checks establish compiler support for the tested patterns. The remaining lesson files, library dependencies and separate Week 9 test still need review. Arduino programming exercises currently support regular lectures with practice or manual review. The inspected Elice grading scripts returned a placeholder zero. Cove keeps the submission pending until the teacher publishes a grade.
+The physical checks covered serial echo on MakeWare and both the A1 light sensor and the D12 temperature and humidity sensor on Coding Array. The other checks establish compiler support for the tested patterns. The remaining lesson files, library dependencies and separate Week 9 test still need review. Arduino programming exercises currently support regular lectures with practice or manual review. The inspected Elice grading scripts returned a placeholder zero. Cove keeps the submission pending until the teacher publishes a grade.
 
 ## Classroom library check on 16 December 2026
 
 The academy identified Uno as the classroom board. The [compiler image](../operations/arduino-exercises.md#classroom-libraries) now includes all nine requested libraries. The local Linux ARM64 worker accepted lock digest `797bcf0e211ea9fff82f003b6b473217da7ad4f8bfc0b8c5d55d0b6d17a80ae1`.
 
-`pnpm test:arduino:local` passed 69 tests across seven files. Eight independent sample sketches produced validated firmware on both targets, including DHT with and without the unified interface. The browser checks passed for compilation, diagnostics, access isolation, simulated USB, submission, review and authoring. These were original examples. The academy’s exact sketches, physical peripheral behavior and load under the new lock remain unverified.
+`pnpm test:arduino:local` passed 69 tests across seven files. Eight independent sample sketches produced validated firmware on both targets, including DHT with and without the unified interface. The browser checks passed for compilation, diagnostics, access isolation, simulated USB, submission, review and authoring. These were original examples. The academy’s exact sketches, remaining physical peripherals and load under the new lock remain unverified.
+
+## Physical Coding Array temperature and humidity check on 16 December 2026
+
+On revision `1f6888e7`, the local Cove student workspace ran in Chrome 159.0.8154.59 on macOS. The USB-only Coding Array Starter V3 used its built-in sensor on D12. The sketch used the DHT11 setting based on the appearance of the module and Adafruit DHT 1.4.7.
+
+1. **Compile** returned success for Uno and Mega in 5.17 seconds from click to result. The Uno build used 5,082 bytes of flash and 251 bytes of RAM.
+2. The student clicked **Upload** and selected the Uno in Chrome. The downloaded firmware matched the build digest. Cove verified the write by reading back the program. **Upload verified** appeared about 2.43 seconds after the firmware request began. Only the Uno was programmed.
+3. The **Serial monitor** showed 45 valid temperature and humidity pairs in 45 readings at 9600 baud. During the hand test, relative humidity [rose from 38% to 66%](assets/2026-12-16-arduino/coding-array-dht.png), peaked at 71% and [fell to 41%](assets/2026-12-16-arduino/coding-array-dht-recovery.png) after the hand moved away. Temperature went from 22.3 °C just before the rise to 23.4 °C at the end. **Disconnect** released the port. This checks the sensor response without establishing measurement accuracy.
+
+To repeat with permission to replace the board’s program, upload the sketch below and let readings settle. Hold a cupped hand just above the blue vented sensor on D12 for ten seconds, then move it away. Watch how the values change every 2.5 seconds.
+
+```cpp
+#include <DHT.h>
+
+DHT sensor(12, DHT11);
+
+void setup() {
+  Serial.begin(9600);
+  sensor.begin();
+}
+
+void loop() {
+  delay(2500);
+  float t = sensor.readTemperature();
+  float h = sensor.readHumidity();
+  if (isnan(t) || isnan(h)) {
+    Serial.println("No reading on D12");
+    return;
+  }
+  Serial.print(t, 1);
+  Serial.print(" C  |  ");
+  Serial.print(h, 1);
+  Serial.println(" % RH");
+}
+```
 
 ## Synchronized compile tests
 

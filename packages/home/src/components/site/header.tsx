@@ -131,13 +131,11 @@ export function Header({
           </nav>
 
           <div className="flex items-center gap-3">
-            <div className="hidden sm:block">
-              <LanguageControl
-                current={locale}
-                label={copy.language}
-                onDeep={onDeep}
-              />
-            </div>
+            <LanguageControl
+              current={locale}
+              label={copy.language}
+              onDeep={onDeep}
+            />
             <Link
               href={contactHref}
               className={cn(
@@ -145,7 +143,7 @@ export function Header({
                   size: "sm",
                   variant: onDeep ? "onDeepSolid" : "solid",
                 }),
-                "hidden sm:inline-flex",
+                "hidden min-w-[90px] sm:inline-flex",
               )}
             >
               {copy.cta}
@@ -181,12 +179,11 @@ export function Header({
                 </Link>
               ))}
             </nav>
-            <div className="flex items-center justify-between gap-4 py-5">
-              <LanguageControl current={locale} label={copy.language} />
+            <div className="py-5 sm:hidden">
               <Link
                 href={contactHref}
                 onClick={() => setOpen(false)}
-                className={buttonVariants()}
+                className={buttonVariants({ className: "w-full" })}
               >
                 {copy.cta}
               </Link>

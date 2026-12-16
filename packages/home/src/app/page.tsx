@@ -6,6 +6,8 @@ import { Enterprise } from "@/components/sections/enterprise";
 import { HeroSection } from "@/components/sections/hero-section";
 import { Partners } from "@/components/sections/partners";
 import { Startup } from "@/components/sections/startup";
+import { Classroom } from "@/components/sections/studio/classroom";
+import { Materials } from "@/components/sections/studio/materials";
 import { StudioPreview } from "@/components/sections/studio-preview";
 import { SiteFooter, SiteHeader } from "@/components/site/site-chrome";
 import { getServerTranslation } from "@/i18n/server/get-server-translation";
@@ -29,6 +31,8 @@ export default async function Page() {
         <About t={t} />
         <Areas t={t} />
         <StudioPreview t={t} />
+        <Classroom t={t} />
+        <Materials t={t} />
         <Campus t={t} />
         <Enterprise t={t} />
         <Startup t={t} />

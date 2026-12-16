@@ -129,6 +129,15 @@ export function GraduationCap(props: IconProps) {
   );
 }
 
+export function Trophy(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M7 3h10v7a5 5 0 0 1-10 0Z" />
+      <path d="M7 5H3v2a5 5 0 0 0 5 5M17 5h4v2a5 5 0 0 1-5 5M12 15v6M8 21h8" />
+    </Icon>
+  );
+}
+
 /** 위치 — a pin. */
 export function MapPin(props: IconProps) {
   return (

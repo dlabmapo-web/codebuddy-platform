@@ -4,6 +4,7 @@ import { Close } from "@/components/sections/studio/close";
 import { Details } from "@/components/sections/studio/details";
 import { Flow } from "@/components/sections/studio/flow";
 import { StudioHero } from "@/components/sections/studio/hero";
+import { Materials } from "@/components/sections/studio/materials";
 import { Students } from "@/components/sections/studio/students";
 import { Teachers } from "@/components/sections/studio/teachers";
 import { SiteFooter, SiteHeader } from "@/components/site/site-chrome";
@@ -48,9 +49,10 @@ export default async function CoveStudioPage() {
       />
 
       <main id="main">
-        <StudioHero t={t} appUrl={STUDIO_APP_URL} />
+        <StudioHero t={t} marketing={m} appUrl={STUDIO_APP_URL} />
         <Students t={t} />
-        <Teachers t={t} />
+        <Materials t={m} />
+        <Teachers t={t} marketing={m} />
         <Flow t={t} />
         <Details t={t} />
         <Close t={t} eyebrow={m("contact.eyebrow")} />

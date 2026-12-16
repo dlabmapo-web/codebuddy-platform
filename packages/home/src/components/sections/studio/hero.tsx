@@ -1,25 +1,24 @@
 import Link from "next/link";
 import { Wave } from "@/components/brand/wave";
 
-import { Screenshot } from "@/components/site/screenshot";
+import { StudioScreens } from "./screens";
 import { Shell } from "@/components/site/section";
 import { buttonVariants } from "@/components/ui/button";
 import { ArrowLeft } from "@/components/ui/icons";
-import type { ProductT } from "@/i18n/types";
+import type { MarketingT, ProductT } from "@/i18n/types";
 
 /**
  * The product hero, on Cove Studio's own blue.
  *
- * Bright rather than the company page's navy: the platform is a light product
- * and a near-black opening promised something it does not look like. The
- * screenshot sits square-on beneath the claim — the product is the argument
- * here, and a tilt costs legibility to buy the look of every other SaaS page.
+ * The product tour opens in light mode here and dark mode on the homepage.
  */
 export function StudioHero({
   t,
+  marketing,
   appUrl,
 }: {
   t: ProductT;
+  marketing: MarketingT;
   appUrl: string;
 }) {
   return (
@@ -66,11 +65,8 @@ export function StudioHero({
           </div>
 
           <div className="cove-product-stage mx-auto w-full max-w-[1040px]">
-            <div className="cove-product-screen cove-rise [animation-delay:320ms]">
-              <Screenshot
-                src="/shots/student-workspace-light.png"
-                alt={t("student.shot_alt")}
-              />
+            <div className="cove-rise [animation-delay:320ms]">
+              <StudioScreens layout="stage" t={marketing} />
             </div>
           </div>
         </div>

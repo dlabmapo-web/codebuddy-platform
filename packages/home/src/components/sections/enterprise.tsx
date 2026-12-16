@@ -1,8 +1,7 @@
-import Image from "next/image";
-
 import { Reveal } from "@/components/site/reveal";
 import { RichText } from "@/components/site/rich-text";
 import { Section, SectionHead, Shell } from "@/components/site/section";
+import { TrainingGallery } from "@/components/site/training-gallery";
 import { Card } from "@/components/ui/card";
 import { Clock, Sparkles, TrendingUp } from "@/components/ui/icons";
 import type { MarketingT } from "@/i18n/types";
@@ -37,24 +36,26 @@ export function Enterprise({ t }: { t: MarketingT }) {
           lead={t("enterprise.lead")}
         />
 
-        <Reveal delay={80} className="mt-14">
-          {/* An institutional lecture, from the client's brief. */}
-          <figure className="group relative aspect-21/9 overflow-hidden rounded-[14px] border border-line shadow-card">
-            <Image
-              src="/photos/lecture.jpg"
-              alt={t("enterprise.photo_alt")}
-              fill
-              sizes="(max-width: 1200px) 100vw, 1200px"
-              className="object-cover object-center transition-transform duration-700 ease-out group-hover:scale-[1.03] motion-reduce:transition-none motion-reduce:group-hover:scale-100"
-            />
-            <div
-              aria-hidden="true"
-              className="absolute inset-0 bg-gradient-to-t from-cove-deep/70 via-cove-deep/5 to-transparent"
-            />
-            <figcaption className="font-display cove-eyebrow absolute inset-x-0 bottom-0 p-6 text-[13px] uppercase tracking-[0.14em] text-white/85">
-              {t("enterprise.photo_alt")}
-            </figcaption>
-          </figure>
+        <Reveal delay={80} className="mt-9 sm:mt-14">
+          <TrainingGallery
+            label={t("enterprise.gallery_label")}
+            previousLabel={t("enterprise.previous_photo")}
+            nextLabel={t("enterprise.next_photo")}
+            photos={[
+              {
+                src: "/photos/workshop.jpg",
+                alt: t("enterprise.workshop_alt"),
+                caption: t("enterprise.workshop_caption"),
+                position: "center 72%",
+              },
+              {
+                src: "/photos/lecture.jpg",
+                alt: t("enterprise.lecture_alt"),
+                caption: t("enterprise.lecture_caption"),
+                position: "center",
+              },
+            ]}
+          />
         </Reveal>
 
         {/*

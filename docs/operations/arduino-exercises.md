@@ -6,7 +6,9 @@
 
 ## Run the browser test
 
-Use a development machine with workspace dependencies installed, Playwright Chromium, Python 3, curl, tar and a local Docker daemon. Free loopback ports 3317, 4317 and 4327 first. The first run downloads the compiler archives and container images. The compiler runs offline.
+The [ten-question rehearsal](../arduino/rehearsal.md) uses synthetic content by default. A run with `COVE_PRIVATE_MIDTERM` can expose private assessment material in screenshots and logs. Keep those artifacts local.
+
+Use a development machine with workspace dependencies installed, Playwright Chromium, Python 3, curl, tar, a C++17 compiler and a local Docker daemon. Free loopback ports 3317, 4317 and 4327 first. The first run downloads the compiler archives and container images. The compiler runs offline.
 
 ```sh
 pnpm test:arduino:local

@@ -5,7 +5,7 @@ Run a private staging rehearsal with synthetic users first. Use [local operation
 ## Before the staging rehearsal
 
 - [ ] Apply the additive `20261216160000_arduino_exam` migration before the API update. Regenerate Prisma and build the shared package, API and web client from the same revision. Keep the migration if rolling the app back. Older clients cannot interpret ordered questions.
-- [ ] Set the [Arduino flags](../operations/arduino-exercises.md) for the staging academy only. Confirm the academy has `EXAMS` enabled and the API has `MULTIPLE_CHOICE_ENABLED=true`. Check student and teacher roles before admitting the class.
+- [ ] Set the [Arduino flags](../operations/arduino-exercises.md) for the staging academy only. Confirm the academy has `EXAMS` enabled and the API has both `MULTIPLE_CHOICE_ENABLED=true` and `SHORT_ANSWER_ENABLED=true`. Check student and teacher roles before admitting the class.
 - [ ] Build the test as a TEST lecture. Set one 50-minute attempt, 100 points and no retakes. Add the seven written answers, one ordered choice and two manually reviewed Arduino projects. Check the diagram and the starting files in a student session.
 
 ## Course and teacher walkthrough

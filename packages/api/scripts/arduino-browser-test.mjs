@@ -1,4 +1,5 @@
 // Only use the synthetic identity and serial ports in the disposable local suite.
+import { exam, responses, weights } from './arduino-midterm.mjs';
 import { chromium, expect } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
@@ -293,6 +294,132 @@ try {
   await student.reload();
   await expect(rows.first()).toContainText('Compile', { timeout: 15000 });
   await expect(student.getByText('Use this order')).toHaveCount(0);
+  await student.goto(academy + '/learn/tests/' + ids.rehearsal + '?classId=' + ids.class, {
+    timeout: 120000,
+  });
+  await student.getByRole('checkbox').check();
+  await student.getByRole('button', { name: 'Start test', exact: true }).click();
+  await expect(student).toHaveURL(/\/attempts\//, { timeout: 30000 });
+  const attempt = new URL(student.url()).pathname.split('/').pop();
+  expect(attempt).toMatch(/^[a-f0-9-]{36}$/);
+  const submitted = student.locator('nav').getByText('Submitted', { exact: true });
+  const handIn = student.getByRole('button', { name: 'Submit', exact: true });
+  for (let i = 0; i < weights.length; i++) {
+    if (i) await expect(student).toHaveURL(new RegExp('item=' + (i + 1) + '(&|$)'), { timeout: 15000 });
+    if (i === 1 || i === 2) {
+      const img = student.frameLocator('iframe').getByAltText('Numbered components');
+      await expect(img).toBeVisible({ timeout: 15000 });
+      await expect.poll(() => img.evaluate((el) => el.naturalWidth)).toBeGreaterThan(400);
+    }
+    if (i === 1) {
+      await expect(rows).toHaveCount(13);
+      await rows.first().getByRole('button', { name: 'Move down 1' }).click();
+      for (let j = 0; j < exam.sensors.length; j++) {
+        const row = rows.filter({ hasText: exam.sensors[j] });
+        const pos = await row.evaluate((el) => Array.from(el.parentElement.children).indexOf(el));
+        for (let k = pos; k > j; k--) {
+          await row.getByRole('button', { name: 'Move up ' + (k + 1), exact: true }).click();
+        }
+        await expect(rows.nth(j)).toContainText(exam.sensors[j]);
+      }
+    } else if (i < 8) {
+      await student.getByPlaceholder('Please fill in the answer.').fill(responses[i]);
+    } else {
+      const source = await readFile(
+        new URL('./arduino-rehearsal/' + (i === 8 ? 'claps' : 'crossing') + '.ino', import.meta.url),
+        'utf8',
+      );
+      await expect(run).toBeEnabled({ timeout: 30000 });
+      await student.locator('.monaco-editor .view-lines:visible').first().click();
+      await student.keyboard.press('ControlOrMeta+a');
+      await student.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin });
+      await student.evaluate((text) => navigator.clipboard.writeText(text), source);
+      await student.keyboard.press('ControlOrMeta+v');
+      const buildId = await build(true);
+      const result = await (await student.request.get(origin + '/api/arduino/builds/' + buildId)).json();
+      expect(result.code.replace(/^\s+/gm, '')).toContain(source.trim().replace(/^\s+/gm, ''));
+      await upload.click();
+      await expect(panel.getByText('Upload verified')).toBeVisible({ timeout: 20000 });
+      await expect(submitted).toHaveCount(i);
+      await snap(student, 'midterm-' + (i + 1));
+    }
+    await handIn.click();
+    await expect(submitted).toHaveCount(i + 1, { timeout: 15000 });
+    console.log('Midterm submitted', i + 1);
+  }
+  const end = student.getByRole('button', { name: 'End test', exact: true });
+  await end.click();
+  await student.getByRole('checkbox').check();
+  await end.last().click();
+  await expect(student.getByText('The test has ended.')).toBeVisible({ timeout: 15000 });
+  await snap(student, 'midterm-end');
+  const record = JSON.parse(
+    execFileSync(
+      'docker',
+      [
+        'exec',
+        process.env.COVE_NATIVE_FIXTURE_ID + '-pg',
+        'psql',
+        '-U',
+        'postgres',
+        '-d',
+        'cove_native_test',
+        '-Atc',
+        `SELECT json_build_object('finished',ended_at IS NOT NULL,'seconds',extract(epoch from deadline_at-started_at),
+      'items',items_snapshot,'practical',(SELECT count(DISTINCT material_id) FROM submissions WHERE test_attempt_id=a.id),
+      'written',(SELECT json_agg(coalesce(s.score_hundredths,m.score_hundredths) ORDER BY t.position)
+        FROM manual_submissions t0 JOIN materials t ON t.id=t0.material_id
+        LEFT JOIN short_answer_assessments s ON s.submission_id=t0.id
+        LEFT JOIN multiple_choice_assessments m ON m.submission_id=t0.id WHERE t0.test_attempt_id=a.id))
+      FROM test_attempts a WHERE id='${attempt}'`,
+      ],
+      { encoding: 'utf8' },
+    ),
+  );
+  expect(record.items.map((item) => item.pointsHundredths)).toEqual(weights.map((v) => v * 100));
+  expect(record).toMatchObject({
+    finished: true,
+    seconds: 3000,
+    practical: 2,
+    written: [null, 10000, 10000, 10000, 10000, null, 10000, null],
+  });
+  console.log('Midterm completed and verified');
+  await student.goto(academy + '/learn/tests/' + ids.rehearsal + '?classId=' + ids.class, {
+    timeout: 120000,
+  });
+  await expect(student.getByText('Grading in progress')).toBeVisible({ timeout: 15000 });
+  const grades = academy + '/teach/classes/' + ids.class + '/tests/' + ids.rehearsal;
+  await teacher.goto(grades, { timeout: 120000 });
+  const studentRow = teacher.getByRole('row').filter({ hasText: 'Alex Kim' });
+  const links = studentRow.locator('td a');
+  await expect(links).toHaveCount(10, { timeout: 15000 });
+  const urls = await links.evaluateAll((anchors) => anchors.map((a) => a.href));
+  for (const n of [1, 6, 8, 9, 10]) {
+    const note = 'Local rehearsal feedback for question ' + n;
+    await teacher.goto(urls[n - 1], { timeout: 120000 });
+    if (n < 9) {
+      await teacher.getByRole('spinbutton', { name: 'Score' }).fill('100');
+      await teacher.locator('form').getByRole('checkbox').check();
+      await teacher.getByLabel('Feedback', { exact: true }).fill(note);
+      await teacher.getByRole('button', { name: 'Publish review' }).click();
+      await expect(teacher.getByText('Review published to the learner')).toBeVisible({ timeout: 15000 });
+    } else {
+      await teacher.locator('.monaco-editor .view-lines').first().waitFor();
+      await teacher.getByLabel('Final score').fill('80');
+      await teacher.getByLabel('Feedback (optional)').fill(note);
+      await teacher.getByRole('button', { name: 'Apply', exact: true }).click();
+      await expect(teacher.getByText(note, { exact: true }).first()).toBeVisible({ timeout: 15000 });
+    }
+    console.log('Midterm reviewed', n);
+  }
+  await teacher.goto(grades, { timeout: 120000 });
+  await expect(studentRow.locator('td').nth(2)).toHaveText('91');
+  await expect(links).toHaveText(['5', '5', '5', '5', '10', '5', '10', '10', '16', '20']);
+  await snap(teacher, 'midterm-grades');
+  await student.reload();
+  await expect(student.getByText('Score 91 / 100 pts')).toBeVisible({ timeout: 15000 });
+  await snap(student, 'midterm-score');
+  console.log('Verified weighted midterm score on both screens');
   console.log(
     'Browser: compile, access isolation, receipt, diagnostics, simulated USB, stale edit and review passed',
   );

@@ -70,6 +70,7 @@ for i in {1..100}; do
   sleep 1
 done
 test -s "$rt/browser.json"
+node packages/api/scripts/arduino-rehearsal/simulate.mjs --avr
 node packages/api/scripts/arduino-browser-test.mjs
 node packages/api/scripts/arduino-author-test.mjs
 node packages/api/scripts/arduino-gallery.mjs "$rt"

@@ -1,5 +1,6 @@
 // Local, disposable identity provider and real Cove API. No shared database.
 import 'reflect-metadata';
+import { examDiagram, midterm, stageTeacherSlides } from './arduino-midterm.mjs';
 import { createServer } from 'node:http';
 import { createHash, randomUUID } from 'node:crypto';
 import sharp from 'sharp';
@@ -220,12 +221,35 @@ await db.testAttempt.create({ data: {
   itemsSnapshot: [{ materialId: practical, position: 0, pointsHundredths: 2000 },
     { materialId: ordering, position: 1, pointsHundredths: 500 }],
 } });
+ids.rehearsal = randomUUID();
+const boardId = randomUUID();
+const board = await examDiagram();
+await db.manualAsset.create({
+  data: {
+    id: boardId,
+    academyId: ids.academy,
+    courseId: ids.course,
+    objectKey: boardId,
+    name: 'components.png',
+    mimeType: 'image/png',
+    byteSize: board.length,
+    sha256: createHash('sha256').update(board).digest('hex'),
+  },
+});
+await db.lecture.create({ data: { id: ids.rehearsal, courseModuleId: ids.module, ...midterm(boardId) } });
+if (process.env.COVE_PRIVATE_MIDTERM) {
+  await stageTeacherSlides(db, ids.module);
+}
 await db.$disconnect();
 const provider = nextAuthFixture(studio);
 const auth = Object.fromEntries(
   Object.entries(identities).map(([role, u]) => [role, provider.storageState(u, providerOrigin)]),
 );
 const server = createServer((request, response) => {
+  if (request.url.split('?')[0] === '/storage/v1/object/turtle-assets/' + boardId) {
+    response.writeHead(200, { 'Content-Type': 'image/png' }).end(board);
+    return;
+  }
   if (request.url.split('?')[0] === '/storage/v1/object/turtle-assets/' + pictureId) {
     response.writeHead(200, { 'Content-Type': 'image/png' }).end(diagram);
     return;
@@ -240,6 +264,7 @@ const server = createServer((request, response) => {
 await new Promise((resolve) => server.listen(4327, '127.0.0.1', resolve));
 Object.assign(process.env, {
   NODE_ENV: 'test',
+  SHORT_ANSWER_ENABLED: 'true',
   MULTIPLE_CHOICE_ENABLED: 'true',
   PORT: '4317',
   WEB_ORIGIN: studio,

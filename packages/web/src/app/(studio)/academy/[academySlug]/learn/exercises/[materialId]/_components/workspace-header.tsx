@@ -80,7 +80,7 @@ export function WorkspaceHeader({
   const { exercise } = workspace;
 
   return (
-    <LessonHeader arduino={exercise.language === 'ARDUINO'} curriculum={curriculum} courseTitle={workspace.breadcrumb.course.title} lectureTitle={workspace.breadcrumb.lecture.title} title={exercise.title}
+    <LessonHeader curriculum={curriculum} courseTitle={workspace.breadcrumb.course.title} lectureTitle={workspace.breadcrumb.lecture.title} title={exercise.title}
       badge={<>
           <span
             className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-bold ${

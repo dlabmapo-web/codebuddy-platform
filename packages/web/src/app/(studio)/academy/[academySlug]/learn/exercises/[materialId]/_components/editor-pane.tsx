@@ -4,13 +4,14 @@ import dynamic from 'next/dynamic';
 import type { ArduinoScope } from '@/lib/arduino/builds';
 import { isCompiledLanguage, isProjectLanguage, type ExerciseLanguage, type LearnerProject, type LearnSampleTestCase } from '@cove/shared';
 import { useReviewTranslation } from '@/components/programming-review/use-review-translation';
-import { Clock3, RefreshCw, RotateCcw, Send } from 'lucide-react';
+import { Clock3, RefreshCw } from 'lucide-react';
 import * as React from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { useLayoutTranslation } from '@/i18n';
 import { SubmissionSummary } from '@/components/workspace/submission-summary';
 import { FontSizeControls } from '@/components/workspace/font-size-controls';
+import { ExerciseActions } from '@/components/workspace/exercise-actions';
 import { RunControls } from '@/components/workspace/run-controls';
 import { TerminalPanel } from '@/components/workspace/terminal-panel';
 import { ResetConfirmDialog } from '@/components/workspace/reset-confirm-dialog';
@@ -146,7 +147,7 @@ export function EditorPane({
     dragging,
     containerRef,
     dividerProps,
-  } = useSplitPane({ axis: 'vertical', initial: arduino ? 240 : 260, min: arduino ? 174 : 80, max: 1_200 });
+  } = useSplitPane({ axis: 'vertical', initial: 260, min: arduino ? 174 : 80, max: 1_200 });
 
   /**
    * The coach exists only while an error is the latest thing that happened.
@@ -179,17 +180,23 @@ export function EditorPane({
   const serverBusy = Boolean(serverCheck?.active) && !runner.serverInputWaiting;
   const pendingReview = submission.result?.status === 'RECORDED' &&
     submission.result.manualAssessment?.state === 'AWAITING_REVIEW' ? submission.result.manualAssessment : null;
+  const openReset = () => setResetDialog({ container: document.fullscreenElement as HTMLElement | null });
+  // The Arduino receipt already refreshes the pending assessment and feedback.
+  const summary = (
+    <SubmissionSummary latest={submission.latestSubmission} loading={submission.summaryLoading}
+      failed={submission.summaryError} onRefresh={arduino && pendingReview ? undefined : submission.refreshSummary} refreshing={submission.summaryRefreshing} dark />
+  );
   return (
     <section
       className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
       ref={containerRef}
     >
-      {!(arduino && project) && <header data-testid="exercise-editor-toolbar" className="flex shrink-0 items-center gap-2 border-b border-white/10 bg-[#2d2d2d] px-3 py-1.5">
+      <header data-testid="exercise-editor-toolbar" className="flex shrink-0 items-center gap-2 border-b border-white/10 bg-[#2d2d2d] px-3 py-1.5">
         <LanguageTag language={language} label={t(`workspace.${languageLabelKey(language)}`)} />
         <div className="ml-auto">
           <FontSizeControls {...preferences} />
         </div>
-      </header>}
+      </header>
 
       {/* Named so a watching teacher's pointer can be drawn over the same
           pane on their screen, whatever size they have dragged it to. */}
@@ -197,7 +204,6 @@ export function EditorPane({
         {project && isProjectLanguage(language) ? (
           <MultiFileEditor
             key={arduino?.materialId}
-            toolbar={arduino && <div data-testid="exercise-editor-toolbar" className="px-2"><FontSizeControls {...preferences} /></div>}
             readOnly={reviewingSketch}
             code={code}
             diagnostics={arduino ? (markers?.source === source && markers.code === code ? markers.diagnostics : null) : compileDiagnostics}
@@ -229,7 +235,7 @@ export function EditorPane({
 
       <div
         aria-label={t('workspace.resize_terminal')}
-        className={`relative ${arduino ? "h-1 bg-editor-bg before:opacity-0 hover:before:opacity-100" : "h-3 bg-transparent"} shrink-0 touch-none select-none cursor-row-resize before:absolute before:inset-x-0 before:top-1/2 before:h-px before:-translate-y-1/2 before:bg-border before:transition-all hover:before:h-0.5 hover:before:bg-brand/60 ${
+        className={`relative h-3 shrink-0 touch-none select-none cursor-row-resize bg-transparent before:absolute before:inset-x-0 before:top-1/2 before:h-px before:-translate-y-1/2 before:bg-border before:transition-all hover:before:h-0.5 hover:before:bg-brand/60 ${
           dragging ? 'before:h-0.5 before:bg-brand' : ''
         }`}
         role="separator"
@@ -250,7 +256,7 @@ export function EditorPane({
           project={project}
           onDiagnostics={onDiagnostics}
           onReveal={(path, line, column) => revealFile.current?.(path, line, column)}
-          onReset={() => setResetDialog({ container: document.fullscreenElement as HTMLElement | null })}
+          onReset={openReset}
           onSubmit={onSubmit}
           canSubmit={canSubmit}
           practiceOnly={practiceOnly}
@@ -260,7 +266,9 @@ export function EditorPane({
           review={pendingReview
             ? <ArduinoReceipt includeInScore={pendingReview.includeInScore} refreshing={submission.summaryRefreshing} />
             : <ResultPanel submission={submission} currentCode={code} />}
-          summary={<SubmissionSummary latest={submission.latestSubmission} loading={submission.summaryLoading} failed={submission.summaryError} dark />}
+          summary={summary}
+          aiHelpButton={aiHelpButton}
+          aiPanel={aiPanel}
         />
       ) : (
       <div
@@ -268,8 +276,15 @@ export function EditorPane({
         style={{ height: outputHeight }}
         {...surfaceProps('terminal')}
       >
-        <div className="@container flex shrink-0 flex-wrap items-center gap-2 py-1 border-b border-white/10 bg-[#2d2d2d] px-2">
-          <button type="button" disabled={testingSamples || runner.running || serverBusy || submission.submitting} onClick={() => setResetDialog({ container: document.fullscreenElement as HTMLElement | null })} className="inline-flex shrink-0 items-center gap-1 rounded-md bg-white/10 px-2 py-1 text-[12px] text-white disabled:opacity-50"><RotateCcw className="size-3" />{t('workspace.reset')}</button>
+        <ExerciseActions
+          resetDisabled={testingSamples || runner.running || serverBusy || submission.submitting}
+          onReset={openReset}
+          practiceOnly={practiceOnly}
+          submitDisabled={!canSubmit || testingSamples || runner.running || submission.submitting}
+          onSubmit={onSubmit}
+          aiHelpButton={aiHelpButton}
+          summary={summary}
+        >
           {canRun ? <RunControls
             activeSample={activeSample}
             onRun={onRun}
@@ -281,10 +296,7 @@ export function EditorPane({
             stopping={Boolean(serverCheck?.stopping)}
             sampleTestCases={practiceOnly ? [] : sampleTestCases}
           /> : null}
-          {!practiceOnly ? <button type="button" disabled={!canSubmit || testingSamples || runner.running || submission.submitting} onClick={onSubmit} className="inline-flex shrink-0 items-center gap-1 rounded-md border border-white/20 px-2 py-1 text-[12px] text-white disabled:opacity-50"><Send className="size-3" />{t('workspace.submit')}</button> : null}
-          {aiHelpButton}
-          {!practiceOnly ? <SubmissionSummary latest={submission.latestSubmission} loading={submission.summaryLoading} failed={submission.summaryError} onRefresh={submission.refreshSummary} refreshing={submission.summaryRefreshing} dark /> : null}
-        </div>
+        </ExerciseActions>
         {aiPanel}
         <div
           aria-label={t('workspace.tab_result')}

@@ -56,7 +56,6 @@ export function MultiFileEditor({
   starterCode,
   onMount,
   theme = 'paircode-dark',
-  toolbar,
   initialActive,
   onActivePathChange,
   onRevealReady,
@@ -78,7 +77,6 @@ export function MultiFileEditor({
   starterCode?: string;
   onMount?: (editor: MonacoCodeEditor, host: BundleHost) => void;
   theme?: 'paircode-dark' | 'light';
-  toolbar?: React.ReactNode;
   initialActive?: string;
   /** The file on screen, whenever it changes: for actions on one file, like Copy. */
   onActivePathChange?: (path: string) => void;
@@ -419,7 +417,7 @@ export function MultiFileEditor({
           {tabs.map((path) => (
             <div
               key={path}
-              className={`group flex shrink-0 items-center gap-1 border-r border-white/10 pl-3 pr-1 ${path === active ? (toolbar ? 'h-9 border-b-2 border-b-brand bg-editor-bg text-white' : 'bg-editor-bg text-white') : 'text-white/60 hover:bg-white/5'}`}
+              className={`group flex shrink-0 items-center gap-1 border-r border-white/10 pl-3 pr-1 ${path === active ? 'bg-editor-bg text-white' : 'text-white/60 hover:bg-white/5'}`}
             >
               <button type="button" role="tab" aria-selected={path === active} onClick={() => setActive(path)} className="flex h-8 items-center gap-1.5">
                 <FileIcon path={path} />
@@ -434,7 +432,6 @@ export function MultiFileEditor({
             </div>
           ))}
         </div>
-        {toolbar}
         {canReset ? (
           <button type="button" title={t('source_files.reset_file')} aria-label={t('source_files.reset_file')} onClick={() => setConfirm({ kind: 'reset', path: active })} className="flex h-8 w-9 shrink-0 items-center justify-center hover:bg-white/10">
             <RotateCcw className="size-3.5" />

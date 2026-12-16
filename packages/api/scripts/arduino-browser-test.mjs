@@ -165,11 +165,23 @@ try {
   await expect(panel.getByText('Editor connected')).toBeVisible();
   await expect(panel.getByText('Arduino board not connected')).toBeVisible();
   await expect(panel.locator('select')).toHaveCount(0);
-  // At classroom desktop size the four actions and help belong on one row.
-  const controls = await Promise.all([run, upload, submit, connect, info].map(button => button.boundingBox()));
+  const toolbar = student.getByTestId('exercise-editor-toolbar');
+  const outline = student.locator('#workspace-curriculum');
+  const statement = student.getByTestId('problem-statement');
+  await expect(toolbar).toBeVisible();
+  await expect(outline).toBeVisible();
+  await expect(statement).toBeVisible();
+  expect((await outline.boundingBox()).x).toBeLessThan((await statement.boundingBox()).x);
+  expect((await statement.boundingBox()).x).toBeLessThan((await toolbar.boundingBox()).x);
+  const actions = panel.getByTestId('exercise-actions');
+  const reset = actions.getByRole('button', { name: 'Reset', exact: true });
+  await expect(reset).toBeVisible();
+  await expect(actions.getByTestId('latest-submission-summary')).toBeVisible();
+  // The shared workspace keeps Reset first and the score beside Submit.
+  const controls = await Promise.all([reset, run, upload, submit, actions.getByTestId('latest-submission-summary')].map(button => button.boundingBox()));
   for (const [index, box] of controls.entries()) {
     expect(box).not.toBeNull();
-    expect(Math.abs(box.y - controls[0].y)).toBeLessThan(3);
+    expect(Math.abs(box.y + box.height / 2 - controls[0].y - controls[0].height / 2)).toBeLessThan(3);
     if (index) expect(box.x).toBeGreaterThanOrEqual(controls[index - 1].x + controls[index - 1].width);
   }
   // Compare to the active Cove palette so this works in both themes.
@@ -182,6 +194,17 @@ try {
     return color;
   });
   await expect(connect).toHaveCSS('background-color', brand);
+  await expect(upload).toHaveCSS('background-color', brand);
+  await expect(run).toHaveCSS('background-color', brand);
+  const board = await panel.getByText('Arduino board not connected').boundingBox();
+  const usb = await connect.boundingBox();
+  expect(usb.x).toBeGreaterThan(board.x);
+  expect((await info.boundingBox()).x).toBeGreaterThan(usb.x);
+  await reset.click();
+  const resetDialog = student.getByRole('dialog');
+  await resetDialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(resetDialog).toHaveCount(0);
+  await expect(outline).toBeVisible();
   await build(true);
   await snap(student, 'compiled');
   await lesson('lcd');
@@ -198,6 +221,10 @@ try {
   await expect(guide).toHaveCount(0);
   await student.setViewportSize({ width: 1440, height: 778 });
   await expect(panel.getByText('Last submit score')).toBeVisible();
+  // Keep the USB controls beside the output tabs on a laptop with the outline open.
+  const logs = await panel.getByRole('button', { name: 'Build output', exact: true }).boundingBox();
+  const connection = await connect.boundingBox();
+  expect(Math.abs(connection.y + connection.height / 2 - logs.y - logs.height / 2)).toBeLessThan(3);
   await snap(student, 'workspace');
   await student.setViewportSize(viewport);
   const original = await build(true);
@@ -221,6 +248,7 @@ try {
   await snap(student, 'runs');
   await submit.click();
   await expect(panel.getByText('Submission saved').first()).toBeVisible();
+  await expect(panel.getByRole('button', { name: /^Refresh/ })).toHaveCount(1);
   await snap(student, 'receipt');
   await lesson('bad');
   await expect(guide).toHaveCount(0);

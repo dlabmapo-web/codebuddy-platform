@@ -84,7 +84,7 @@ void loop() {
 
 Eight original sketches based on the [course inspection](../research/2026-12-14-elice-arduino-course.md) each produced validated firmware for both targets. The checks covered a button and LED, serial echo, I²C LCD with `init()`, a passive buzzer, analog sensor readings, a button controller, interrupts with PWM, and a project header using Wire and LCD. A deliberate syntax error and a missing library each produced file diagnostics and no firmware on either target.
 
-The physical checks covered serial echo on MakeWare and the A1 light sensor, A3 potentiometer, D12 temperature and humidity sensor, D3 button, D5 touch sensor, D13 LED, D6 passive buzzer and D7 infrared sensor on Coding Array. The other checks establish compiler support for the tested patterns. The remaining lesson files, library dependencies and separate Week 9 test still need review. Arduino programming exercises currently support regular lectures with practice or manual review. The inspected Elice grading scripts returned a placeholder zero. Cove keeps the submission pending until the teacher publishes a grade.
+The physical checks covered serial echo on MakeWare and the A0 microphone, A1 light sensor, A3 potentiometer, D12 temperature and humidity sensor, D3 button, D5 touch sensor, D13 LED, D6 passive buzzer and D7 infrared sensor on Coding Array. The other checks establish compiler support for the tested patterns. The remaining lesson files, library dependencies and separate Week 9 test still need review. Arduino programming exercises currently support regular lectures with practice or manual review. The inspected Elice grading scripts returned a placeholder zero. Cove keeps the submission pending until the teacher publishes a grade.
 
 ## Classroom library check on 16 December 2026
 
@@ -329,6 +329,77 @@ void loop() {
     if (digitalRead(tiltPin) != flatState) since = millis();
   }
   Serial.println("Ready - tilt sideways");
+}
+```
+
+## Physical Coding Array microphone check on 16 December 2026
+
+**Sound response passed.** On revision `a5faa174`, the local student workspace in Chrome 159.0.8154.59 showed a successful Uno and Mega build 3.10 seconds after **Compile**. The student selected the physical Coding Array Uno. Cove verified the upload 1.57 seconds after the firmware request and received 71 peak readings at 9600 baud before disconnecting.
+
+The A0 microphone measured a quiet baseline of 12 and set a trigger of 42. The [serial monitor](assets/2026-12-16-arduino/coding-array-microphone.png) showed a peak of 688, readings of 26 and 18, then another trigger at 687. The tester saw LED 13 flash for both claps. These values measure the range of raw analog readings within 40 ms. The sketch sends levels only, without audio.
+
+The board reported 18 events over the full session, including several at levels between 42 and 54. Other sounds can trigger the LED. Use this exercise to demonstrate sound detection and avoid grading by exact clap count.
+
+To repeat with permission to replace the current program, upload the following sketch. Stay quiet for three seconds until the monitor says **Ready**. With the USB cable at the bottom, clap about 20 cm above the small silver microphone at the bottom right. Wait three seconds and clap again. Watch for a one-second flash beside the screen and a new `Sound #` line each time.
+
+```cpp
+const byte micPin = A0;
+int threshold;
+unsigned long litAt;
+bool lit = false;
+int hits = 0;
+
+int soundLevel() {
+  int low = 1023, high = 0;
+  unsigned long start = millis();
+  while (millis() - start < 40) {
+    int sample = analogRead(micPin);
+    low = min(low, sample);
+    high = max(high, sample);
+  }
+  return high - low;
+}
+
+void setup() {
+  pinMode(LED_BUILTIN, OUTPUT);
+  digitalWrite(LED_BUILTIN, LOW);
+  Serial.begin(9600);
+  Serial.println("Stay quiet for 3 seconds");
+  long total = 0;
+  for (int i = 0; i < 75; ++i) total += soundLevel();
+  int quiet = total / 75;
+  threshold = max(12, quiet * 3 + 6);
+  Serial.print("Ready | quiet ");
+  Serial.print(quiet);
+  Serial.print(" | trigger ");
+  Serial.println(threshold);
+}
+
+void loop() {
+  static int peak = 0;
+  static unsigned long reportAt = 0;
+  int level = soundLevel();
+  peak = max(peak, level);
+  unsigned long now = millis();
+  if (lit && now - litAt >= 1000) {
+    digitalWrite(LED_BUILTIN, LOW);
+    lit = false;
+  }
+  if (level >= threshold && now - litAt >= 1500) {
+    litAt = now;
+    lit = true;
+    digitalWrite(LED_BUILTIN, HIGH);
+    Serial.print("Sound #");
+    Serial.print(++hits);
+    Serial.print(" | A0 ");
+    Serial.println(level);
+  }
+  if (now - reportAt >= 1000) {
+    reportAt = now;
+    Serial.print("A0 peak ");
+    Serial.println(peak);
+    peak = 0;
+  }
 }
 ```
 

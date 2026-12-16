@@ -1,7 +1,7 @@
 'use client';
 
 import type { LearnerProject } from '@cove/shared';
-import { ArrowRight, BookOpen, Check, ChevronRight, CircleHelp, Cpu, History, LoaderCircle, Plug, PlugZap, RotateCcw, Send, Square, Terminal, X } from 'lucide-react';
+import { ChevronRight, Cpu, History, LoaderCircle, Plug, RotateCcw, Send, Square, Terminal } from 'lucide-react';
 import * as React from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -9,9 +9,19 @@ import { useLayoutTranslation } from '@/i18n';
 import { BuildError, active, cancelBuild, observeBuild, startBuild, type ArduinoScope, type Build } from '@/lib/arduino/builds';
 import { inspectSketch } from '@/lib/arduino/sketch';
 import { BuildOutput, RunHistory, type Reveal } from './build-output';
-import { SerialPanel, useDevice } from './serial-panel';
+import { ArduinoGuide } from './arduino-guide';
+import { BoardConfirmation, SerialPanel, useDevice } from './serial-panel';
 
-const noPreferenceUpdates = () => () => {};
+function subscribeNetwork(listener: () => void) {
+  window.addEventListener('online', listener);
+  window.addEventListener('offline', listener);
+  return () => {
+    window.removeEventListener('online', listener);
+    window.removeEventListener('offline', listener);
+  };
+}
+
+const labButton = 'inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-md px-3 text-[13px] font-semibold transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-55';
 type Tab = 'logs' | 'serial' | 'runs' | 'review';
 const action = 'inline-flex shrink-0 items-center gap-1.5 rounded-md border border-white/15 px-2.5 py-1.5 font-semibold transition-colors hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-45';
 const tabIcons = { logs: Terminal, serial: Plug, runs: History, review: Send };
@@ -19,6 +29,8 @@ const tabIcons = { logs: Terminal, serial: Plug, runs: History, review: Send };
 type Props = {
   scope: ArduinoScope;
   height: number;
+  autoWelcome?: boolean;
+  editorReady?: boolean;
   code: string;
   starterCode: string;
   reviewing?: boolean;
@@ -112,7 +124,7 @@ function useCompile(scope: ArduinoScope, code: string, onDiagnostics: Props['onD
 }
 
 export function ArduinoConsole({
-  scope, height, code, project, onDiagnostics, onReveal, onReset, onSubmit, practiceOnly,
+  scope, height, autoWelcome = true, editorReady = true, code, project, onDiagnostics, onReveal, onReset, onSubmit, practiceOnly,
   canSubmit, submitting, showReview, reviewId, review, summary, starterCode, reviewing, onRestore,
 }: Props) {
   const { t } = useTranslation('arduino');
@@ -127,22 +139,7 @@ export function ArduinoConsole({
     setPreviousReview(reviewId);
     if (reviewId && showReview && !practiceOnly) setTab('review');
   }
-  const guideKey = `cove:arduino:guide:${scope.userId}`;
-  // Use the same guide state on the initial server and browser renders.
-  const firstVisit = React.useSyncExternalStore(noPreferenceUpdates, () => {
-    try { return !window.localStorage.getItem(guideKey); }
-    catch { return true; }
-  }, () => true);
-  const [showGuide, setHelp] = React.useState<boolean | null>(null);
-  const help = showGuide ?? firstVisit;
-  const toggleHelp = () => {
-    setTab('logs');
-    setHelp(!help || tab !== 'logs');
-  };
-  function dismiss() {
-    setHelp(false);
-    try { window.localStorage.setItem(guideKey, '1'); } catch { /* Optional preference. */ }
-  }
+  const online = React.useSyncExternalStore(subscribeNetwork, () => navigator.onLine !== false, () => true);
   const [confirmCode, setConfirmCode] = React.useState<string | null>(null);
   function restore() {
     if (!sketch || !scope.projectFingerprint) return;
@@ -160,7 +157,7 @@ export function ArduinoConsole({
   }
 
   const deviceBusy = usb.busy;
-  return <div data-testid="arduino-console" className="flex min-h-0 shrink-0 flex-col overflow-y-auto bg-editor-bg text-xs text-white/90" style={{ height }}>
+  return <div data-testid="arduino-console" className="@container flex min-h-0 shrink-0 flex-col overflow-y-auto bg-[#22222c] text-xs text-white/90" style={{ height }}>
     {locked && <div role="status" className="flex shrink-0 flex-wrap items-center gap-2 bg-amber-400/10 px-3 py-2 text-amber-200">
       <p className="min-w-40 flex-1 leading-4">
         {reviewing && t('historical')} {!sketch || !scope.projectFingerprint ? t('staleProject') : !sketch.matches && t('changedFiles')}
@@ -173,30 +170,33 @@ export function ArduinoConsole({
         </button>
       </>}
     </div>}
-    <div className="flex shrink-0 flex-wrap items-center gap-1.5 border-y border-white/10 bg-[#2d2d2d] px-2 py-2">
-      <button className={action} type="button" title={learn('workspace.reset')} aria-label={learn('workspace.reset')} disabled={reviewing || deviceBusy || submitting || run.busy} onClick={onReset}><RotateCcw className="size-3.5" /></button>
+    <BoardConfirmation confirm={usb.confirm} />
+    <div className="flex shrink-0 flex-wrap items-center gap-2 border-y border-white/10 bg-[#2e2e3b] px-2 py-2 @min-[640px]:px-4">
       {run.busy ? <button className={action} type="button" onClick={run.cancel} disabled={!run.build}>
         <Square className="size-3.5" />{t('cancel')}
-      </button> : <button className="inline-flex items-center gap-1.5 rounded-md bg-teal-300 px-3 py-1.5 font-bold text-teal-950 hover:bg-teal-200 disabled:opacity-50"
+      </button> : <button className={`${labButton} bg-[#9985ff] text-[#141222]`}
         type="button" data-testid="arduino-compile" disabled={locked || deviceBusy}
-        onClick={() => { setTab('logs'); setHelp(false); usb.clearNotice(); void run.compile(); }}>
-        <Check className="size-4" strokeWidth={2.5} />{t('compile')}
-      </button>}
-      <button className={action} type="button" data-testid="arduino-upload" disabled={locked || !run.ready || deviceBusy}
-        onClick={() => { setTab('serial'); void usb.upload(); }}>
-        <ArrowRight className="size-4" />{t('upload')}
-      </button>
+        onClick={() => { setTab('logs'); usb.clearNotice(); void run.compile(); }}>{t('compile')}</button>}
+      <button className={`${labButton} bg-[#704dea] text-white`} type="button" data-testid="arduino-upload" disabled={locked || !run.ready || deviceBusy}
+        onClick={() => { setTab('serial'); void usb.upload(); }}>{t('upload')}</button>
       {!practiceOnly && <button type="button" disabled={locked || submitting || !canSubmit || !sketch?.nonempty}
-        className={action} onClick={() => { setTab('review'); onSubmit(); }}>
-        {submitting ? <LoaderCircle className="size-3.5 animate-spin" /> : <Send className="size-3.5" />}{learn('workspace.submit')}
+        className={`${labButton} bg-[#008397] text-white`} onClick={() => { setTab('review'); onSubmit(); }}>
+        {submitting && <LoaderCircle className="size-3.5 animate-spin" />}{learn('workspace.submit')}
       </button>}
-      <button className={`${action} ml-auto ${usb.boardName ? 'text-teal-300' : ''}`}
-        type="button" title={usb.boardName ?? t('disconnected')} disabled={deviceBusy}
-        onClick={() => { setTab('serial'); void usb.toggle(); }}>
-        {usb.boardName ? <PlugZap className="size-3.5" /> : <Plug className="size-3.5" />}
-        {usb.boardName ? t('disconnect') : t('connect')}
-      </button>
-      <button type="button" className="p-1 text-white/70 hover:text-white" aria-label={t('help')} title={t('help')} onClick={toggleHelp}><CircleHelp className="size-4" /></button>
+      {!practiceOnly && summary && <div className={`min-w-0 flex-1 px-1 @min-[800px]:block ${tab === 'review' ? '@max-[800px]:order-last @max-[800px]:basis-full' : 'hidden'}`}>{summary}</div>}
+      <div className="ml-auto flex max-w-full items-center gap-2 @min-[640px]:gap-4">
+        <div className="min-w-0 text-right text-[11.5px] font-semibold leading-[17px] text-white/80" role="status">
+          <div><span className={`mr-1 inline-block size-1.5 rounded-full ${online && editorReady ? 'bg-emerald-500' : 'bg-white/50'}`} />
+            {!online ? t('editorOffline') : editorReady ? t('editorReady') : t('loading')}</div>
+          <div><span className={`mr-1 inline-block size-1.5 rounded-full ${usb.boardName ? 'bg-emerald-500' : 'bg-white/50'}`} />
+            {usb.boardName ? t('boardReady', { board: usb.boardName }) : t('disconnected')}</div>
+        </div>
+        <button className={`${labButton} ${usb.boardName ? 'border border-white/30 text-white' : 'bg-[#69bd6c] text-black'}`}
+          type="button" disabled={deviceBusy} onClick={() => { setTab('serial'); void usb.toggle(); }}>
+          {usb.boardName ? t('disconnect') : t('connect')}
+        </button>
+        <ArduinoGuide userId={scope.userId} autoOpen={autoWelcome && !reviewing && !scope.attemptId} practiceOnly={practiceOnly} />
+      </div>
     </div>
     <div className="flex shrink-0 items-center gap-4 overflow-x-auto border-b border-white/10 px-3">
       {(['logs', 'serial', 'runs', 'review'] as const).map(name => {
@@ -207,20 +207,10 @@ export function ArduinoConsole({
           <Icon className="size-3.5" />{t(name)}
         </button>;
       })}
-      <span className="ml-auto inline-flex shrink-0 items-center gap-1.5 text-[11px] text-white/65">
-        <span className={`size-1.5 rounded-full ${usb.boardName ? 'bg-teal-300' : 'bg-white/40'}`} />
-        {usb.boardName ?? t('disconnected')}
-      </span>
+      <button className="ml-auto rounded p-1.5 text-white/70 hover:bg-white/10" type="button" title={learn('workspace.reset')} aria-label={learn('workspace.reset')} disabled={reviewing || deviceBusy || submitting || run.busy} onClick={onReset}><RotateCcw className="size-3.5" /></button>
     </div>
     <div className="min-h-16 flex-1 overflow-y-auto" key={tab}>
       {tab === 'logs' && <>
-        {help && <div className="mx-3 mt-3 flex items-start gap-2 rounded-lg border border-teal-300/20 bg-teal-300/5 p-3 text-white/80">
-          <BookOpen className="mt-0.5 size-4 shrink-0 text-teal-300" />
-          <div className="flex-1 leading-5"><p className="font-semibold text-teal-200">{t('help')}</p>
-            <p>{t('guide')} {!practiceOnly && t('guideSubmit')}</p>
-          </div>
-          <button type="button" aria-label={t('dismiss')} className="p-0.5 hover:text-white" onClick={dismiss}><X className="size-4" /></button>
-        </div>}
         <div aria-live="polite">
           {run.failure || !scope.projectFingerprint ? <p className="px-3 py-2 text-rose-300">{t(run.failure ?? 'staleProject')}</p> :
             run.stale || run.expired ? <p className="px-3 py-2 text-amber-300">{t(run.stale ? 'stale' : 'expired')}</p> : null}
@@ -232,7 +222,7 @@ export function ArduinoConsole({
         </div>
       </>}
       {tab === 'runs' && <RunHistory scope={scope} revision={run.build?.finishedAt} />}
-      {tab === 'review' && <><div className="px-4 pt-3">{summary}</div>{review}</>}
+      {tab === 'review' && review}
       {tab === 'serial' && <SerialPanel device={usb} stale={run.stale} />}
     </div>
   </div>;

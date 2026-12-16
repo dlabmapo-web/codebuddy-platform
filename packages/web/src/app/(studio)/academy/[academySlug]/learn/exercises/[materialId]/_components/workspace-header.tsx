@@ -80,7 +80,7 @@ export function WorkspaceHeader({
   const { exercise } = workspace;
 
   return (
-    <LessonHeader curriculum={curriculum} courseTitle={workspace.breadcrumb.course.title} lectureTitle={workspace.breadcrumb.lecture.title} title={exercise.title}
+    <LessonHeader arduino={exercise.language === 'ARDUINO'} curriculum={curriculum} courseTitle={workspace.breadcrumb.course.title} lectureTitle={workspace.breadcrumb.lecture.title} title={exercise.title}
       badge={<>
           <span
             className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-bold ${
@@ -111,7 +111,7 @@ export function WorkspaceHeader({
       {participationSwitch}
 
       <ExerciseTimer startedAt={solveStartedAt} />
-      {leaveHref ? <Link href={leaveHref} className={lessonPrimary}><LogOut className="size-3.5" />{tp('leave')}</Link> : null}
+      {leaveHref ? <Link href={leaveHref} className={exercise.language === 'ARDUINO' ? 'inline-flex h-8 items-center gap-1.5 rounded-md bg-[#ef5350] px-3 text-[13px] font-semibold text-white hover:bg-red-600' : lessonPrimary}><LogOut className="size-3.5" />{tp('leave')}</Link> : null}
 
       {saveState === 'idle' ? null : (
         <span

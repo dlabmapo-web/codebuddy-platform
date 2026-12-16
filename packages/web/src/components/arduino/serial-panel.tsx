@@ -2,8 +2,12 @@
 
 import * as React from 'react';
 import { useTranslation } from 'react-i18next';
-import { Send, Trash2 } from 'lucide-react';
+import { Check, ChevronDown, Send, Trash2 } from 'lucide-react';
 
+import { Modal, ModalContent } from '@/components/studio/primitives';
+import {
+  DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger,
+} from '@/components/studio/overlays';
 import { serialPlot } from '@/lib/arduino/plot';
 import { BoardMismatch, isCh340, VerificationError } from '@/lib/arduino/avr';
 import { BuildError, firmware, type Build } from '@/lib/arduino/builds';
@@ -14,7 +18,8 @@ type Notice = 'serialTimeout' | 'verifyFailed' | 'uploadUnavailable' | 'unsuppor
 const scrollback = 32_768;
 
 export function useDevice(build: Build | null) {
-  const { t } = useTranslation('arduino');
+  const [confirm, setConfirm] = React.useState<((accepted: boolean) => void) | null>(null);
+  const [ending, setEnding] = React.useState('LF');
   const port = React.useRef<Device | null>(null);
   const [boardName, setBoardName] = React.useState<string | null>(null);
   const [baud, setBaud] = React.useState(9600);
@@ -49,6 +54,19 @@ export function useDevice(build: Build | null) {
     window.addEventListener('pagehide', onHide);
     return () => { window.removeEventListener('pagehide', onHide); release(); };
   }, [release]);
+
+  function confirmBridge(signal: AbortSignal) {
+    return new Promise<boolean>(resolve => {
+      const cancel = () => finish(false);
+      function finish(accepted: boolean) {
+        signal.removeEventListener('abort', cancel);
+        setConfirm(null);
+        resolve(accepted);
+      }
+      signal.addEventListener('abort', cancel, { once: true });
+      setConfirm(() => finish);
+    });
+  }
 
   function lost(device: Device) {
     if (device !== port.current) return;
@@ -90,10 +108,13 @@ export function useDevice(build: Build | null) {
         const selected = await selection;
         if (signal.aborted) return;
         const bridge = isCh340(selected.getInfo());
-        if (bridge && !window.confirm(t('confirmMakeWare'))) {
-          setNotice(null);
-          return;
+        if (bridge) {
+          const accepted = await confirmBridge(signal);
+          if (signal.aborted) return;
+          if (!accepted) { setNotice(null); return; }
         }
+        // A shared sketch can change while the browser or board prompt is open.
+        if (kind === 'upload' && build !== currentBuild.current) { setNotice('stale'); return; }
         port.current = new Device(selected, bridge ? 'makeware' : undefined);
       }
       const device = port.current;
@@ -137,13 +158,52 @@ export function useDevice(build: Build | null) {
   }
 
   return {
-    boardName, baud, text, busy, notice, percent, send,
+    boardName, baud, text, busy, notice, percent, send, confirm, ending, setEnding,
     toggle: () => action('toggle'),
     upload: () => action('upload'),
     changeBaud: (rate: number) => action('baud', rate),
     clear: () => { output.current = ''; setText(''); },
     clearNotice: () => setNotice(null),
   };
+}
+
+export function BoardConfirmation({ confirm }: Pick<ReturnType<typeof useDevice>, 'confirm'>) {
+  const { t } = useTranslation('arduino');
+  if (!confirm) return null;
+  return <Modal open onOpenChange={open => { if (!open) confirm(false); }}>
+    <ModalContent title={t('confirmBoard')} description={t('confirmMakeWare')} portalContainer={document.fullscreenElement as HTMLElement | null}>
+      <div className="flex flex-wrap justify-end gap-2 p-4 text-sm font-semibold">
+        <button type="button" className="rounded-lg border border-border px-3 py-2" onClick={() => confirm(false)}>{t('cancel')}</button>
+        <button type="button" className="rounded-lg bg-brand px-3 py-2 text-on-brand" onClick={() => confirm(true)}>{t('useMakeWare')}</button>
+      </div>
+    </ModalContent>
+  </Modal>;
+}
+
+const rates = [300, 1200, 2400, 4800, 9600, 14400, 19200, 28800, 38400, 57600, 115200, 230400, 250000]
+  .map(rate => ({ value: String(rate), label: rate + ' baud' }));
+const endings: Record<string, string> = { none: '', LF: '\n', CR: '\r', 'CR+LF': '\r\n' };
+
+function SerialMenu({ label, value, options, disabled, onChange }: {
+  label: string; value: string; options: { value: string; label: string }[];
+  disabled: boolean; onChange: (value: string) => void;
+}) {
+  const [container, setContainer] = React.useState<HTMLElement | null>(null);
+  return <DropdownMenu onOpenChange={open => setContainer(open ? document.fullscreenElement as HTMLElement | null : null)}>
+    <DropdownMenuTrigger disabled={disabled} aria-label={label}
+      className="inline-flex items-center gap-2 rounded border border-white/20 bg-white/5 px-2 py-1 hover:bg-white/10 disabled:opacity-60">
+      {options.find(item => item.value === value)?.label}<ChevronDown className="size-3.5" />
+    </DropdownMenuTrigger>
+    <DropdownMenuContent portalContainer={container} align="end" aria-label={label}
+      className="max-h-[min(18rem,var(--radix-dropdown-menu-content-available-height))] min-w-32 overflow-y-auto border-white/15 bg-[#303040]">
+      <DropdownMenuRadioGroup value={value} onValueChange={next => { if (next !== value) onChange(next); }}>
+        {options.map(item => <DropdownMenuRadioItem key={item.value} value={item.value}
+          className="gap-3 text-xs text-white/85 focus:bg-white/10 focus:text-white data-[state=checked]:text-[#c4b5ff]">
+          {item.label}{item.value === value && <Check className="ml-auto size-3.5" />}
+        </DropdownMenuRadioItem>)}
+      </DropdownMenuRadioGroup>
+    </DropdownMenuContent>
+  </DropdownMenu>;
 }
 
 function SerialGraph({ text }: { text: string }) {
@@ -174,7 +234,6 @@ function SerialGraph({ text }: { text: string }) {
 export function SerialPanel({ device, stale }: { device: ReturnType<typeof useDevice>; stale: boolean }) {
   const { t } = useTranslation('arduino');
   const [input, setInput] = React.useState('');
-  const [ending, setEnding] = React.useState('\n');
   const [graph, setGraph] = React.useState(false);
   const [sending, setSending] = React.useState(false);
   const locked = device.busy || !device.boardName || sending;
@@ -193,11 +252,8 @@ export function SerialPanel({ device, stale }: { device: ReturnType<typeof useDe
       {stale && device.notice === 'verified' && <span className="text-amber-300">{t('stale')}</span>}
       <button type="button" aria-pressed={graph} onClick={() => setGraph(value => !value)}
         className="ml-auto rounded border border-white/20 px-2 py-1 aria-pressed:bg-teal-300 aria-pressed:text-teal-950">{t('plot')}</button>
-      <select className="rounded border border-white/15 bg-[#2d2d2d] px-1 py-1" disabled={locked} aria-label={t('baud')}
-        value={device.baud} onChange={event => void device.changeBaud(Number(event.target.value))}>
-        {[300, 1200, 2400, 4800, 9600, 14400, 19200, 28800, 38400, 57600, 115200, 230400, 250000].map(rate =>
-          <option key={rate} value={rate}>{rate} baud</option>)}
-      </select>
+      <SerialMenu label={t('baud')} disabled={locked} options={rates} value={String(device.baud)}
+        onChange={value => void device.changeBaud(Number(value))} />
       <button onClick={device.clear} type="button" title={t('clear')} aria-label={t('clear')} className="p-1 text-white/65 hover:text-white">
         <Trash2 className="size-3.5" />
       </button>
@@ -209,14 +265,13 @@ export function SerialPanel({ device, stale }: { device: ReturnType<typeof useDe
       event.preventDefault();
       if (locked) return;
       setSending(true);
-      try { await device.send(input + ending); setInput(''); }
+      try { await device.send(input + endings[device.ending]); setInput(''); }
       finally { setSending(false); }
     }}>
       <input className="min-w-0 flex-1 rounded border border-white/15 bg-white/5 px-2 py-1.5" aria-label={t('message')} autoComplete="off"
         disabled={locked} placeholder={t('message')} value={input} maxLength={2048} onChange={event => setInput(event.target.value)} />
-      <select className="rounded border border-white/15 bg-[#2d2d2d] px-1 py-1.5" aria-label={t('ending')} value={ending} disabled={locked} onChange={event => setEnding(event.target.value)}>
-        <option value="">{t('noEnding')}</option><option value={'\n'}>LF</option><option value={'\r'}>CR</option><option value={'\r\n'}>CR+LF</option>
-      </select>
+      <SerialMenu label={t('ending')} disabled={locked} value={device.ending} onChange={device.setEnding}
+        options={Object.keys(endings).map(value => ({ value, label: value === 'none' ? t('noEnding') : value }))} />
       <button type="submit" className="inline-flex items-center gap-1 rounded bg-teal-300 px-2 py-1.5 font-semibold text-teal-950 disabled:opacity-50" disabled={locked}>
         <Send className="size-3.5" />{t('send')}
       </button>

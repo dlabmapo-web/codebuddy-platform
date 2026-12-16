@@ -156,7 +156,7 @@ function ProgrammingWorkspace({
     panelId,
     toggle: togglePanel,
     triggerRef,
-  } = useNavigatorPanel('workspace-curriculum');
+  } = useNavigatorPanel('workspace-curriculum', workspace.exercise.language !== 'ARDUINO');
 
   const { exercise } = workspace;
   const compiled = isCompiledLanguage(exercise.language);
@@ -272,7 +272,7 @@ function ProgrammingWorkspace({
     buttonDragProps: statementButtonDragProps,
   } = useSplitPane({
     axis: 'horizontal',
-    initial: exercise.hasReferencePdf ? 45 : STATEMENT_PANE.initialPercent,
+    initial: exercise.language === 'ARDUINO' ? 39.3 : exercise.hasReferencePdf ? 45 : STATEMENT_PANE.initialPercent,
     min: STATEMENT_PANE.minPercent,
     // No collaborating minimum: being watched must not re-split the student's
     // panes. The teacher mirrors whatever width the student chose.
@@ -917,7 +917,7 @@ function ProgrammingWorkspace({
           </section>
         </div>
       </div>
-      <LessonFooter previous={workspace.neighbors.previous ? { onClick: () => handleNavigate(workspace.neighbors.previous!.materialId) } : null}
+      <LessonFooter arduino={exercise.language === 'ARDUINO'} previous={workspace.neighbors.previous ? { onClick: () => handleNavigate(workspace.neighbors.previous!.materialId) } : null}
         next={workspace.neighbors.next ? { onClick: () => handleNavigate(workspace.neighbors.next!.materialId) } : null}
         index={workspaceMaterialSequence(navigation.navigator).findIndex(item => item.materialId === exercise.materialId) + 1}
         total={workspaceMaterialSequence(navigation.navigator).length} disabled={busy} />

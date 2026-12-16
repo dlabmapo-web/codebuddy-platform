@@ -5,6 +5,9 @@ import { join } from 'node:path';
 const directory = process.argv[2];
 if (!directory) throw Error('Expected a completed Arduino browser test directory');
 const frames = [
+  ['welcome', 'Arduino Lab', 'Students can hide the guide and reopen it using the info button.'],
+  ['workspace', 'LCD workspace', 'The sketch, submission status and USB controls share one workspace.'],
+  ['serial-menu', 'Serial monitor', 'Choose a line ending or change the baud rate on a simulated Uno.'],
   [
     'midterm-9',
     'Question 9 · Clap counter',

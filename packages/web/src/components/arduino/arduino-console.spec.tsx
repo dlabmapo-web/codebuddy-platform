@@ -41,6 +41,7 @@ const button = (label: string) => Array.from(host.querySelectorAll('button')).fi
 const click = async (label: string) => { await act(async () => button(label).click()); };
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  localStorage.setItem('cove:arduino:hide-welcome:learner', '1');
   vi.stubGlobal('EventSource', Events);
   vi.stubGlobal('fetch', request);
   request.mockImplementation(async () => Response.json(run));
@@ -56,6 +57,38 @@ afterEach(async () => {
 });
 
 describe('Arduino learner console', () => {
+  it('uses each student’s own welcome preference on a shared browser', async () => {
+    await render();
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    await render({ scope: { ...scope, userId: 'next-student' } });
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain('guideReplace');
+    expect(request).not.toHaveBeenCalled();
+  });
+  it('allows the guide to close even when browser storage is unavailable', async () => {
+    const blocked = () => { throw new DOMException('Blocked', 'SecurityError'); };
+    vi.stubGlobal('localStorage', { getItem: blocked, setItem: blocked });
+    await render();
+    const dialog = document.querySelector('[role="dialog"]')!;
+    await act(async () => dialog.querySelector('input')!.click());
+    await act(async () => Array.from(dialog.querySelectorAll('button')).find(node => node.textContent === 'close')!.click());
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect(button('compile').disabled).toBe(false);
+  });
+  it('keeps the guide available without interrupting a timed attempt', async () => {
+    await render({ scope: { ...scope, userId: 'exam-student', attemptId: 'attempt' } });
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="help"]')!.click());
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain('guideCompile');
+  });
+  it('distinguishes the editor’s network status from the USB connection', async () => {
+    vi.stubGlobal('navigator', { onLine: false });
+    await render();
+    expect(host.textContent).toContain('editorOffline');
+    vi.stubGlobal('navigator', { onLine: true });
+    await act(async () => { window.dispatchEvent(new Event('online')); });
+    expect(host.textContent).toContain('editorReady');
+    expect(host.textContent).toContain('disconnected');
+  });
   it('compiles an independent snapshot over a scoped event stream and invalidates upload after local or peer edits', async () => {
     await render();
     expect(request).not.toHaveBeenCalled();
@@ -158,23 +191,32 @@ describe('Arduino learner console', () => {
     const requestPort = vi.fn().mockResolvedValue(port);
     vi.stubGlobal('isSecureContext', true);
     vi.stubGlobal('navigator', { serial: { requestPort } });
-    const confirm = vi.fn().mockReturnValue(false);
-    vi.stubGlobal('confirm', confirm);
+    async function decide(label: string) {
+      const dialog = document.querySelector('[role="dialog"]')!;
+      expect(dialog.textContent).toContain('confirmMakeWare');
+      await act(async () => Array.from(dialog.querySelectorAll('button')).find(node => node.textContent === label)!.click());
+    }
     await render();
     await click('compile');
     await act(async () => Events.latest.emit(success));
     await click('upload');
-    expect(confirm).toHaveBeenCalledWith('confirmMakeWare');
+    await decide('cancel');
     expect(open).not.toHaveBeenCalled();
     expect(request).toHaveBeenCalledOnce();
-    confirm.mockReturnValueOnce(true);
+    await click('upload');
+    await render({ code: starter.replace('loop(){}', 'loop(){ delay(1); }') });
+    await decide('useMakeWare');
+    expect(host.textContent).toContain('stale');
+    expect(open).not.toHaveBeenCalled();
+    expect(request).toHaveBeenCalledOnce();
     await click('connect');
+    await decide('useMakeWare');
     expect(open).toHaveBeenCalledWith({ baudRate: 9600 });
     expect(host.textContent).toContain('A.I MakeWare (Uno)');
     await click('disconnect');
     expect(close).toHaveBeenCalledOnce();
     await click('connect');
-    expect(confirm).toHaveBeenCalledTimes(3);
+    await decide('cancel');
     expect(open).toHaveBeenCalledOnce();
     expect(host.textContent).not.toContain('A.I MakeWare (Uno)');
   });

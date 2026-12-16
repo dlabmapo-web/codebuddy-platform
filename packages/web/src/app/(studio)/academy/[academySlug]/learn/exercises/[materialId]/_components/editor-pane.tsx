@@ -127,6 +127,9 @@ export function EditorPane({
   aiPanel?: React.ReactNode;
 }) {
   const compiled = isCompiledLanguage(language);
+  const [loadedMaterial, setLoadedMaterial] = React.useState<string>();
+  const [resetMaterial, setResetMaterial] = React.useState<string>();
+  if (resetMaterial && arduino?.materialId !== resetMaterial) setResetMaterial(undefined);
   const [resetCount, setResetCount] = React.useState(0);
   const revealFile = React.useRef<((path: string, line: number, column: number) => void) | null>(null);
   const [markers, setMarkers] = React.useState<{ code: string; source: string; diagnostics: string } | null>(null);
@@ -143,7 +146,7 @@ export function EditorPane({
     dragging,
     containerRef,
     dividerProps,
-  } = useSplitPane({ axis: 'vertical', initial: arduino ? 284 : 260, min: arduino ? 174 : 80, max: 1_200 });
+  } = useSplitPane({ axis: 'vertical', initial: arduino ? 240 : 260, min: arduino ? 174 : 80, max: 1_200 });
 
   /**
    * The coach exists only while an error is the latest thing that happened.
@@ -181,12 +184,12 @@ export function EditorPane({
       className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
       ref={containerRef}
     >
-      <header data-testid="exercise-editor-toolbar" className="flex shrink-0 items-center gap-2 border-b border-white/10 bg-[#2d2d2d] px-3 py-1.5">
+      {!(arduino && project) && <header data-testid="exercise-editor-toolbar" className="flex shrink-0 items-center gap-2 border-b border-white/10 bg-[#2d2d2d] px-3 py-1.5">
         <LanguageTag language={language} label={t(`workspace.${languageLabelKey(language)}`)} />
         <div className="ml-auto">
           <FontSizeControls {...preferences} />
         </div>
-      </header>
+      </header>}
 
       {/* Named so a watching teacher's pointer can be drawn over the same
           pane on their screen, whatever size they have dragged it to. */}
@@ -194,6 +197,8 @@ export function EditorPane({
         {project && isProjectLanguage(language) ? (
           <MultiFileEditor
             key={arduino?.materialId}
+            theme={arduino ? 'arduino-lab' : undefined}
+            toolbar={arduino && <div data-testid="exercise-editor-toolbar" className="px-2"><FontSizeControls {...preferences} /></div>}
             readOnly={reviewingSketch}
             code={code}
             diagnostics={arduino ? (markers?.source === source && markers.code === code ? markers.diagnostics : null) : compileDiagnostics}
@@ -202,7 +207,10 @@ export function EditorPane({
             fontSize={preferences.fontSize}
             language={language}
             onChange={onCodeChange}
-            onMount={onEditorMount}
+            onMount={arduino ? (editor, host) => {
+              setLoadedMaterial(arduino.materialId);
+              onEditorMount?.(editor, host);
+            } : onEditorMount}
             project={project}
             starterCode={starterCode}
           />
@@ -222,7 +230,7 @@ export function EditorPane({
 
       <div
         aria-label={t('workspace.resize_terminal')}
-        className={`relative h-3 shrink-0 touch-none select-none cursor-row-resize bg-transparent before:absolute before:inset-x-0 before:top-1/2 before:h-px before:-translate-y-1/2 before:bg-border before:transition-all hover:before:h-0.5 hover:before:bg-brand/60 ${
+        className={`relative ${arduino ? "h-1 bg-[#22222c] before:opacity-0 hover:before:opacity-100" : "h-3 bg-transparent"} shrink-0 touch-none select-none cursor-row-resize before:absolute before:inset-x-0 before:top-1/2 before:h-px before:-translate-y-1/2 before:bg-border before:transition-all hover:before:h-0.5 hover:before:bg-brand/60 ${
           dragging ? 'before:h-0.5 before:bg-brand' : ''
         }`}
         role="separator"
@@ -233,6 +241,8 @@ export function EditorPane({
         <ArduinoConsole
           key={source}
           scope={arduino}
+          autoWelcome={arduino.materialId !== resetMaterial}
+          editorReady={!project || loadedMaterial === arduino.materialId}
           height={outputHeight}
           code={code}
           starterCode={starterCode ?? ''}
@@ -351,7 +361,7 @@ export function EditorPane({
           confirm: t('workspace.reset'),
         }}
         onCancel={() => setResetDialog(null)}
-        onConfirm={() => { setResetDialog(null); if (arduino) setResetCount(count => count + 1); onReset(); }}
+        onConfirm={() => { setResetDialog(null); if (arduino) { setResetMaterial(arduino.materialId); setResetCount(count => count + 1); } onReset(); }}
         open={resetDialog !== null}
         portalContainer={resetDialog?.container}
       />

@@ -16,8 +16,9 @@ import { FileCode2, FolderOpen, Lock, MoreVertical, Plus, RotateCcw, Upload, X }
 import dynamic from 'next/dynamic';
 import * as React from 'react';
 
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/studio/overlays';
 import { useLayoutTranslation } from '@/i18n';
-import { EDITOR_FONT_FAMILY, registerPaircodeTheme } from '@/lib/monaco/theme';
+import { EDITOR_FONT_FAMILY, registerArduinoTheme, registerPaircodeTheme } from '@/lib/monaco/theme';
 import type { BundleHost } from '@/lib/monitoring/yjs-bundle';
 import type { MonacoCodeEditor } from '@/lib/monitoring/yjs-monaco';
 
@@ -55,6 +56,7 @@ export function MultiFileEditor({
   starterCode,
   onMount,
   theme = 'paircode-dark',
+  toolbar,
   initialActive,
   onActivePathChange,
   onRevealReady,
@@ -75,7 +77,8 @@ export function MultiFileEditor({
   /** The starting bundle, for resetting one file. */
   starterCode?: string;
   onMount?: (editor: MonacoCodeEditor, host: BundleHost) => void;
-  theme?: 'paircode-dark' | 'light';
+  theme?: 'paircode-dark' | 'light' | 'arduino-lab';
+  toolbar?: React.ReactNode;
   initialActive?: string;
   /** The file on screen, whenever it changes: for actions on one file, like Copy. */
   onActivePathChange?: (path: string) => void;
@@ -103,7 +106,7 @@ export function MultiFileEditor({
   const treeMode = project?.fileTree ?? 'OPEN';
   const [explorerOpen, setExplorerOpen] = React.useState(treeMode === 'OPEN');
   const [naming, setNaming] = React.useState<{ from: string | null; value: string } | null>(null);
-  const [menu, setMenu] = React.useState<string | null>(null);
+  const lab = theme === 'arduino-lab';
   const [confirm, setConfirm] = React.useState<{ kind: 'delete' | 'reset'; path: string } | null>(null);
 
   const monacoRef = React.useRef<Monaco | null>(null);
@@ -400,7 +403,7 @@ export function MultiFileEditor({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col bg-editor-bg text-[12px] text-white/80">
-      <div className="flex shrink-0 items-center border-b border-white/10 bg-[#252526]" role="tablist">
+      <div className={`flex shrink-0 items-center border-b border-white/10 ${lab ? 'bg-[#2e2e3b]' : 'bg-[#252526]'}`}>
         {treeMode !== 'DISABLED' ? (
           <button
             type="button"
@@ -413,11 +416,11 @@ export function MultiFileEditor({
             <FolderOpen className="size-4" />
           </button>
         ) : null}
-        <div className="flex min-w-0 flex-1 overflow-x-auto">
+        <div role="tablist" className="flex min-w-0 flex-1 overflow-x-auto">
           {tabs.map((path) => (
             <div
               key={path}
-              className={`group flex shrink-0 items-center gap-1 border-r border-white/10 pl-3 pr-1 ${path === active ? 'bg-editor-bg text-white' : 'text-white/60 hover:bg-white/5'}`}
+              className={`group flex shrink-0 items-center gap-1 border-r border-white/10 pl-3 pr-1 ${path === active ? (lab ? 'h-9 border-b-2 border-b-[#a994ff] bg-[#22222c] text-white' : 'bg-editor-bg text-white') : 'text-white/60 hover:bg-white/5'}`}
             >
               <button type="button" role="tab" aria-selected={path === active} onClick={() => setActive(path)} className="flex h-8 items-center gap-1.5">
                 <FileIcon path={path} />
@@ -432,6 +435,7 @@ export function MultiFileEditor({
             </div>
           ))}
         </div>
+        {toolbar}
         {canReset ? (
           <button type="button" title={t('source_files.reset_file')} aria-label={t('source_files.reset_file')} onClick={() => setConfirm({ kind: 'reset', path: active })} className="flex h-8 w-9 shrink-0 items-center justify-center hover:bg-white/10">
             <RotateCcw className="size-3.5" />
@@ -478,15 +482,15 @@ export function MultiFileEditor({
                     </button>
                   )}
                   {canManageFiles && isOwn(path) && naming?.from !== path ? (
-                    <button type="button" aria-label={`${path} ⋮`} onClick={() => setMenu(menu === path ? null : path)} className="mr-1 rounded p-0.5 opacity-60 hover:bg-white/10 hover:opacity-100">
-                      <MoreVertical className="size-3.5" />
-                    </button>
-                  ) : null}
-                  {menu === path ? (
-                    <div role="menu" className="absolute right-1 top-full z-20 w-28 rounded border border-white/10 bg-[#2d2d2d] py-1 shadow-lg">
-                      <button type="button" role="menuitem" className="block w-full px-3 py-1 text-left hover:bg-white/10" onClick={() => { setMenu(null); setNaming({ from: path, value: path }); }}>{t('source_files.rename')}</button>
-                      <button type="button" role="menuitem" className="block w-full px-3 py-1 text-left text-red-300 hover:bg-white/10" onClick={() => { setMenu(null); setConfirm({ kind: 'delete', path }); }}>{t('source_files.delete')}</button>
-                    </div>
+                    <DropdownMenu>
+                      <DropdownMenuTrigger aria-label={`${path} ⋮`} className="mr-1 rounded p-0.5 opacity-60 hover:bg-white/10 hover:opacity-100">
+                        <MoreVertical className="size-3.5" />
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end" className="min-w-28 border-white/10 bg-[#2d2d2d]">
+                        <DropdownMenuItem className="text-xs text-white focus:bg-white/10 focus:text-white" onSelect={() => setNaming({ from: path, value: path })}>{t('source_files.rename')}</DropdownMenuItem>
+                        <DropdownMenuItem className="text-xs text-red-300 focus:bg-white/10 focus:text-red-200" onSelect={() => setConfirm({ kind: 'delete', path })}>{t('source_files.delete')}</DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
                   ) : null}
                 </li>
                 </React.Fragment>
@@ -509,7 +513,7 @@ export function MultiFileEditor({
           ) : null}
           <div className="min-h-0 flex-1">
             <MonacoEditor
-              beforeMount={registerPaircodeTheme}
+              beforeMount={lab ? registerArduinoTheme : registerPaircodeTheme}
               height="100%"
               onMount={handleMount}
               options={{

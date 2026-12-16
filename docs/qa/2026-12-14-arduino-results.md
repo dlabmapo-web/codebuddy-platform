@@ -84,7 +84,7 @@ void loop() {
 
 Eight original sketches based on the [course inspection](../research/2026-12-14-elice-arduino-course.md) each produced validated firmware for both targets. The checks covered a button and LED, serial echo, I²C LCD with `init()`, a passive buzzer, analog sensor readings, a button controller, interrupts with PWM, and a project header using Wire and LCD. A deliberate syntax error and a missing library each produced file diagnostics and no firmware on either target.
 
-The physical checks covered serial echo on MakeWare and the A1 light sensor, D12 temperature and humidity sensor, D3 button and D13 LED on Coding Array. The other checks establish compiler support for the tested patterns. The remaining lesson files, library dependencies and separate Week 9 test still need review. Arduino programming exercises currently support regular lectures with practice or manual review. The inspected Elice grading scripts returned a placeholder zero. Cove keeps the submission pending until the teacher publishes a grade.
+The physical checks covered serial echo on MakeWare and the A1 light sensor, D12 temperature and humidity sensor, D3 button, D13 LED and D6 passive buzzer on Coding Array. The other checks establish compiler support for the tested patterns. The remaining lesson files, library dependencies and separate Week 9 test still need review. Arduino programming exercises currently support regular lectures with practice or manual review. The inspected Elice grading scripts returned a placeholder zero. Cove keeps the submission pending until the teacher publishes a grade.
 
 ## Classroom library check on 16 December 2026
 
@@ -153,6 +153,46 @@ void loop() {
     previous = pressed;
   }
   delay(25);
+}
+```
+
+## Physical Coding Array buzzer check on 16 December 2026
+
+On revision `9ce52847`, Chrome 159.0.8154.59 displayed a successful local build for Uno and Mega 4.33 seconds after **Compile**. The student selected the physical Coding Array Uno. Cove verified the upload 1.97 seconds after the firmware request began.
+
+The [serial monitor](assets/2026-12-16-arduino/coding-array-buzzer.png) showed 11 numbered tone requests, each followed by a release. The screenshot shows the first two. The tester heard a short beep on each press. **Disconnect** released the serial port.
+
+To repeat with permission to replace the board’s program, upload this sketch. Wait for `Ready - press D3` at 9600 baud. Press and release the D3 button beside the joystick twice, one second apart. Listen for one beep per press from the round D6 buzzer. The serial messages confirm that the program requested a tone. Confirm the sound at the board.
+
+```cpp
+const byte button = 3;
+const byte buzzer = 6;
+bool pressed;
+unsigned int count = 0;
+
+void setup() {
+  pinMode(button, INPUT);
+  pinMode(buzzer, OUTPUT);
+  digitalWrite(buzzer, LOW);
+  pressed = digitalRead(button) == HIGH;
+  Serial.begin(9600);
+  Serial.println("Ready - press D3");
+}
+
+void loop() {
+  bool down = digitalRead(button) == HIGH;
+  if (down != pressed) {
+    delay(25);
+    if ((digitalRead(button) == HIGH) != down) return;
+    pressed = down;
+    if (pressed) {
+      tone(buzzer, 1000, 150);
+      Serial.print("Beep requested #");
+      Serial.println(++count);
+    } else {
+      Serial.println("Released");
+    }
+  }
 }
 ```
 

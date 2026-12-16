@@ -84,7 +84,7 @@ void loop() {
 
 Eight original sketches based on the [course inspection](../research/2026-12-14-elice-arduino-course.md) each produced validated firmware for both targets. The checks covered a button and LED, serial echo, I²C LCD with `init()`, a passive buzzer, analog sensor readings, a button controller, interrupts with PWM, and a project header using Wire and LCD. A deliberate syntax error and a missing library each produced file diagnostics and no firmware on either target.
 
-The physical checks covered serial echo on MakeWare and the A1 light sensor, D12 temperature and humidity sensor, D3 button, D5 touch sensor, D13 LED, D6 passive buzzer and D7 infrared sensor on Coding Array. The other checks establish compiler support for the tested patterns. The remaining lesson files, library dependencies and separate Week 9 test still need review. Arduino programming exercises currently support regular lectures with practice or manual review. The inspected Elice grading scripts returned a placeholder zero. Cove keeps the submission pending until the teacher publishes a grade.
+The physical checks covered serial echo on MakeWare and the A1 light sensor, A3 potentiometer, D12 temperature and humidity sensor, D3 button, D5 touch sensor, D13 LED, D6 passive buzzer and D7 infrared sensor on Coding Array. The other checks establish compiler support for the tested patterns. The remaining lesson files, library dependencies and separate Week 9 test still need review. Arduino programming exercises currently support regular lectures with practice or manual review. The inspected Elice grading scripts returned a placeholder zero. Cove keeps the submission pending until the teacher publishes a grade.
 
 ## Classroom library check on 16 December 2026
 
@@ -259,6 +259,27 @@ void loop() {
   digitalWrite(LED_BUILTIN, changed);
   Serial.print(state == HIGH ? "D7 HIGH - " : "D7 LOW - ");
   Serial.println(changed ? "LED ON" : "LED OFF");
+}
+```
+
+## Physical Coding Array potentiometer check on 16 December 2026
+
+On revision `c1a8140e`, the local student workspace in Chrome 159.0.8154.59 displayed a successful Uno and Mega build 3.31 seconds after **Compile**. The student selected the physical Coding Array Uno. Cove verified the upload 1.67 seconds after the firmware request began.
+
+The serial monitor captured 191 raw A3 readings at 9600 baud. The knob started around 697. During the first turn the value [dropped to 485](assets/2026-12-16-arduino/coding-array-knob-turn.png) and [returned to 697](assets/2026-12-16-arduino/coding-array-knob-return.png) when the tester turned the knob back. The full session ranged from 435 to 698. Cove disconnected and released the serial port.
+
+To repeat with permission to replace the board’s program, upload the sketch below and note the starting value. With the USB cable at the bottom, gently turn the round blue knob on the right edge a little. Pause for two seconds and turn it back. The reading should change and return close to its initial value. The exact numbers depend on the knob position.
+
+```cpp
+void setup() {
+  Serial.begin(9600);
+}
+
+void loop() {
+  int value = analogRead(A3);
+  Serial.print("Knob A3 = ");
+  Serial.println(value);
+  delay(300);
 }
 ```
 

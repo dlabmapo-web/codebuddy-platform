@@ -84,7 +84,7 @@ void loop() {
 
 Eight original sketches based on the [course inspection](../research/2026-12-14-elice-arduino-course.md) each produced validated firmware for both targets. The checks covered a button and LED, serial echo, I²C LCD with `init()`, a passive buzzer, analog sensor readings, a button controller, interrupts with PWM, and a project header using Wire and LCD. A deliberate syntax error and a missing library each produced file diagnostics and no firmware on either target.
 
-The physical checks covered serial echo on MakeWare and the A1 light sensor, D12 temperature and humidity sensor, D3 button, D13 LED and D6 passive buzzer on Coding Array. The other checks establish compiler support for the tested patterns. The remaining lesson files, library dependencies and separate Week 9 test still need review. Arduino programming exercises currently support regular lectures with practice or manual review. The inspected Elice grading scripts returned a placeholder zero. Cove keeps the submission pending until the teacher publishes a grade.
+The physical checks covered serial echo on MakeWare and the A1 light sensor, D12 temperature and humidity sensor, D3 button, D5 touch sensor, D13 LED and D6 passive buzzer on Coding Array. The other checks establish compiler support for the tested patterns. The remaining lesson files, library dependencies and separate Week 9 test still need review. Arduino programming exercises currently support regular lectures with practice or manual review. The inspected Elice grading scripts returned a placeholder zero. Cove keeps the submission pending until the teacher publishes a grade.
 
 ## Classroom library check on 16 December 2026
 
@@ -192,6 +192,36 @@ void loop() {
     } else {
       Serial.println("Released");
     }
+  }
+}
+```
+
+## Physical Coding Array touch sensor check on 16 December 2026
+
+On revision `383907a0`, the local student workspace in Chrome built the touch sketch for Uno and Mega in 4.26 seconds from click to result. The student selected the physical Coding Array Uno. Cove verified the upload 1.87 seconds after the firmware request began.
+
+The [serial monitor](assets/2026-12-16-arduino/coding-array-touch.png) showed the initial released state and 15 complete touch and release cycles at 9600 baud. The screenshot captures the first two cycles. The tester confirmed that the D13 LED lit on contact and turned off on release. Cove disconnected and released the port.
+
+To repeat with permission to replace the board’s program, upload the sketch below. Rest a fingertip on the silver D5 pad between the pushbutton and buzzer for two seconds, then lift it for two seconds. Repeat once. Compare the LED beside the display with the messages in the serial monitor.
+
+```cpp
+const byte touchPin = 5;
+int lastState = -1;
+
+void setup() {
+  pinMode(touchPin, INPUT);
+  pinMode(LED_BUILTIN, OUTPUT);
+  Serial.begin(9600);
+}
+
+void loop() {
+  int state = digitalRead(touchPin);
+  if (state != lastState) {
+    delay(25);
+    if (digitalRead(touchPin) != state) return;
+    digitalWrite(LED_BUILTIN, state);
+    Serial.println(state == HIGH ? "Touch - LED ON" : "Released - LED OFF");
+    lastState = state;
   }
 }
 ```

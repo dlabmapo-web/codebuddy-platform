@@ -84,7 +84,7 @@ void loop() {
 
 Eight original sketches based on the [course inspection](../research/2026-12-14-elice-arduino-course.md) each produced validated firmware for both targets. The checks covered a button and LED, serial echo, I²C LCD with `init()`, a passive buzzer, analog sensor readings, a button controller, interrupts with PWM, and a project header using Wire and LCD. A deliberate syntax error and a missing library each produced file diagnostics and no firmware on either target.
 
-The physical checks covered serial echo on MakeWare and the A1 light sensor, D12 temperature and humidity sensor, D3 button, D5 touch sensor, D13 LED and D6 passive buzzer on Coding Array. The other checks establish compiler support for the tested patterns. The remaining lesson files, library dependencies and separate Week 9 test still need review. Arduino programming exercises currently support regular lectures with practice or manual review. The inspected Elice grading scripts returned a placeholder zero. Cove keeps the submission pending until the teacher publishes a grade.
+The physical checks covered serial echo on MakeWare and the A1 light sensor, D12 temperature and humidity sensor, D3 button, D5 touch sensor, D13 LED, D6 passive buzzer and D7 infrared sensor on Coding Array. The other checks establish compiler support for the tested patterns. The remaining lesson files, library dependencies and separate Week 9 test still need review. Arduino programming exercises currently support regular lectures with practice or manual review. The inspected Elice grading scripts returned a placeholder zero. Cove keeps the submission pending until the teacher publishes a grade.
 
 ## Classroom library check on 16 December 2026
 
@@ -223,6 +223,42 @@ void loop() {
     Serial.println(state == HIGH ? "Touch - LED ON" : "Released - LED OFF");
     lastState = state;
   }
+}
+```
+
+## Physical Coding Array infrared sensor check on 16 December 2026
+
+On revision `dd915a3b`, local Chrome 159.0.8154.59 displayed a successful build for Uno and Mega 3.10 seconds after the student clicked **Compile**. The student selected the physical Coding Array Uno. Cove verified the upload 1.80 seconds after requesting the firmware.
+
+The [serial monitor](assets/2026-12-16-arduino/coding-array-infrared.png) showed an initial HIGH reading with the sensor clear and seven complete LOW and HIGH cycles at 9600 baud. The screenshot shows the first two cycles. The tester confirmed that the D13 LED switched on and off during the hand test. This verifies detection on this board without measuring the detection range. Cove released the port after **Disconnect**.
+
+To repeat with permission to replace the board’s program, upload this sketch with the sensor uncovered. Wait for `LED OFF`. Hold a palm about 1 cm above the two round windows on the D7 infrared module for two seconds, then move it away for two seconds. Repeat once. Check the LED beside the display and compare with the serial messages.
+
+```cpp
+const byte sensor = 7;
+int clearState;
+int lastState = -1;
+
+void setup() {
+  pinMode(sensor, INPUT);
+  pinMode(LED_BUILTIN, OUTPUT);
+  digitalWrite(LED_BUILTIN, LOW);
+  Serial.begin(9600);
+  Serial.println("Keep the sensor clear");
+  delay(2000);
+  clearState = digitalRead(sensor);
+}
+
+void loop() {
+  int state = digitalRead(sensor);
+  if (state == lastState) return;
+  delay(40);
+  if (digitalRead(sensor) != state) return;
+  lastState = state;
+  bool changed = state != clearState;
+  digitalWrite(LED_BUILTIN, changed);
+  Serial.print(state == HIGH ? "D7 HIGH - " : "D7 LOW - ");
+  Serial.println(changed ? "LED ON" : "LED OFF");
 }
 ```
 

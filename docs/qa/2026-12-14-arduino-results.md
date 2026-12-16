@@ -84,7 +84,7 @@ void loop() {
 
 Eight original sketches based on the [course inspection](../research/2026-12-14-elice-arduino-course.md) each produced validated firmware for both targets. The checks covered a button and LED, serial echo, I²C LCD with `init()`, a passive buzzer, analog sensor readings, a button controller, interrupts with PWM, and a project header using Wire and LCD. A deliberate syntax error and a missing library each produced file diagnostics and no firmware on either target.
 
-The physical checks covered serial echo on MakeWare and both the A1 light sensor and the D12 temperature and humidity sensor on Coding Array. The other checks establish compiler support for the tested patterns. The remaining lesson files, library dependencies and separate Week 9 test still need review. Arduino programming exercises currently support regular lectures with practice or manual review. The inspected Elice grading scripts returned a placeholder zero. Cove keeps the submission pending until the teacher publishes a grade.
+The physical checks covered serial echo on MakeWare and the A1 light sensor, D12 temperature and humidity sensor, D3 button and D13 LED on Coding Array. The other checks establish compiler support for the tested patterns. The remaining lesson files, library dependencies and separate Week 9 test still need review. Arduino programming exercises currently support regular lectures with practice or manual review. The inspected Elice grading scripts returned a placeholder zero. Cove keeps the submission pending until the teacher publishes a grade.
 
 ## Classroom library check on 16 December 2026
 
@@ -124,6 +124,35 @@ void loop() {
   Serial.print(" C  |  ");
   Serial.print(h, 1);
   Serial.println(" % RH");
+}
+```
+
+## Physical Coding Array button and LED check on 16 December 2026
+
+The board was still printing temperature and humidity when the student tried to replace that sketch. Two Chrome uploads failed before any progress appeared. A USB check found unsolicited bytes during reset, including part of the previous sketch's humidity line. The Uno responded correctly to the sync command. Replaying queued bytes in the browser serial test reproduced a `RangeError` when the received data exceeded the size of the first reply.
+
+Cove now drains pending input during the existing reset delay and checks replies strictly once programming starts. The student selected the same Uno again in local Chrome 159.0.8154.59. Cove verified the upload 1.44 seconds after requesting the firmware. The [serial monitor at 9600 baud](assets/2026-12-16-arduino/coding-array-button-led.png) showed an initial release and six complete press and release cycles. The screenshot captures the first two. The tester confirmed that the physical LED switched on and off.
+
+To repeat with permission to replace the program, start with the D12 sketch above. Let it print several readings and disconnect the monitor while leaving USB plugged in. Upload the sketch below. Press the active-high D3 button next to the joystick, hold for two seconds and release. Check that the built-in LED beside the display lights only while pressed. Repeat once and disconnect.
+
+```cpp
+const int buttonPin = 3;
+int previous = -1;
+
+void setup() {
+  Serial.begin(9600);
+  pinMode(buttonPin, INPUT);
+  pinMode(LED_BUILTIN, OUTPUT);
+}
+
+void loop() {
+  int pressed = digitalRead(buttonPin);
+  if (pressed != previous) {
+    digitalWrite(LED_BUILTIN, pressed);
+    Serial.println(pressed == HIGH ? "Pressed - LED ON" : "Released - LED OFF");
+    previous = pressed;
+  }
+  delay(25);
 }
 ```
 

@@ -132,7 +132,13 @@ describe('browser serial ownership', () => {
     let incoming: ReadableStreamDefaultController<Uint8Array>;
     const port = {
       getInfo: () => ({usbVendorId, usbProductId}),
-      setSignals: vi.fn(async () => {}),
+      setSignals: vi.fn(async ({dataTerminalReady}: {dataTerminalReady: boolean}) => {
+        if (dataTerminalReady && !confirmation) {
+          // The USB bridge can deliver the old sketch's last line across reset.
+          incoming.enqueue(new Uint8Array(71));
+          incoming.enqueue(new TextEncoder().encode('22.1 C  |  38.0 % RH\r\n'));
+        }
+      }),
       readable: null as ReadableStream<Uint8Array> | null,
       writable: null as WritableStream<Uint8Array> | null,
       open: vi.fn(async ({baudRate}: {baudRate: number}) => {
@@ -161,5 +167,34 @@ describe('browser serial ownership', () => {
     expect(port.open.mock.calls.map(([opts]) => opts.baudRate)).toEqual([9600, 115200, 9600]);
     expect(port.close).toHaveBeenCalledTimes(3);
     expect(lost).not.toHaveBeenCalled();
+  });
+  it('rejects unexpected bytes after sync without issuing another command', async () => {
+    let incoming: ReadableStreamDefaultController<Uint8Array>;
+    const write = vi.fn(() => incoming.enqueue(Uint8Array.of(0, 0x14, 0x10)));
+    const port = {
+      getInfo: () => ({usbVendorId: 0x2341, usbProductId: 0x43}),
+      setSignals: async () => {},
+      readable: new ReadableStream<Uint8Array>({start(controller) { incoming = controller; }}),
+      writable: new WritableStream<Uint8Array>({write}),
+      open: async () => {},
+      close: vi.fn(async () => {}),
+    };
+    await expect(new Device(port).upload(tiny, vi.fn(), () => true)).rejects.toThrow('Oversized bootloader reply');
+    expect(write).toHaveBeenCalledTimes(1);
+    expect(port.close).toHaveBeenCalledOnce();
+  });
+  it('stops before sync if the reader closes during reset', async () => {
+    const write = vi.fn();
+    const port = {
+      getInfo: () => ({usbVendorId: 0x2341, usbProductId: 0x42}),
+      setSignals: async () => {},
+      readable: new ReadableStream<Uint8Array>({start(controller) { controller.close(); }}),
+      writable: new WritableStream<Uint8Array>({write}),
+      open: async () => {},
+      close: vi.fn(async () => {}),
+    };
+    await expect(new Device(port).upload(tiny, vi.fn(), () => true)).rejects.toThrow('Port closed');
+    expect(write).not.toHaveBeenCalled();
+    expect(port.close).toHaveBeenCalledOnce();
   });
 });

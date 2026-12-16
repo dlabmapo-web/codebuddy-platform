@@ -122,14 +122,29 @@ export class Device {
       // The pinned Uno Optiboot performs six 1/16 s LED toggles after
       // reset (avr 1.8.6 optiboot/Makefile and flash_led in optiboot.c).
       // Let startup finish without relying on the two-byte UART buffer.
-      await pause(this.board === 'uno' ? 480 : 200);
+      // A USB bridge can still have output from the previous sketch queued.
+      // Drain it during the reset delay. Keep the outstanding read for the
+      // first reply so that even a one-byte fragment cannot be lost.
+      let resetting = true;
+      const firstChunk = (async () => {
+        while (true) {
+          const chunk = await reader.read();
+          if (chunk.done) throw Error('Port closed');
+          if (!resetting) return chunk;
+        }
+      })();
+      await Promise.race([pause(this.board === 'uno' ? 480 : 200), firstChunk]);
+      let first = true;
       async function exchange(frame: Uint8Array, size: number) {
+        resetting = false;
         await writer.write(frame);
         const bytes = new Uint8Array(size);
         let cursor = 0;
         while (cursor < size) {
-          const { value, done } = await reader.read();
+          const { value, done } = await (first ? firstChunk : reader.read());
+          first = false;
           if (done) throw Error('Port closed');
+          if (value.byteLength > size - cursor) throw Error('Oversized bootloader reply');
           bytes.set(value, cursor);
           cursor += value.byteLength;
         }

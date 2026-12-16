@@ -283,6 +283,55 @@ void loop() {
 }
 ```
 
+## Physical Coding Array tilt check on 16 December 2026
+
+**The D8 tilt switch did not pass the repeatability check.** On revision `09f9ad17`, the local student workspace in Chrome 159.0.8154.59 compiled both sketches for Uno and Mega. The tester selected the physical Coding Array Uno for both uploads. Cove verified each upload and received startup messages at 9600 baud.
+
+| Sketch | Compile click to result | Firmware request to verification | Observed result |
+| --- | ---: | ---: | --- |
+| [Tilt sensor and LED](assets/2026-12-16-arduino/coding-array-tilt.png) | 3.13 s | 1.89 s | D8 went LOW → HIGH → LOW once. Both changes appeared in the same monitor sample. The tester saw no light. |
+| [Tilt counter](assets/2026-12-16-arduino/coding-array-tilt-counter.png) | 2.62 s | 2.12 s | The board reported `Ready - tilt sideways`. Tilting toward either side produced no counts and no visible light. |
+
+The second sketch samples the flat position after two seconds. It checks for a change twice, 15 ms apart, and holds D13 on for two seconds per detection. To repeat with permission to replace the program, leave the board flat until it reports ready. With the USB cable loose, raise the joystick side almost upright, return the board to flat and wait four seconds. Repeat once. Try the blue knob side if needed. Expect two numbered detections and two visible flashes.
+
+Cove released the port after both runs. The cause of the missed detections remains open. Check the academy’s working tilt example and pin assignment for the Starter V3 before using this exercise in class.
+
+```cpp
+const byte tiltPin = 8;
+int flatState;
+int count = 0;
+
+void setup() {
+  pinMode(tiltPin, INPUT);
+  pinMode(LED_BUILTIN, OUTPUT);
+  digitalWrite(LED_BUILTIN, LOW);
+  Serial.begin(9600);
+  Serial.println("Keep the board flat");
+  delay(2000);
+  flatState = digitalRead(tiltPin);
+  Serial.println("Ready - tilt sideways");
+}
+
+void loop() {
+  if (digitalRead(tiltPin) == flatState) return;
+  delay(15);
+  if (digitalRead(tiltPin) == flatState) return;
+
+  digitalWrite(LED_BUILTIN, HIGH);
+  Serial.print("Tilt detected #");
+  Serial.println(++count);
+  delay(2000);
+  digitalWrite(LED_BUILTIN, LOW);
+  Serial.println("Light off - lay flat");
+
+  unsigned long since = millis();
+  while (millis() - since < 500) {
+    if (digitalRead(tiltPin) != flatState) since = millis();
+  }
+  Serial.println("Ready - tilt sideways");
+}
+```
+
 ## Synchronized compile tests
 
 A local Apple silicon Mac with 8 GiB of memory ran the real admission service, database, Redis queue and compiler. Each synthetic student started a separate Blink build for both boards. The runner measured request start to persisted terminal state, excluding the web UI, campus networks and USB. Percentiles cover **successful builds only**. Incomplete builds are separate failures.

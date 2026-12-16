@@ -159,6 +159,8 @@
     "dark": "Show dark mode",
     "zoom_in": "Zoom in",
     "zoom_out": "Zoom out",
+    "previous": "Previous screenshot",
+    "next": "Next screenshot",
     "workspace": {
       "label": "Test run",
       "description": "Run your code and see the result for each example right away.",

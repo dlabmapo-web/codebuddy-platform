@@ -159,6 +159,8 @@
     "dark": "다크 모드로 보기",
     "zoom_in": "확대하기",
     "zoom_out": "축소하기",
+    "previous": "이전 화면",
+    "next": "다음 화면",
     "workspace": {
       "label": "테스트 실행",
       "description": "코드를 실행하고 예제별 결과를 바로 확인하세요.",

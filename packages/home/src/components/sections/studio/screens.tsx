@@ -43,6 +43,8 @@ export function StudioScreens({
         dark: t("tour.dark"),
         zoomIn: t("tour.zoom_in"),
         zoomOut: t("tour.zoom_out"),
+        previous: t("tour.previous"),
+        next: t("tour.next"),
       }}
     />
   );

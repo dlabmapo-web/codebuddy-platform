@@ -1,8 +1,9 @@
 "use client";
 
+import * as Menu from "@radix-ui/react-dropdown-menu";
 import Image from "next/image";
 import {
-  BookOpen, Braces, ChartNoAxesCombined, CheckCheck, CirclePlay, ClipboardList,
+  BookOpen, Braces, ChartNoAxesCombined, Check, CheckCheck, ChevronDown, ChevronLeft, ChevronRight, CirclePlay, ClipboardList,
   FileCode2, FileText, Hand, History, ListChecks, Maximize2,
   Moon, MousePointer2, NotebookPen, Play, Sparkles, Sun, Users,
   X, ZoomIn, ZoomOut,
@@ -38,6 +39,8 @@ type Props = {
     dark: string;
     zoomIn: string;
     zoomOut: string;
+    previous: string;
+    next: string;
   };
   layout: "stage" | "library" | "teacher" | "classroom" | "turtle";
   initialDark: boolean;
@@ -45,35 +48,120 @@ type Props = {
 
 const control = "grid size-10 shrink-0 cursor-pointer place-items-center rounded-lg transition-colors hover:bg-white/15 hover:text-white focus-visible:outline-white! motion-reduce:transition-none";
 
+/** Keep the whole feature list one tap away without stacking rows of controls. */
+function PhonePicker({ screens, labels, layout, index, select }: Omit<Props, "initialDark"> & {
+  index: number;
+  select: (index: number) => void;
+}) {
+  const active = screens[index];
+  if (active.id === "turtle") return null;
+  const Icon = icons[active.id];
+  const stage = layout === "stage";
+  const arrow = cn(
+    "grid size-11 shrink-0 place-items-center rounded-full transition-transform active:scale-95",
+    stage ? "bg-white/15 text-white focus-visible:outline-white!" : "bg-cove-blue/8 text-cove-blue",
+  );
+
+  return (
+    <div role="group" aria-label={labels.group}
+      className={cn("flex items-center justify-between gap-2 sm:hidden", layout !== "library" && "mb-4")}>
+      <button type="button" className={arrow} aria-label={labels.previous} onClick={() => select(index - 1)}>
+        <ChevronLeft aria-hidden size={21} />
+      </button>
+      <Menu.Root>
+        <Menu.Trigger className={cn(
+          "group flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-2 rounded-xl",
+          stage ? "text-white focus-visible:outline-white!" : "text-ink",
+        )}>
+          <span className="flex items-center gap-1.5 text-[16px] font-bold leading-tight text-balance">
+            <Icon aria-hidden size={19} className={cn("shrink-0", stage ? "text-cove-teal" : "text-cove-blue")} />
+            {active.label}
+            <ChevronDown aria-hidden size={16} className="shrink-0 opacity-70 group-data-[state=open]:rotate-180" />
+          </span>
+          <span aria-hidden className="flex items-center gap-1.5">
+            {screens.map((item, i) => (
+              <span key={item.id} className={cn(
+                "h-1.5 rounded-full motion-safe:transition-all",
+                i === index ? "w-5" : "w-1.5 opacity-25",
+                stage ? "bg-white" : "bg-cove-blue",
+              )} />
+            ))}
+          </span>
+        </Menu.Trigger>
+        <Menu.Portal>
+          <Menu.Content sideOffset={6} collisionPadding={12} className="cove-pop z-50 max-h-(--radix-dropdown-menu-content-available-height) w-64 overflow-y-auto rounded-2xl! border border-line bg-paper p-1.5 shadow-lift outline-none!">
+            <Menu.RadioGroup value={active.id} onValueChange={(id) => select(screens.findIndex(item => item.id === id))}>
+              {screens.map((item) => {
+                if (item.id === "turtle") return null;
+                const ItemIcon = icons[item.id];
+                return (
+                  <Menu.RadioItem key={item.id} value={item.id} className="flex min-h-12 items-center gap-3 rounded-xl px-3 text-[15px] font-semibold text-ink outline-none! data-[highlighted]:bg-mist data-[state=checked]:bg-cove-blue/10 data-[state=checked]:text-cove-blue">
+                    <ItemIcon aria-hidden size={18} />
+                    {item.label}
+                    <Menu.ItemIndicator className="ml-auto"><Check aria-hidden size={17} /></Menu.ItemIndicator>
+                  </Menu.RadioItem>
+                );
+              })}
+            </Menu.RadioGroup>
+          </Menu.Content>
+        </Menu.Portal>
+      </Menu.Root>
+      <button type="button" className={arrow} aria-label={labels.next} onClick={() => select(index + 1)}>
+        <ChevronRight aria-hidden size={21} />
+      </button>
+    </div>
+  );
+}
+
 /** Load only the selected capture. The full-resolution image also powers the magnifier. */
 export function Screenshot({ screens, labels, layout, initialDark }: Props) {
   const [index, setIndex] = useState(0);
   const [dark, setDark] = useState(initialDark);
   const [zoom, setZoom] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
+  const touch = useRef<{ x: number; y: number } | null>(null);
   const screen = screens[index];
   const stage = layout === "stage";
   const library = layout === "library";
   const teacher = layout === "teacher";
-  const classroom = layout === "classroom";
   const src = `/shots/${screen.file}-${dark ? "dark" : "light"}.webp`;
   const themeLabel = dark ? labels.light : labels.dark;
 
+  function select(next: number) {
+    setIndex((next + screens.length) % screens.length);
+  }
+
   return (
-    <div className={cn(
-      "min-w-0",
-      library && "grid items-center gap-6 lg:grid-cols-[15rem_1fr] lg:gap-12",
-    )}>
+    <div
+      onTouchStart={({ touches }) => {
+        touch.current = touches.length === 1 && !dialog.current?.open && window.matchMedia("(max-width: 639px)").matches
+          ? { x: touches[0].clientX, y: touches[0].clientY } : null;
+      }}
+      onTouchEnd={({ changedTouches }) => {
+        const start = touch.current;
+        touch.current = null;
+        if (!start || screens.length < 2) return;
+        const dx = changedTouches[0].clientX - start.x;
+        const dy = changedTouches[0].clientY - start.y;
+        if (Math.abs(dx) > Math.max(40, Math.abs(dy) * 1.5)) select(index + (dx < 0 ? 1 : -1));
+      }}
+      className={cn(
+        "min-w-0",
+        library && "grid items-center gap-4 sm:gap-6 lg:grid-cols-[15rem_1fr] lg:gap-12",
+      )}
+    >
+      {screens.length > 1 && (
+        <PhonePicker screens={screens} labels={labels} layout={layout} index={index} select={select} />
+      )}
       {screens.length > 1 && (
         <div
           role="group"
           aria-label={labels.group}
           className={cn(
-            "flex flex-wrap justify-center gap-1.5 sm:gap-2",
+            "hidden flex-wrap justify-center gap-2 sm:flex",
             !library && "mb-5 sm:mb-6",
             library && "lg:flex-col lg:gap-1",
-            classroom && "max-sm:grid max-sm:grid-cols-2",
-            teacher && "grid grid-cols-2 lg:grid-cols-4 lg:gap-4",
+            teacher && "sm:grid sm:grid-cols-2 lg:grid-cols-4 lg:gap-4",
           )}
         >
           {screens.map((item, i) => {
@@ -89,8 +177,6 @@ export function Screenshot({ screens, labels, layout, initialDark }: Props) {
                 className={cn(
                   "inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-xl px-3 text-sm font-semibold transition-colors motion-reduce:transition-none sm:px-5 sm:text-base",
                   library && "lg:min-h-15 lg:justify-start lg:gap-3 lg:text-[18px]",
-                  (classroom || teacher) && "max-sm:px-1 max-[23rem]:[&_svg]:hidden",
-                  classroom && "max-sm:last:col-span-2 max-sm:last:justify-self-center max-sm:last:px-4",
                   teacher && "bg-paper lg:flex-col lg:items-start lg:justify-start lg:gap-3 lg:rounded-2xl lg:p-5 lg:text-left lg:shadow-card lg:inset-ring lg:inset-ring-line lg:hover:inset-ring-cove-blue lg:aria-pressed:inset-ring-cove-blue",
                   stage
                     ? "text-white hover:bg-white/15 focus-visible:outline-white! aria-pressed:bg-white aria-pressed:text-cove-blue-deep aria-pressed:shadow-card"

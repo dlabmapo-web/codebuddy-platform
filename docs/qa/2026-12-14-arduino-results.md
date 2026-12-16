@@ -55,7 +55,7 @@ On branch revision `73d29e07`, the student exercised the [documented Elice seque
 2. The student clicked **Upload** and selected the port. The test accepted the MakeWare confirmation after checking the connected USB bridge. Cove fetched the Uno firmware, verified its digest, checked the processor, wrote the firmware and read it back. **Upload verified** appeared 1.62 seconds after confirmation, excluding time spent choosing the port.
 3. The [Serial monitor](assets/2026-12-15-arduino/makeware-chrome.png) displayed two distinct random messages echoed by the board at 9600 baud. **Disconnect** released the Mac serial port.
 
-To repeat the [MakeWare check](../operations/arduino-exercises.md#ai-makeware-over-usb), click Upload directly after Compile to exercise the chooser. Confirm the board identity before allowing a write. This test covers one board and browser. Physical Uno R3, Mega 2560, visible Blink, LCD and classroom rollout checks remain open.
+To repeat the [MakeWare check](../operations/arduino-exercises.md#ai-makeware-over-usb), click Upload directly after Compile to exercise the chooser. Confirm the board identity before allowing a write. This test covers one board and browser. At the time of this check, physical Uno R3, Mega 2560, visible Blink, LCD and classroom rollout checks remained open.
 
 ## Physical Coding Array light sensor check on 15 December 2026
 
@@ -84,7 +84,7 @@ void loop() {
 
 Eight original sketches based on the [course inspection](../research/2026-12-14-elice-arduino-course.md) each produced validated firmware for both targets. The checks covered a button and LED, serial echo, I²C LCD with `init()`, a passive buzzer, analog sensor readings, a button controller, interrupts with PWM, and a project header using Wire and LCD. A deliberate syntax error and a missing library each produced file diagnostics and no firmware on either target.
 
-The physical checks covered serial echo on MakeWare and the A0 microphone, A1 light sensor, A3 potentiometer, D12 temperature and humidity sensor, D3 button, D5 touch sensor, D13 LED, D6 passive buzzer, D7 infrared sensor and joystick on Coding Array. The other checks establish compiler support for the tested patterns. The remaining lesson files, library dependencies and separate Week 9 test still need review. Arduino programming exercises currently support regular lectures with practice or manual review. The inspected Elice grading scripts returned a placeholder zero. Cove keeps the submission pending until the teacher publishes a grade.
+The physical checks covered serial echo on MakeWare and the A0 microphone, A1 light sensor, A3 potentiometer, D12 temperature and humidity sensor, D3 button, D5 touch sensor, D13 LED, D6 passive buzzer, D7 infrared sensor, joystick and I²C LCD memory on Coding Array. The other checks establish compiler support for the tested patterns. The remaining lesson files, library dependencies and separate Week 9 test still need review. Arduino programming exercises currently support regular lectures with practice or manual review. The inspected Elice grading scripts returned a placeholder zero. Cove keeps the submission pending until the teacher publishes a grade.
 
 ## Classroom library check on 16 December 2026
 
@@ -443,6 +443,94 @@ void loop() {
   Serial.println(digitalRead(11));
   delay(150);
 }
+```
+
+## Physical Coding Array I²C LCD check on 16 December 2026
+
+On revision `9b05333b`, Chrome 159.0.8154.59 ran two local student exercises with the Coding Array Starter V3 and its five-pin 1602 I²C LCD. Cove compiled both sketches for Uno R3 and Mega 2560. Only the Uno was connected. Times measure the click on **Compile** to the result and the Uno firmware request to **Upload verified**, excluding port selection.
+
+| Exercise | Compile | Upload | Observation |
+| --- | ---: | ---: | --- |
+| [LCD display](assets/2026-12-16-arduino/coding-array-lcd.png) | 4.67 s | 2.60 s | The scan found `0x27` on startup and again after RESET. The backlight went dark and returned to blue. The tester saw no letters. |
+| [LCD text check](assets/2026-12-16-arduino/coding-array-lcd-read.png) | 4.10 s | 2.80 s | The Uno read `Hello, Cove!` and `Arduino Uno` from the LCD controller and reported `Both rows match` at 9600 baud. |
+
+**Result** — Upload and LCD memory readback passed. The panel remained blue with no visible text after both uploads. Check the module’s contrast with the academy and confirm both lines visually before using this screen in class. Cove released the serial port after both runs.
+
+To repeat the second check, start with USB disconnected and fit the matching module in the dedicated I²C LCD slot. Restore USB. Use this sketch only for the tested adapter at `0x27` with the pin layout below. With permission to replace the current program, upload to the Uno. Compare the serial output with both rows on the actual panel. Other adapters may lack read support.
+
+```cpp
+#include <Wire.h>
+#include <LiquidCrystal_I2C.h>
+
+const byte address = 0x27;
+LiquidCrystal_I2C lcd(address, 16, 2);
+
+// Coding Array 1602 with the standard LiquidCrystal_I2C pin layout.
+bool sendPins(byte value) {
+  Wire.beginTransmission(address);
+  Wire.write(value);
+  return Wire.endTransmission() == 0 && !Wire.getWireTimeoutFlag();
+}
+
+int readNibble() {
+  // Release D4-D7 for input, backlight on, RW and RS high.
+  const byte dataRead = 0xF0 | LCD_BACKLIGHT | Rw | Rs;
+  if (!sendPins(dataRead) || !sendPins(dataRead | En)) return -1;
+  int pins = Wire.requestFrom(address, byte(1)) == 1 ? Wire.read() : -1;
+  if (!sendPins(dataRead) || pins < 0) return -1;
+  return pins >> 4;
+}
+
+bool checkRow(byte row, const char *expected) {
+  lcd.setCursor(0, row);
+  delay(2);
+  bool match = true;
+  Serial.print("LCD row ");
+  Serial.print(row + 1);
+  Serial.print(" = ");
+  for (byte i = 0; expected[i]; ++i) {
+    int high = readNibble();
+    int low = high < 0 ? -1 : readNibble();
+    if (low < 0) {
+      Serial.println("I2C read error");
+      sendPins(0xF0 | LCD_BACKLIGHT);
+      return false;
+    }
+    byte c = (high << 4) | low;
+    Serial.write(c >= 32 && c < 127 ? c : '?');
+    if (c != expected[i]) match = false;
+  }
+  Serial.println();
+  return sendPins(0xF0 | LCD_BACKLIGHT) && match;
+}
+
+void setup() {
+  Serial.begin(9600);
+  Wire.begin();
+  Wire.setWireTimeout(25000, true);
+  delay(500);
+  Wire.beginTransmission(address);
+  if (Wire.endTransmission() != 0) {
+    Serial.println("Check LCD address");
+    return;
+  }
+  Serial.println("Found 0x27");
+  lcd.init();
+  lcd.backlight();
+  lcd.clear();
+  lcd.setCursor(0, 0);
+  lcd.print("Hello, Cove!");
+  lcd.setCursor(0, 1);
+  lcd.print("Arduino Uno");
+  delay(100);
+  bool first = checkRow(0, "Hello, Cove!");
+  bool second = checkRow(1, "Arduino Uno");
+  lcd.setCursor(0, 0);
+  Serial.println(first && second ? "Both rows match" : "Readback inconclusive");
+  Serial.println("Check both lines on the LCD");
+}
+
+void loop() {}
 ```
 
 ## Synchronized compile tests

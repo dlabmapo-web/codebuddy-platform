@@ -1,4 +1,7 @@
 {
+  "plot": "그래프",
+  "plotHelp": "한 줄에 숫자를 출력하세요. 예시 raw:512 mapped:2.5",
+  "channel": "채널 {{number}}",
   "compile": "컴파일",
   "upload": "업로드",
   "connect": "연결",

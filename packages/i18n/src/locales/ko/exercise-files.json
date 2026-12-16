@@ -1,5 +1,16 @@
 {
   "arduino": {
+    "import": {
+      "pick": "스케치 가져오기",
+      "review": "스케치 파일 검토",
+      "notice": "모든 파일이 학생에게 공개됩니다. 민감한 정보가 없는지 확인하세요. 초안을 교체하면 선택하지 않은 기존 파일은 삭제됩니다. 변경 사항을 적용하려면 문제를 저장하세요.",
+      "apply": "초안 파일 교체",
+      "entry": ".ino 파일 하나와 필요한 .h 파일을 함께 선택하세요.",
+      "invalid": "파일 이름, 중복, UTF-8 인코딩과 프로젝트 크기를 확인하세요.",
+      "limit": "파일 수 또는 크기 제한을 초과했습니다.",
+      "secret": "가져오기 전에 비밀번호나 인증 키를 삭제하세요.",
+      "dependency": "헤더 이름, 대소문자와 사용 가능한 라이브러리를 확인하세요."
+    },
     "placeholder": "예시) LED 깜빡이기",
     "title": "아두이노 스케치",
     "help": "sketch.ino에 코드를 작성하고 필요하면 .h 헤더를 추가하세요. 두 보드용으로 전체 스케치를 컴파일해요.",
@@ -12,7 +23,7 @@
     "replace": "sketch.ino의 내용을 교체할까요? 헤더 파일은 그대로 유지돼요.",
     "missing": "아두이노 스케치가 올바르지 않아요. 다시 불러오거나 프로젝트를 복원하세요.",
     "targets": "우노 R3 및 메가 2560",
-    "libraries": "AVR 1.8.6 · Wire · LiquidCrystal I2C 1.1.2",
+    "libraries": "AVR 1.8.6 · Wire · LiquidCrystal I2C · DHT · Adafruit Unified Sensor · Keypad · ButtonKing · Adafruit NeoPixel · Servo · SoftwareSerial",
     "files": "학생은 읽기 전용이 아닌 파일을 편집할 수 있어요. 파일 패널을 끄면 모든 파일이 탭으로 열려요.",
     "practice": "학생이 스케치를 컴파일하고 업로드할 수 있어요. 제출과 점수는 기록되지 않아요.",
     "review": "학생이 보드를 연결하지 않아도 선생님께 파일을 제출할 수 있어요."

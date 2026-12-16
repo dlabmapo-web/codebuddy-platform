@@ -2,6 +2,7 @@ import { randomInt } from "node:crypto";
 
 import { HttpStatus, Injectable } from "@nestjs/common";
 import {
+  starterBundleFor,
   attemptIsOpen,
   attemptTotal,
   computeDeadline,
@@ -30,7 +31,10 @@ import { AcademyAccessService } from "../authorization/academy-access.service.js
 import { AppException } from "../common/app-exception.js";
 import { PrismaService } from "../database/prisma.service.js";
 import { Prisma } from "../generated/prisma/client.js";
+import { learnerProjectView, storedExerciseProject } from "../content/exercise-project.js";
 import { SubmissionService } from "../learn/submission.service.js";
+import { ManualAssetsService } from "../manual/manual-assets.service.js";
+import { choiceAssetIds } from "../manual/multiple-choice.service.js";
 import { ManualService } from "../manual/manual.service.js";
 import {
   itemTypeOf,
@@ -75,6 +79,7 @@ export class ExamService {
     private readonly audit: AuditService,
     private readonly submissions: SubmissionService,
     private readonly manual: ManualService,
+    private readonly images: ManualAssetsService,
   ) {}
 
   serverTime() {
@@ -202,7 +207,7 @@ export class ExamService {
           id: true, title: true, type: true,
           programmingExercise: {
             select: {
-              description: true, inputFormat: true, outputFormat: true, constraints: true, starterCode: true, language: true, quiz: true,
+              description: true, inputFormat: true, outputFormat: true, constraints: true, starterCode: true, sourceProject: true, submissionPolicy: true, language: true, quiz: true,
               gradingMode: true, inputPromptPolicy: true,
               testCases: { orderBy: { position: "asc" }, select: { input: true, expectedOutput: true, visibility: true } },
             },
@@ -221,15 +226,28 @@ export class ExamService {
         choices: quiz.choices.map(({ id, text }) => ({ id, text })), lastAnswer };
     }
     if (exercise) {
+      const arduino = exercise.language === "ARDUINO";
+      if (arduino && exercise.submissionPolicy !== "MANUAL_REVIEW")
+        throw new AppException("EXAM_INVALID_MATERIAL", HttpStatus.BAD_REQUEST);
+      const project = arduino ? learnerProjectView(exercise.sourceProject, "ARDUINO") : null;
       return { type: "CODE", materialId: material.id, title: material.title, description: exercise.description,
         inputFormat: exercise.inputFormat, outputFormat: exercise.outputFormat, constraints: exercise.constraints,
         // Hidden cases are counted, never sent.
         samples: exercise.testCases.filter((testCase) => testCase.visibility === "SAMPLE")
           .map((testCase) => ({ input: testCase.input, output: testCase.expectedOutput })),
         hiddenCount: exercise.testCases.filter((testCase) => testCase.visibility !== "SAMPLE").length,
-        language: exercise.language, starterCode: exercise.starterCode,
+        language: exercise.language,
+        starterCode: project ? starterBundleFor(storedExerciseProject(exercise.sourceProject)!) : exercise.starterCode,
+        ...(project ? { arduino: { userId, project } } : {}),
         gradingMode: exercise.gradingMode, inputPromptPolicy: exercise.inputPromptPolicy, lastAnswer };
     }
+    // Only collect references from content that this student may already read.
+    const pictures = async (...html: string[]) => {
+      const ids = html.flatMap(choiceAssetIds);
+      return ids.length ? { images: await this.images.imageDataUrls(ids, {
+        academyId: input.academyId, courseId: read.courseId,
+      }) } : {};
+    };
     const manual = material.manualMaterial;
     if (manual?.multipleChoice) {
       const full = multipleChoiceSchema.parse(manual.multipleChoice);
@@ -242,17 +260,19 @@ export class ExamService {
         }
       let selected: string[] | null = null;
       try { selected = lastAnswer ? (JSON.parse(lastAnswer) as string[]) : null; } catch { selected = null; }
+      const description = choice.problemDescription || manual.description;
+      const explanation = explain && full.explanationEnabled && full.explanation ? full.explanation : null;
       return { type: "MULTIPLE_CHOICE", materialId: material.id, title: material.title, question: choice.question,
-        description: choice.problemDescription || manual.description, selectionMode: choice.selectionMode,
-        options, contentRevision: manual.revision, lastAnswer: selected,
-        explanation: explain && full.explanationEnabled && full.explanation ? full.explanation : null };
+        description, selectionMode: choice.selectionMode, options, contentRevision: manual.revision, lastAnswer: selected,
+        explanation, ...await pictures(description, ...options.map(o => o.content), explanation ?? "") };
     }
     if (manual) {
       const short = manual.shortAnswer ? shortAnswerSchema.parse(manual.shortAnswer) : null;
+      const explanation = explain && short?.explanationEnabled && short.explanation ? short.explanation : null;
       return { type: "SHORT_ANSWER", materialId: material.id, title: material.title,
         description: [short?.question, manual.description].filter(Boolean).join("\n\n"),
         placeholder: "", contentRevision: manual.revision, lastAnswer,
-        explanation: explain && short?.explanationEnabled && short.explanation ? short.explanation : null };
+        explanation, ...await pictures(manual.description, explanation ?? "") };
     }
     throw new AppException("EXAM_INVALID_MATERIAL", HttpStatus.BAD_REQUEST);
   }
@@ -279,6 +299,7 @@ export class ExamService {
     if ((type === "CODE" && answer.kind === "code") || (type === "QUIZ" && answer.kind === "choice")) {
       await this.submissions.submit(identity, {
         ...base, code: answer.kind === "code" ? answer.code : answer.choiceId,
+        ...(answer.kind === "code" ? { projectFingerprint: answer.projectFingerprint } : {}),
         requestId: input.requestKey, manualAssessmentVersion: 1, examAttemptId: attempt.id,
       });
     } else if ((type === "MULTIPLE_CHOICE" && answer.kind === "options") || (type === "SHORT_ANSWER" && answer.kind === "text")) {

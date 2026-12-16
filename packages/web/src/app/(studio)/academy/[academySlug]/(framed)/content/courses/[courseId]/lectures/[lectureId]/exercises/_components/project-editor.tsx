@@ -21,6 +21,7 @@ import { Button } from '@/components/studio/button';
 import { ChoiceSelector } from '@/components/studio/choice-selector';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/studio/overlays';
 import { Modal, ModalContent } from '@/components/studio/primitives';
+import { importSketch } from '@/lib/arduino/import';
 import { EDITOR_FONT_FAMILY, registerPaircodeTheme } from '@/lib/monaco/theme';
 import { projectTemplate } from '@/lib/workspace/file-bundle';
 
@@ -151,6 +152,12 @@ export function ProjectEditor({
       <div className="space-y-4">
         {arduino && editable ? (
           <div className="flex flex-wrap items-center gap-2 text-sm">
+            <SketchImport project={project} apply={next => {
+              onChange(next);
+              setSelected('sketch.ino');
+              setAdding(null);
+              setRenaming(null);
+            }} />
             <span className="mr-1 text-sub">{t('template')}</span>
             {(['blank', 'blink', 'serial', 'lcd'] as const).map((key) => (
               <button
@@ -402,5 +409,54 @@ function NameField({ value, error, label, placeholder, onChange, onCommit, onCan
       />
       {error ? <p role="alert" className="pt-0.5 text-[10px] text-red-300">{error === 'duplicate' ? '✕' : error}</p> : null}
     </div>
+  );
+}
+
+function SketchImport({ project, apply }: { project: ExerciseProject; apply: (next: ExerciseProject) => void }) {
+  const { t } = useTranslation('exercise-files');
+  const picker = React.useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = React.useState(false);
+  const [result, setResult] = React.useState<Awaited<ReturnType<typeof importSketch>> | null>(null);
+  return (
+    <>
+      <input hidden ref={picker} type="file" multiple accept=".ino,.h" onChange={async event => {
+        const files = Array.from(event.target.files ?? []);
+        event.target.value = '';
+        if (!files.length) return;
+        setBusy(true);
+        try {
+          setResult(await importSketch(files, project));
+        } finally {
+          setBusy(false);
+        }
+      }} />
+      <Button type="button" variant="ghost" disabled={busy} onClick={() => picker.current?.click()}>
+        <Upload aria-hidden className="size-4" />{t('arduino.import.pick')}
+      </Button>
+      <Modal open={!!result} onOpenChange={open => { if (!open) setResult(null); }}>
+        <ModalContent title={t('arduino.import.review')} description={t('arduino.import.notice')}>
+          <div className="max-h-[50vh] overflow-auto px-6">
+            {result?.ok ? result.project.files.map(file => (
+              <details key={file.path} open={file.path === 'sketch.ino'}>
+                <summary className="cursor-pointer py-2 font-semibold">
+                  {file.path === 'sketch.ino' && result.entry !== file.path ? result.entry + ' → ' : ''}
+                  {file.path}
+                </summary>
+                <pre className="overflow-auto rounded bg-canvas p-3 text-xs">{file.content}</pre>
+              </details>
+            )) : result && (
+              <p role="alert" className="break-words text-danger">{t(`arduino.import.${result.reason}`)} {result.path}</p>
+            )}
+          </div>
+          <div className="flex justify-end gap-2 px-6 py-4">
+            <Button type="button" variant="ghost" onClick={() => setResult(null)}>{t('cancel')}</Button>
+            {result?.ok && <Button type="button" onClick={() => {
+              apply(result.project);
+              setResult(null);
+            }}>{t('arduino.import.apply')}</Button>}
+          </div>
+        </ModalContent>
+      </Modal>
+    </>
   );
 }

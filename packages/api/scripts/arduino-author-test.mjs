@@ -135,6 +135,22 @@ try {
   });
   await check(project).toBeInViewport({ ratio: 0.85 });
   await page.screenshot({ path: resolve(directory, 'author-editor.png'), animations: 'disabled' });
+  const picker = project.locator('input[accept=".ino,.h"]');
+  const files = [
+    { name: 'lesson.ino', mimeType: 'text/plain', buffer: Buffer.from('#include "display.h"\nvoid setup() {}\nvoid loop() {}') },
+    { name: 'display.h', mimeType: 'text/plain', buffer: Buffer.from('#define CLASSROOM 1') },
+  ];
+  await picker.setInputFiles(files);
+  await check(page.getByText('lesson.ino → sketch.ino')).toBeVisible();
+  await page.screenshot({ path: resolve(directory, 'author-import.png'), animations: 'disabled' });
+  await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click();
+  await check(code).toContainText('lcd.init()');
+  await picker.setInputFiles(files);
+  await button('Replace draft files').click();
+  await check(code).toContainText('display.h');
+  await header.click();
+  await check(lock).toBeChecked();
+  await check(code).toContainText('CLASSROOM');
   assert.deepEqual(errors, []);
   console.log(
     'Arduino authoring passed: created, reopened and edited LCD exercise with a read-only header and manual scoring.',

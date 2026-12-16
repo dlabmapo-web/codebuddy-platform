@@ -80,9 +80,9 @@ it('keeps manual and practice as the only two reachable modes with the keyboard'
     lecture: { id: '30000000-0000-4000-8000-000000000001', title: 'Lecture' },
     material: null,
   });
-  function Editor() {
+  function Editor({ exam = false }) {
     const [draft, setDraft] = useState(initial);
-    return <SubmissionPolicyEditor draft={draft} editable
+    return <SubmissionPolicyEditor exam={exam} draft={draft} editable
       onChange={(policy) => setDraft(withSubmissionPolicy(draft, policy))}
       onAssessmentChange={(manualAssessment) => setDraft({ ...draft, manualAssessment })} />;
   }
@@ -97,4 +97,8 @@ it('keeps manual and practice as the only two reachable modes with the keyboard'
   expect(document.querySelector('input[type=checkbox]')).toBeNull();
   await act(() => { modes[0].dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true })); });
   expect(modes[1].getAttribute('aria-checked')).toBe('true');
+  await act(() => root.render(<Editor exam />));
+  const examModes = document.querySelectorAll('[role="radio"]');
+  expect(examModes.length).toBe(1);
+  expect(examModes[0].getAttribute('aria-checked')).toBe('true');
 });

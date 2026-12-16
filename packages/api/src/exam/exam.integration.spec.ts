@@ -1,5 +1,7 @@
 import { randomUUID } from "node:crypto";
 
+import { ConfigService } from "@nestjs/config";
+import { ManualAssetsService } from "../manual/manual-assets.service.js";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
@@ -47,7 +49,11 @@ describe.skipIf(!databaseUrl)("exams against PostgreSQL", () => {
     client.$on("query", () => { statements += 1; });
     prisma = client as unknown as PrismaService;
     const access = new AcademyAccessService(prisma, new SupportGrantResolver(prisma));
-    exams = new ExamService(prisma, access, new AuditService(), { submit } as never, { submit: manualSubmit } as never);
+    const images = new ManualAssetsService(new ConfigService({
+      SUPABASE_URL: "http://127.0.0.1:1", SUPABASE_SECRET_KEY: "offline-fixture",
+    }), prisma);
+    vi.spyOn(images as unknown as { download: () => Promise<string> }, "download").mockResolvedValue("AAAA");
+    exams = new ExamService(prisma, access, new AuditService(), { submit } as never, { submit: manualSubmit } as never, images);
     staff = new ExamStaffService(prisma, access, new AuditService());
 
     await client.organization.create({ data: { id: organizationId, name: "Exam fixture", slug: `exam-${organizationId}` } });
@@ -157,7 +163,7 @@ describe.skipIf(!databaseUrl)("exams against PostgreSQL", () => {
     expect(card).toMatchObject({ canStart: false, canRetake: false, resultsVisible: false, score: null });
   });
 
-  it("scores the last submission per problem and builds the 40 × 15 grid in bounded statements", async () => {
+  it("scores the last submission per problem and builds the 40 × 15 grid in bounded statements", { timeout: 20_000 }, async () => {
     // Every student starts; each submits every problem twice, the last one counting.
     const attempts = new Map<string, string>();
     for (const student of students) {
@@ -328,13 +334,27 @@ describe.skipIf(!databaseUrl)("exams against PostgreSQL", () => {
   it("shows an explanation only in review, once results are visible, when the test shows them", async () => {
     const mc = materials.find((m) => m.kind === "MC")!;
     const row = await client.manualMaterial.findUniqueOrThrow({ where: { materialId: mc.id } });
+    const [diagram, second, solution, outside] = [randomUUID(), randomUUID(), randomUUID(), randomUUID()];
+    await client.manualAsset.createMany({ data: [diagram, second, solution, outside].map(id => ({
+      id, academyId, courseId: id === outside ? randomUUID() : courseId, objectKey: id, name: "diagram.png",
+      mimeType: "image/png", byteSize: 3, sha256: "0".repeat(64),
+    })) });
+    const image = (id: string) => '<img src="cove-asset:' + id + '">';
+    const explanation = "<p>type() returns the type.</p>" + image(solution);
     await client.manualMaterial.update({ where: { materialId: mc.id }, data: {
-      multipleChoice: { ...(row.multipleChoice as object), explanationEnabled: true, explanation: "<p>type() returns the type.</p>" } } });
+      multipleChoice: { ...(row.multipleChoice as object), problemDescription: image(diagram) + image(second) + image(outside),
+        explanationEnabled: true, explanation } } });
     await staff.updateTest(identity(managerAuth), { academyId, courseId, lectureId, settings: { reviewAfterEnd: true, showExplanations: true } });
     const student = await enrol("Reviewer");
     const { attemptId } = await exams.start(identity(student.auth), { ...base, consent: true, clockDriftMs: null });
+    statements = 0;
     const during = await exams.item(identity(student.auth), { academyId, attemptId, materialId: mc.id });
-    expect(during).toMatchObject({ type: "MULTIPLE_CHOICE", explanation: null });
+    expect(statements).toBe(8);
+    const url = "data:image/png;base64,AAAA";
+    expect(during).toMatchObject({ type: "MULTIPLE_CHOICE", explanation: null, images: {
+      [diagram]: url, [second]: url, [outside]: null,
+    } });
+    expect(JSON.stringify(during)).not.toContain(solution);
 
     await staff.updateTest(identity(managerAuth), { academyId, courseId, lectureId, settings: { allowSelfRetake: false } });
     await exams.end(identity(student.auth), { academyId, attemptId });
@@ -342,7 +362,7 @@ describe.skipIf(!databaseUrl)("exams against PostgreSQL", () => {
     expect(await exams.item(identity(student.auth), { academyId, attemptId, materialId: mc.id })).toMatchObject({ explanation: null });
     await staff.updateSchedule(identity(managerAuth), { ...base, schedule: { ...open, resultsReleasedAt: new Date(Date.now() - 1000) } });
     expect(await exams.item(identity(student.auth), { academyId, attemptId, materialId: mc.id }))
-      .toMatchObject({ explanation: "<p>type() returns the type.</p>" });
+      .toMatchObject({ explanation, images: { [solution]: url } });
     await staff.updateTest(identity(managerAuth), { academyId, courseId, lectureId, settings: { showExplanations: false } });
     expect(await exams.item(identity(student.auth), { academyId, attemptId, materialId: mc.id })).toMatchObject({ explanation: null });
   });

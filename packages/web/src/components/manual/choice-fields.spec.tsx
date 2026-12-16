@@ -12,11 +12,11 @@ vi.mock('@/lib/manual-api', () => ({ manualApi: {} }));
 const roots: Array<ReturnType<typeof createRoot>> = [];
 afterEach(async () => { for (const root of roots.splice(0)) await act(() => root.unmount()); document.body.innerHTML = ''; });
 const initial: MultipleChoiceDefinition = { version: 1, question: 'Question', problemDescription: '', selectionMode: 'SINGLE', options: [{ id: 'a', content: '<p>One</p>' }, { id: 'b', content: 'Two' }], correctOptionIds: [], shuffleOptions: false, explanationEnabled: false, explanation: '' };
-async function render(locked = false) {
+async function render(locked = false, start = initial) {
   const host = document.createElement('div'); document.body.append(host);
   const root = createRoot(host); roots.push(root);
-  let latest = initial;
-  function Harness() { const [value, setValue] = useState(initial); latest = value; return <ChoiceFields academyId="academy" value={value} onChange={setValue} locked={locked} uploadImage={async () => 'asset'} additionalSettings={<p>score settings</p>} />; }
+  let latest = start;
+  function Harness() { const [value, setValue] = useState(start); latest = value; return <ChoiceFields academyId="academy" value={value} onChange={setValue} locked={locked} uploadImage={async () => 'asset'} additionalSettings={<p>score settings</p>} />; }
   await act(() => root.render(<Harness />));
   return { host, latest: () => latest };
 }
@@ -44,4 +44,16 @@ it('preserves structural locks and offers rich editing only on request for plain
   const format = [...host.querySelectorAll<HTMLButtonElement>('button')].find(node => node.textContent === 'quiz_simple.format_option')!;
   await act(() => format.click());
   expect(host.querySelector('section [data-rich-editor]')).not.toBeNull();
+});
+
+it('preserves the teacher’s click order for an ordering key', async () => {
+  const { host, latest } = await render(false, { ...initial, selectionMode: 'ORDERED', shuffleOptions: true });
+  const select = (n: number) => act(() => host.querySelector<HTMLInputElement>(`input[aria-label="correct_option ${n}"]`)!.click());
+  await select(2);
+  await select(1);
+  expect(latest().correctOptionIds).toEqual(['b', 'a']);
+  await select(2);
+  await select(2);
+  expect(latest().correctOptionIds).toEqual(['a', 'b']);
+  expect(latest().shuffleOptions).toBe(true);
 });

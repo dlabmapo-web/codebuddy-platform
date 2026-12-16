@@ -963,7 +963,7 @@ export const exerciseAuthoringContextSchema = z.object({
     aiTeacherEnabled: z.boolean().default(false),
   }),
   module: z.object({ id: z.uuid(), title: titleSchema }),
-  lecture: z.object({ id: z.uuid(), title: titleSchema }),
+  lecture: z.object({ id: z.uuid(), title: titleSchema, kind: z.enum(["STANDARD", "TEST"]).optional() }),
   material: materialSchema.nullable(),
 });
 export type ExerciseAuthoringContext = z.infer<

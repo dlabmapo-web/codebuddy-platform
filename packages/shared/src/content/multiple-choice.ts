@@ -8,7 +8,7 @@ export const publicChoiceSchema = z.object({
   version: z.literal(1).default(1),
   question: z.string().trim().min(1).max(1000),
   problemDescription: z.string().max(100000).default(""),
-  selectionMode: z.enum(["SINGLE", "MULTIPLE"]),
+  selectionMode: z.enum(["SINGLE", "MULTIPLE", "ORDERED"]),
   options: z.array(choiceOptionSchema).min(2).max(20),
   shuffleOptions: z.boolean().default(false),
   explanationEnabled: z.boolean().default(false),
@@ -40,6 +40,7 @@ export const multipleChoiceSchema = publicChoiceSchema
     if (
       new Set(value.correctOptionIds).size !== value.correctOptionIds.length ||
       value.correctOptionIds.some((id) => !ids.includes(id)) ||
+      (value.selectionMode === "ORDERED" && (value.correctOptionIds.length !== ids.length || !value.shuffleOptions)) ||
       (value.selectionMode === "SINGLE" && value.correctOptionIds.length !== 1)
     )
       ctx.addIssue({
@@ -72,9 +73,12 @@ export function evaluateMultipleChoice(
     selection.selectedOptionIds.some((id) => !ids.has(id)) ||
     (definition.selectionMode === "SINGLE" &&
       selection.selectedOptionIds.length !== 1) ||
+    (definition.selectionMode === "ORDERED" && selection.selectedOptionIds.length !== ids.size) ||
     !selection.selectedOptionIds.length
   )
     throw new Error("Invalid choice selection or displayed order");
+  if (definition.selectionMode === "ORDERED")
+    return selection.selectedOptionIds.every((id, i) => definition.correctOptionIds[i] === id);
   return (
     selection.selectedOptionIds.length === definition.correctOptionIds.length &&
     selection.selectedOptionIds.every((id) =>

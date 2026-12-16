@@ -95,6 +95,58 @@ export function ChoiceRich({
     />
   );
 }
+export function OrderedOptions({ options, selected, onChange, disabled, scope }: {
+  options: PublicChoiceDefinition["options"];
+  selected: string[];
+  onChange: (ids: string[]) => void;
+  disabled: boolean;
+  scope?: ImageScope;
+}) {
+  const { t } = useManualTranslation();
+  const group = useId();
+  const ids = selected.length ? selected : options.map(o => o.id);
+  function move(from: number, to: number) {
+    if (disabled || from < 0 || to < 0 || to >= ids.length || from === to) return;
+    const next = [...ids];
+    next.splice(to, 0, ...next.splice(from, 1));
+    onChange(next);
+  }
+  return (
+    <div className="mt-4 space-y-3">
+      <p className="text-sm text-sub">{t(disabled ? (selected.length ? 'submitted_order' : 'no_order') : 'order_help')}</p>
+      <ol className="space-y-2">
+        {ids.map((id, index) => {
+          const option = options.find(o => o.id === id);
+          if (!option) return null;
+          return (
+            <li key={id} {...anchorProps(`choice:${id}`)} draggable={!disabled}
+              onDragStart={e => e.dataTransfer.setData('text/plain', group + id)}
+              onDragOver={e => e.preventDefault()}
+              onDrop={e => {
+                e.preventDefault();
+                const data = e.dataTransfer.getData('text/plain');
+                move(ids.findIndex(key => group + key === data), index);
+              }}
+              className="flex items-center gap-3 rounded-lg border border-border bg-surface p-3 [&[draggable=true]]:cursor-grab">
+              <span className="font-bold text-brand">{index + 1}</span>
+              <div className="min-w-0 flex-1"><ChoiceRich content={option.content} scope={scope} /></div>
+              {!disabled && ([-1, 1] as const).map(step => (
+                <button key={step} type="button" className="size-9 rounded border border-border bg-card disabled:opacity-30"
+                  aria-label={`${t(step < 0 ? 'move_up' : 'move_down')} ${index + 1}`}
+                  disabled={!ids[index + step]} onClick={() => move(index, index + step)}>
+                  {step < 0 ? '↑' : '↓'}
+                </button>
+              ))}
+            </li>
+          );
+        })}
+      </ol>
+      {!disabled && !selected.length && <button type="button" className="rounded-lg border border-brand px-3 py-2 text-sm font-semibold text-brand"
+        onClick={() => onChange(ids)}>{t('keep_order')}</button>}
+    </div>
+  );
+}
+
 export function ChoiceOptions({
   definition,
   selected,
@@ -117,6 +169,9 @@ export function ChoiceOptions({
       {definition.problemDescription ? (
         <ChoiceRich content={definition.problemDescription} scope={scope} />
       ) : null}
+      {definition.selectionMode === 'ORDERED' ? (
+        <OrderedOptions options={definition.options} selected={selected} onChange={onChange} disabled={disabled} scope={scope} />
+      ) : <>
       <p className="mb-1 text-xs text-sub">
         {t(definition.selectionMode === "SINGLE" ? "select_one" : "select_all")}
       </p>
@@ -151,6 +206,7 @@ export function ChoiceOptions({
           <div className="min-w-0 flex-1 pt-0.5 text-base leading-6"><ChoiceRich content={o.content} scope={scope} /></div>
         </label>
       ))}
+      </>}
     </fieldset>
   );
 }

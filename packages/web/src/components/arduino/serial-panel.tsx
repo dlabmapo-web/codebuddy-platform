@@ -4,6 +4,7 @@ import * as React from 'react';
 import { useTranslation } from 'react-i18next';
 import { Send, Trash2 } from 'lucide-react';
 
+import { serialPlot } from '@/lib/arduino/plot';
 import { BoardMismatch, isCh340, VerificationError } from '@/lib/arduino/avr';
 import { BuildError, firmware, type Build } from '@/lib/arduino/builds';
 import { choosePort, Device, SerialTimeout } from '@/lib/arduino/serial';
@@ -145,17 +146,43 @@ export function useDevice(build: Build | null) {
   };
 }
 
+function SerialGraph({ text }: { text: string }) {
+  const { t } = useTranslation('arduino');
+  const series = React.useMemo(() => serialPlot(text), [text]);
+  return <div className="min-h-8 flex-1 overflow-auto rounded bg-black/20 px-3 py-1" dir="ltr">
+    {!series.length && <p className="text-white/70">{t('plotHelp')}</p>}
+    {series.map(({ label, values }, index) => {
+      const low = Math.min(...values);
+      const high = Math.max(...values);
+      const name = label || t('channel', { number: index + 1 });
+      const y = (v: number) => high === low ? 20 : 37 - (v - low) / (high - low) * 34;
+      const points = values.map((v, i) => `${values.length === 1 ? 476 : 4 + 472 * i / (values.length - 1)},${y(v)}`).join(' ');
+      return <div key={index} className="flex min-h-12 items-center gap-3 text-xs tabular-nums" style={{ height: `${100 / series.length}%` }}>
+        <div className="w-24 shrink-0 truncate" title={name}>{name}<br /><strong>{values.at(-1)}</strong></div>
+        <svg role="img" aria-label={name} viewBox="0 0 480 40" preserveAspectRatio="none"
+          className={`h-full min-w-0 flex-1 ${index % 2 ? 'text-amber-300' : 'text-teal-300'}`}>
+          <path d="M0 3H480 M0 20H480 M0 37H480" stroke="white" opacity=".15" />
+          <polyline points={points} fill="none" stroke="currentColor" vectorEffect="non-scaling-stroke" strokeWidth="2" />
+          <circle cx="476" cy={y(values.at(-1)!)} r="2" fill="currentColor" />
+        </svg>
+        <div className="flex h-full flex-col justify-between text-right text-white/70"><span>{high}</span><span>{low}</span></div>
+      </div>;
+    })}
+  </div>;
+}
+
 export function SerialPanel({ device, stale }: { device: ReturnType<typeof useDevice>; stale: boolean }) {
   const { t } = useTranslation('arduino');
   const [input, setInput] = React.useState('');
   const [ending, setEnding] = React.useState('\n');
+  const [graph, setGraph] = React.useState(false);
   const [sending, setSending] = React.useState(false);
   const locked = device.busy || !device.boardName || sending;
   const progress = device.notice === 'verifying' || device.notice === 'writing';
   const log = React.useRef<HTMLPreElement | null>(null);
   React.useEffect(() => {
     if (log.current) log.current.scrollTop = log.current.scrollHeight;
-  }, [device.text]);
+  }, [device.text, graph]);
 
   return <div className="flex h-full min-h-36 flex-col gap-1.5 px-3 py-2">
     <div className="flex flex-wrap items-center gap-2">
@@ -164,7 +191,9 @@ export function SerialPanel({ device, stale }: { device: ReturnType<typeof useDe
         {progress ? ` ${device.percent}%` : ''}
       </span>
       {stale && device.notice === 'verified' && <span className="text-amber-300">{t('stale')}</span>}
-      <select className="ml-auto rounded border border-white/15 bg-[#2d2d2d] px-1 py-1" disabled={locked} aria-label={t('baud')}
+      <button type="button" aria-pressed={graph} onClick={() => setGraph(value => !value)}
+        className="ml-auto rounded border border-white/20 px-2 py-1 aria-pressed:bg-teal-300 aria-pressed:text-teal-950">{t('plot')}</button>
+      <select className="rounded border border-white/15 bg-[#2d2d2d] px-1 py-1" disabled={locked} aria-label={t('baud')}
         value={device.baud} onChange={event => void device.changeBaud(Number(event.target.value))}>
         {[300, 1200, 2400, 4800, 9600, 14400, 19200, 28800, 38400, 57600, 115200, 230400, 250000].map(rate =>
           <option key={rate} value={rate}>{rate} baud</option>)}
@@ -173,9 +202,9 @@ export function SerialPanel({ device, stale }: { device: ReturnType<typeof useDe
         <Trash2 className="size-3.5" />
       </button>
     </div>
-    <pre aria-label={t('serial')} ref={log} dir="ltr" className="min-h-8 flex-1 overflow-auto whitespace-pre-wrap break-words rounded bg-black/20 px-2 py-1.5 font-mono text-white/90">
+    {graph ? <SerialGraph text={device.text} /> : <pre aria-label={t('serial')} ref={log} dir="ltr" className="min-h-8 flex-1 overflow-auto whitespace-pre-wrap break-words rounded bg-black/20 px-2 py-1.5 font-mono text-white/90">
       {device.text || <span className="text-white/55">{t('baudHelp')}</span>}
-    </pre>
+    </pre>}
     <form className="flex shrink-0 items-center gap-2" onSubmit={async event => {
       event.preventDefault();
       if (locked) return;

@@ -2459,7 +2459,7 @@ function toExerciseAuthoringContext(record: ExerciseRecord) {
       aiTeacherEnabled: courseModule.course.aiTeacherEnabled,
     },
     module: { id: courseModule.id, title: courseModule.title },
-    lecture: { id: record.lecture.id, title: record.lecture.title },
+    lecture: { id: record.lecture.id, title: record.lecture.title, kind: record.lecture.kind },
     material: {
       id: record.id,
       type: record.type,
@@ -2546,9 +2546,9 @@ function projectGradingKey(project: ExerciseProject | null): string {
 }
 
 function assertLanguageGrading(input: ExerciseWriteInput, language: ExerciseLanguage, lectureKind: string) {
-  if (language === "ARDUINO" && (lectureKind === "TEST" || input.testCases.length
+  if (language === "ARDUINO" && ((lectureKind === "TEST" && input.submissionPolicy !== "MANUAL_REVIEW") || input.testCases.length
       || (input.submissionPolicy !== "MANUAL_REVIEW" && input.submissionPolicy !== "PRACTICE_ONLY")))
-    throw new AppException("EXERCISE_VALIDATION_FAILED", HttpStatus.BAD_REQUEST, "Arduino supports manual review and practice in regular lectures only.");
+    throw new AppException("EXERCISE_VALIDATION_FAILED", HttpStatus.BAD_REQUEST, "Arduino tests require manual review. Arduino exercises cannot use automatic grading or test cases.");
   if (input.quiz || input.submissionPolicy === "MANUAL_REVIEW" || !isCompiledLanguage(language)) return;
   if (input.grading.mode !== "ELICE_STDIO" || input.grading.inputPromptPolicy !== "INCLUDE")
     throw new AppException(

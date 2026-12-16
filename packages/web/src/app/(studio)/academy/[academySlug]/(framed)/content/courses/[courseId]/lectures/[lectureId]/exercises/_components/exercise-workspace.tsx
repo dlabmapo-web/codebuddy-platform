@@ -161,7 +161,7 @@ export function ExerciseWorkspace({
             value={draft.starterCode}
           />
         )}
-        <SubmissionPolicyEditor draft={draft} editable={editable} onChange={policy => update('submissionPolicy', policy)} onAssessmentChange={value => update('manualAssessment', value)} />
+        <SubmissionPolicyEditor exam={initialContext.lecture.kind === 'TEST'} draft={draft} editable={editable} onChange={policy => update('submissionPolicy', policy)} onAssessmentChange={value => update('manualAssessment', value)} />
         {(draft.submissionPolicy ?? 'AUTOMATIC') === 'AUTOMATIC' ? <div data-testid="grading-cases">        <AnswersEditor
           editable={editable}
           error={authoring.errorFor('test')}

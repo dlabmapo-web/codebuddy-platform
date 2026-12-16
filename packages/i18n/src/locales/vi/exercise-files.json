@@ -1,5 +1,16 @@
 {
   "arduino": {
+    "import": {
+      "pick": "Nhập bản phác thảo",
+      "review": "Xem lại các tệp",
+      "notice": "Học viên sẽ thấy tất cả các tệp. Hãy kiểm tra thông tin riêng tư. Các tệp cũ không được chọn sẽ bị xóa khỏi bản nháp. Lưu bài tập để áp dụng thay đổi.",
+      "apply": "Thay tệp trong bản nháp",
+      "entry": "Chọn một tệp .ino cùng các tệp .h cần thiết.",
+      "invalid": "Kiểm tra tên tệp, tệp trùng, mã hóa UTF-8 và kích thước dự án.",
+      "limit": "Vượt quá giới hạn số lượng hoặc kích thước tệp.",
+      "secret": "Xóa thông tin xác thực trước khi nhập.",
+      "dependency": "Kiểm tra tên tệp tiêu đề, chữ hoa, chữ thường và các thư viện có sẵn."
+    },
     "placeholder": "Ví dụ đèn LED nhấp nháy",
     "title": "Chương trình Arduino",
     "help": "Viết mã trong sketch.ino và thêm tệp tiêu đề .h nếu cần. Toàn bộ chương trình được biên dịch cho cả hai bo mạch.",
@@ -12,7 +23,7 @@
     "replace": "Thay nội dung sketch.ino? Các tệp tiêu đề sẽ được giữ lại.",
     "missing": "Bài tập cần một chương trình Arduino hợp lệ. Hãy tải lại hoặc khôi phục dự án.",
     "targets": "Uno R3 và Mega 2560",
-    "libraries": "AVR 1.8.6 · Wire · LiquidCrystal I2C 1.1.2",
+    "libraries": "AVR 1.8.6 · Wire · LiquidCrystal I2C · DHT · Adafruit Unified Sensor · Keypad · ButtonKing · Adafruit NeoPixel · Servo · SoftwareSerial",
     "files": "Học viên có thể sửa các tệp chưa khóa. Khi tắt bảng tệp, mọi tệp đều mở theo thẻ.",
     "practice": "Học viên có thể biên dịch và nạp chương trình. Hệ thống không ghi nhận bài nộp hay điểm.",
     "review": "Học viên nộp tệp cho giáo viên chấm ngay cả khi chưa kết nối bo mạch."

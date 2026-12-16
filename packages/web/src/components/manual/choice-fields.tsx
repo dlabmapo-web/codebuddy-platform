@@ -54,13 +54,14 @@ export function ChoiceFields({
           value={value.question} onChange={(e) => update({ question: e.target.value })} />
       </label>
       {locked ? <p className="rounded-lg bg-canvas p-3 text-xs text-sub">{t("definition_locked")}</p> : null}
-      <div><p className="text-sm font-semibold">{t("quiz_simple.options")}</p><p className="mt-1 text-xs text-sub">{t(value.selectionMode === "MULTIPLE" ? "quiz_simple.correct_multiple_help" : "quiz_simple.correct_help")}</p></div>
+      <div><p className="text-sm font-semibold">{t("quiz_simple.options")}</p><p className="mt-1 text-xs text-sub">{t(value.selectionMode === "ORDERED" ? "order_key" : value.selectionMode === "MULTIPLE" ? "quiz_simple.correct_multiple_help" : "quiz_simple.correct_help")}</p></div>
       {value.options.map((option, index) => (
         <section
           key={option.id}
           className={`flex items-start gap-3 rounded-xl border p-3 ${value.correctOptionIds.includes(option.id) ? "border-success/35 bg-success/5" : "border-border bg-canvas/30"}`}
           aria-label={`${t("option")} ${index + 1}`}
         >
+          {value.selectionMode === "ORDERED" && <span className="mt-2 w-6 text-center font-bold">{value.correctOptionIds.indexOf(option.id) + 1 || '–'}</span>}
           <label className="mt-2.5 grid size-5 shrink-0 cursor-pointer place-items-center">
             <input
               className="size-5 accent-success"
@@ -142,15 +143,17 @@ export function ChoiceFields({
         <div className="space-y-5 border-t border-border p-4">
           <div className="grid gap-2"><p className="text-sm font-semibold">{t("answer_mode")}</p>
             <ChoiceSelector label={t("answer_mode")} disabled={locked} selectedId={value.selectionMode}
-              list={[{ id: "SINGLE", name: t("single_answer") }, { id: "MULTIPLE", name: t("multiple_answers") }]}
-              onSelect={(item) => update({ selectionMode: item.id as "SINGLE" | "MULTIPLE", correctOptionIds: item.id === "SINGLE" && value.correctOptionIds.length !== 1 ? [] : value.correctOptionIds })} />
+              list={[{ id: "SINGLE", name: t("single_answer") }, { id: "MULTIPLE", name: t("multiple_answers") }, { id: "ORDERED", name: t("ordered") }]}
+              onSelect={(item) => update({ selectionMode: item.id as typeof value.selectionMode,
+                shuffleOptions: item.id === "ORDERED" || value.shuffleOptions,
+                correctOptionIds: item.id === "ORDERED" || value.selectionMode === "ORDERED" || (item.id === "SINGLE" && value.correctOptionIds.length !== 1) ? [] : value.correctOptionIds })} />
           </div>
           <div className="space-y-2"><p className="text-sm font-semibold">{t("problem_description")}</p><RichEditor minHeight={120} value={value.problemDescription} onChange={(problemDescription) => update({ problemDescription })} onImageUpload={uploadImage} /></div>
       <label className="flex items-center gap-2 text-sm">
         <input
           className="size-4 accent-brand"
           type="checkbox"
-          disabled={locked}
+          disabled={locked || value.selectionMode === "ORDERED"}
           checked={value.shuffleOptions}
           onChange={(e) => update({ shuffleOptions: e.target.checked })}
         />

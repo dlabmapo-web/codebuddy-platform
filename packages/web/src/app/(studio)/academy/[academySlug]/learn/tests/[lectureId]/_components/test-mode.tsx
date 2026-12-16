@@ -73,7 +73,8 @@ export function TestMode({ academyId, initial }: { academyId: string; initial: E
     setIndex(next);
     const params = new URLSearchParams(search.toString());
     params.set('item', String(next + 1));
-    router.replace(`?${params.toString()}`, { scroll: false });
+    // Persist the visible question immediately, even on a fast refresh after submitting.
+    window.history.replaceState(null, '', `?${params.toString()}`);
   };
 
   const markSubmitted = (materialId: string, submittedAt: Date) => {
@@ -159,7 +160,7 @@ export function TestMode({ academyId, initial }: { academyId: string; initial: E
         <main className="min-h-0 flex-1 overflow-hidden">
           {item ? (
             <ExamItemView
-              key={item.materialId}
+              key={`${shell.id}:${item.materialId}:${shell.open}`}
               academyId={academyId}
               attemptId={shell.id}
               classId={shell.classId}
@@ -208,7 +209,7 @@ function Countdown({ shell, serverNow, onExpire, onWarn }: {
 }) {
   const { t } = useTranslation('exam');
   const deadline = shell.deadlineAt ? new Date(shell.deadlineAt).getTime() : null;
-  const [left, setLeft] = React.useState(() => (deadline == null ? null : deadline - serverNow()));
+  const [left, setLeft] = React.useState(() => (deadline == null ? null : deadline - new Date(shell.serverNow).getTime()));
   const warned = React.useRef({ five: false, one: false, done: false });
   React.useEffect(() => {
     if (deadline == null) return;

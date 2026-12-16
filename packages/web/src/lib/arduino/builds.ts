@@ -3,6 +3,7 @@ export type ArduinoScope = {
   academyId: string;
   materialId: string;
   classId?: string;
+  attemptId?: string;
   practice?: boolean;
   preview?: boolean;
   projectFingerprint: string;
@@ -43,8 +44,8 @@ const pathFor = (id: string) => `${base}/${encodeURIComponent(id)}`;
 type HistoryScope = Omit<ArduinoScope, 'userId' | 'projectFingerprint'>;
 type HistoryPage = { builds: Build[]; next: string | null };
 
-function context({ academyId, materialId, classId, practice, preview }: HistoryScope) {
-  return { academyId, materialId, classId, practice, preview };
+function context({ academyId, materialId, classId, attemptId, practice, preview }: HistoryScope) {
+  return { academyId, materialId, classId, attemptId, practice, preview };
 }
 
 async function request(path: string, signal: AbortSignal, payload?: unknown): Promise<Response> {

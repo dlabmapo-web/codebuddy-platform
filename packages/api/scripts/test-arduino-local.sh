@@ -40,7 +40,7 @@ export ARDUINO_COMPILE_ACADEMIES='*' ARDUINO_AUTHORING_ACADEMIES='*' ARDUINO_UPL
 bash deploy/native/prepare-fixture-db.sh "$pg" "$owner" > "$out/migrations.log"
 pnpm --filter @cove/shared --filter @cove/i18n --filter @cove/grading-runtime build
 pnpm --filter @cove/api build
-COVE_INTEGRATION_ARDUINO_IMAGE="$ARDUINO_IMAGE" pnpm --filter @cove/api exec vitest run src/arduino src/learn/programming-review.integration.spec.ts src/content/navigation-performance.integration.spec.ts
+COVE_INTEGRATION_ARDUINO_IMAGE="$ARDUINO_IMAGE" pnpm --filter @cove/api exec vitest run src/arduino src/exam/exam.integration.spec.ts src/manual/multiple-choice.service.spec.ts src/learn/programming-review.integration.spec.ts src/content/navigation-performance.integration.spec.ts
 node packages/api/dist/src/arduino/worker.js > "$out/worker.log" 2>&1 & pids+=($!)
 # Service-only qualification keeps web development processes out of the measurements.
 if [[ "${1:-}" == "--burst" ]]; then

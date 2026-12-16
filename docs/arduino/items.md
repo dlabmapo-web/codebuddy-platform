@@ -52,7 +52,7 @@ Baseline on 16 December 2026. Each link opens the original signed-in Elice page.
 - [ ] [Explore the microphone](https://dlab.elice.io/lxp/courses/768720/lectures/6658920/lecturepages/54715991) — The A0 microphone produced a visible response to separate claps.
 - [ ] [Exercise 3 · Two claps switch an LED, then another pair switches it back](https://dlab.elice.io/lxp/courses/768720/lectures/6658920/lecturepages/54715992) — The physical check detected individual claps. Test the time window and reject a single clap.
 - [ ] [Explore the potentiometer](https://dlab.elice.io/lxp/courses/768720/lectures/6658920/lecturepages/54715993) — The A3 knob changed the Serial Monitor readings on the kit.
-- [ ] [Exercise 4 · Convert 0–1023 to 0–5, print both values and graph them](https://dlab.elice.io/lxp/courses/768720/lectures/6658920/lecturepages/54715994) — Cove displays numbers. Use a separate plotter or add a graph to Cove for the full task.
+- [ ] [Exercise 4 · Convert 0–1023 to 0–5, print both values and graph them](https://dlab.elice.io/lxp/courses/768720/lectures/6658920/lecturepages/54715994) — Plot now shows numeric series in the serial panel. Rehearse an A3 sweep with the teacher’s sketch and compare both traces with the text output.
 
 ## Week 3 · Homework · Combine the microphone and knob
 
@@ -140,15 +140,15 @@ Baseline on 16 December 2026. Each link opens the original signed-in Elice page.
 ## Week 9 · Midterm · 50 minutes · 100 points · one attempt
 
 - [ ] [Q1 · 5 pts · Explain Arduino](https://dlab.elice.io/lxp/courses/768720/lectures/6658932/lecturepages/54716051) — Use a short written answer. Open explanations may need teacher grading.
-- [ ] [Q2 · 5 pts · Drag sensor names into the order shown by a diagram](https://dlab.elice.io/lxp/courses/768720/lectures/6658932/lecturepages/54716052) — Cove lacks this drag-and-drop exam format. A numbered text list or choice of complete sequences changes the interaction.
+- [ ] [Q2 · 5 pts · Drag sensor names into the order shown by a diagram](https://dlab.elice.io/lxp/courses/768720/lectures/6658932/lecturepages/54716052) — Cove now supports dragging and keyboard reordering. Confirm the diagram, teacher key and five-point award in the full exam.
 - [ ] [Q3 · 5 pts · Enter two pin numbers from a diagram](https://dlab.elice.io/lxp/courses/768720/lectures/6658932/lecturepages/54716053) — Supply the diagram and configure exact matching for the comma-separated answer without spaces.
 - [ ] [Q4 · 5 pts · Write the statement configuring D9 as output](https://dlab.elice.io/lxp/courses/768720/lectures/6658932/lecturepages/54716054) — Grade as case-sensitive short text. No board is needed.
 - [ ] [Q5 · 10 pts · Write the command to light an LED on D9](https://dlab.elice.io/lxp/courses/768720/lectures/6658932/lecturepages/54716055) — Use exact text or a pattern for allowed alternatives.
 - [ ] [Q6 · 5 pts · Explain debugging](https://dlab.elice.io/lxp/courses/768720/lectures/6658932/lecturepages/54716056) — Written answer. Check the rubric for acceptable wording.
 - [ ] [Q7 · 10 pts · Write a command reading analog pin A0](https://dlab.elice.io/lxp/courses/768720/lectures/6658932/lecturepages/54716057) — Short text with exact matching or a pattern.
 - [ ] [Q8 · 10 pts · Explain mapping the range 0–1023 to 0–180](https://dlab.elice.io/lxp/courses/768720/lectures/6658932/lecturepages/54716058) — Written response. Specify the accepted answer or have a teacher grade it.
-- [ ] [Q9 · 20 pts · Count claps, print stars on the LCD and reset on clap 17](https://dlab.elice.io/lxp/courses/768720/lectures/6658932/lecturepages/54716059) — The mic, serial and LCD features compile. Cove blocks Arduino in timed tests. Use a separate manual practical and verify the reset point.
-- [ ] [Q10 · 25 pts · Build a pedestrian crossing with a distance sensor, RGB light, buzzer and barrier](https://dlab.elice.io/lxp/courses/768720/lectures/6658932/lecturepages/54716060) — Below 10 cm check green and sound. Otherwise check red and the lowered servo barrier. A timed Arduino workspace is missing. Verify the combined hardware separately.
+- [ ] [Q9 · 20 pts · Count claps, print stars on the LCD and reset on clap 17](https://dlab.elice.io/lxp/courses/768720/lectures/6658932/lecturepages/54716059) — Timed Arduino submission now works locally. Test the complete clap sequence and review the submitted sketch for 20 points.
+- [ ] [Q10 · 25 pts · Build a pedestrian crossing with a distance sensor, RGB light, buzzer and barrier](https://dlab.elice.io/lxp/courses/768720/lectures/6658932/lecturepages/54716060) — Below 10 cm check green and sound. Otherwise check red and the lowered servo barrier. Timed Arduino submission now works locally. Verify the combined hardware and grade the 25-point answer.
 
 ## Week 9 · Class · ButtonKing
 

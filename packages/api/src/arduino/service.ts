@@ -18,7 +18,7 @@ import { z } from 'zod';
 import { AcademyAccessService } from '../authorization/academy-access.service.js';
 import { arduinoFingerprint, storedExerciseProject } from '../content/exercise-project.js';
 import { PrismaService } from '../database/prisma.service.js';
-import type { ArduinoBuild } from '../generated/prisma/client.js';
+import { Prisma, type ArduinoBuild } from '../generated/prisma/client.js';
 import { LearningClassContextService } from '../learn/learning-class-context.service.js';
 import { readSubmissionAdmission } from '../learn/submission-admission-read.js';
 import { staffPracticeMaterialWhere } from '../learn/staff-practice.service.js';
@@ -45,6 +45,7 @@ export const scopeSchema = z.object({
   academyId: z.uuid(),
   materialId: z.uuid(),
   classId: z.uuid().nullish(),
+  attemptId: z.uuid().nullish(),
   practice: flag,
   preview: flag,
 });
@@ -141,13 +142,17 @@ export class ArduinoService {
         (preview && !rolesHavePermission(actor.roles, 'curriculum.review')))
     )
       throw missing();
-    const material = await readSubmissionAdmission(this.db, materialId, academyId, { preview });
+    if (scope.attemptId && (practice || !classId)) throw missing();
+    const material = await readSubmissionAdmission(this.db, materialId, academyId, {
+      preview,
+      examBuild: scope.attemptId && classId ? { attemptId: scope.attemptId, classId, userId: actor.userId } : undefined,
+    });
     const ex = material?.programmingExercise;
     if (
       !material ||
       material.type !== 'PROGRAMMING_EXERCISE' ||
       ex?.language !== 'ARDUINO' ||
-      material.lecture.kind === 'TEST' ||
+      (material.lecture.kind === 'TEST') !== Boolean(scope.attemptId) ||
       material.lecture.courseModule.course.language !== 'ARDUINO'
     )
       throw missing();
@@ -184,6 +189,7 @@ export class ArduinoService {
         preview,
         input.projectFingerprint,
         input.code,
+        ...(input.attemptId ? [input.attemptId] : []),
       ]),
     );
     const { queue, pub } = this.connect();
@@ -196,14 +202,16 @@ export class ArduinoService {
     const isStarter = !!(classId && project && code === starterBundleFor(project));
     const sourceHash = code && sketchHash(profile, input.projectFingerprint, code);
     const online = await pub.exists(queueName + '-online').catch(() => 0);
+    const admit = input.attemptId ? Prisma.sql`public.admit_arduino_exam_build` : Prisma.sql`public.admit_arduino_build`;
     const [row] = await this.db.$queryRaw<Admission[]>`
       SELECT outcome, id, status, source_hash AS "sourceHash", targets, error,
              created_at AS "createdAt", finished_at AS "finishedAt", expires_at AS "expiresAt"
-      FROM public.admit_arduino_build(
+      FROM ${admit}(
         ${randomUUID()}::uuid, ${academyId}::uuid, ${userId}::uuid, ${materialId}::uuid,
         ${classId}::uuid, ${practice}, ${preview}, ${requestId}::uuid, ${requestHash},
         ${profile}, ${input.projectFingerprint}, ${code}::text, ${sourceHash}::text,
-        ${isStarter}, ${!!online})`;
+        ${isStarter}, ${!!online}${input.attemptId ? Prisma.sql`, ${input.attemptId}::uuid` : Prisma.empty})`;
+    if (!row) throw missing();
     if (row.outcome === 'conflict') throw new ConflictException();
     if (row.outcome === 'invalid') {
       if (!current) throw new ConflictException('Project changed');
@@ -226,6 +234,7 @@ export class ArduinoService {
     const rows = await this.db.arduinoBuild.findMany({
       where: {
         ...scope,
+        attemptId: scope.attemptId ?? null,
         userId,
         classId: scope.classId ?? null,
         createdAt: { gt: new Date(Date.now() - historyTTL) },
@@ -290,6 +299,7 @@ export class ArduinoService {
         materialId: row.materialId,
         practice: row.practice,
         preview: row.preview,
+        attemptId: row.attemptId,
       },
       select: { id: true },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],

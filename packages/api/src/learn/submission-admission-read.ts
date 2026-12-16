@@ -21,13 +21,21 @@ function columns<T>(value: Record<string, unknown>): T {
   })) as T;
 }
 /** Admission metadata and automatic-only cases in one statement, without a deep include. */
-export async function readSubmissionAdmission(db: Prisma.TransactionClient, materialId: string, academyId: string, options: {workspace?: boolean; preview?: boolean; ai?: boolean} = {}): Promise<AdmissionMaterial | null> {
+export async function readSubmissionAdmission(db: Prisma.TransactionClient, materialId: string, academyId: string, options: {workspace?: boolean; preview?: boolean; ai?: boolean; examBuild?: {attemptId: string; userId: string; classId: string}} = {}): Promise<AdmissionMaterial | null> {
   // Part of this statement rather than another one: opening a problem costs no more.
   const ai = options.workspace && options.ai
     ? Prisma.sql`jsonb_build_object('featureOn',
         EXISTS (SELECT 1 FROM academy_feature_flags f WHERE f.academy_id = c.academy_id AND f.feature = 'AI_ASSISTANT' AND f.is_enabled),
         'courseOn', c.ai_teacher_enabled)`
     : Prisma.sql`NULL::jsonb`;
+  const exam = options.examBuild;
+  const allowed = exam ? Prisma.sql`AND l.kind = 'TEST' AND pe.submission_policy = 'MANUAL_REVIEW'
+      AND EXISTS (SELECT 1 FROM test_attempts a WHERE a.id = ${exam.attemptId}::uuid
+        AND a.lecture_id = l.id AND a.class_id = ${exam.classId}::uuid AND a.user_id = ${exam.userId}::uuid
+        AND a.ended_at IS NULL AND (a.deadline_at IS NULL OR a.deadline_at > now())
+        AND a.items_snapshot @> jsonb_build_array(jsonb_build_object('materialId', m.id)))
+      AND EXISTS (SELECT 1 FROM academy_feature_flags f WHERE f.academy_id = c.academy_id
+        AND f.feature = 'EXAMS' AND f.is_enabled)` : Prisma.empty;
   const [row] = await db.$queryRaw<Array<{ material: Record<string, unknown>; exercise: Record<string, unknown> | null;
     tests: Record<string, unknown>[]; hints: Record<string, unknown>[]; reference: ReferenceProjection | null; ai: AdmissionMaterial['ai'] | null; lecture: Record<string, unknown>; module: Record<string, unknown>; course: Record<string, unknown> }>>(Prisma.sql`
     SELECT to_jsonb(m) AS material, ${ai} AS ai, CASE WHEN pe.material_id IS NULL THEN NULL WHEN ${Boolean(options.workspace)}::boolean THEN to_jsonb(pe) - 'solution_code' ELSE jsonb_build_object(
@@ -60,7 +68,7 @@ export async function readSubmissionAdmission(db: Prisma.TransactionClient, mate
     FROM materials m JOIN lectures l ON l.id=m.lecture_id
     JOIN course_modules cm ON cm.id=l.course_module_id JOIN courses c ON c.id=cm.course_id
     LEFT JOIN programming_exercises pe ON pe.material_id=m.id
-    WHERE m.id=${materialId}::uuid AND c.academy_id=${academyId}::uuid
+    WHERE m.id=${materialId}::uuid ${allowed} AND c.academy_id=${academyId}::uuid
       AND NOT EXISTS (SELECT 1 FROM material_trash t WHERE t.material_id = m.id)
       AND NOT EXISTS (SELECT 1 FROM library_sync_links k
         WHERE k.copy_course_id = c.id AND k.state = 'ARCHIVED' AND k.kind = 'MATERIAL' AND k.local_id = m.id

@@ -5,6 +5,7 @@ import { BookOpen, Lightbulb, RotateCcw, Send } from 'lucide-react';
 import * as React from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { PrivateImageContext } from '@/components/editor/private-image-context';
 import { CodeEditor } from '@/components/editor/code-editor';
 import { FontSizeControls } from '@/components/workspace/font-size-controls';
 import { LanguageTag } from '@/components/workspace/language-tag';
@@ -17,7 +18,9 @@ import { languageLabelKey, monacoLanguageFor } from '@/lib/workspace/exercise-la
 import { STATEMENT_PANE } from '@/lib/workspace/statement-canvas';
 import { useEditorPreferences } from '@/lib/workspace/use-editor-preferences';
 import { useSplitPane } from '@/lib/workspace/use-split-pane';
-import { ChoiceRich } from '@/components/manual/choice-options';
+import { MultiFileEditor } from '@/components/editor/multi-file-editor';
+import { ArduinoConsole } from '@/components/arduino/arduino-console';
+import { ChoiceRich, OrderedOptions } from '@/components/manual/choice-options';
 import { RichTextFrame } from '@/components/studio/rich-text-frame';
 import { formatExamDate } from '@/components/exam/exam-format';
 import { useErrorText } from '@/i18n/client/use-error-text';
@@ -74,7 +77,7 @@ export function ExamItemView(props: Props) {
     );
   }
   if (!content) return <div className="grid h-full place-items-center text-[13px] text-sub">{t('mode.loading')}</div>;
-  if (content.type === 'CODE' && !['PYTHON', 'C', 'CPP'].includes(content.language)) {
+  if (content.type === 'CODE' && !['PYTHON', 'C', 'CPP'].includes(content.language) && !(content.language === 'ARDUINO' && content.arduino?.project.fingerprint)) {
     return <p role="alert" className="p-6 text-center text-sm text-sub">{t('authoring.problems.invalid')}</p>;
   }
   if (content.type === 'CODE') return <CodeItem {...props} content={content} />;
@@ -88,6 +91,12 @@ export function ExamItemView(props: Props) {
  */
 function AnswerItem(props: Props & { content: Exclude<ExamItemContent, { type: 'CODE' }> }) {
   const { content } = props;
+  const images = content.type === 'QUIZ' ? undefined : content.images;
+  const resolve = React.useCallback(async (src: string) => {
+    const url = images?.[src.replace(/^cove-asset:/, '')];
+    if (!url) throw new Error('Missing exam image');
+    return url;
+  }, [images]);
   const { setOpenMaterial } = useStudentPresence();
   React.useEffect(() => {
     if (props.readOnly) return;
@@ -96,7 +105,9 @@ function AnswerItem(props: Props & { content: Exclude<ExamItemContent, { type: '
   return (
     <div className="h-full overflow-y-auto px-4 py-6 sm:px-8">
       <div className="mx-auto w-full max-w-[760px]">
-        {content.type === 'SHORT_ANSWER' ? <ShortAnswerItem {...props} content={content} /> : <ChoiceItem {...props} content={content} />}
+        <PrivateImageContext.Provider value={resolve}>
+          {content.type === 'SHORT_ANSWER' ? <ShortAnswerItem {...props} content={content} /> : <ChoiceItem {...props} content={content} />}
+        </PrivateImageContext.Provider>
       </div>
     </div>
   );
@@ -174,7 +185,9 @@ function ChoiceItem(props: Props & { content: Extract<ExamItemContent, { type: '
         {meaningfulChoiceHtml(content.description) ? (
           <div className="mt-4"><RichTextFrame content={content.description} title={question} minHeight={24} fallbackHeight={80} padding={0} /></div>
         ) : null}
-        <div role={multiple ? 'group' : 'radiogroup'} aria-label={question} className="mt-6 space-y-3">
+        {content.type === 'MULTIPLE_CHOICE' && content.selectionMode === 'ORDERED' ? (
+          <OrderedOptions options={content.options} selected={selected} onChange={setSelected} disabled={readOnly || busy} />
+        ) : <div role={multiple ? 'group' : 'radiogroup'} aria-label={question} className="mt-6 space-y-3">
           {options.map((option) => {
             const on = selected.includes(option.id);
             return (
@@ -187,7 +200,7 @@ function ChoiceItem(props: Props & { content: Extract<ExamItemContent, { type: '
               </button>
             );
           })}
-        </div>
+        </div>}
       </div>
       {content.type === 'MULTIPLE_CHOICE' ? <Explanation html={content.explanation} title={question} /> : null}
       <SubmitBar disabled={selected.length === 0} busy={busy} error={error} status={status} onSubmit={onSubmit} readOnly={readOnly} />
@@ -212,7 +225,7 @@ function ShortAnswerItem(props: Props & { content: Extract<ExamItemContent, { ty
   const { content, readOnly } = props;
   const { busy, error, submit, status } = useSubmit(props);
   const draftKey = `cove-exam:${props.attemptId}:${content.materialId}`;
-  const [answer, setAnswer] = React.useState(() => readDraft(draftKey) ?? content.lastAnswer ?? '');
+  const [answer, setAnswer] = React.useState(() => (readOnly ? null : readDraft(draftKey)) ?? content.lastAnswer ?? '');
   return (
     <section className="overflow-hidden rounded-2xl border border-border bg-card">
       <div className="px-6 py-6">
@@ -237,8 +250,12 @@ function CodeItem(props: Props & { content: Extract<ExamItemContent, { type: 'CO
   const { t: te, i18n } = useTranslation('exam');
   const { content, readOnly } = props;
   const { busy, error, submit, status } = useSubmit(props);
-  const draftKey = `cove-exam:${props.attemptId}:${content.materialId}`;
-  const [code, setCode] = React.useState(() => readDraft(draftKey) ?? content.lastAnswer ?? content.starterCode);
+  const sketch = content.arduino;
+  const reveal = React.useRef<((path: string, line: number, column: number) => void) | null>(null);
+  const [markers, setMarkers] = React.useState<{ code: string; diagnostics: string } | null>(null);
+  const suffix = sketch ? `:${sketch.userId}:${sketch.project.fingerprint}` : '';
+  const draftKey = `cove-exam:${props.attemptId}:${content.materialId}${suffix}`;
+  const [code, setCode] = React.useState(() => (readOnly ? null : readDraft(draftKey)) ?? content.lastAnswer ?? content.starterCode);
   const [activeSample, setActiveSample] = React.useState<number | null>(null);
   const [resetOpen, setResetOpen] = React.useState(false);
   const language = content.language as ExerciseLanguage;
@@ -336,12 +353,29 @@ function CodeItem(props: Props & { content: Extract<ExamItemContent, { type: 'CO
           </div>
         </header>
         <div className="flex min-h-0 flex-1 flex-col" {...surfaceProps('editor')}>
-          <CodeEditor code={code} fontSize={preferences.fontSize} language={monacoLanguageFor(language)} readOnly={readOnly} onChange={change}
-            documentManaged={monitoring.collaborating} onMount={(editor) => monitoring.registerEditor(editor)} />
+          {sketch ? (
+            <MultiFileEditor language="ARDUINO" project={sketch.project} code={code} fontSize={preferences.fontSize}
+              readOnly={readOnly} starterCode={content.starterCode} onChange={change}
+              diagnostics={markers?.code === code ? markers.diagnostics : null} onRevealReady={fn => { reveal.current = fn; }}
+              documentManaged={monitoring.collaborating} onMount={monitoring.registerEditor} />
+          ) : <CodeEditor code={code} fontSize={preferences.fontSize} language={monacoLanguageFor(language)} readOnly={readOnly} onChange={change}
+            documentManaged={monitoring.collaborating} onMount={(editor) => monitoring.registerEditor(editor)} />}
         </div>
         <div aria-label={t('workspace.resize_terminal')} role="separator" {...outputDivider}
           className={`relative h-3 shrink-0 touch-none select-none cursor-row-resize bg-transparent before:absolute before:inset-x-0 before:top-1/2 before:h-px before:-translate-y-1/2 before:bg-border before:transition-all hover:before:h-0.5 hover:before:bg-brand/60 ${draggingOutput ? 'before:h-0.5 before:bg-brand' : ''}`} />
-        <div className="flex shrink-0 flex-col overflow-hidden bg-editor-bg" style={{ height: outputHeight }}>
+        {sketch ? (readOnly ? <div className="p-2 text-sm">{status}</div> : (
+          <ArduinoConsole
+            scope={{ academyId: props.academyId, materialId: content.materialId, userId: sketch.userId,
+              classId: props.classId, attemptId: props.attemptId, projectFingerprint: sketch.project.fingerprint! }}
+            height={outputHeight} project={sketch.project} starterCode={content.starterCode} code={code}
+            onRestore={change} onReset={() => setResetOpen(true)}
+            onDiagnostics={(source, diagnostics) => setMarkers({ code: source, diagnostics })}
+            onReveal={(path, line, column) => reveal.current?.(path, line, column)}
+            practiceOnly={false} canSubmit={!busy} submitting={busy} showReview={false}
+            review={<p role="status" className="p-3">{error ?? (busy ? te('mode.submitting') : status)}</p>} summary={null}
+            onSubmit={() => void submit({ kind: 'code', code, projectFingerprint: sketch.project.fingerprint })}
+          />
+        )) : <div className="flex shrink-0 flex-col overflow-hidden bg-editor-bg" style={{ height: outputHeight }}>
           <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-white/10 bg-[#2d2d2d] px-2 py-1">
             {readOnly ? (
               <span className="px-1 text-[12px] text-white/70">{status}</span>
@@ -370,7 +404,7 @@ function CodeItem(props: Props & { content: Extract<ExamItemContent, { type: 'CO
               <p className="p-3 font-mono text-[12px] text-[#d4d4d4]">{te('mode.run_unavailable')}</p>
             )}
           </div>
-        </div>
+        </div>}
       </section>
       <ResetConfirmDialog
         copy={{ title: t('workspace.reset'), body: t('workspace.reset_confirm'), cancel: t('common:action.cancel'), confirm: t('workspace.reset') }}

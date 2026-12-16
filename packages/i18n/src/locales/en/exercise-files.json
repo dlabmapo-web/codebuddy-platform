@@ -1,5 +1,16 @@
 {
   "arduino": {
+    "import": {
+      "pick": "Import sketch",
+      "review": "Review sketch files",
+      "notice": "All files will be visible to students. Check for private information. Replacing the draft removes files you did not select. Save the exercise to publish changes.",
+      "apply": "Replace draft files",
+      "entry": "Choose one .ino file and any .h files together.",
+      "invalid": "Check filenames, duplicates, UTF-8 encoding and the project size.",
+      "limit": "The selection exceeds the file or size limit.",
+      "secret": "Remove possible credentials before importing.",
+      "dependency": "Check the header name, capitalization and available libraries."
+    },
     "placeholder": "e.g. Blink the LED",
     "title": "Arduino sketch",
     "help": "Start with sketch.ino and add optional .h headers. The whole sketch builds for both boards.",
@@ -12,7 +23,7 @@
     "replace": "Replace the contents of sketch.ino? Your headers will be kept.",
     "missing": "This exercise needs a valid Arduino sketch. Reload it or restore the project.",
     "targets": "Uno R3 and Mega 2560",
-    "libraries": "AVR 1.8.6 · Wire · LiquidCrystal I2C 1.1.2",
+    "libraries": "AVR 1.8.6 · Wire · LiquidCrystal I2C · DHT · Adafruit Unified Sensor · Keypad · ButtonKing · Adafruit NeoPixel · Servo · SoftwareSerial",
     "files": "Students can edit unlocked files. With the file panel off, all files open as tabs.",
     "practice": "Students can compile and upload their sketch. No submission or score is recorded.",
     "review": "Students submit their files for teacher review, even without connecting a board."

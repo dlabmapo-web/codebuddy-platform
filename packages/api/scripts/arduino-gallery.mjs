@@ -5,6 +5,10 @@ import { join } from 'node:path';
 const directory = process.argv[2];
 if (!directory) throw Error('Expected a completed Arduino browser test directory');
 const frames = [
+  ['exam-practical', 'Timed Arduino practical', 'The clock keeps running during compilation and simulated upload. Students submit separately.'],
+  ['author-import', 'Review classroom files', 'Preview the sketch and header before replacing the draft.'],
+  ['exam-order', 'Order the steps', 'Arrange the answers by dragging or using the arrow buttons, then submit.'],
+  ['plot-uno', 'Plot serial values', 'The same simulated Uno stream feeds the text monitor and the graph.'],
   [
     'lcd',
     'Compile the LCD sketch',
@@ -56,6 +60,6 @@ img{display:block;width:100%;height:auto;border:1px solid #d4dce5;border-radius:
 @media print{header{display:none}section{break-inside:avoid;break-after:page}img{max-height:83vh;object-fit:contain}}
 </style><main><header><b>COVE &nbsp; / &nbsp; LOCALHOST &nbsp; / &nbsp; CHROMIUM</b>
 <h1>Arduino classroom</h1><p>Browser screenshots using synthetic student and teacher accounts. The compiler runs locally. USB devices are simulated.</p>
-<nav><a href="#author-editor">Authoring</a><a href="#lcd">Compile</a><a href="#errors">Diagnostics</a><a href="#runs">History</a><a href="#receipt">Submission</a><a href="#graded">Review</a><a href="#feedback">Student feedback</a><a href="#simulated-uno">Simulated USB</a></nav>
+<nav><a href="#exam-practical">Timed practical</a><a href="#author-import">Import</a><a href="#exam-order">Ordering</a><a href="#plot-uno">Serial plot</a><a href="#author-editor">Authoring</a><a href="#lcd">Compile</a><a href="#errors">Diagnostics</a><a href="#runs">History</a><a href="#receipt">Submission</a><a href="#graded">Review</a><a href="#feedback">Student feedback</a><a href="#simulated-uno">Simulated USB</a></nav>
 </header>${sections.join('\n')}<a href="#">Back to top</a></main></html>`;
 await writeFile(join(directory, 'index.html'), page, { mode: 0o600 });

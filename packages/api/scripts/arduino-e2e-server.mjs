@@ -1,7 +1,8 @@
 // Local, disposable identity provider and real Cove API. No shared database.
 import 'reflect-metadata';
 import { createServer } from 'node:http';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
+import sharp from 'sharp';
 import { writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { ConfigService } from '@nestjs/config';
@@ -179,12 +180,56 @@ await db.classEnrollment.createMany({
     enrolledByUserId: identities.manager.id,
   })),
 });
+// An open two-question attempt for browser coverage of both new interactions.
+ids.test = randomUUID();
+ids.attempt = randomUUID();
+const pictureId = randomUUID();
+const diagram = await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="510" height="76">
+  <rect width="510" height="76" rx="12" fill="#edf6fd"/>
+  <g font-family="sans-serif" font-size="16" font-weight="bold" text-anchor="middle" fill="#174566">
+    <text x="70" y="44">Sketch</text><text x="255" y="44">Firmware</text><text x="437" y="44">Uno</text>
+  </g>
+  <path d="M132 38h44m-8 -8 8 8-8 8M329 38h44m-8 -8 8 8-8 8" fill="none" stroke-width="3" stroke="#0c877e"/>
+</svg>`)).png().toBuffer();
+await db.manualAsset.create({ data: {
+  id: pictureId, academyId: ids.academy, courseId: ids.course, objectKey: pictureId,
+  name: 'order.png', mimeType: 'image/png', byteSize: diagram.length,
+  sha256: createHash('sha256').update(diagram).digest('hex'),
+} });
+const practical = randomUUID(), ordering = randomUUID(), first = randomUUID(), second = randomUUID();
+await db.academyFeatureFlag.create({ data: { academyId: ids.academy, feature: 'EXAMS', isEnabled: true } });
+await db.lecture.create({ data: {
+  id: ids.test, courseModuleId: ids.module, externalKey: 'midterm', title: 'Arduino midterm',
+  kind: 'TEST', position: 2, isVisible: true, test: { create: { timeLimitMinutes: 50 } },
+  materials: { create: [
+    { ...materials[1], id: practical, position: 1, programmingExercise: {
+      create: { ...materials[1].programmingExercise.create, externalKey: 'exam-lcd' },
+    } },
+    { id: ordering, position: 2, title: 'Order the steps', isVisible: true, type: 'MULTIPLE_CHOICE',
+      manualMaterial: { create: { multipleChoice: {
+        problemDescription: '<p><img src="cove-asset:' + pictureId + '" alt="Sketch to firmware to Uno"></p>',
+        version: 1, question: 'Which comes first?', selectionMode: 'ORDERED', shuffleOptions: true,
+        options: [{ id: first, content: 'Compile' }, { id: second, content: 'Upload' }],
+        correctOptionIds: [first, second],
+      } } } },
+  ] },
+} });
+await db.testAttempt.create({ data: {
+  id: ids.attempt, classId: ids.class, lectureId: ids.test, userId: identities.student.id,
+  attemptNo: 1, consentedAt: new Date(), deadlineAt: new Date(Date.now() + 3000000),
+  itemsSnapshot: [{ materialId: practical, position: 0, pointsHundredths: 2000 },
+    { materialId: ordering, position: 1, pointsHundredths: 500 }],
+} });
 await db.$disconnect();
 const provider = nextAuthFixture(studio);
 const auth = Object.fromEntries(
   Object.entries(identities).map(([role, u]) => [role, provider.storageState(u, providerOrigin)]),
 );
 const server = createServer((request, response) => {
+  if (request.url.split('?')[0] === '/storage/v1/object/turtle-assets/' + pictureId) {
+    response.writeHead(200, { 'Content-Type': 'image/png' }).end(diagram);
+    return;
+  }
   provider
     .handle(request, response, new URL(request.url, providerOrigin))
     .then((handled) => {
@@ -195,6 +240,7 @@ const server = createServer((request, response) => {
 await new Promise((resolve) => server.listen(4327, '127.0.0.1', resolve));
 Object.assign(process.env, {
   NODE_ENV: 'test',
+  MULTIPLE_CHOICE_ENABLED: 'true',
   PORT: '4317',
   WEB_ORIGIN: studio,
   DIRECT_URL: database.href,

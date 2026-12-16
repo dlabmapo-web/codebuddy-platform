@@ -2,7 +2,7 @@
 
 16 December 2026 · Experimental · Disabled by default
 
-[50-student timings](../qa/2026-12-15-arduino-bursts.md) · [Local test results](../qa/2026-12-14-arduino-results.md) · [Classroom qualification](../qa/2026-12-14-arduino-classroom.md) · [Design](../superpowers/specs/2026-12-14-arduino-design.md)
+[Arduino Basics migration checklist](../arduino/README.md) · [50-student timings](../qa/2026-12-15-arduino-bursts.md) · [Local test results](../qa/2026-12-14-arduino-results.md) · [Classroom qualification](../qa/2026-12-14-arduino-classroom.md) · [Design](../superpowers/specs/2026-12-14-arduino-design.md)
 
 ## Run the browser test
 

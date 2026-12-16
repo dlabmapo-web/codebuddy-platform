@@ -4,18 +4,18 @@ import type { SubmissionPolicy } from '@cove/shared';
 import { useTranslation } from 'react-i18next';
 import type { ExerciseDraft } from '../_lib/exercise-draft';
 
-export function SubmissionPolicyEditor({ draft, editable, onChange, onAssessmentChange }: { draft: ExerciseDraft; editable: boolean; onChange: (policy: SubmissionPolicy) => void; onAssessmentChange: (value: {maximumHundredths: number; includeInScore: boolean}) => void }) {
+export function SubmissionPolicyEditor({ exam, draft, editable, onChange, onAssessmentChange }: { exam?: boolean; draft: ExerciseDraft; editable: boolean; onChange: (policy: SubmissionPolicy) => void; onAssessmentChange: (value: {maximumHundredths: number; includeInScore: boolean}) => void }) {
   const { t } = useTranslation('pdf-practice');
   const mt = useReviewTranslation();
   const { t: tf } = useTranslation('exercise-files');
   const arduino = draft.language === 'ARDUINO';
   const choices: SubmissionPolicy[] = arduino
-    ? ['PRACTICE_ONLY', 'MANUAL_REVIEW']
+    ? exam ? ['MANUAL_REVIEW'] : ['PRACTICE_ONLY', 'MANUAL_REVIEW']
     : ['PRACTICE_ONLY', 'AUTOMATIC', 'MANUAL_REVIEW'];
   const assessment = draft.manualAssessment ?? {maximumHundredths: 10000, includeInScore: false};
   return <section className="space-y-4 rounded-xl border border-border bg-card p-5">
     <h2 className="text-base font-bold">{t('grading_title')}</h2>
-    <div className={`grid gap-3 ${arduino ? 'sm:grid-cols-2' : 'sm:grid-cols-3'}`} role="radiogroup" aria-label={t('grading_title')}>
+    <div className={`grid gap-3 ${arduino ? exam ? '' : 'sm:grid-cols-2' : 'sm:grid-cols-3'}`} role="radiogroup" aria-label={t('grading_title')}>
       {choices.map(policy => {
         const selected = (draft.submissionPolicy ?? 'AUTOMATIC') === policy;
         const Icon = policy === 'PRACTICE_ONLY' ? Code2 : ListChecks;

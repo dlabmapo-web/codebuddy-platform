@@ -1,4 +1,7 @@
 {
+  "plot": "Đồ thị",
+  "plotHelp": "In các số trên mỗi dòng, ví dụ raw:512 mapped:2.5",
+  "channel": "Kênh {{number}}",
   "compile": "Biên dịch",
   "upload": "Nạp",
   "connect": "Kết nối",

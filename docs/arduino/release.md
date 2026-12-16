@@ -2,6 +2,12 @@
 
 Run a private staging rehearsal with synthetic users first. Use [local operations](../operations/arduino-exercises.md) for the pinned compiler and [classroom checks](../qa/2026-12-14-arduino-classroom.md) for the existing performance targets.
 
+## Before the staging rehearsal
+
+- [ ] Apply the additive `20261216160000_arduino_exam` migration before the API update. Regenerate Prisma and build the shared package, API and web client from the same revision. Keep the migration if rolling the app back. Older clients cannot interpret ordered questions.
+- [ ] Set the [Arduino flags](../operations/arduino-exercises.md) for the staging academy only. Confirm the academy has `EXAMS` enabled and the API has `MULTIPLE_CHOICE_ENABLED=true`. Check student and teacher roles before admitting the class.
+- [ ] Build the test as a TEST lecture. Set one 50-minute attempt, 100 points and no retakes. Add the seven written answers, one ordered choice and two manually reviewed Arduino projects. Check the diagram and the starting files in a student session.
+
 ## Course and teacher walkthrough
 
 - [ ] Match the 21 published regular sections and 123 counted items, plus the separate ten-question test. Keep solutions hidden and projects unpublished. Verify rights and student access for each image, PDF, link and video.
@@ -21,7 +27,7 @@ Use an approved spare board and an instructor-confirmed kit setup. Record the bo
 | 9 | Physical ButtonKing callbacks plus both assessed projects under the clock |
 | 10–11 | Four brightness levels, correct RGB device and color order, custom LCD symbols, interrupt response, game collision and restart |
 
-The earlier D8 test failed to repeat. Digital joystick responses on D6/D3/D11 do not establish analog behavior on A1/A2/A3. A skipping or pending servo check leaves the affected lessons open. Do not infer a safe supply voltage from the battery holder alone.
+The earlier D8 test failed to repeat. Digital joystick responses on D6/D3/D11 do not establish analog behavior on A1/A2/A3. A skipped or pending servo check leaves the affected lessons open. Do not infer a safe supply voltage from the battery holder alone.
 
 ## Staging and rollback
 

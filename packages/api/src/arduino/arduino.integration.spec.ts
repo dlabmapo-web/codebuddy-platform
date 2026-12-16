@@ -13,6 +13,10 @@ import { SupportGrantResolver } from '../authorization/support-grant.resolver.js
 import { LearningClassContextService } from '../learn/learning-class-context.service.js';
 import { arduinoFingerprint } from '../content/exercise-project.js';
 import { objectPath, sha } from './runtime.js';
+import { AuditService } from '../academies/audit.service.js';
+import { ExamService } from '../exam/exam.service.js';
+import { SubmissionService } from '../learn/submission.service.js';
+import type { SupabaseIdentity } from '../auth/auth.types.js';
 import { ArduinoService, scopeSchema, startSchema } from './service.js';
 
 // A worker sharing the disposable DB must never reconcile these simulated jobs.
@@ -170,6 +174,75 @@ describe.skipIf(!url)('Arduino build access and cost on disposable PostgreSQL', 
     if (storage) await rm(storage, { recursive: true, force: true });
     vi.restoreAllMocks();
     vi.unstubAllEnvs();
+  });
+
+  it('binds builds and manual answers to a live exam and counts only new compiles', async () => {
+    const item = randomUUID();
+    const module = await db.courseModule.findFirstOrThrow({ where: { courseId } });
+    const lecture = await db.lecture.create({ data: {
+      courseModuleId: module.id, title: 'Midterm', kind: 'TEST', position: 2, isVisible: true,
+      externalKey: randomUUID(), test: { create: { timeLimitMinutes: 50 } },
+      materials: { create: { id: item, title: 'Clap counter', position: 1, isVisible: true,
+        type: 'PROGRAMMING_EXERCISE', programmingExercise: { create: {
+          language: 'ARDUINO', externalKey: randomUUID(), difficulty: 'EASY', submissionPolicy: 'MANUAL_REVIEW',
+          sourceProject: project, starterCode: 'stale', solutionCode: 'PRIVATE',
+        } } } },
+    } });
+    await db.academyFeatureFlag.create({ data: { academyId, feature: 'EXAMS', isEnabled: true } });
+    const attempt = await db.testAttempt.create({ data: {
+      classId, lectureId: lecture.id, userId: owner.id, attemptNo: 1, consentedAt: new Date(),
+      itemsSnapshot: [{ materialId: item, position: 1, pointsHundredths: 2000 }],
+    } });
+    const attemptId = attempt.id;
+    const input = { ...request(), materialId: item, attemptId };
+    const history = { ...scope, materialId: item, attemptId };
+    await expect(api.start(owner.auth, { ...input, attemptId: undefined })).rejects.toThrow();
+    await expect(api.start(peer.auth, input)).rejects.toThrow();
+    await expect(api.start(owner.auth, { ...input, attemptId: randomUUID() })).rejects.toThrow();
+    await expect(api.list(owner.auth, { ...scope, attemptId })).rejects.toThrow();
+    sql = 0;
+    const first = await api.start(owner.auth, input);
+    expect(sql).toBe(4);
+    expect(await api.start(owner.auth, input)).toEqual(first);
+    expect((await db.testAttempt.findUniqueOrThrow({ where: { id: attemptId } })).runCounts).toEqual({ [item]: 1 });
+    sql = 0;
+    expect((await api.list(owner.auth, history)).builds[0]?.id).toBe(first.id);
+    expect(sql).toBe(4);
+    sql = 0;
+    expect((await api.owned(owner.auth, first.id)).row.attemptId).toBe(attemptId);
+    expect(sql).toBe(4);
+    await expect(api.owned(peer.auth, first.id)).rejects.toThrow();
+    expect(await db.submission.count({ where: { testAttemptId: attemptId } })).toBe(0);
+
+    const prisma = db as unknown as PrismaService;
+    const access = new AcademyAccessService(prisma, new SupportGrantResolver(prisma));
+    const submissions = new SubmissionService(prisma, access, new ConfigService({ SUBMISSION_RATE_LIMIT: 1000 }),
+      new LearningClassContextService(prisma), { consumeSubmissionToken: async () => true } as never);
+    const exams = new ExamService(prisma, access, new AuditService(), submissions, {} as never, {} as never);
+    const identity = { authUserId: owner.auth } as SupabaseIdentity;
+    const params = { academyId, attemptId, materialId: item };
+    sql = 0;
+    const content = await exams.item(identity, params);
+    expect(sql).toBe(7);
+    expect(content).toMatchObject({ type: 'CODE', starterCode: input.code, arduino: {
+      userId: owner.id, project: { fingerprint: input.projectFingerprint },
+    } });
+    expect(JSON.stringify(content)).not.toContain('PRIVATE');
+    await expect(submissions.submit(identity, { ...input, classId, manualAssessmentVersion: 1 })).rejects.toMatchObject({ code: 'EXAM_NOT_STARTED' });
+    const answer = { kind: 'code' as const, code: input.code + ' // solution', projectFingerprint: input.projectFingerprint };
+    const handIn = { ...params, answer, requestKey: randomUUID() };
+    await exams.submit(identity, handIn);
+    await exams.submit(identity, handIn);
+    expect(await db.submission.count({ where: { testAttemptId: attemptId } })).toBe(1);
+    expect(await exams.item(identity, params)).toMatchObject({ lastAnswer: answer.code });
+    await db.testAttempt.update({ where: { id: attemptId }, data: { deadlineAt: new Date(Date.now() - 60000) } });
+    await expect(api.list(owner.auth, history)).rejects.toThrow();
+    await expect(api.owned(owner.auth, first.id)).rejects.toThrow();
+    await expect(api.firmware(owner.auth, first.id, 'uno')).rejects.toMatchObject({ status: 404 });
+    await expect(api.start(owner.auth, input)).rejects.toThrow();
+    await expect(exams.submit(identity, handIn)).rejects.toMatchObject({ code: 'EXAM_ENDED' });
+    await db.testAttempt.update({ where: { id: attemptId }, data: { deadlineAt: null, endedAt: new Date(), endReason: 'STAFF' } });
+    await expect(api.start(owner.auth, input)).rejects.toThrow();
   });
 
   it('deduplicates concurrent clicks and never sends code to Redis', async () => {

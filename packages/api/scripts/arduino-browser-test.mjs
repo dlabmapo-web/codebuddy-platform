@@ -209,6 +209,19 @@ try {
     await panel.getByRole('button', { name: 'Send', exact: true }).click();
     await expect(panel.locator('pre')).toContainText(message);
     await snap(student, 'simulated-' + board);
+    const plot = panel.getByRole('button', { name: 'Plot', exact: true });
+    for (const raw of [200, 285, 412, 679, 915, 746, 523, 298, 56, 95, 351, 546, 817]) {
+      const sample = 'raw:' + raw + ' mapped:' + Math.round(raw * 5 / 1023);
+      await panel.getByLabel('Message to board').fill(sample);
+      await panel.getByRole('button', { name: 'Send', exact: true }).click();
+      await expect(panel.locator('pre')).toContainText(sample);
+    }
+    await plot.click();
+    await expect(panel.getByRole('img', { name: 'mapped' })).toBeVisible();
+    await expect(panel.getByRole('img', { name: 'raw' })).toBeVisible();
+    await snap(student, 'plot-' + board);
+    await plot.click();
+    await expect(panel.locator('pre')).toContainText('raw:817');
     await panel.getByRole('button', { name: 'Disconnect', exact: true }).click();
     await expect(panel.getByRole('button', { name: 'Connect', exact: true })).toBeEnabled();
   }
@@ -254,6 +267,32 @@ try {
   await panel.getByText('Submission', { exact: true }).first().click();
   await expect(panel.getByText(feedback, { exact: true }).first()).toBeVisible();
   await snap(student, 'feedback');
+  await student.goto(academy + '/learn/tests/' + ids.test + '/attempts/' + ids.attempt, { timeout: 120000 });
+  await expect(run).toBeEnabled({ timeout: 30000 });
+  await build(true);
+  await upload.click();
+  await expect(panel.getByText('Upload verified')).toBeVisible({ timeout: 20000 });
+  await snap(student, 'exam-practical');
+  await submit.click();
+  await expect(student.getByText('Which comes first?')).toBeVisible({ timeout: 15000 });
+  const picture = student.frameLocator('iframe').getByAltText('Sketch to firmware to Uno');
+  await expect(picture).toHaveAttribute('src', /^data:image\/png;base64,/);
+  await expect.poll(() => picture.evaluate(image => image.naturalWidth)).toBe(510);
+  const rows = student.locator('li[draggable=true]');
+  await expect(rows).toHaveCount(2);
+  await rows.first().dragTo(rows.last());
+  await expect(student.getByText('Use this order')).toHaveCount(0);
+  if ((await rows.first().innerText()).includes('Upload')) {
+    await rows.first().getByRole('button', { name: 'Move down 1' }).click();
+  }
+  await expect(rows.first()).toContainText('Compile');
+  await snap(student, 'exam-order');
+  await student.getByRole('button', { name: 'Submit', exact: true }).click();
+  await expect(student.getByText(/Last submitted/).first()).toBeVisible({ timeout: 15000 });
+  await expect(student).toHaveURL(/item=2/);
+  await student.reload();
+  await expect(rows.first()).toContainText('Compile', { timeout: 15000 });
+  await expect(student.getByText('Use this order')).toHaveCount(0);
   console.log(
     'Browser: compile, access isolation, receipt, diagnostics, simulated USB, stale edit and review passed',
   );

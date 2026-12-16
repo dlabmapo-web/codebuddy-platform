@@ -1,3 +1,4 @@
+import { learnerProjectSchema } from "./source-files.js";
 import { z } from "zod";
 
 import { inputPromptPolicySchema, programmingExerciseGradingModeSchema } from "./course.js";
@@ -230,6 +231,7 @@ export const examItemContentSchema = z.discriminatedUnion("type", [
     /** How many graded cases stay hidden, as the normal workspace says. */
     hiddenCount: z.number().int().min(0),
     language: z.string(), starterCode: z.string(),
+    arduino: z.object({ userId: z.uuid(), project: learnerProjectSchema }).optional(),
     /** How Submit grades it, so a sample run judges in the browser only what the server would. */
     gradingMode: programmingExerciseGradingModeSchema.default("LEGACY_STDIO"),
     inputPromptPolicy: inputPromptPolicySchema.default("INCLUDE"),
@@ -243,24 +245,26 @@ export const examItemContentSchema = z.discriminatedUnion("type", [
   }),
   z.object({
     type: z.literal("MULTIPLE_CHOICE"), materialId: z.uuid(), title: z.string(), question: z.string(),
-    description: z.string(), selectionMode: z.enum(["SINGLE", "MULTIPLE"]),
+    description: z.string(), selectionMode: z.enum(["SINGLE", "MULTIPLE", "ORDERED"]),
     options: z.array(z.object({ id: z.uuid(), content: z.string() })),
     contentRevision: z.number().int(),
     lastAnswer: z.array(z.uuid()).nullable(),
     /** Only in review, once results are visible, when the test shows explanations. */
+    images: z.record(z.uuid(), z.string().nullable()).optional(),
     explanation: z.string().nullable(),
   }),
   z.object({
     type: z.literal("SHORT_ANSWER"), materialId: z.uuid(), title: z.string(), description: z.string(),
     placeholder: z.string(), contentRevision: z.number().int(),
     lastAnswer: z.string().nullable(),
+    images: z.record(z.uuid(), z.string().nullable()).optional(),
     explanation: z.string().nullable(),
   }),
 ]);
 export type ExamItemContent = z.infer<typeof examItemContentSchema>;
 
 export const examSubmitAnswerSchema = z.discriminatedUnion("kind", [
-  z.object({ kind: z.literal("code"), code: z.string().max(200_000) }),
+  z.object({ kind: z.literal("code"), code: z.string().max(200_000), projectFingerprint: z.string().regex(/^[a-f0-9]{64}$/).optional() }),
   z.object({ kind: z.literal("choice"), choiceId: z.string().min(1).max(80) }),
   z.object({ kind: z.literal("options"), optionIds: z.array(z.uuid()).min(1).max(20), displayOrder: z.array(z.uuid()).min(2).max(20), contentRevision: z.number().int() }),
   z.object({ kind: z.literal("text"), text: z.string().min(1).max(10_000), contentRevision: z.number().int() }),

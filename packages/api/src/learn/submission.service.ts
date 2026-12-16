@@ -149,7 +149,7 @@ export class SubmissionService {
             await tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(hashtextextended(${userId + ':' + input.requestId}, 0))`;
             const existing = await tx.submission.findUnique({ where: { userId_requestId: { userId, requestId: input.requestId } } });
             if (existing) {
-              if (existing.sourceMaterialId !== input.materialId || existing.classId !== input.classId || !receiptCodeMatches(input, existing.code, existing.manualAssessmentSnapshot))
+              if (existing.testAttemptId !== (input.examAttemptId ?? null) || existing.sourceMaterialId !== input.materialId || existing.classId !== input.classId || !receiptCodeMatches(input, existing.code, existing.manualAssessmentSnapshot))
                 throw new AppException("CONTENT_EDIT_CONFLICT", HttpStatus.CONFLICT);
               return { id: existing.id, totalCount: existing.totalCount, descriptor: frozenNativeDescriptor(existing.executionRuntimeSnapshot),
                 ...(existing.submissionPolicy === 'MANUAL_REVIEW' ? {result: manualProgrammingResult(existing)} : {}) };
@@ -158,8 +158,6 @@ export class SubmissionService {
           if (exercise.submissionPolicy === 'PRACTICE_ONLY') throw new AppException('EXERCISE_PRACTICE_ONLY', HttpStatus.BAD_REQUEST);
           if (exercise.submissionPolicy === 'MANUAL_REVIEW') {
             if (!input.requestId || input.manualAssessmentVersion !== 1) throw new AppException('SAMPLE_CHECK_STALE', HttpStatus.CONFLICT);
-            if (exercise.language === "ARDUINO" && material.lecture.kind === "TEST")
-              throw new AppException("EXERCISE_NOT_AVAILABLE", HttpStatus.BAD_REQUEST);
             const sketch = exercise.language === "ARDUINO" ? freezeArduinoSubmission(exercise.sourceProject, input) : null;
             await this.consumeRateLimit(userId);
             const solveSession = input.solveSessionId ? await this.requireSolveSession(tx, {

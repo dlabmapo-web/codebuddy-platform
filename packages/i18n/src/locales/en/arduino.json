@@ -1,4 +1,7 @@
 {
+  "plot": "Plot",
+  "plotHelp": "Print numbers on each line, for example raw:512 mapped:2.5",
+  "channel": "Channel {{number}}",
   "compile": "Compile",
   "upload": "Upload",
   "connect": "Connect",

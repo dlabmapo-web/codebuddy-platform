@@ -24,6 +24,6 @@ import { GuiClientService } from "./gui-client.service.js";
     GuiClientService,
     ManualAssetsService,
   ],
-  exports: [ManualService],
+  exports: [ManualService, ManualAssetsService],
 })
 export class ManualModule {}

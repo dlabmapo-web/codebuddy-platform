@@ -17,6 +17,20 @@ const definition = multipleChoiceSchema.parse({
   correctOptionIds: [ids[0], ids[2]],
 });
 describe("multiple-choice grading and private definition", () => {
+  it("accepts only complete permutations and scores ordered answers by position", () => {
+    const raw = { ...definition, selectionMode: "ORDERED", correctOptionIds: ids, shuffleOptions: true };
+    const ordered = multipleChoiceSchema.parse(raw);
+    expect(publicChoice(ordered)).not.toHaveProperty("correctOptionIds");
+    const score = (selectedOptionIds: string[]) =>
+      evaluateMultipleChoice(ordered, { displayOrder: [...ids].reverse(), selectedOptionIds });
+    expect(score(ids)).toBe(true);
+    expect(score([...ids].reverse())).toBe(false);
+    for (const invalid of [ids.slice(1), [ids[0], ids[0], ids[2]], [...ids, ids[0]]]) {
+      expect(() => score(invalid)).toThrow();
+      expect(multipleChoiceSchema.safeParse({ ...raw, correctOptionIds: invalid }).success).toBe(false);
+    }
+    expect(multipleChoiceSchema.safeParse({ ...raw, shuffleOptions: false }).success).toBe(false);
+  });
   it("compares sets without partial credit or order sensitivity", () => {
     expect(
       evaluateMultipleChoice(definition, {

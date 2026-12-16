@@ -84,7 +84,7 @@ void loop() {
 
 Eight original sketches based on the [course inspection](../research/2026-12-14-elice-arduino-course.md) each produced validated firmware for both targets. The checks covered a button and LED, serial echo, I²C LCD with `init()`, a passive buzzer, analog sensor readings, a button controller, interrupts with PWM, and a project header using Wire and LCD. A deliberate syntax error and a missing library each produced file diagnostics and no firmware on either target.
 
-The physical checks covered serial echo on MakeWare and the A0 microphone, A1 light sensor, A3 potentiometer, D12 temperature and humidity sensor, D3 button, D5 touch sensor, D13 LED, D6 passive buzzer and D7 infrared sensor on Coding Array. The other checks establish compiler support for the tested patterns. The remaining lesson files, library dependencies and separate Week 9 test still need review. Arduino programming exercises currently support regular lectures with practice or manual review. The inspected Elice grading scripts returned a placeholder zero. Cove keeps the submission pending until the teacher publishes a grade.
+The physical checks covered serial echo on MakeWare and the A0 microphone, A1 light sensor, A3 potentiometer, D12 temperature and humidity sensor, D3 button, D5 touch sensor, D13 LED, D6 passive buzzer, D7 infrared sensor and joystick on Coding Array. The other checks establish compiler support for the tested patterns. The remaining lesson files, library dependencies and separate Week 9 test still need review. Arduino programming exercises currently support regular lectures with practice or manual review. The inspected Elice grading scripts returned a placeholder zero. Cove keeps the submission pending until the teacher publishes a grade.
 
 ## Classroom library check on 16 December 2026
 
@@ -400,6 +400,48 @@ void loop() {
     Serial.println(peak);
     peak = 0;
   }
+}
+```
+
+## Physical Coding Array joystick check on 16 December 2026
+
+On revision `f2eeb06f`, the local student workspace in Chrome 159.0.8154.59 displayed a successful build for Uno and Mega 2.60 seconds after **Compile**. The tester selected the Coding Array Uno. Cove verified the upload 1.99 seconds after the firmware request and received 1,066 rows at 9600 baud before releasing the port.
+
+With the board’s existing switch positions, both axes and the center button produced distinct digital signals. Each screenshot shows the active input returning to zero. The final column counts consecutive HIGH samples in the pictured event.
+
+| Action | Input | HIGH samples |
+| --- | --- | ---: |
+| [Move left and right](assets/2026-12-16-arduino/joystick-horizontal.png) | D6 | 27 |
+| [Move up and down](assets/2026-12-16-arduino/joystick-vertical.png) | D3 | 20 |
+| [Press and release the centered stick](assets/2026-12-16-arduino/joystick-click.png) | D11 | 28 |
+
+The initial combined trial showed no D11 change. Pressing the stick separately produced three complete D11 cycles. These readings establish a response on each axis. They do not distinguish all four directions or measure how far the stick moves. The first two columns (A4 and A5) varied at rest and were excluded from the result. D6 and D3 also appear in the buzzer and pushbutton exercises. Keep those controls idle for this check.
+
+To repeat with permission to replace the program, upload the sketch and wait for the readings. Leave the board flat with USB at the bottom. Move the stick left, right, up and down, holding each position for two seconds and releasing it between movements. Center the stick, press straight down for three seconds and release. The serial columns are `A4 A5 | D6 D3 D5 | D11`.
+
+```cpp
+void setup() {
+  Serial.begin(9600);
+  pinMode(11, INPUT_PULLUP);
+  Serial.println("Ready - leave stick centered");
+  Serial.println("A4 A5 | D6 D3 D5 | D11");
+}
+
+void loop() {
+  int a4 = analogRead(A4);
+  int a5 = analogRead(A5);
+  Serial.print(a4);
+  Serial.print(' ');
+  Serial.print(a5);
+  Serial.print(" | ");
+  Serial.print(digitalRead(6));
+  Serial.print(' ');
+  Serial.print(digitalRead(3));
+  Serial.print(' ');
+  Serial.print(digitalRead(5));
+  Serial.print(" | ");
+  Serial.println(digitalRead(11));
+  delay(150);
 }
 ```
 

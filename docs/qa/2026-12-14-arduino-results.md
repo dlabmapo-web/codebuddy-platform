@@ -84,7 +84,7 @@ void loop() {
 
 Eight original sketches based on the [course inspection](../research/2026-12-14-elice-arduino-course.md) each produced validated firmware for both targets. The checks covered a button and LED, serial echo, I²C LCD with `init()`, a passive buzzer, analog sensor readings, a button controller, interrupts with PWM, and a project header using Wire and LCD. A deliberate syntax error and a missing library each produced file diagnostics and no firmware on either target.
 
-The physical checks covered serial echo on MakeWare and the A0 microphone, A1 light sensor, A3 potentiometer, D12 temperature and humidity sensor, D3 button, D5 touch sensor, D13 LED, D6 passive buzzer, D7 infrared sensor, joystick and I²C LCD memory on Coding Array. The other checks establish compiler support for the tested patterns. The remaining lesson files, library dependencies and separate Week 9 test still need review. Arduino programming exercises currently support regular lectures with practice or manual review. The inspected Elice grading scripts returned a placeholder zero. Cove keeps the submission pending until the teacher publishes a grade.
+The physical checks covered serial echo on MakeWare and the A0 microphone, A1 light sensor, A3 potentiometer, D12 temperature and humidity sensor, D3 button, D5 touch sensor, D13 LED, D6 passive buzzer, D7 infrared sensor, joystick and I²C LCD on Coding Array. The other checks establish compiler support for the tested patterns. The remaining lesson files, library dependencies and separate Week 9 test still need review. Arduino programming exercises currently support regular lectures with practice or manual review. The inspected Elice grading scripts returned a placeholder zero. Cove keeps the submission pending until the teacher publishes a grade.
 
 ## Classroom library check on 16 December 2026
 
@@ -454,7 +454,7 @@ On revision `9b05333b`, Chrome 159.0.8154.59 ran two local student exercises wit
 | [LCD display](assets/2026-12-16-arduino/coding-array-lcd.png) | 4.67 s | 2.60 s | The scan found `0x27` on startup and again after RESET. The backlight went dark and returned to blue. The tester saw no letters. |
 | [LCD text check](assets/2026-12-16-arduino/coding-array-lcd-read.png) | 4.10 s | 2.80 s | The Uno read `Hello, Cove!` and `Arduino Uno` from the LCD controller and reported `Both rows match` at 9600 baud. |
 
-**Result** — Upload and LCD memory readback passed. The panel remained blue with no visible text after both uploads. Check the module’s contrast with the academy and confirm both lines visually before using this screen in class. Cove released the serial port after both runs.
+**Passed on the Coding Array Uno.** The screen initially lit up blue with no visible text despite a successful upload and matching LCD memory readback. After the tester adjusted the white contrast dial, reinstalled the module and reconnected USB, a photo confirmed `Hello, Cove!` on the first line and `Arduino Uno` on the second. No further upload was needed. Cove released the serial port after both runs.
 
 To repeat the second check, start with USB disconnected and fit the matching module in the dedicated I²C LCD slot. Restore USB. Use this sketch only for the tested adapter at `0x27` with the pin layout below. With permission to replace the current program, upload to the Uno. Compare the serial output with both rows on the actual panel. Other adapters may lack read support.
 

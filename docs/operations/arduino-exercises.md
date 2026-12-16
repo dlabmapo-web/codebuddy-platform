@@ -1,6 +1,6 @@
 # Arduino exercises on localhost
 
-15 December 2026 · Experimental · Disabled by default
+16 December 2026 · Experimental · Disabled by default
 
 [50-student timings](../qa/2026-12-15-arduino-bursts.md) · [Local test results](../qa/2026-12-14-arduino-results.md) · [Classroom qualification](../qa/2026-12-14-arduino-classroom.md) · [Design](../superpowers/specs/2026-12-14-arduino-design.md)
 
@@ -31,6 +31,25 @@ ARDUINO_SLOTS=2 ARDUINO_STANDBY=1 pnpm test:arduino:local --burst 2 25 starter u
 The first two arguments specify the number of synthetic academies and students per academy. `unique` is the default and gives each student a different Blink delay. `starter` gives everyone the same starter, `mixed` alternates unchanged and edited programs, and `lcd` varies the text printed by each LCD sketch. The runner verifies every private HEX file's checksum, size and digest, and compares distinct firmware counts on both boards with the number of different sketches. Any mismatch fails the command. JSON evidence and the worker log are in the same local test directory.
 
 The runner measures admission through persisted terminal state. Only the single-user browser exercise covers the network and UI. A test double implements both serial protocols and stores the bytes written so the uploader must read them back. It cannot qualify electrical behavior, reset timing or physical displays.
+
+## Classroom libraries
+
+The class uses **Arduino Uno** (`arduino:avr:uno`). Cove also builds for Mega 2560. Both targets use the same [locked downloads and checksums](../../deploy/arduino/avr-v1.json). The image builder installs the libraries before class. Students can include the headers directly. No network access or package installation is needed during compilation.
+
+| Library | Source and version | Sketch headers |
+| --- | --- | --- |
+| LiquidCrystal I2C | johnrickman 1.1.2 | `LiquidCrystal_I2C.h` |
+| DHT sensor library | Adafruit 1.4.7 | `DHT.h`, `DHT_U.h` |
+| Adafruit Unified Sensor | Adafruit 1.2.0 | `Adafruit_Sensor.h` |
+| Keypad | Chris--A 3.1.1 | `Keypad.h` |
+| ButtonKing | TanPitch 1.0.2 | `ButtonKing.h` |
+| Adafruit NeoPixel | Adafruit 1.16.0 | `Adafruit_NeoPixel.h` |
+| Servo | arduino-libraries 1.3.0 | `Servo.h` |
+| SoftwareSerial and Wire | Arduino AVR core 1.8.6 | `SoftwareSerial.h`, `Wire.h` |
+
+The standalone AVR core supplies SoftwareSerial and Wire. Servo needs its own archive in this image. The [library tests](../../packages/api/src/arduino/libraries.integration.spec.ts) compile and link independent examples in disposable containers. They cover `lcd.init()`, direct and unified DHT readings, keypad scanning, button callbacks, pixel output, servo control and software serial. Test real classroom sketches and peripherals separately.
+
+To change a version, check its upstream and SHA-256 in the Arduino library index. Update the lock and its SHA-256 in [runtime.ts](../../packages/api/src/arduino/runtime.ts), then run `pnpm test:arduino:local`. The digest separates queues and build cache entries. Drain the old queue before switching the API and worker to the new release and image ID. Retain the previous image ID and matching release for rollback. The worker rejects an image with a different lock.
 
 ## Try the feature in a separate development environment
 
@@ -71,7 +90,7 @@ The [MakeWare setup guide](https://makeware.co.kr/help/product/ai-makeware/?know
 
 Start with one active slot and no standby. Measure CPU, available memory, worker queue time and the impact on normal Cove traffic. Try one standby only when there is headroom for another container. The repeated local benchmark used two slots and one standby. This permits **three simultaneous containers**, including one with no student code. Each container has its own CPU, memory and PID limits. Reserve capacity for the supervisor, Docker and all other services. The laptop test configuration is not an AWS sizing recommendation.
 
-- The worker first checks the pinned image. It can launch fresh, empty containers in advance. On assignment a container leaves standby permanently, receives one input, builds sequentially for both boards and exits. The image prebuilds the pinned AVR core, Wire and LiquidCrystal_I2C objects separately for each board. An idle container expires after two minutes. Replenishment is demand-driven. Set `ARDUINO_STANDBY=0` and restart the worker to remove this overhead.
+- The worker first checks the pinned image. It can launch fresh, empty containers in advance. On assignment a container leaves standby permanently, receives one input, builds sequentially for both boards and exits. The image prebuilds the pinned AVR core and classroom library objects separately for each board. An idle container expires after two minutes. Replenishment is demand-driven. Set `ARDUINO_STANDBY=0` and restart the worker to remove this overhead.
 - The worker can combine concurrent identical builds and reuse validated dual-board results for two minutes. Its in-memory cache holds up to 128 entries and 16 MiB of serialized output. Restarting empties it. Different workers may each compile the same starter. The API alone marks the exact published class starter after restoring read-only files. Reuse across students is restricted to the same academy, class, exercise, project version, profile and source. Edits, practice and preview are scoped to the same user. Time macros and token pasting bypass reuse. Failed or incomplete results never enter the cache.
 - Each click still passes access and quota checks and gets its own Run, lease, private files and expiry. Canceling one request leaves other waiters running. The board rows label cache hits as “Reused build”. To measure student wait, use total turnaround including admission and queue time.
 - During activity, the supervisor logs anonymous counts every 15 seconds. `compiled` counts fresh compiler starts, `joined` counts in-flight matches, and `cached` counts completed matches. These are activity counters. Use the terminal results to measure failures and latency.

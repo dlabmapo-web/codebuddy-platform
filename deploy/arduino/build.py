@@ -9,6 +9,32 @@ import subprocess
 import tempfile
 import zipfile
 
+
+def install_library(archive, target):
+    # Arduino libraries use either flat sources or a recursive src/ tree
+    # (e.g. Servo's src/avr/ServoTimers.h). Exclude examples and tools.
+    with zipfile.ZipFile(archive) as library:
+        for member in library.infolist():
+            path = Path(member.filename)
+            if path.is_absolute() or ".." in path.parts:
+                raise ValueError("Invalid library path: " + member.filename)
+            if member.is_dir() or len(path.parts) < 2:
+                continue
+            relative = Path(*path.parts[1:])
+            if len(relative.parts) > 1 and relative.parts[0] != "src":
+                continue
+            if relative.suffix not in (".h", ".cpp", ".c", ".S") and relative.name.lower() not in (
+                "library.properties", "license", "license.txt", "copying", "readme.md"
+            ):
+                continue
+            output = target / relative
+            output.parent.mkdir(parents=True, exist_ok=True)
+            with output.open("xb") as file:
+                file.write(library.read(member))
+    if not (target / "library.properties").is_file():
+        raise ValueError("Missing Arduino library metadata: " + archive.name)
+
+
 HERE = Path(__file__).resolve().parent
 parser = argparse.ArgumentParser()
 parser.add_argument("--tag", default="cove-arduino:avr-v1")
@@ -34,11 +60,7 @@ with tempfile.TemporaryDirectory() as temp:
         target = dest / "avr" / folder
         target.mkdir(parents=True)
         if archive.suffix == ".zip":
-            with zipfile.ZipFile(archive) as library:
-                for member in library.namelist():
-                    file = Path(member)
-                    if len(file.parts) == 2 and file.suffix in (".h", ".cpp", ".properties", ".md"):
-                        (target / file.name).write_bytes(library.read(member))
+            install_library(archive, target)
         else:
             subprocess.run(["tar", "-xf", archive, "-C", target,
                             "--strip-components=" + ("0" if folder == "bin" else "1")], check=True)

@@ -86,6 +86,12 @@ Eight original sketches based on the [course inspection](../research/2026-12-14-
 
 The physical checks covered serial echo on MakeWare and the A1 light sensor on Coding Array. The other checks establish compiler support for the tested patterns. The remaining lesson files, library dependencies and separate Week 9 test still need review. Arduino programming exercises currently support regular lectures with practice or manual review. The inspected Elice grading scripts returned a placeholder zero. Cove keeps the submission pending until the teacher publishes a grade.
 
+## Classroom library check on 16 December 2026
+
+The academy identified Uno as the classroom board. The [compiler image](../operations/arduino-exercises.md#classroom-libraries) now includes all nine requested libraries. The local Linux ARM64 worker accepted lock digest `797bcf0e211ea9fff82f003b6b473217da7ad4f8bfc0b8c5d55d0b6d17a80ae1`.
+
+`pnpm test:arduino:local` passed 69 tests across seven files. Eight independent sample sketches produced validated firmware on both targets, including DHT with and without the unified interface. The browser checks passed for compilation, diagnostics, access isolation, simulated USB, submission, review and authoring. These were original examples. The academy’s exact sketches, physical peripheral behavior and load under the new lock remain unverified.
+
 ## Synchronized compile tests
 
 A local Apple silicon Mac with 8 GiB of memory ran the real admission service, database, Redis queue and compiler. Each synthetic student started a separate Blink build for both boards. The runner measured request start to persisted terminal state, excluding the web UI, campus networks and USB. Percentiles cover **successful builds only**. Incomplete builds are separate failures.

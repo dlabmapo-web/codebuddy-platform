@@ -7,7 +7,19 @@ const files = prepare
   ? [
       {
         path: 'sketch.ino',
-        content: '#include <Wire.h>\n#include <LiquidCrystal_I2C.h>\nvoid setup(){} void loop(){}',
+        content: `#include <Wire.h>
+#include <LiquidCrystal_I2C.h>
+#include <DHT.h>
+#include <DHT_U.h>
+#include <Adafruit_Sensor.h>
+#include <Keypad.h>
+#include <ButtonKing.h>
+#include <Adafruit_NeoPixel.h>
+#include <Servo.h>
+#include <SoftwareSerial.h>
+void setup() {}
+void loop() {}
+`,
       },
     ]
   : JSON.parse(readFileSync(0, 'utf8'));

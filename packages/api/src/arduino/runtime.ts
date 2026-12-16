@@ -3,7 +3,7 @@ import { join, isAbsolute } from 'node:path';
 import { z } from 'zod';
 
 // SHA256 of deploy/arduino/avr-v1.json. Change the queue when any dependency changes.
-export const profile = '577ec7d0473cc786461f32dfb8e7ca9231b12c49b1d4f778b984f493915537c1';
+export const profile = '797bcf0e211ea9fff82f003b6b473217da7ad4f8bfc0b8c5d55d0b6d17a80ae1';
 export const queueName = 'cove-arduino-' + profile;
 export const active = ['queued', 'building'];
 export const queueDeadline = 90_000;

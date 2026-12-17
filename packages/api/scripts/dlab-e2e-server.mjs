@@ -350,14 +350,25 @@ const server = createServer(async (req, res) => {
       const starterCode = input.readingContrast && input.includeExplanation
         ? '# Add two numbers\nprint(2 + 3, flush=True)\nraise ValueError("Check the inputs")'
         : 'a, b = map(int, input().split())\nprint(a + b)';
+      const translation = input.lessonTranslation === true;
       const brackets = input.bracketExample === true;
       const sumSolution = 'print(sum(map(int, input().split())))';
-      const material = await db.material.create({ data: { lectureId: lecture.id, title: brackets ? 'Three kinds of brackets' : 'Add two numbers', type: 'PROGRAMMING_EXERCISE', position: 1, isVisible: true,
-        programmingExercise: { create: { externalKey: randomUUID(), difficulty: 'EASY', description: (brackets ? '<p>Check whether each bracket string is balanced.</p>' : '<p>Read two numbers and print their sum.</p>') + importedText + codeExample, inputFormat: brackets ? 'The number of strings, followed by one bracket string per line.' : 'Two integers separated by a space.', outputFormat: brackets ? 'Print YES for a balanced string and NO otherwise.' : 'One integer: their sum.', constraints: brackets ? '' : 'Each integer is between 0 and 100.', starterCode: brackets ? '' : starterCode, solutionCode: brackets ? '' : sumSolution, ...(brackets ? {} : { solutions: { create: { position: 0, title: 'Reference answer', code: sumSolution } } }), testCases: { create: { position: 1, input: brackets ? '3\n([]){}\n([)]\n{{[[(())]]}}' : '2 3', expectedOutput: brackets ? 'YES\nNO\nYES' : '5', visibility: 'SAMPLE' } } } },
+      const greeting = 'print("안녕")';
+      const translatedProblem = translation ? {
+        description: '<h2>첫 인사 출력하기</h2><p>화면에 인사말을 출력하는 프로그램을 작성하세요. 아래 예제를 읽고 같은 결과가 나오도록 코드를 완성하세요.</p>' +
+          '<p>문자열은 따옴표로 감싸고 <code>print</code> 함수를 사용하세요.</p>' +
+          (input.includeProblemCodeExample ? `<pre><code>${greeting}</code></pre>` : ''),
+        inputFormat: '입력은 없습니다.', outputFormat: '예제와 같은 인사말을 한 줄에 출력하세요.',
+        constraints: '공백을 추가하지 마세요.', starterCode: greeting, solutionCode: greeting,
+        solutions: { create: { position: 0, title: 'Reference answer', code: greeting } },
+        testCases: { create: { position: 1, input: '', expectedOutput: '안녕', visibility: 'SAMPLE' } },
+      } : {};
+      const material = await db.material.create({ data: { lectureId: lecture.id, title: translation ? '첫 인사 출력하기' : brackets ? 'Three kinds of brackets' : 'Add two numbers', type: 'PROGRAMMING_EXERCISE', position: 1, isVisible: true,
+        programmingExercise: { create: { externalKey: randomUUID(), difficulty: 'EASY', description: (brackets ? '<p>Check whether each bracket string is balanced.</p>' : '<p>Read two numbers and print their sum.</p>') + importedText + codeExample, inputFormat: brackets ? 'The number of strings, followed by one bracket string per line.' : 'Two integers separated by a space.', outputFormat: brackets ? 'Print YES for a balanced string and NO otherwise.' : 'One integer: their sum.', constraints: brackets ? '' : 'Each integer is between 0 and 100.', starterCode: brackets ? '' : starterCode, solutionCode: brackets ? '' : sumSolution, ...(brackets ? {} : { solutions: { create: { position: 0, title: 'Reference answer', code: sumSolution } } }), testCases: { create: { position: 1, input: brackets ? '3\n([]){}\n([)]\n{{[[(())]]}}' : '2 3', expectedOutput: brackets ? 'YES\nNO\nYES' : '5', visibility: 'SAMPLE' } }, ...translatedProblem } },
       } });
-      if (input.readingContrast && input.includeExplanation) {
+      if (translation || (input.readingContrast && input.includeExplanation)) {
         await db.exerciseHint.create({ data: {
-          exerciseMaterialId: material.id, position: 1, content: 'Use the plus operator to add both inputs.',
+          exerciseMaterialId: material.id, position: 1, content: translation ? '괄호 안에 인사말을 적어 보세요.' : 'Use the plus operator to add both inputs.',
         } });
       }
       let secondProgrammingMaterialId;
@@ -390,11 +401,13 @@ const server = createServer(async (req, res) => {
         manualMaterial: { create: { description: 'Explain how your program adds two numbers.', includeInScore: true } },
       } });
       const short = await db.material.create({ data: { lectureId: lecture.id, title: 'Name the language', type: 'WRITTEN_RESPONSE', position: 3, isVisible: true,
-        manualMaterial: { create: { description: 'Name the language used in this lesson.', includeInScore: true, files: {}, shortAnswer: { version: 1, question: 'Which language adds these numbers?', gradingMode: 'EXACT', expectedAnswer: 'Python', pattern: '', explanationEnabled: false, explanation: '' } } },
+        manualMaterial: { create: { description: translation ? '<p>예제에서 사용한 프로그래밍 언어의 이름을 영어로 입력하세요.</p>' : 'Name the language used in this lesson.', includeInScore: true, files: {}, shortAnswer: { version: 1, question: translation ? '어떤 언어를 사용했나요?' : 'Which language adds these numbers?', gradingMode: 'EXACT', expectedAnswer: 'Python', pattern: '', explanationEnabled: false, explanation: '' } } },
       } });
       const correctId = randomUUID(), incorrectId = randomUUID();
       const quiz = await db.material.create({ data: { lectureId: lecture.id, title: 'Choose the operator', type: 'MULTIPLE_CHOICE', position: 4, isVisible: true,
-        manualMaterial: { create: { description: 'Choose the addition operator.', includeInScore: true, files: {}, multipleChoice: { version: 1, question: 'Which operator adds numbers?', problemDescription: '', selectionMode: 'SINGLE', options: [{ id: correctId, content: '+' }, { id: incorrectId, content: '-' }], correctOptionIds: [correctId], shuffleOptions: false, explanationEnabled: true, explanation: 'The plus operator adds two values.' } } },
+        manualMaterial: { create: { description: translation ? '<h2>출력 결과 예측하기</h2><p>아래 프로그램을 읽고 화면에 어떤 내용이 표시되는지 생각해 보세요.</p><pre><code>print(&quot;안녕&quot;)</code></pre>' : 'Choose the addition operator.', includeInScore: true, files: {}, multipleChoice: { version: 1, question: translation ? '올바른 출력 결과를 선택하세요.' : 'Which operator adds numbers?', problemDescription: translation ? '<p>정답을 하나만 선택하세요.</p>' : '', selectionMode: 'SINGLE', options: translation
+          ? [{ id: correctId, content: '<p>인사말이 한 번 출력됩니다.</p>' }, { id: incorrectId, content: '<p>아무것도 출력되지 않습니다.</p>' }]
+          : [{ id: correctId, content: '+' }, { id: incorrectId, content: '-' }], correctOptionIds: [correctId], shuffleOptions: false, explanationEnabled: true, explanation: translation ? '인사말을 한 번 출력합니다.' : 'The plus operator adds two values.' } } },
       } });
       let pdfMaterialId, videoMaterialId;
       if (input.includePdf) {
@@ -450,8 +463,13 @@ const server = createServer(async (req, res) => {
           '<div data-callout="mission">Mission · Print the result</div>',
           '<pre data-language="python" data-filename="main.py"><code class="language-python">total = 2 + 3\nprint(total)</code></pre>',
         ].join('') : '';
-        const explanation = await db.material.create({ data: { lectureId: lecture.id, title: 'How addition works', type: 'EXPLANATION', position: 8, isVisible: true,
-          explanationMaterial: { create: { body: '<h2>Addition lesson</h2><p id="result">Add the two inputs and display their sum.</p>' + contrastExamples } },
+        const image = '<svg xmlns="http://www.w3.org/2000/svg" width="320" height="70"><rect width="320" height="70" rx="10" fill="#e1edff"/><text x="20" y="43" font-size="22" fill="#1748a6">안녕</text></svg>';
+        const explanation = await db.material.create({ data: { lectureId: lecture.id, title: translation ? '첫 웹 페이지 만들기' : 'How addition works', type: 'EXPLANATION', position: 8, isVisible: true,
+          explanationMaterial: { create: translation ? {
+            body: '<div data-callout="practice">인사말 표시하기</div><p>아래 그림처럼 웹 페이지에 인사말을 표시해 보세요. 태그 사이에 문장을 입력하고 파일을 저장하세요.</p>' +
+              `<img alt="안녕" src="data:image/svg+xml,${encodeURIComponent(image)}"><p>그림에 있는 글자는 그대로 유지됩니다.</p>`,
+            sideBody: '<h2>예제 코드</h2><p>다음 코드를 복사하여 브라우저에서 실행해 보세요.</p><pre data-language="html" data-filename="index.html"><code>&lt;div class="greeting"&gt;안녕&lt;/div&gt;</code></pre>',
+          } : { body: '<h2>Addition lesson</h2><p id="result">Add the two inputs and display their sum.</p>' + contrastExamples } },
         } });
         explanationMaterialId = explanation.id;
       }

@@ -1,5 +1,6 @@
 'use client';
 
+import { lessonProse } from '@/components/studio/lesson-prose';
 import type { LearnExercise } from '@cove/shared';
 import { EyeOff, BookOpen, ArrowDownUp, FlaskConical, ShieldCheck, type LucideIcon } from 'lucide-react';
 import * as React from 'react';
@@ -9,22 +10,28 @@ import { useLayoutTranslation } from '@/i18n';
 
 import { ExampleCard } from './example-card';
 import { HintsDialog } from './hints-dialog';
+import { ProblemTranslation } from './problem-translation';
 import { StatementCanvas } from './statement-canvas';
 
 function Section({
+  action,
   children,
   title,
   icon: Icon = BookOpen,
 }: {
+  action?: React.ReactNode;
   children: React.ReactNode;
   title: string;
   icon?: LucideIcon;
 }) {
   return (
     <section>
-      <h3 className="flex items-center gap-2.5 border-b border-border pb-3 text-[12px] font-bold uppercase tracking-wide text-sub">
-        <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-brand-soft text-brand"><Icon aria-hidden className="size-4" /></span>{title}
-      </h3>
+      <div className="flex items-center gap-2 border-b border-border pb-3">
+        <h3 className="flex items-center gap-2.5 text-[12px] font-bold uppercase tracking-wide text-sub">
+          <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-brand-soft text-brand"><Icon aria-hidden className="size-4" /></span>{title}
+        </h3>
+        {action}
+      </div>
       <div className="mt-3">{children}</div>
     </section>
   );
@@ -37,7 +44,9 @@ export function ProblemStatement({
   onReadingWidth,
   revealedHints,
   onRevealHint,
+  translateProse = false,
 }: {
+  translateProse?: boolean;
   /**
    * Whether a teacher and this reader are sharing a document right now.
    *
@@ -94,10 +103,12 @@ export function ProblemStatement({
         data-testid="problem-statement"
       >
         {hasDescription ? (
-          <Section title={t('learn:workspace.problem')}>
-            {/* Authored HTML stays sandboxed — it must never restyle or script
-                the workspace around it. */}
+          <Section title={t('learn:workspace.problem')} action={translateProse && /[가-힣]/.test(exercise.description) && (
+            <ProblemTranslation key={exercise.materialId} description={exercise.description}
+              inputFormat={exercise.inputFormat} outputFormat={exercise.outputFormat} constraints={exercise.constraints} />
+          )}>
             <RichTextFrame
+              translateProse={translateProse}
               content={exercise.description}
               codeExamples={codeExamples}
               fallbackHeight={120}
@@ -116,7 +127,7 @@ export function ProblemStatement({
                   <dt className="text-[12px] font-bold text-sub">
                     {t('learn:workspace.input')}
                   </dt>
-                  <dd className="mt-1 whitespace-pre-wrap text-[14px] leading-6">
+                  <dd key={exercise.inputFormat} {...lessonProse(translateProse)} className="mt-1 whitespace-pre-wrap text-[14px] leading-6">
                     {exercise.inputFormat}
                   </dd>
                 </div>
@@ -126,7 +137,7 @@ export function ProblemStatement({
                   <dt className="text-[12px] font-bold text-sub">
                     {t('learn:workspace.output')}
                   </dt>
-                  <dd className="mt-1 whitespace-pre-wrap text-[14px] leading-6">
+                  <dd key={exercise.outputFormat} {...lessonProse(translateProse)} className="mt-1 whitespace-pre-wrap text-[14px] leading-6">
                     {exercise.outputFormat}
                   </dd>
                 </div>
@@ -156,7 +167,7 @@ export function ProblemStatement({
               {constraintLines.map((line, index) => (
                 <li className="flex items-start gap-2.5" key={index}>
                   <span className="mt-[9px] size-1.5 shrink-0 rounded-full bg-sub/60" />
-                  <span className="font-mono text-[13px] leading-6">{line}</span>
+                  <span key={line} {...lessonProse(translateProse)} className="font-mono text-[13px] leading-6">{line}</span>
                 </li>
               ))}
             </ul>
@@ -173,6 +184,7 @@ export function ProblemStatement({
         ) : null}
 
         <HintsDialog
+          translateProse={translateProse}
           hints={exercise.hints}
           onRevealHint={onRevealHint}
           revealedHints={revealedHints}

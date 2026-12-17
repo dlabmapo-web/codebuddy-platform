@@ -12,6 +12,7 @@ import {
   monitoringAckSchema,
   monitoringRooms,
   presencePublishPayloadSchema,
+  studentSourceChangedSchema,
   resultChangedEventSchema,
   runActivityPayloadSchema,
   watchIdentitySchema,
@@ -209,6 +210,25 @@ describe("watchSummaryIndicator", () => {
 });
 
 describe("presencePublishPayloadSchema", () => {
+  const foreground = {
+    academyId, classId, materialId: draftId, courseId: null, visibility: "VISIBLE",
+    focused: true, reason: "focus", active: false, sequence: 1,
+  };
+  it("strips client claims about the winner, socket and receipt time", () => {
+    expect(presencePublishPayloadSchema.parse({
+      ...foreground, selected: true, socketGeneration: "forged", sourceRevision: 20, order: 50,
+    })).toEqual(foreground);
+  });
+  it.each([{ sequence: -1 }, { sequence: 1.5 }, { reason: "claim" }, { focused: "true" }])(
+    "rejects invalid browser state %o", invalid => {
+      expect(presencePublishPayloadSchema.safeParse({ ...foreground, ...invalid }).success).toBe(false);
+    },
+  );
+  it.each([undefined, 0, -1, 1.5, 2 ** 53])("rejects a decision with revision %s", sourceRevision => {
+    expect(studentSourceChangedSchema.safeParse({
+      selected: true, classId, materialId: draftId, sourceRevision,
+    }).success).toBe(false);
+  });
   it("accepts signals rather than a state label", () => {
     const parsed = presencePublishPayloadSchema.parse({
       academyId,

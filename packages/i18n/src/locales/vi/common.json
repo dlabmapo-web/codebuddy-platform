@@ -9,6 +9,7 @@
   "action": {
     "cancel": "Hủy",
     "copy": "Sao chép",
+    "translation_text": "Xem văn bản để dịch",
     "delete": "Xóa",
     "keep": "Giữ",
     "save": "Lưu",

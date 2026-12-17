@@ -21,16 +21,32 @@ export function useObservationWatch(scope: { academyId: string; classId: string;
     let attempts = 0;
     let request = 0;
     let sequence = -1;
+    let sourceRevision = 0;
+    let latest: ObservationSnapshot | null = null;
     let awarenessSource = ''; let awarenessSequence = -1;
     let retry: ReturnType<typeof setTimeout> | undefined;
     const accept = (data: unknown) => {
       const parsed = observationSnapshotSchema.safeParse(data);
       if (!active || accessEnded || !parsed.success || parsed.data.academyId !== scope.academyId ||
         parsed.data.classId !== scope.classId || parsed.data.membershipId !== scope.membershipId) return false;
-      if (parsed.data.sequence <= sequence) return true;
-      sequence = parsed.data.sequence;
+      const next = parsed.data;
+      const revision = next.sourceRevision ?? 0;
+      const leaving = next.state === 'OFFLINE' || next.state === 'RECONNECTING';
+      if (next.sequence <= sequence || (!leaving && revision < sourceRevision)) return true;
+      if (revision && revision < sourceRevision) return true;
+      if (next.work && latest?.work && next.materialId === latest.materialId &&
+          next.source === latest.source && next.sourceRevision === latest.sourceRevision &&
+          next.revision < latest.revision) return true;
+      if (revision > sourceRevision) {
+        awarenessSource = '';
+        awarenessSequence = -1;
+        sourceRevision = revision;
+      }
+      latest = next;
+      sequence = next.sequence;
       setSnapshot(parsed.data);
-      setAwareness(previous => previous?.source === parsed.data.source && previous?.materialId === parsed.data.materialId &&
+      setAwareness(previous => previous?.sourceRevision === next.sourceRevision &&
+        previous?.source === parsed.data.source && previous?.materialId === parsed.data.materialId &&
         parsed.data.state !== 'OFFLINE' && parsed.data.state !== 'RECONNECTING' ? previous : null);
       if (parsed.data.materialId && parsed.data.work) {
         const id = parsed.data.materialId; const work = parsed.data.work;
@@ -73,6 +89,8 @@ export function useObservationWatch(scope: { academyId: string; classId: string;
       const parsed = observationAwarenessEventSchema.safeParse(data);
       if (!active || accessEnded || !parsed.success) return;
       const next = parsed.data;
+      if (sourceRevision && (next.sourceRevision !== sourceRevision || next.source !== latest?.source ||
+          next.materialId !== latest?.materialId || latest.state === 'OFFLINE' || latest.state === 'RECONNECTING')) return;
       if (next.academyId !== academyId || next.classId !== classId || next.membershipId !== membershipId ||
         Date.now() - next.sentAt > 5000 || (awarenessSource === next.source && next.sequence <= awarenessSequence)) return;
       awarenessSource = next.source; awarenessSequence = next.sequence;
@@ -94,5 +112,5 @@ export function useObservationWatch(scope: { academyId: string; classId: string;
       socket.emit(observationEvents.stop);
     };
   }, [socket, academyId, classId, membershipId, scopeKey, report]);
-  return { socket, snapshot, state, error, lastWork: lastWork.scope === scopeKey && state !== 'revoked' ? lastWork.work : {}, awareness: state === 'live' && snapshot?.state !== 'OFFLINE' && snapshot?.state !== 'RECONNECTING' && awareness?.source === snapshot?.source && awareness?.materialId === snapshot?.materialId ? awareness : null };
+  return { socket, snapshot, state, error, lastWork: lastWork.scope === scopeKey && state !== 'revoked' ? lastWork.work : {}, awareness: state === 'live' && snapshot?.state !== 'OFFLINE' && snapshot?.state !== 'RECONNECTING' && awareness?.sourceRevision === snapshot?.sourceRevision && awareness?.source === snapshot?.source && awareness?.materialId === snapshot?.materialId ? awareness : null };
 }

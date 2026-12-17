@@ -215,8 +215,8 @@ export function StaffWorkspace({ academyId, bootstrap, userId }: {
         </div>
       </main> : <div ref={containerRef} className="flex min-h-0 min-w-0 flex-1 overflow-hidden">
         <section id={problemDescription.panelId} className={`@container min-w-0 overflow-y-auto bg-card ${problemDescription.collapsed ? 'hidden' : 'flex-1 md:flex-none'}`} style={{ flexBasis: `${size}%` }}>
-          <GradingNotice exercise={exercise} />
-          <ExerciseReferencePane key={exercise.materialId} academyId={academyId} exercise={exercise} teacher preview={preview}>
+          <ExerciseReferencePane key={exercise.materialId} academyId={academyId} exercise={exercise} teacher preview={preview}
+            notice={<GradingNotice exercise={exercise} />}>
             <ProblemStatement collaborating={Boolean(classroom)} exercise={exercise} revealedHints={hints} onRevealHint={() => setHints((count) => Math.min(count + 1, exercise.hints.length))} />
           </ExerciseReferencePane>
         </section>

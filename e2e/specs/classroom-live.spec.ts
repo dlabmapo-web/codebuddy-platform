@@ -3,6 +3,98 @@ import { routes } from '../../packages/web/src/lib/routes';
 
 import { enter, fixture, provider, visibleCode } from '../support/classroom-live';
 
+test('keeps collapsed classroom folders across lesson changes', async ({ page, browser, request }, info) => {
+  const owner = await fixture(request, 'lab_head');
+  await enter(page, owner);
+  const student = await fixture(request, 'student', owner.id);
+  const learner = await browser.newPage({ baseURL: info.project.use.baseURL });
+  try {
+    await enter(learner, student);
+  } finally {
+    await learner.close();
+  }
+  const setup = await request.post(`${provider}/fixtures/${owner.id}/classroom`, {
+    data: { studentFixtureId: student.id, includeSecondProgramming: true },
+  });
+  expect(setup.ok(), await setup.text()).toBe(true);
+  const { classes, materialId, writtenMaterialId, secondProgrammingMaterialId } = await setup.json() as {
+    classes: { id: string }[]; materialId: string; writtenMaterialId: string; secondProgrammingMaterialId: string;
+  };
+  const slug = owner.academy.slug, classId = classes[0]!.id;
+  const outline = page.locator('#classroom-curriculum');
+  const chapter = outline.getByRole('button', { name: 'Another chapter', exact: true });
+  const moduleFolder = outline.getByRole('button', { name: 'Python basics', exact: true });
+  const row = (id: string) => outline.locator(`[data-classroom-material="${id}"]`);
+  const checkSelection = async (id: string) => {
+    await expect(page).toHaveURL(routes.academyClassroomMaterial(slug, classId, id));
+    await expect(outline.locator('[aria-current="page"]')).toHaveAttribute('data-classroom-material', id);
+  };
+  const checkClosed = async () => {
+    await expect(chapter).toHaveAttribute('aria-expanded', 'false', { timeout: 5_000 });
+    await expect(row(secondProgrammingMaterialId)).toHaveCount(0);
+  };
+  let outlineReads = 0;
+  page.on('request', req => { if (/\/(getClassroom|getCourseOutline)$/.test(new URL(req.url()).pathname)) outlineReads++; });
+  await page.goto(routes.academyClassroom(slug, classId));
+  await expect(row(materialId)).toHaveAttribute('aria-current', 'page');
+  await row(secondProgrammingMaterialId).click();
+  await checkSelection(secondProgrammingMaterialId);
+  await expect.poll(() => visibleCode(page)).toContain('DIFFERENT CHAPTER');
+  await chapter.press('Enter');
+  await moduleFolder.press('Space');
+  await expect(chapter).toHaveCount(0);
+  await moduleFolder.press('Enter');
+  await checkClosed();
+  await page.screenshot({ path: info.outputPath('01-collapsed.png') });
+
+  await row(materialId).click();
+  await checkSelection(materialId);
+  await expect.poll(() => visibleCode(page)).toContain('print(a + b)');
+  await checkClosed();
+  await page.screenshot({ path: info.outputPath('02-programming.png') });
+  await row(writtenMaterialId).click();
+  await checkSelection(writtenMaterialId);
+  await expect(page.getByRole('heading', { name: 'Explain your addition', exact: true })).toBeVisible();
+  await checkClosed();
+  await page.screenshot({ path: info.outputPath('03-written.png') });
+  await page.goBack();
+  await checkSelection(materialId);
+  await checkClosed();
+  await page.goForward();
+  await checkSelection(writtenMaterialId);
+  await checkClosed();
+
+  await moduleFolder.click();
+  await page.getByRole('button', { name: 'Previous lesson', exact: true }).click();
+  await expect(page).toHaveURL(routes.academyClassroomMaterial(slug, classId, materialId));
+  await expect(moduleFolder).toHaveAttribute('aria-expanded', 'false');
+  await expect(row(materialId)).toHaveCount(0);
+  await page.getByRole('button', { name: 'Next lesson', exact: true }).click();
+  await expect(page).toHaveURL(routes.academyClassroomMaterial(slug, classId, writtenMaterialId));
+  await expect(moduleFolder).toHaveAttribute('aria-expanded', 'false');
+  await moduleFolder.click();
+  await checkSelection(writtenMaterialId);
+  await checkClosed();
+
+  const other = await page.context().newPage();
+  await other.goto(page.url());
+  await expect(other.locator(`[data-classroom-material="${secondProgrammingMaterialId}"]`)).toBeVisible();
+  await other.close();
+  await checkClosed();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.keyboard.press('Escape');
+  await expect(outline).toHaveCount(0);
+  await page.locator('[aria-controls="classroom-curriculum"]:visible').click();
+  await checkClosed();
+  await row(materialId).click();
+  await checkSelection(materialId);
+  await checkClosed();
+  await page.screenshot({ path: info.outputPath('04-narrow.png') });
+  await page.reload();
+  await expect(row(secondProgrammingMaterialId)).toBeVisible();
+  expect(outlineReads).toBe(0);
+});
+
 test('teacher roster filters keep a quiet student visible and watchable', async ({ page, browser, request }, info) => {
   const owner = await fixture(request, 'lab_head');
   const [teacher, reader, signedIn] = await Promise.all([
@@ -123,6 +215,9 @@ for (const role of ['lab_head', 'instructor', 'tutor'] as const) {
       await page.getByRole('button', { name: 'Next lesson', exact: true }).click();
       await expect(page.getByRole('heading', { name: 'Explain your addition', exact: true })).toBeVisible();
       expect(opened).toBe(classSockets); expect(closed).toBe(classClosed);
+      const lecture = page.locator('#classroom-curriculum').getByRole('button', { name: 'Addition lesson', exact: true });
+      await lecture.click();
+      await expect(lecture).toHaveAttribute('aria-expanded', 'false');
       const switcher = () => page.getByRole('button', { name: /^Switch student,/ });
       const choose = async (id: string) => {
         await switcher().click();
@@ -158,6 +253,9 @@ for (const role of ['lab_head', 'instructor', 'tutor'] as const) {
       expect(opened).toBe(watchingSockets); expect(closed).toBe(classClosed);
       await switcher().click(); await page.getByRole('button', { name: 'Teach this class', exact: true }).click();
       await expect(page).toHaveURL(new RegExp('/classroom/' + data.writtenMaterialId + '$'));
+      await expect(lecture).toHaveAttribute('aria-expanded', 'false');
+      await lecture.click();
+      await expect(page.locator('#classroom-curriculum [aria-current="page"]')).toHaveAttribute('data-classroom-material', data.writtenMaterialId);
       await expect(counts).toHaveText('2 online · 0 offline · 2 solving');
       expect(opened).toBe(watchingSockets); expect(closed).toBe(classClosed);
       if (role === 'lab_head') {

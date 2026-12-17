@@ -74,3 +74,36 @@ it('retains only five scoped last-observed workspaces and clears them on revocat
     expect(host.textContent).toBe('{}');
   } finally { await act(() => root.unmount()); host.remove(); }
 });
+
+it('ignores earlier observation work and pointer clears when the same socket wins again', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  const host = document.createElement('div');
+  const root = createRoot(host);
+  function Harness() {
+    const result = useObservationWatch(setup.scope);
+    return <span>{result.snapshot?.work?.answer}/{result.awareness?.focus}</span>;
+  }
+  const emit = (name: string, data: object) => act(() => {
+    for (const handler of setup.handlers.get(name) ?? []) handler({
+      ...setup.scope, materialId: setup.materialId, source: 'selected', ...data,
+    });
+  });
+  const snapshot = (sourceRevision: number, sequence: number, answer: string) => emit(observationEvents.snapshot, {
+    sourceRevision, sequence, type: 'WRITTEN_RESPONSE', path: null, revision: 1, state: 'ONLINE',
+    observedAt: new Date().toISOString(), work: { answer },
+  });
+  const marker = (sourceRevision: number, sequence: number, focus: string | null) => emit(observationEvents.awareness, {
+    sourceRevision, sequence, focus, pointer: null, editor: null, sentAt: Date.now(),
+  });
+  try {
+    await act(() => root.render(<Harness />));
+    await snapshot(10, 2, 'original'); await marker(10, 50, 'answer');
+    expect(host.textContent).toBe('original/answer');
+    await snapshot(12, 3, 'current');
+    expect(host.textContent).toBe('current/');
+    await marker(12, 1, 'answer');
+    await marker(10, 55, null);
+    await snapshot(10, 4, 'old');
+    expect(host.textContent).toBe('current/answer');
+  } finally { await act(() => root.unmount()); }
+});

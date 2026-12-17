@@ -19,15 +19,19 @@
     "lead": "코브에듀는 개인화된 코딩 교육으로,\n학생들의 새로운 가능성을 열어줍니다.",
     "cta_primary": "Cove Studio 보러가기",
     "cta_secondary": "교육 문의하기",
-    "audience_label": "우리가 만나는 교육 현장",
-    "student_title": "학생",
-    "student_body": "초·중·고 대상 AI·소프트웨어 정규 과정",
-    "school_title": "학원·학교",
-    "school_body": "수업 운영까지 연결되는 학습 플랫폼",
-    "university_title": "대학",
-    "university_body": "전공·교양과 이어지는 AI 실습 교육",
-    "enterprise_title": "기업·공공기관",
-    "enterprise_body": "실무에서 바로 쓰는 AI·AX 도입 교육"
+    "activities_label": "코브에듀 활동 현장",
+    "exhibition_title": "전시 시연",
+    "exhibition_body": "COVE Studio 솔루션 전시",
+    "exhibition_alt": "코브에듀 전시 부스에서 노트북으로 Cove Studio를 시연하는 모습",
+    "academy_title": "학원",
+    "academy_body": "AI 코딩 교육 및 현장 수업 운영",
+    "academy_alt": "학원 강의실에서 수강생들이 화면을 보며 수업을 듣는 모습",
+    "lecture_title": "특강",
+    "lecture_body": "대학 및 기관 AI·SW 특강",
+    "lecture_alt": "강연자가 무대에서 마이크를 들고 발표하는 모습",
+    "competition_title": "대회",
+    "competition_body": "국내외 코딩 대회 및 영재교육원 대비 전문 지도",
+    "competition_alt": "AI 국제융합로봇대회에서 참가 학생들이 노트북으로 과제를 푸는 모습"
   },
   "about": {
     "eyebrow": "회사소개",
@@ -38,30 +42,21 @@
   "areas": {
     "eyebrow": "사업영역",
     "title": "교육부터 기술까지,\n하나의 흐름으로 연결합니다",
-    "education_label": "코딩 교육",
+    "education_label": "SW&AI 교육",
     "education_body": "학생 대상 체계적인 소프트웨어 교육",
     "education_detail": "블록 코딩에서 파이썬, 인공지능 교육까지\n학년별 체계적인 커리큘럼으로 가르칩니다.",
-    "solution_label": "코딩 솔루션",
+    "solution_label": "교육 솔루션",
     "solution_body": "교육 현장을 위한 코딩 학습 플랫폼 및 콘텐츠",
-    "solution_detail": "학생 코드 실행부터 교사의 수업 운영까지,\n필요한 기능을 하나의 환경에 담았습니다.",
+    "solution_detail": "동영상 강의와 퀴즈, 파이썬·C·C++ 실습부터 AI 도움과 자동 채점까지 한곳에 담았습니다.",
     "enterprise_label": "기업·기관 교육",
     "enterprise_body": "대학·기업·공공기관 대상 맞춤형 AI 교육 및 강연",
     "enterprise_detail": "조직의 업무와 데이터를 놓고 설계합니다.\n강연 한 번으로 끝나지 않고 도입까지 함께합니다."
   },
   "studio": {
     "eyebrow": "Cove Studio",
-    "title": "교육 현장에서 시작한 코딩 학습 솔루션",
-    "lead": "학생의 학습부터 교사의 수업 운영까지,\n하나의 환경에서 연결합니다.",
-    "point_run_title": "브라우저에서 실행되는 파이썬",
-    "point_run_body": "설치나 계정 설정 없이,\n수업 시작 **3분** 안에 첫 코드를 실행합니다.",
-    "point_grade_title": "문제 풀이와 자동 채점",
-    "point_grade_body": "학생은 제출하는 순간 결과를 보고, 막힌 지점에서 힌트를 받습니다.",
-    "point_live_title": "실시간 수업 모니터링",
-    "point_live_body": "선생님이 학생의 화면을 함께 보며, 손을 들기 전에 먼저 다가갑니다.",
-    "point_data_title": "반별·학생별 학습 데이터",
-    "point_data_body": "진도와 성취가 쌓여, 다음 수업에서 무엇을 다룰지가 분명해집니다.",
-    "cta": "Cove Studio 자세히 보기",
-    "screenshot_alt": "Cove Studio 학생 학습 화면 — 문제 설명과 코드 에디터, 실행 결과"
+    "title": "코드를 실행하고, 틀린 이유까지 찾는 수업",
+    "lead": "브라우저에서 파이썬, C, C++ 코드를 작성하고 실행해 보세요. 파이썬 문제를 풀다가 막히면 AI 선생님에게 힌트를 받을 수 있습니다.",
+    "cta": "Cove Studio 자세히 보기"
   },
   "campus": {
     "eyebrow": "캠퍼스",
@@ -77,7 +72,7 @@
   },
   "enterprise": {
     "eyebrow": "AI · AX",
-    "title": "스타트업부터 대기업, 국가기관, 그리고 학교 현장까지",
+    "title": "스타트업부터 대기업, 국가기관,\n그리고 학교 현장까지",
     "lead": "단순히 AI 도구를 소개하는 자리가 아니라\n다음 주부터 업무 방식이 달라지는 교육을 합니다.",
     "outcome_1_title": "IT 부서 의존도 감소",
     "outcome_1_body": "현업 **부서**가 스스로 업무를 자동화합니다.",
@@ -85,7 +80,13 @@
     "outcome_2_body": "반복 작업을 줄이고, 판단하는데 더 많은 시간을 씁니다.",
     "outcome_3_title": "사내 디지털 전환 문화 내재화",
     "outcome_3_body": "DX가 프로젝트가 아니라 일하는 방식이 됩니다.",
-    "photo_alt": "공공기관 대상 AI 강연 현장"
+    "gallery_label": "AI 교육 현장 사진",
+    "workshop_caption": "AI 실습 교육 현장",
+    "workshop_alt": "참가자들이 각자 노트북을 펼쳐 놓고 강사의 설명을 듣는 모습",
+    "lecture_caption": "공공기관 대상 AI 강연 현장",
+    "lecture_alt": "강당에서 발표 화면 옆에 선 강사와 객석에 앉은 청중",
+    "previous_photo": "이전 사진",
+    "next_photo": "다음 사진"
   },
   "startup": {
     "eyebrow": "창업 프로그램",
@@ -139,5 +140,115 @@
     "campus_link": "마포캠퍼스",
     "rights": "© 2026 COVE Edu. All rights reserved.",
     "language": "언어"
+  },
+  "tour": {
+    "stage_label": "코딩 실습 화면",
+    "library_label": "수업 자료",
+    "teacher_label": "수업 지원",
+    "classroom_title": "선생님과 함께 코드를 고쳐요",
+    "classroom_lead": "막히는 순간에 바로 도움을 요청하세요. 수업 후에는 선생님과 팀장이 풀이 과정을 돌아보고 다음 수업을 준비합니다.",
+    "turtle_label": "공개 터틀",
+    "title": "한 수업에서 만나는 여섯 가지 학습 자료",
+    "lead": "영상과 교재로 개념을 익히고, 퀴즈와 서술형 문제로 배운 내용을 확인하세요.",
+    "turtle_title": "파이썬으로 그리는 나만의 무늬",
+    "turtle_body": "선생님이 알려 준 6자리 체험 코드만 있으면 로그인 없이 공개 터틀을 열 수 있어요. 원을 그릴 때마다 회전하는 각도를 바꿔 보세요. 꽃잎의 모양이 달라집니다.",
+    "turtle_cta": "터틀 체험하기",
+    "expand": "화면 크게 보기",
+    "close": "미리보기 닫기",
+    "light": "라이트 모드로 보기",
+    "dark": "다크 모드로 보기",
+    "zoom_in": "확대하기",
+    "zoom_out": "축소하기",
+    "previous": "이전 화면",
+    "next": "다음 화면",
+    "workspace": {
+      "label": "테스트 실행",
+      "description": "코드를 실행하고 예제별 결과를 바로 확인하세요.",
+      "alt": "파이썬 트랙의 수온 분석 문제와 풀이 코드, 예제 테스트 결과"
+    },
+    "run": {
+      "label": "코드 실행",
+      "description": "브라우저에서 파이썬을 실행하고 터미널에 새로운 수온 기록을 직접 입력해 보세요.",
+      "alt": "파이썬 편집기 아래 터미널에 입력한 8일간의 수온과 실행 결과"
+    },
+    "ai": {
+      "label": "AI 도움",
+      "description": "AI 선생님이 풀이 과정에서 어떤 논리적 실수가 있었는지 설명하고, 스스로 고칠 수 있도록 힌트를 줍니다.",
+      "alt": "기준과 같은 수온을 놓친 이유를 설명하는 AI 선생님의 예시 답변"
+    },
+    "grade": {
+      "label": "자동 채점",
+      "description": "코드를 제출하면 코브 스튜디오가 자동으로 채점하고 점수와 테스트별 결과를 보여 줍니다.",
+      "alt": "수온 분석 풀이가 8개 테스트를 모두 통과한 채점 화면"
+    },
+    "c": {
+      "label": "C 실습",
+      "description": "브라우저에서 C 프로그램을 작성하고 실행한 뒤, 점수와 테스트별 결과를 확인하세요.",
+      "alt": "반복문으로 고수온이 가장 오래 이어진 기간을 찾는 C 실습 화면"
+    },
+    "cpp": {
+      "label": "C++ 실습",
+      "description": "벡터와 알고리즘을 활용해 C++ 문제를 풀고, 코드를 작성한 화면에서 바로 채점 결과를 확인하세요.",
+      "alt": "수온을 벡터에 저장하고 최댓값과 등장 횟수를 구하는 C++ 코드"
+    },
+    "requests": {
+      "label": "도움 요청",
+      "description": "도움을 요청한 학생이 어떤 문제에서 얼마나 기다렸는지 확인하세요.",
+      "alt": "두 학생이 기다리고 한 학생이 도움을 받고 있는 선생님의 도움 요청 목록"
+    },
+    "collaboration": {
+      "label": "함께 코딩하기",
+      "description": "학생과 같은 코드를 수정하고 실행 결과를 보며 피드백을 남기세요.",
+      "alt": "선생님과 학생이 파이썬 코드를 함께 수정하는 화면과 실시간 커서, 피드백 창"
+    },
+    "history": {
+      "label": "학생 학습 기록",
+      "description": "담당 반 학생별로 학습 시간과 진도, 과제 제출 기록을 살펴보세요.",
+      "alt": "학생의 학습 시간과 점수, 제출 횟수, 과정별 진도를 보여 주는 선생님 화면"
+    },
+    "lead-history": {
+      "label": "팀장 화면",
+      "description": "팀장은 학원에서 운영 중인 모든 반의 학생별 풀이와 제출 기록, 점수를 확인할 수 있습니다.",
+      "alt": "팀장이 학생의 학습 자료별 풀이 상태와 제출 횟수, 점수를 확인하는 화면"
+    },
+    "roster": {
+      "label": "수업 모니터링",
+      "description": "접속 중인 학생과 각자 풀고 있는 문제를 실시간으로 확인하세요.",
+      "alt": "선생님 화면의 실시간 접속 상태와 학생별 학습 현황"
+    },
+    "video": {
+      "label": "동영상 강의",
+      "description": "영상을 멈추거나 다시 보며 내 속도에 맞춰 파이썬의 원리를 익힙니다.",
+      "alt": "강의 목차와 바다를 주제로 한 파이썬 동영상 수업"
+    },
+    "theory": {
+      "label": "개념 설명",
+      "description": "짧은 예제와 설명을 나란히 읽으며 코드가 작동하는 순서를 따라갑니다.",
+      "alt": "파이썬 예제와 풀이 원리가 담긴 개념 설명 자료"
+    },
+    "quiz": {
+      "label": "객관식 퀴즈",
+      "description": "코드를 실행하기 전에 결과를 먼저 예측하고 보기에서 정답을 고릅니다.",
+      "alt": "파이썬 코드를 읽고 답을 고르는 객관식 퀴즈"
+    },
+    "short": {
+      "label": "단답형",
+      "description": "예제의 결과를 직접 계산하고 짧은 답을 입력해 이해한 내용을 확인합니다.",
+      "alt": "답을 직접 입력하는 단답형 문제"
+    },
+    "written": {
+      "label": "서술형",
+      "description": "결과가 나온 이유를 자기 말로 설명하며 풀이 과정을 정리합니다.",
+      "alt": "풀이 과정을 글로 작성하는 서술형 문제"
+    },
+    "pdf": {
+      "label": "PDF 교재",
+      "description": "수업에 필요한 표와 예제를 교재에서 찾아보며 실습을 이어갑니다.",
+      "alt": "코브 스튜디오에서 펼쳐 본 해양 관측 수업 PDF 교재"
+    },
+    "turtle": {
+      "label": "공개 터틀",
+      "alt": "공개 터틀에서 파이썬 반복문으로 그린 여섯 빛깔의 꽃"
+    }
   }
 }

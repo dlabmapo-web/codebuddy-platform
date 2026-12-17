@@ -11,8 +11,8 @@ import { observeSurfaceIframes, type PointerCaptureSurface, type PointerViewport
 import { pointerBoxFor, resolvePointerAnchor, resolvePointerSurface, toCanvasPosition, toSurfaceFraction } from './awareness/surfaces';
 
 const sequences = new WeakMap<object, number>();
-export function useMaterialPointerPublisher({ enabled, socket, academyId, materialId, classId, membershipId }: {
-  enabled: boolean; socket: Socket | null; academyId: string | null; materialId?: string | null; classId?: string; membershipId?: string;
+export function useMaterialPointerPublisher({ enabled, socket, academyId, materialId, classId, membershipId, sourceRevision }: {
+  enabled: boolean; socket: Socket | null; academyId: string | null; materialId?: string | null; classId?: string; membershipId?: string; sourceRevision?: number;
 }) {
   const covered = useHistoryCovered();
   const value = useRef<Pick<ObservationAwareness, 'pointer' | 'focus' | 'editor'>>({ pointer: null, focus: null, editor: null });
@@ -24,7 +24,7 @@ export function useMaterialPointerPublisher({ enabled, socket, academyId, materi
     const send = (clear = false) => {
       if (!socket.connected || (!dirty && !clear)) return;
       const sequence = (sequences.get(socket) ?? 0) + 1; sequences.set(socket, sequence);
-      const payload = { ...value.current, academyId, classId, materialId, sequence, ...(membershipId ? { membershipId } : {}) };
+      const payload = { ...value.current, academyId, classId, materialId, sequence, sourceRevision, ...(membershipId ? { membershipId } : {}) };
       if (clear) socket.emit(event, payload); else socket.volatile.emit(event, payload);
       dirty = false;
     };
@@ -58,11 +58,12 @@ export function useMaterialPointerPublisher({ enabled, socket, academyId, materi
       clear(); clearInterval(timer); stopFrames(); socket.off(observationEvents.request, request); socket.off('connect', request);
       document.removeEventListener('pointermove', move, true); window.removeEventListener(codeGeometryEvent, geometry);
     };
-  }, [covered, enabled, socket, academyId, classId, materialId, membershipId]);
+  }, [covered, enabled, socket, academyId, classId, materialId, membershipId, sourceRevision]);
 }
 export function useMaterialAwareness(input: { enabled: boolean; materialId: string; classId?: string; activeFile?: string }) {
-  const { socket, academyId } = useStudentPresence();
+  const { socket, academyId, source } = useStudentPresence();
+  const selected = source === undefined || (source?.selected && source.classId === input.classId && source.materialId === input.materialId);
   const onEditorMount = useSnapshotEditor(input.activeFile);
-  useMaterialPointerPublisher({ ...input, socket, academyId });
+  useMaterialPointerPublisher({ ...input, socket, academyId, enabled: input.enabled && Boolean(selected), sourceRevision: source?.sourceRevision });
   return { onEditorMount };
 }

@@ -415,7 +415,7 @@ test('Problem description divider resizes, collapses and reopens independently o
     const description = learner.locator(`[id="${await collapse.getAttribute('aria-controls')}"]`);
     await expect(description).toBeVisible();
 
-    const block = learner.frameLocator('iframe[title="Problem"]').locator('.cove-code-example--corner');
+    const block = learner.locator('[data-testid="problem-statement"] [data-lesson-body]').locator('.cove-code-example--corner');
     const copy = block.getByRole('button', { name: 'Copy', exact: true });
     await expect(copy).toBeVisible();
     const blockBox = (await block.boundingBox())!;
@@ -647,7 +647,7 @@ test('Split View keeps tutor selection and maps pointers after collapsing the de
 
     await restore.press('Enter');
     await page.getByRole('tab', { name: /problem|instructions/i }).click();
-    await learner.frameLocator('iframe[title="Problem"]').getByText('Imported charcoal instruction').hover();
+    await learner.locator('[data-testid="problem-statement"] [data-lesson-body]').getByText('Imported charcoal instruction').hover();
     const statementArrow = page.locator('[data-testid="peer-pointer"][data-peer-surface="statement"]');
     await expect(statementArrow).toBeVisible();
     await page.getByRole('button', { name: 'Hide problem description' }).press('Enter');
@@ -790,8 +790,12 @@ for (const [role, locale] of [['lab_head', 'en'], ['instructor', 'ko'], ['tutor'
       await capture(page, '05c-student-client-navigation-handoff-live');
 
       await learner.goto(routes.academyLearnMaterial(slug, data.writtenMaterialId, 'WRITTEN_RESPONSE', { classId }));
-      await learner.locator('textarea').first().fill('LIVE WRITTEN RESPONSE');
+      // The server-rendered textarea can be visible before React restores
+      // the draft. Wait for the mounted learner to announce this lesson.
       await expect(page.getByText(locale === 'ko' ? 'Explain your addition 실시간' : 'Live on Explain your addition', { exact: true })).toBeVisible();
+      const answer = learner.locator('textarea').first();
+      await answer.fill('LIVE WRITTEN RESPONSE');
+      await expect(answer).toHaveValue('LIVE WRITTEN RESPONSE');
       await learner.locator('textarea').first().hover(); await expect(page.locator(markers)).toHaveCount(0);
       await expect.poll(() => code(page)).toContain('UPDATED WHILE PREVIEWING');
       await capture(page, '06-student-changes-lesson-instructor-stays');

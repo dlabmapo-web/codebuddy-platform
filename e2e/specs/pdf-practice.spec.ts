@@ -100,7 +100,7 @@ test('author links one PDF; student reads theory and practices without losing a 
     await student.getByRole('button', { name: /Next PDF page|다음 PDF 페이지/ }).click();
     await expect(student.locator('.react-pdf__Page__textContent')).toContainText('page two');
     await student.getByRole('tab', { name: /Problem statement|문제 설명/ }).click();
-    await expect(student.frameLocator('[data-testid="problem-statement"] iframe').getByText('Print hello.', { exact: true })).toBeVisible();
+    await expect(student.locator('[data-testid="problem-statement"] [data-lesson-body]').getByText('Print hello.', { exact: true })).toBeVisible();
     await student.getByRole('tab', { name: /Reference PDF|참고 PDF/ }).click();
     await expect(student.locator('.react-pdf__Page__textContent')).toContainText('page two');
     await expect(student.locator('[data-retained-editor=yes]')).toBeVisible();

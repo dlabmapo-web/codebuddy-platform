@@ -1,4 +1,5 @@
 "use client";
+import { lessonProse } from '@/components/studio/lesson-prose';
 import { useId, useMemo, useState } from "react";
 import { WorkspaceColumnDivider } from "@/components/workspace/workspace-column-divider";
 import { useSplitPane } from "@/lib/workspace/use-split-pane";
@@ -15,6 +16,7 @@ export function ExplanationContent(props: {
   title: string;
   body: string;
   sideBody?: string | null;
+  translateProse?: boolean;
   images?: Record<string, string | null>;
   lectureTitle?: string;
   onRetry?: () => void;
@@ -113,9 +115,11 @@ function ExplanationPane({
   onRetry,
   anchor = "statement:instructions",
   reference = false,
+  translateProse = false,
 }: {
   /** The side pane: a quiet label instead of a second page heading. */
   reference?: boolean;
+  translateProse?: boolean;
   title: string;
   body: string;
   anchor?: string;
@@ -156,11 +160,11 @@ function ExplanationPane({
           <span className="text-border">/</span>
           <span className="text-sub">{t("ungraded")}</span>
         </p>
-        <h1 className="break-words text-2xl font-bold leading-tight tracking-tight text-ink sm:text-3xl">
+        <h1 key={`material-${title}`} {...lessonProse(translateProse)} className="break-words text-2xl font-bold leading-tight tracking-tight text-ink sm:text-3xl">
           {title}
         </h1>
         {lectureTitle ? (
-          <p className="mt-3 text-sm leading-6 text-sub">{lectureTitle}</p>
+          <p key={`lecture-${lectureTitle}`} {...lessonProse(translateProse)} className="mt-3 text-sm leading-6 text-sub">{lectureTitle}</p>
         ) : null}
       </header>
       )}
@@ -183,6 +187,7 @@ function ExplanationPane({
       ) : null}
       <div {...anchorProps(anchor)} className="min-w-0">
         <RichTextFrame
+          translateProse={translateProse}
           content={html}
           title={title}
           minHeight={100}

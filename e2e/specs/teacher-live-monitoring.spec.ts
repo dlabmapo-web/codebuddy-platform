@@ -366,13 +366,13 @@ async function sweep(page: Page, surface: string) {
   }
 }
 
-/** Moves inside the sandboxed authored-content document, not over its frame. */
-async function sweepStatementIframe(page: Page) {
-  const frame = page
-    .locator('[data-collab-surface="statement"] iframe')
+/** Move over the student’s authored instructions. */
+async function sweepStatementBody(page: Page) {
+  const body = page
+    .locator('[data-collab-surface="statement"] [data-lesson-body]')
     .first();
-  await expect(frame).toBeVisible({ timeout: 30_000 });
-  const box = await frame.boundingBox();
+  await expect(body).toBeVisible({ timeout: 30_000 });
+  const box = await body.boundingBox();
   expect(box).not.toBeNull();
   for (let step = 0; step <= 6; step += 1) {
     await page.mouse.move(
@@ -383,7 +383,7 @@ async function sweepStatementIframe(page: Page) {
   }
 }
 
-test('each side sees where the other is pointing', async ({}, testInfo) => {
+test('each side sees where the other is pointing', async () => {
   // The teacher's mouse over the problem reaches the student's copy of the
   // problem — a different pane, at a different width, on a different screen.
   await sweep(teacherPage, 'statement');
@@ -404,19 +404,12 @@ test('each side sees where the other is pointing', async ({}, testInfo) => {
     { timeout: 30_000 },
   );
 
-  if (testInfo.project.name === 'chromium') {
-    // Authored problem HTML is a separate document. Movement inside it must be
-    // translated back into the surrounding statement surface for the teacher.
-    // Playwright WebKit does not route synthetic mouse input into sandboxed
-    // srcDoc frames, so WebKit covers the parent surfaces and caret path while
-    // Chromium exercises the real iframe boundary.
-    await sweepStatementIframe(studentPage);
-    await expect(teacherPage.getByTestId('peer-pointer')).toHaveAttribute(
-      'data-peer-surface',
-      'statement',
-      { timeout: 30_000 },
-    );
-  }
+  await sweepStatementBody(studentPage);
+  await expect(teacherPage.getByTestId('peer-pointer')).toHaveAttribute(
+    'data-peer-surface',
+    'statement',
+    { timeout: 30_000 },
+  );
 });
 
 async function codePoint(page: Page, lineNumber: number, column: number) {
@@ -1029,18 +1022,17 @@ test('a problem stored with CRLF hands over without drifting', async () => {
   await expect.poll(() => editorEol(studentPage), { timeout: 30_000 }).toBe('\n');
   expect(await editorText(studentPage)).not.toContain('\r');
 
-  // Preserve the exact authored iframe and the visible paragraph through handoff.
-  const statementFrame = studentPage.locator('[data-collab-surface="statement"] iframe').first();
-  const originalFrame = await statementFrame.elementHandle();
-  await expect(studentPage.frameLocator('[data-collab-surface="statement"] iframe').locator('p')).toHaveCount(40);
-  await statementFrame.evaluate((frame) => {
-    const iframe = frame as HTMLIFrameElement;
-    const paragraph = iframe.contentDocument!.querySelectorAll('p')[20]!;
-    const pane = iframe.closest('[data-collab-surface="statement"]')!;
-    pane.scrollTop += iframe.getBoundingClientRect().top + paragraph.getBoundingClientRect().top
+  // Preserve the same reader and the visible paragraph through handoff.
+  const statementBody = studentPage.locator('[data-collab-surface="statement"] [data-lesson-body]').first();
+  const originalBody = await statementBody.elementHandle();
+  await expect(statementBody.locator('p')).toHaveCount(40);
+  await statementBody.evaluate((body) => {
+    const paragraph = body.querySelectorAll('p')[20]!;
+    const pane = body.closest('[data-collab-surface="statement"]')!;
+    pane.scrollTop += paragraph.getBoundingClientRect().top
       - pane.getBoundingClientRect().top - 8;
   });
-  const readingParagraph = studentPage.frameLocator('[data-collab-surface="statement"] iframe').locator('p').nth(20);
+  const readingParagraph = statementBody.locator('p').nth(20);
   const beforeReading = await readingParagraph.boundingBox();
   expect(beforeReading).not.toBeNull();
 
@@ -1058,7 +1050,7 @@ test('a problem stored with CRLF hands over without drifting', async () => {
     timeout: 30_000,
   });
 
-  await expect.poll(() => originalFrame!.evaluate((frame) => frame.isConnected)).toBe(true);
+  await expect.poll(() => originalBody!.evaluate((node) => node.isConnected)).toBe(true);
   await expect.poll(async () => Math.abs((await readingParagraph.boundingBox())!.y - beforeReading!.y),
     { timeout: 10_000 }).toBeLessThanOrEqual(2);
 

@@ -9,6 +9,7 @@
   "action": {
     "cancel": "취소",
     "copy": "복사",
+    "translation_text": "번역용 텍스트 보기",
     "delete": "삭제",
     "keep": "유지",
     "save": "저장",

@@ -1,3 +1,4 @@
+import { replaceReadingText, withLessonChrome } from '../support/lesson-translation';
 import { test, expect, type Locator, type Page, type APIRequestContext } from '@playwright/test';
 import { mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
@@ -102,7 +103,7 @@ test('Dark Learn text reaches readable contrast', async ({ page, browser, reques
   await expect(pdf.locator('.react-pdf__Page__canvas').first()).toBeVisible({ timeout: 60_000 });
   await screenshot('02-pdf-fit-page.png');
   await page.getByRole('tab', { name: 'Problem statement' }).click();
-  const statement = page.frameLocator('iframe[title="Problem"]');
+  const statement = page.locator('[data-testid="problem-statement"] [data-lesson-body]');
   for (const text of ['Imported charcoal instruction', 'Imported gray hint', 'Imported blue emphasis', 'White on a dark highlight']) {
     await readable(statement.getByText(text, { exact: true }));
   }
@@ -208,6 +209,234 @@ test('Dark Learn text reaches readable contrast', async ({ page, browser, reques
   await screenshot('15-exam-short-answer.png');
 });
 
+test('student outline remembers open and closed lectures across material changes', async ({ page, browser, request }, info) => {
+  const author = await fixture(request, 'lab_head');
+  const learner = await fixture(request, 'student', author.id);
+  await enter(page, author);
+  const student = await browser.newPage({ baseURL: 'http://127.0.0.1:3309', viewport: { width: 1440, height: 1120 } });
+  try {
+    await enter(student, learner);
+    const response = await request.post(provider + '/fixtures/' + author.id + '/classroom', {
+      data: { studentFixtureId: learner.id, emptyWork: true, includePdf: true, includeSecondProgramming: true },
+    });
+    expect(response.ok(), await response.text()).toBe(true);
+    const room = await response.json();
+    await student.route('https://dlab-sso-provider.invalid/storage/v1/object/sign/**', route => route.fulfill({
+      path: resolve('e2e/fixtures/lecture-material.pdf'), contentType: 'application/pdf', headers: { 'Access-Control-Allow-Origin': '*' },
+    }));
+    await student.goto(routes.academyLearnMaterial(author.academy.slug, room.pdfMaterialId, 'PDF_DOCUMENT', {
+      classId: room.classes[0].id,
+    }));
+    const other = student.getByRole('button', { name: /Another chapter/ });
+    const current = student.getByRole('button', { name: /Addition lesson/ });
+    await expect(other).toHaveAttribute('aria-expanded', 'false');
+    await other.click();
+    await expect(other).toHaveAttribute('aria-expanded', 'true');
+    await student.getByRole('button', { name: /Explain your addition/ }).click();
+    await expect(student).toHaveURL(new RegExp(room.writtenMaterialId));
+    await expect(other).toHaveAttribute('aria-expanded', 'true', { timeout: 5000 });
+    await expect(current).toHaveAttribute('aria-expanded', 'true');
+    await student.screenshot({ path: info.outputPath('open-lectures.png') });
+    await other.click();
+    await student.getByRole('button', { name: /Lesson reference PDF/ }).click();
+    await expect(student).toHaveURL(new RegExp(room.pdfMaterialId));
+    await expect(student.getByTestId('pdf-reader').locator('canvas').first()).toBeVisible();
+    await expect(other).toHaveAttribute('aria-expanded', 'false');
+    await expect(current).toHaveAttribute('aria-expanded', 'true');
+    await student.screenshot({ path: info.outputPath('collapsed-lecture.png') });
+  } finally {
+    await student.close();
+  }
+});
+
+test('PDF keyboard navigation in Teaching and Learn', async ({ page: teacher, browser, request }, info) => {
+  const academy = await request.post(provider + '/fixtures', { data: { role: 'lab_head', enableVietnamese: true } });
+  expect(academy.ok(), await academy.text()).toBe(true);
+  const manager: Fixture = await academy.json();
+  const learner = await fixture(request, 'student', manager.id);
+  const tutor = await fixture(request, 'tutor', manager.id);
+  const owner = await browser.newPage({ baseURL: 'http://127.0.0.1:3309' });
+  try {
+    await enter(owner, manager);
+  } finally {
+    await owner.close();
+  }
+  const student = await browser.newPage({ baseURL: 'http://127.0.0.1:3309', viewport: { width: 1440, height: 960 } });
+  const reader = (target: Page) => target.getByTestId('pdf-reader');
+  const slides = (target: Page) => reader(target).getByRole('region');
+  const pageField = (target: Page) => reader(target).getByRole('spinbutton', { name: /PDF page|PDF 페이지/ });
+  const slide = async (target: Page, n: number) => {
+    const sheet = reader(target).locator(`[data-collab-anchor="pdf-page:${n}"]`);
+    await expect(sheet.locator('canvas')).toBeVisible({ timeout: 60_000 });
+    await expect(sheet.locator('.react-pdf__Page__textContent')).toContainText(`0${n} / 03`);
+    await expect(pageField(target)).toHaveValue(String(n));
+    await expect(reader(target).getByRole('button', { name: /Previous PDF page|이전 PDF 페이지/ })).toBeEnabled({ enabled: n > 1 });
+    await expect(reader(target).getByRole('button', { name: /Next PDF page|다음 PDF 페이지/ })).toBeEnabled({ enabled: n < 3 });
+  };
+  const capture = (target: Page, name: string) =>
+    target.screenshot({ path: info.outputPath(name + '.png'), animations: 'disabled' });
+  const documentReads: string[] = [];
+  try {
+    for (const target of [teacher, student]) {
+      // Use a real three-slide PowerPoint export. Only the signed storage object is stubbed.
+      await target.context().route('https://dlab-sso-provider.invalid/storage/v1/object/sign/**', route =>
+        route.fulfill({ path: resolve('e2e/fixtures/addition-slides.pdf'), contentType: 'application/pdf',
+          headers: { 'Access-Control-Allow-Origin': '*', 'Cross-Origin-Resource-Policy': 'cross-origin' } }));
+      target.on('request', req => {
+        if (req.method() === 'GET' && new URL(req.url()).pathname === '/api/documents') documentReads.push(req.url());
+      });
+    }
+    await enter(teacher, tutor);
+    await enter(student, learner);
+    const seeded = await request.post(`${provider}/fixtures/${manager.id}/classroom`, {
+      data: { studentFixtureId: learner.id, teacherFixtureId: tutor.id, emptyWork: true,
+        includePdf: true, pdfPageCount: 3, materialLoading: true },
+    });
+    expect(seeded.ok(), await seeded.text()).toBe(true);
+    const room = await seeded.json();
+    const slug = manager.academy.slug, classId = room.classes[0].id;
+    await teacher.context().addCookies([{ name: 'i18next', value: 'ko', url: 'http://127.0.0.1:3309' }]);
+    await teacher.setViewportSize({ width: 1440, height: 960 });
+    await teacher.goto(routes.academyClassroomMaterial(slug, classId, room.pdfMaterialId));
+    await slide(teacher, 1);
+    await student.goto(routes.academyLearnMaterial(slug, room.pdfMaterialId, 'PDF_DOCUMENT', { classId }));
+    await slide(student, 1);
+    const teacherUrl = teacher.url(), studentUrl = student.url();
+    const initialReads = documentReads.length;
+    const surface = slides(teacher);
+    await expect(surface).toHaveAccessibleName('PDF 페이지');
+    await expect(reader(teacher).getByRole('button', { name: '다음 PDF 페이지' })).toHaveAttribute('title', '다음 PDF 페이지 (→)');
+    // Keyboard-only entry, then no refocusing between turns.
+    await expect(surface).not.toBeFocused();
+    for (let i = 0; i < 35 && !await surface.evaluate(el => el === document.activeElement); i++) {
+      await teacher.keyboard.press('Tab');
+    }
+    await expect(surface).toBeFocused();
+    await capture(teacher, 'teacher-1');
+    const turn = async (key: string, n: number) => {
+      await teacher.keyboard.press(key);
+      await slide(teacher, n);
+      await expect(surface).toBeFocused();
+      expect(teacher.url()).toBe(teacherUrl);
+    };
+    await turn('ArrowRight', 2);
+    await capture(teacher, 'teacher-2');
+    await turn('ArrowRight', 3);
+    await turn('ArrowRight', 3);
+    await turn('ArrowLeft', 2);
+    await turn('Home', 1);
+    await turn('PageUp', 1);
+    await turn('End', 3);
+    await turn('PageUp', 2);
+    await turn('PageDown', 3);
+    await slide(student, 1);
+    const fullscreen = reader(teacher).getByRole('button', { name: '전체 화면 전환' });
+    await fullscreen.click();
+    await expect(surface).toBeFocused();
+    const mode = () => reader(teacher).evaluate(el => document.fullscreenElement === el
+      ? 'native' : getComputedStyle(el).position === 'fixed' ? 'fallback' : 'normal');
+    await expect.poll(mode).not.toBe('normal');
+    console.info('SLIDE_FULLSCREEN', info.project.name, await mode());
+    await turn('ArrowLeft', 2);
+    await turn('ArrowRight', 3);
+    await capture(teacher, 'fullscreen-3');
+    await fullscreen.click();
+    await expect.poll(mode).toBe('normal');
+    await reader(teacher).evaluate(el => {
+      el.requestFullscreen = () => Promise.reject(new Error('Fullscreen denied'));
+    });
+    await fullscreen.click();
+    await expect.poll(mode).toBe('fallback');
+    await turn('Home', 1);
+    await fullscreen.click();
+    await expect.poll(mode).toBe('normal');
+
+    await reader(student).getByRole('button', { name: 'Fit width' }).click();
+    await slides(student).locator('.react-pdf__Page').click({ position: { x: 34, y: 28 } });
+    await expect(slides(student)).toBeFocused();
+    await student.keyboard.press('PageDown');
+    await slide(student, 2);
+    await expect(reader(student).getByRole('button', { name: 'Fit width' })).toHaveAttribute('aria-pressed', 'true');
+    const zoom = reader(student).getByRole('spinbutton', { name: /zoom/i });
+    await zoom.fill('150');
+    await zoom.press('Home');
+    await pageField(student).press('ArrowRight');
+    await slide(student, 2);
+    await slides(student).press('End');
+    await slide(student, 3);
+    await expect(zoom).toHaveValue('150');
+    await reader(student).getByRole('button', { name: 'Fit page' }).click();
+    await student.getByRole('button', { name: 'Close the course outline' }).click();
+    await student.setViewportSize({ width: 390, height: 844 });
+    await slides(student).press('ArrowLeft');
+    await slide(student, 2);
+    await expect(reader(student).locator('canvas')).toBeInViewport({ ratio: 0.99 });
+    await expect(pageField(student)).toBeInViewport();
+    await capture(student, 'student-narrow');
+    await slide(teacher, 1);
+    expect(student.url()).toBe(studentUrl);
+    expect(documentReads).toHaveLength(initialReads);
+
+    await student.setViewportSize({ width: 1440, height: 960 });
+    await student.goto(routes.academyLearnMaterial(slug, room.materialId, 'PROGRAMMING_EXERCISE', { classId }));
+    await slide(student, 1);
+    const closeOutline = student.getByRole('button', { name: 'Close the course outline' });
+    if (await closeOutline.isVisible()) await closeOutline.click();
+    await slides(student).press('ArrowRight');
+    await slide(student, 2);
+    const pane = student.getByTestId('exercise-reference-pane');
+    const tabs = pane.getByRole('tab');
+    await tabs.first().press('ArrowRight');
+    await expect(tabs.last()).toHaveAttribute('aria-selected', 'true');
+    await expect(reader(student)).toBeHidden();
+    const editor = student.locator('.monaco-editor').first();
+    await editor.locator('.view-line').filter({ hasText: 'print(' }).click();
+    await student.keyboard.press('End');
+    await student.keyboard.type('  # Add the numberx');
+    await student.keyboard.press('ArrowLeft');
+    await student.keyboard.press('Delete');
+    await student.keyboard.type('s');
+    await tabs.last().press('Home');
+    await expect(tabs.first()).toHaveAttribute('aria-selected', 'true');
+    await slide(student, 2);
+    await expect(editor.locator('.view-lines')).toContainText('print(a + b)  # Add the numbers');
+    await student.getByRole('button', { name: 'Run', exact: true }).click({ timeout: 60_000 });
+    const input = student.getByRole('textbox', { name: /program input/i });
+    await input.fill('2 4');
+    await input.press('ArrowLeft');
+    await input.press('Delete');
+    await input.press('3');
+    await expect(input).toHaveValue('2 3');
+    await input.press('Enter');
+    await expect(student.getByTestId('terminal').getByText('5', { exact: true })).toBeVisible();
+    await slide(student, 2);
+    const toolbar = reader(student).getByRole('button', { name: 'Toggle fullscreen' });
+    await expect(toolbar).toBeInViewport({ ratio: 1 });
+    await expect.poll(() => toolbar.evaluate(button => {
+      const rect = button.getBoundingClientRect();
+      return button.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
+    })).toBe(true);
+    await capture(student, 'student-reference');
+
+    // The new shortcut hints keep the original translated accessible names.
+    await student.context().addCookies([{
+      name: `cove_academy_locale_${manager.academy.id}`, value: 'vi', url: 'http://127.0.0.1:3309',
+    }]);
+    await student.goto(studentUrl);
+    await expect(slides(student)).toHaveAccessibleName('PDF trang');
+    const next = reader(student).getByRole('button', { name: 'PDF trang tiếp theo', exact: true });
+    await expect(next).toHaveAttribute('title', 'PDF trang tiếp theo (→)');
+    await next.press('ArrowRight');
+    await expect(reader(student).getByRole('spinbutton', { name: 'PDF trang' })).toHaveValue('2');
+    await student.setViewportSize({ width: 390, height: 844 });
+    await next.press('End');
+    await expect(slides(student)).toBeFocused();
+    await expect(reader(student).getByRole('spinbutton', { name: 'PDF trang' })).toHaveValue('3');
+  } finally {
+    await student.close();
+  }
+});
+
 test('PDF lessons open in Fit page', async ({ page, browser, request }) => {
   const author = await fixture(request, 'lab_head');
   const learner = await fixture(request, 'student', author.id);
@@ -242,7 +471,9 @@ test('PDF lessons open in Fit page', async ({ page, browser, request }) => {
       await expect(canvas).toBeVisible({ timeout: 60_000 });
       await expect.poll(() => canvas.evaluate((element) => {
         const page = element.getBoundingClientRect();
-        const viewport = element.closest('.react-pdf__Document')!.parentElement!.getBoundingClientRect();
+        // The canvas can be replaced between polling and measuring after a resize.
+        const viewport = element.closest('[role="region"]')?.getBoundingClientRect();
+        if (!element.isConnected || !viewport || !page.width || !page.height) return false;
         return page.left >= viewport.left && page.right <= viewport.right &&
           page.top >= viewport.top && page.bottom <= viewport.bottom;
       })).toBe(true);
@@ -377,4 +608,315 @@ test('PDF programming, mixed materials and recovery on localhost',async({page,br
   await student.screenshot({path:resolve(shots,'05-korean-dark-recovery.png'),animations:'disabled'});
   await context.unroute('**/api/documents?**');
   await context.close();
+});
+
+async function translationRoom(request: APIRequestContext, staff: Page, student: Page) {
+  const author = await fixture(request, 'lab_head');
+  const learner = await fixture(request, 'student', author.id);
+  await enter(staff, author);
+  await enter(student, learner);
+  const response = await request.post(provider + '/fixtures/' + author.id + '/classroom', {
+    data: { studentFixtureId: learner.id, emptyWork: true, lessonTranslation: true,
+      includeExplanation: true, includeProblemCodeExample: true, includeSecondProgramming: true },
+  });
+  expect(response.ok(), await response.text()).toBe(true);
+  const room = await response.json();
+  const material = (id: string, type: string) => routes.academyLearnMaterial(author.academy.slug, id, type, { classId: room.classes[0].id });
+  return {
+    problem: material(room.materialId, 'PROGRAMMING_EXERCISE'),
+    lesson: material(room.explanationMaterialId, 'EXPLANATION'),
+    quiz: material(room.quizMaterialId, 'MULTIPLE_CHOICE'),
+    short: material(room.shortMaterialId, 'WRITTEN_RESPONSE'),
+    course: routes.academyLearnCourse(author.academy.slug, room.courseId, { classId: room.classes[0].id }),
+  };
+}
+
+test('Chrome translation fallback in the English student interface', async ({ page: staff, request, browserName }, info) => {
+  test.skip(browserName !== 'chromium' || process.env.COVE_NATIVE_TRANSLATE !== '1', 'Opt in to installed Chrome');
+  await withLessonChrome(null, async page => {
+    const urls = await translationRoom(request, staff, page);
+    await page.goto(urls.problem);
+    const output = process.env.COVE_TRANSLATION_SHOTS ?? info.outputDir;
+    await mkdir(output, { recursive: true });
+    const statement = page.getByTestId('problem-statement');
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+    await expect(statement.locator('pre').first()).toContainText('print("안녕")');
+    await expect(page.locator('.monaco-editor .view-lines').first()).toContainText('안녕');
+    await page.getByTestId('translate-problem').click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toContainText('인사말을 출력하는');
+    await expect(dialog).toContainText('print');
+    await expect(dialog).not.toContainText('안녕');
+    await expect(dialog).toContainText('입력은 없습니다.');
+    await page.screenshot({ path: resolve(output, 'translation-options.png') });
+    const trigger = dialog.getByRole('button', { name: 'Translate to English' });
+    if (await trigger.isVisible()) {
+      await trigger.click();
+      await expect(dialog.getByRole('status')).toHaveText(/^(Translation|On-device translation is unavailable.*)$/, { timeout: 120_000 });
+    }
+    const result = dialog.locator('[lang="en"]');
+    if (process.env.COVE_REQUIRE_DEVICE_TRANSLATION === '1') await expect(result).toBeVisible();
+    if (await result.isVisible()) {
+      await expect(result).toContainText(/[a-z]{3}/i);
+      await expect(result).toContainText('print');
+      expect(await result.innerText()).toContain('\n\n');
+      await expect(result).not.toContainText(/[가-힣]/);
+      console.info('On-device translation', await result.innerText());
+      await page.screenshot({ path: resolve(output, 'on-device-translation.png') });
+      await dialog.getByRole('button', { name: 'Show original' }).click();
+    } else {
+      await expect(dialog.getByRole('status')).toContainText('unavailable');
+      console.info('On-device translation unavailable in this profile. Verifying copy.');
+      await page.screenshot({ path: resolve(output, 'translation-copy.png') });
+    }
+    // Keep the system clipboard untouched, even in the installed browser.
+    await page.evaluate(() => {
+      Object.defineProperty(navigator, 'clipboard', { value: {
+        writeText: async (text: string) => { document.body.dataset.copiedInstructions = text; },
+      } });
+    });
+    await dialog.getByRole('button', { name: 'Copy instructions' }).click();
+    await expect(dialog.getByText('Copied')).toBeVisible();
+    const copied = await page.locator('body').getAttribute('data-copied-instructions');
+    expect(copied).toContain('인사말을 출력하는');
+    expect(copied).toContain('print');
+    expect(copied).not.toContain('안녕');
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+    await expect(statement.locator('pre').first()).toContainText('print("안녕")');
+    await expect(page.locator('.monaco-editor .view-lines').first()).toContainText('안녕');
+  });
+});
+
+for (const target of ['en', 'vi', null] as const) {
+  test(`Chrome translation in installed Chrome · ${target ?? 'disabled'}`, async ({ page: staff, request, browserName }, info) => {
+    test.skip(browserName !== 'chromium' || process.env.COVE_NATIVE_TRANSLATE !== '1', 'Opt in to installed Chrome and network translation');
+    await withLessonChrome(target, async page => {
+      const urls = await translationRoom(request, staff, page);
+      const errors: string[] = [];
+      page.on('pageerror', e => errors.push(e.message));
+      await page.context().addCookies([{ name: 'i18next', value: 'ko', url: 'http://127.0.0.1:3309' }]);
+      const directory = process.env.COVE_TRANSLATION_SHOTS ?? info.outputDir;
+      await mkdir(directory, { recursive: true });
+      const shot = (name: string) => page.screenshot({ path: resolve(directory, (target ?? 'ko') + '-' + name + '.png'), animations: 'disabled' });
+      const open = async (url: string, name: string) => {
+        await page.goto(url);
+        await expect(page.locator('meta[name="google"]')).toHaveCount(0);
+        if (!target) return;
+        // Chrome sometimes misses language detection during a cold local
+        // navigation. Retry only an untranslated document before any input.
+        // Never reload to bypass a failure in a translated page or frame.
+        const translated = page.locator('html.translated-ltr');
+        if (!await translated.waitFor({state:'attached', timeout:12_000}).then(() => true, () => false)) {
+          console.log(name, 'Chrome did not start automatically. Reloading once before editing.');
+          await page.reload();
+          await expect(translated).toHaveCount(1, {timeout:20_000});
+        }
+      };
+      const prose = async (locator: Locator) => {
+        await expect(locator).toBeVisible();
+        const inLanguage = target === 'en' ? /[a-zA-Z]{3,}/ : target === 'vi' ? /[à-ÿăđơưạ-ỹ]/i : /[가-힣]/;
+        await expect(locator).toHaveText(inLanguage, { timeout: 35_000 });
+        if (target) await expect(locator).not.toHaveText(/[가-힣]/);
+      };
+      try {
+        await open(urls.problem, 'Problem');
+        const body = page.getByTestId('problem-statement').locator('[data-lesson-body]');
+        await expect(page.locator('meta[name="google"]')).toHaveCount(0);
+        await expect(page.locator('.monaco-editor').first()).toBeVisible();
+        await prose(body.locator('p').first());
+        await prose(page.locator('[data-testid="problem-statement"] dd').first());
+        await expect(body.locator('pre')).toHaveText('print("안녕")');
+        await expect(page.getByTestId('problem-statement').locator('article pre').last()).toHaveText('안녕');
+        await expect(page.locator('.monaco-editor .view-lines').first()).toContainText('안녕');
+        await expect(page.getByRole('button', { name: '실행', exact: true })).toBeVisible();
+        console.log('Problem', await body.locator('p').first().innerText());
+        await shot('problem');
+        await expect(page.getByTestId('translation-text')).toHaveCount(0);
+        await page.getByTestId('open-hints').click();
+        await page.getByTestId('reveal-hint').click();
+        await prose(page.getByRole('dialog').locator('p[translate="yes"]'));
+        await shot('hint');
+        await page.keyboard.press('Escape');
+        await open(urls.lesson, 'Lesson');
+        const panes = page.locator('[data-lesson-body][translate="yes"]');
+        await expect(panes).toHaveCount(2);
+        const left = panes.first(), right = panes.last();
+        await expect(page.getByTestId('translation-text')).toHaveCount(0);
+        await prose(left.locator('p').first());
+        await prose(left.locator('[data-callout]'));
+        await prose(left.locator('p').last());
+        await prose(right.locator('p').first());
+        await prose(right.locator('h2'));
+        console.log('Direct panes', await left.locator('p').first().innerText(), await right.locator('p').innerText());
+        await expect(right.locator('pre')).toHaveText('<div class="greeting">안녕</div>');
+        await expect.poll(() => left.locator('img').evaluate(el => (el as HTMLImageElement).naturalWidth)).toBe(320);
+        await shot('lesson');
+        await open(urls.quiz, 'Quiz');
+        await prose(page.locator('aside .choice-rich p').last());
+        await prose(page.locator('fieldset h2 [translate="yes"]'));
+        await prose(page.locator('label .choice-rich p').first());
+        await expect(page.locator('aside .choice-rich pre')).toHaveText('print("안녕")');
+        await page.getByRole('radio').first().check();
+        await shot('quiz');
+        await open(urls.short, 'Written response');
+        await prose(page.locator('h2 span[translate="yes"]'));
+        await prose(page.locator('aside [data-lesson-body] p').first());
+        await expect(page.getByTestId('translation-text')).toHaveCount(0);
+        await page.locator('textarea').first().fill('Python');
+        await expect(page.locator('textarea').first()).toHaveValue('Python');
+        await shot('short');
+        expect(errors).toEqual([]);
+      } catch (error) {
+        await shot('diagnostic');
+        console.log('Document', await page.locator('html').getAttribute('class'), await page.locator('body').innerText().then(t => t.slice(0, 400)), errors);
+        throw error;
+      }
+    });
+  });
+}
+
+test('Chrome translation DOM changes preserve the student workspace and answers', async ({ browser, browserName, page, request }) => {
+  const staff = await browser.newPage({ baseURL: 'http://127.0.0.1:3309' });
+  const errors: string[] = [];
+  let navigating = false;
+  const navigate = async (url?: string) => {
+    navigating = true;
+    try {
+      if (url) await page.goto(url);
+      else await page.reload();
+    } finally {
+      navigating = false;
+    }
+  };
+  page.on('pageerror', error => {
+    // WebKit reports the outgoing page's canceled notifications request
+    // as an access check during full navigation in the localhost harness.
+    if (browserName === 'webkit' && navigating && error.name === 'Fetch API cannot load http'
+      && error.message.endsWith('/api/rpc/notifications/list due to access control checks.')) return;
+    errors.push(error.message);
+  });
+  try {
+    const urls = await translationRoom(request, staff, page);
+    const meta = page.locator('head meta[name="google"][content="notranslate"]');
+    await navigate(urls.course);
+    await expect(meta).toHaveCount(1);
+    await navigate(urls.problem);
+    await expect(meta).toHaveCount(0);
+    await expect(page.locator('html')).toHaveAttribute('translate', 'no');
+    const statement = page.getByTestId('problem-statement');
+    const reader = statement.locator('[data-lesson-body]');
+    await expect(statement.locator('iframe,details')).toHaveCount(0);
+    await expect(reader).toHaveAttribute('translate', 'yes');
+    await expect(reader.locator('code').first()).toHaveAttribute('translate', 'no');
+    await expect(reader.locator('pre')).toHaveAttribute('translate', 'no');
+    const editor = page.locator('.monaco-editor').first();
+    await editor.locator('.view-line').filter({hasText:'print('}).click();
+    await page.keyboard.press('End');
+    await page.keyboard.insertText('  # draft');
+    await expect(editor.locator('.view-lines')).toContainText('print("안녕")  # draft');
+    expect(await replaceReadingText(page)).toBeGreaterThanOrEqual(5);
+    await page.keyboard.insertText(' preserved');
+    await expect(reader.locator('p').first()).toContainText('Longer replacement');
+    await expect(reader.locator('pre')).toHaveText('print("안녕")');
+    await expect(statement.locator('article pre').last()).toHaveText('안녕');
+    await expect(editor.locator('.view-lines')).toContainText('print("안녕")  # draft preserved');
+    await expect(page.getByText('Saved', { exact: true }).first()).toBeVisible();
+    expect(await reader.evaluate(node => node.scrollHeight - node.clientHeight)).toBeLessThanOrEqual(1);
+    await page.evaluate(() => {
+      // Monaco also prepares a ClipboardItem on pointer events in WebKit.
+      // Isolate both paths from the system clipboard during the copy checks.
+      Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {
+        write: async (items: ClipboardItem[]) => {
+          await Promise.all(items.map(item => item.getType('text/plain'))).catch(() => {});
+        },
+        writeText: async (text: string) => { document.body.dataset.copied = text; },
+      } });
+    });
+    await expect(reader.getByRole('button')).toHaveCount(1);
+    // The teaching frame trims the last block's margin. An extra line of
+    // space here would move all shared pointers below the code example.
+    await expect(reader.locator('.cove-code-example').last()).toHaveCSS('margin-bottom', '0px');
+    await reader.getByRole('button').click();
+    await expect(page.locator('body')).toHaveAttribute('data-copied', 'print("안녕")');
+    await statement.locator('article button').last().click();
+    await expect(page.locator('body')).toHaveAttribute('data-copied', '안녕');
+    await page.evaluate(() => Reflect.deleteProperty(navigator, 'clipboard'));
+    await page.getByTestId('open-hints').click();
+    await page.getByTestId('reveal-hint').click();
+    await expect(page.getByRole('dialog').locator('p[translate="yes"]')).toContainText('괄호');
+    expect(await replaceReadingText(page)).toBe(1);
+    await page.keyboard.press('Escape');
+    await replaceReadingText(page, true);
+    await expect(reader.locator('p').first()).toContainText('인사말');
+    await navigate();
+    await expect(editor.locator('.view-lines')).toContainText('print("안녕")  # draft preserved');
+    await page.getByRole('button', {name:'Run',exact:true}).click({ timeout: 60_000 });
+    await expect(page.getByTestId('terminal').getByText('안녕', {exact:true}).first()).toBeVisible();
+
+    await page.context().addCookies([{name:'cove-theme',value:'dark',url:'http://127.0.0.1:3309'}]);
+    await navigate(urls.lesson);
+    const panes = page.locator('[data-lesson-body][translate="yes"]');
+    await expect(panes).toHaveCount(2);
+    const left = panes.first(), right = panes.last();
+    await expect(left).toHaveAttribute('translate','yes');
+    await expect(right.locator('.cove-code-example')).toHaveAttribute('translate','no');
+    await expect(page.locator('html')).toHaveAttribute('data-theme','dark');
+    expect(await replaceReadingText(page)).toBeGreaterThanOrEqual(6);
+    await expect(left.locator('p').first()).toContainText('Longer replacement');
+    await expect(right.locator('p')).toContainText('Longer replacement');
+    await expect(right.locator('pre')).toHaveText('<div class="greeting">안녕</div>');
+    await expect(right.locator('button')).toHaveCount(1);
+    await page.setViewportSize({width:390,height:844});
+    await page.getByRole('tab').last().click();
+    await expect(right.locator('pre')).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+    await replaceReadingText(page, true);
+    await expect(right.locator('p')).toContainText('복사');
+    await page.setViewportSize({ width:1440,height:960 });
+
+    await navigate(urls.quiz);
+    const radios = page.getByRole('radio');
+    await radios.last().check();
+    await expect(page.locator('fieldset label .choice-rich p').last()).toBeVisible();
+    expect(await replaceReadingText(page)).toBeGreaterThanOrEqual(5);
+    await expect(radios.last()).toBeChecked();
+    await expect(page.locator('fieldset h2')).toContainText('Longer replacement');
+    await expect(page.locator('aside .choice-rich pre')).toHaveText('print("안녕")');
+    await radios.first().check();
+    const submit = page.getByRole('button', {name:'Submit',exact:true});
+    const submission = () => page.waitForRequest(r => r.url().endsWith('/manual/submit') && r.method() === 'POST');
+    const quiz = submission();
+    await submit.click();
+    const requestBody = (await quiz).postDataJSON();
+    expect(requestBody.selectedOptionIds).toEqual([requestBody.displayOrder[0]]);
+    await expect(page.getByRole('status').filter({hasText:'Correct · 100 / 100'}).first()).toBeVisible();
+
+    await navigate(urls.short);
+    const field = page.locator('textarea').first();
+    await expect(page.locator('aside [data-lesson-body]')).toHaveAttribute('data-reader-ready', 'true');
+    await field.fill('Python');
+    await expect(submit).toBeEnabled();
+    await expect(page.locator('h2 span[translate="yes"]')).toBeVisible();
+    expect(await replaceReadingText(page)).toBeGreaterThanOrEqual(1);
+    await expect(field).toHaveValue('Python');
+    await replaceReadingText(page, true);
+    const written = submission();
+    await submit.click();
+    expect((await written).postDataJSON().answer).toBe('Python');
+    // The live evaluation label can lag the recorded score. Check that
+    // the saved attempt itself reopens with the correct grade and answer.
+    await expect(page.getByText('100 / 100', { exact:true }).first()).toBeVisible();
+    await navigate();
+    await expect(field).toHaveValue('Python');
+    await expect(page.getByText(/Correct · 100 \/ 100/).first()).toBeVisible();
+    await page.locator('a[href*="/learn/courses/"]').first().click();
+    await expect(meta).toHaveCount(1);
+    await staff.goto(urls.lesson + '&preview=true');
+    await expect(staff.locator('meta[name="google"][content="notranslate"]')).toHaveCount(1);
+    await expect(staff.locator('[data-lesson-body],iframe[translate="yes"]')).toHaveCount(0);
+    expect(errors).toEqual([]);
+  } finally {
+    await staff.close();
+  }
 });

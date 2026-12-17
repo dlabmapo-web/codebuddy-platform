@@ -15,29 +15,19 @@
     "eyebrow": "For students",
     "title": "Nobody gets left stuck",
     "lead": "The problem, the editor, and the output share one screen. Submitting shows which test failed and why, and a hint opens right where it was asked for.",
-    "point_1_title": "Python with nothing to install",
-    "point_1_body": "It runs inside the browser, so a school laptop and an academy desktop behave the same way.",
+    "point_1_title": "Python, C and C++",
+    "point_1_body": "Write and run code from a browser without installing a compiler on each computer.",
     "point_2_title": "Programs that read input, too",
     "point_2_body": "Exercises using input() run for real in a terminal, prompt and answer both.",
     "point_3_title": "Not just pass or fail",
     "point_3_body": "Which input, what was expected, what came back instead.",
-    "point_4_title": "Hints, only when asked",
-    "point_4_body": "The answer is never handed over first. A student asks, and it opens in place.",
-    "shot_alt": "The student view — problem description, code editor, and result panel"
+    "point_4_title": "Ask the AI tutor",
+    "point_4_body": "When a test fails, ask the AI tutor to explain what went wrong and which line to revisit."
   },
   "teacher": {
     "eyebrow": "For teachers",
-    "title": "You can see what's happening in the room",
-    "lead": "Finding out who's stuck shouldn't mean walking a lap. It's on the roster, and if you need to, you can open that student's screen.",
-    "point_1_title": "A roster that updates itself",
-    "point_1_body": "Who's connected and how far along, per student, as it changes.",
-    "point_2_title": "Watch a student's screen",
-    "point_2_body": "Their code and their output, live, down to where the cursor is.",
-    "point_3_title": "Classes and courses",
-    "point_3_body": "Build the curriculum, assign it to a class, enrol the students — in one place.",
-    "point_4_title": "Write your own problems",
-    "point_4_body": "Description, starter code, test cases, and hints, authored by the teacher.",
-    "shot_alt": "The teacher monitoring view — class roster with live progress"
+    "title": "Help students as they code",
+    "lead": "Pick up a help request, edit code together and review the student’s work after class."
   },
   "flow": {
     "eyebrow": "How it fits",
@@ -45,9 +35,9 @@
     "step_1_title": "Curriculum",
     "step_1_body": "Design the course as subjects, chapters, and lessons.",
     "step_2_title": "Classes",
-    "step_2_body": "Enrol students and assign the teacher who takes them.",
+    "step_2_body": "Managers and team leads enrol students and assign a teacher to each class.",
     "step_3_title": "The lesson",
-    "step_3_body": "Students solve; teachers watch the same screen.",
+    "step_3_body": "Students can ask for help and work on the same code with their teacher.",
     "step_4_title": "Progress data",
     "step_4_body": "Submissions and results accumulate into a reason for what comes next."
   },

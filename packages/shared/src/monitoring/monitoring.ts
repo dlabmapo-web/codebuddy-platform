@@ -1022,7 +1022,8 @@ export type MonitoringWatchMode = z.infer<typeof monitoringWatchModeSchema>;
  * for one student at the same time, and mixing them is what would silently
  * unbind a document another tab is still using.
  */
-export const monitoringProtocolVersion = 3;
+// Version 4 requires a server selection before student tabs publish live work.
+export const monitoringProtocolVersion = 4;
 
 /** Lease lifetimes for one watch session, renewed while its socket lives. */
 export const monitoringWatchLease = {

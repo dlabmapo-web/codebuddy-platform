@@ -1,24 +1,19 @@
 "use client";
 
 import * as DropdownMenuPrimitive from "@radix-ui/react-dropdown-menu";
-import { Check, Languages } from "lucide-react";
-import { siteLocales, localeNames, type SiteLocale } from "@cove/i18n/settings";
+import {
+  isSiteLocale,
+  localeCodes,
+  localeNames,
+  siteLocales,
+  type SiteLocale,
+} from "@cove/i18n/settings";
 
 import { setBrowserLocale } from "@/i18n/client/set-locale";
 import { cn } from "@/lib/utils";
+import { LocaleFlag } from "./locale-flag";
 
-/**
- * The same control as the product's, so the two never feel like two companies.
- *
- * Matches `components/studio/header-controls.tsx` in `@cove/web`: the trigger
- * carries the globe and the locale *code* — "what am I reading?" — and the menu
- * carries each language's own name — "what can I switch to?", in the one form
- * the reader who needs it can actually read. The code sits in a fixed-width box
- * so switching never nudges the controls beside it.
- *
- * `onDeep` is the only addition. The product is always on a card; this header
- * spends its first screen over the navy hero.
- */
+/** The Studio picker with the two public site languages and a dark hero variant. */
 export function LanguageControl({
   current,
   label,
@@ -34,41 +29,39 @@ export function LanguageControl({
         aria-label={label}
         title={label}
         className={cn(
-          "inline-flex h-9 items-center justify-center gap-1.5 rounded-[10px] px-2.5 outline-none transition-colors",
-          "focus-visible:ring-2 focus-visible:ring-cove-blue/40",
+          "inline-flex h-9 cursor-pointer items-center justify-center gap-1.5 rounded-lg px-2 transition-colors motion-reduce:transition-none",
           onDeep
-            ? "text-white/70 hover:bg-white/10 hover:text-white data-[state=open]:bg-white/10 data-[state=open]:text-white"
+            ? "text-white/90 hover:bg-white/10 hover:text-white data-[state=open]:bg-white/10 data-[state=open]:text-white focus-visible:outline-white!"
             : "text-sub hover:bg-mist hover:text-ink data-[state=open]:bg-mist data-[state=open]:text-ink",
         )}
       >
-        <Languages aria-hidden className="size-[1.05rem]" strokeWidth={1.75} />
-        <span className="font-display min-w-[1.5rem] text-center text-[12px] font-bold uppercase tracking-[0.06em]">
-          {current}
+        <LocaleFlag locale={current} />
+        <span className="min-w-[1.75rem] text-center text-[12px] font-bold tracking-[0.06em]">
+          {localeCodes[current]}
         </span>
       </DropdownMenuPrimitive.Trigger>
 
       <DropdownMenuPrimitive.Portal>
         <DropdownMenuPrimitive.Content
           align="end"
-          sideOffset={6}
-          className="cove-pop z-50 min-w-[9rem] rounded-[12px] border border-line bg-paper p-1.5 shadow-lift outline-none"
+          sideOffset={4}
+          collisionPadding={8}
+          className="cove-pop z-50 min-w-[8.5rem] overflow-hidden rounded-[10px]! border border-line bg-paper p-1.5 shadow-lg outline-none! motion-reduce:animate-none!"
         >
           <DropdownMenuPrimitive.RadioGroup
             value={current}
             onValueChange={(value) => {
-              if (value !== current) setBrowserLocale(value as SiteLocale);
+              if (value !== current && isSiteLocale(value)) setBrowserLocale(value);
             }}
           >
             {siteLocales.map((locale) => (
               <DropdownMenuPrimitive.RadioItem
                 key={locale}
                 value={locale}
-                className="relative flex cursor-pointer select-none items-center gap-2 rounded-[8px] py-2 pl-8 pr-3 text-[14px] text-ink outline-none transition-colors data-[highlighted]:bg-mist"
+                className="flex cursor-pointer select-none items-center gap-2 rounded-md px-2.5 py-1.5 text-[14px] font-medium text-sub transition-colors focus-visible:-outline-offset-2! data-[highlighted]:bg-mist data-[highlighted]:text-ink data-[state=checked]:font-semibold data-[state=checked]:text-ink motion-reduce:transition-none"
               >
-                <DropdownMenuPrimitive.ItemIndicator className="absolute left-2.5 flex items-center">
-                  <Check className="size-3.5 text-cove-blue" strokeWidth={2.5} />
-                </DropdownMenuPrimitive.ItemIndicator>
-                {localeNames[locale]}
+                <LocaleFlag locale={locale} />
+                <span lang={locale}>{localeNames[locale]}</span>
               </DropdownMenuPrimitive.RadioItem>
             ))}
           </DropdownMenuPrimitive.RadioGroup>

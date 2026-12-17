@@ -1,19 +1,7 @@
 import { Hero } from "@/components/site/hero";
-import { BookOpen, Building, GraduationCap, Users } from "@/components/ui/icons";
+import { BookOpen, GraduationCap, MonitorPlay, Trophy } from "@/components/ui/icons";
 import type { MarketingT } from "@/i18n/types";
 
-/**
- * The hero, with its four audiences bound to copy.
- *
- * All four photographs are now COVE Edu's own rooms, which is what the panels
- * were always holding a place for: the Mapo classroom mid-lesson, a robotics
- * session with the kits open, a talk from a lecture-hall stage, and the D·LAB
- * Alliance Summit. They replaced four Pexels stock photographs of strangers.
- *
- * The claim this hero makes is that one company teaches a child their first
- * `print()` and briefs a room of executives. Stock photography could only
- * illustrate that claim; these four are evidence for it.
- */
 export function HeroSection({ t }: { t: MarketingT }) {
   return (
     <Hero
@@ -26,36 +14,40 @@ export function HeroSection({ t }: { t: MarketingT }) {
         lead: t("hero.lead"),
         ctaPrimary: t("hero.cta_primary"),
         ctaSecondary: t("hero.cta_secondary"),
-        audienceLabel: t("hero.audience_label"),
+        activitiesLabel: t("hero.activities_label"),
       }}
-      audiences={[
+      activities={[
         {
           hue: "teal",
-          Icon: BookOpen,
-          title: t("hero.student_title"),
-          body: t("hero.student_body"),
-          photo: "/photos/audience/student.jpg",
+          Icon: MonitorPlay,
+          title: t("hero.exhibition_title"),
+          body: t("hero.exhibition_body"),
+          photo: "/photos/exhibition.jpg",
+          alt: t("hero.exhibition_alt"),
         },
         {
           hue: "blue",
-          Icon: Users,
-          title: t("hero.school_title"),
-          body: t("hero.school_body"),
-          photo: "/photos/audience/school.jpg",
+          Icon: BookOpen,
+          title: t("hero.academy_title"),
+          body: t("hero.academy_body"),
+          photo: "/photos/seminar.jpg",
+          alt: t("hero.academy_alt"),
         },
         {
           hue: "coral",
           Icon: GraduationCap,
-          title: t("hero.university_title"),
-          body: t("hero.university_body"),
+          title: t("hero.lecture_title"),
+          body: t("hero.lecture_body"),
           photo: "/photos/audience/university.jpg",
+          alt: t("hero.lecture_alt"),
         },
         {
           hue: "sun",
-          Icon: Building,
-          title: t("hero.enterprise_title"),
-          body: t("hero.enterprise_body"),
-          photo: "/photos/audience/enterprise.jpg",
+          Icon: Trophy,
+          title: t("hero.competition_title"),
+          body: t("hero.competition_body"),
+          photo: "/photos/competition.jpg",
+          alt: t("hero.competition_alt"),
         },
       ]}
     />

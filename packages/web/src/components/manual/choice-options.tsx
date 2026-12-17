@@ -1,4 +1,5 @@
 "use client";
+import { lessonProse } from '@/components/studio/lesson-prose';
 import { anchorProps } from '@/lib/monitoring/awareness/surfaces';
 import { useEffect, useState, useId } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -21,7 +22,9 @@ type ImageScope = {
 export function ChoiceRich({
   content,
   scope,
+  translateProse = false,
 }: {
+  translateProse?: boolean;
   content: string;
   scope?: ImageScope;
 }) {
@@ -57,6 +60,7 @@ export function ChoiceRich({
       ALLOWED_URI_REGEXP: /^(?:https?:|mailto:|cove-asset:)/i,
     });
     const doc = new DOMParser().parseFromString(safe, "text/html");
+    for (const literal of doc.querySelectorAll("code, pre, img")) literal.setAttribute("translate", "no");
     const images = Array.from(doc.querySelectorAll("img"));
     for (const image of images) image.removeAttribute("src");
     // DOMParser exists only in the browser, so sanitised HTML is set after mount.
@@ -90,6 +94,7 @@ export function ChoiceRich({
   }, [content, scopeKey, resolvePrivate]);
   return (
     <div
+      {...lessonProse(translateProse)}
       className="choice-rich min-w-0 break-words [&_img]:max-w-full [&_pre]:overflow-auto [&_a]:text-brand"
       dangerouslySetInnerHTML={{ __html: html }}
     />
@@ -153,7 +158,9 @@ export function ChoiceOptions({
   onChange,
   disabled = false,
   scope,
+  translateProse = false,
 }: {
+  translateProse?: boolean;
   definition: PublicChoiceDefinition;
   selected: string[];
   onChange: (ids: string[]) => void;
@@ -165,9 +172,9 @@ export function ChoiceOptions({
   return (
     <fieldset className="grid min-w-0 gap-4 p-5 sm:p-6">
       <legend className="sr-only">{definition.question}</legend>
-      <h2 className="mb-2 flex items-start gap-3 text-base font-bold leading-7"><span aria-hidden className="text-lg font-extrabold text-brand">Q.</span>{definition.question}</h2>
+      <h2 className="mb-2 flex items-start gap-3 text-base font-bold leading-7"><span aria-hidden className="text-lg font-extrabold text-brand">Q.</span><span key={definition.question} {...lessonProse(translateProse)}>{definition.question}</span></h2>
       {definition.problemDescription ? (
-        <ChoiceRich content={definition.problemDescription} scope={scope} />
+        <ChoiceRich translateProse={translateProse} content={definition.problemDescription} scope={scope} />
       ) : null}
       {definition.selectionMode === 'ORDERED' ? (
         <OrderedOptions options={definition.options} selected={selected} onChange={onChange} disabled={disabled} scope={scope} />
@@ -203,7 +210,7 @@ export function ChoiceOptions({
               )
             }
           />
-          <div className="min-w-0 flex-1 pt-0.5 text-base leading-6"><ChoiceRich content={o.content} scope={scope} /></div>
+          <div className="min-w-0 flex-1 pt-0.5 text-base leading-6"><ChoiceRich translateProse={translateProse} content={o.content} scope={scope} /></div>
         </label>
       ))}
       </>}

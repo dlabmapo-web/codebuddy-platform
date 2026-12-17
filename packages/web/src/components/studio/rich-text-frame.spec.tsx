@@ -1,11 +1,13 @@
 // @vitest-environment happy-dom
 import React, { act } from 'react';
-import { createRoot, type Root } from 'react-dom/client';
+import { createRoot, hydrateRoot, type Root } from 'react-dom/client';
+import { renderToString } from 'react-dom/server';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 import { PrivateImageContext } from '@/components/editor/private-image-context';
 
 vi.mock('@/lib/theme/theme-provider', () => ({ useTheme: () => ({ theme: 'light' }) }));
+vi.mock('@/i18n', () => ({ useLayoutTranslation: () => ({ t: () => 'View text for translation' }) }));
 import { RichTextFrame } from './rich-text-frame';
 
 const id = '11111111-1111-4111-8111-111111111111';
@@ -64,4 +66,64 @@ it('keeps the original sandbox and link targets for frames that do not opt in', 
   const frame = host.querySelector('iframe')!;
   expect(frame.getAttribute('sandbox')).toBe('allow-same-origin');
   expect(frame.contentDocument!.querySelector('a')?.target).toBe('_self');
+});
+
+it('renders ordinary student text in the page while preview stays sandboxed', async () => {
+  const html = '<p>예제 <code>안녕하세요</code></p><pre>안녕</pre><kbd>입력</kbd><samp>출력</samp>';
+  await act(async () => root.render(<RichTextFrame title="Preview" content={html} />));
+  expect(host.querySelector('iframe')?.getAttribute('translate')).toBe('no');
+  await act(async () => root.render(<RichTextFrame title="Problem" content={html} translateProse />));
+  expect(host.querySelector('iframe, details')).toBeNull();
+  const reader = host.querySelector('[data-lesson-body]')!;
+  expect(reader.getAttribute('translate')).toBe('yes');
+  expect(reader.querySelectorAll('[translate="no"]')).toHaveLength(4);
+  expect(reader.querySelector('code')?.textContent).toBe('안녕하세요');
+  await act(async () => root.render(<RichTextFrame title="Preview" content={html} />));
+  expect(host.querySelector('[data-lesson-body]')).toBeNull();
+  expect(host.querySelector('iframe')?.getAttribute('sandbox')).toBe('allow-same-origin');
+});
+
+it('keeps translated text intact when private pictures arrive and replaces it on navigation', async () => {
+  let finish!: (url: string) => void;
+  const resolve = vi.fn(() => new Promise<string>(done => { finish = done; }));
+  const view = (source: string) => <PrivateImageContext.Provider value={resolve}>
+    <RichTextFrame title="Problem" content={source} translateProse />
+  </PrivateImageContext.Provider>;
+  await act(async () => root.render(view(content)));
+  const paragraph = host.querySelector('p')!;
+  paragraph.textContent = '번역된 내용';
+  await act(async () => finish('https://example.test/image.png'));
+  expect(host.querySelector('img')?.getAttribute('src')).toBe('https://example.test/image.png');
+  expect(host.querySelector('p')?.textContent).toBe('번역된 내용');
+  expect(resolve).toHaveBeenCalledTimes(1);
+  await act(async () => root.render(view('<p>Next question</p>')));
+  expect(host.querySelector('p')?.textContent).toBe('Next question');
+});
+
+it('keeps the browser translation when Chrome translates before hydration', async () => {
+  const view = <RichTextFrame title="Question" content="<p>문제 설명</p><code>안녕</code>" translateProse />;
+  await act(async () => root.unmount());
+  host.innerHTML = renderToString(view);
+  const original = host.querySelector('p')!;
+  original.innerHTML = '<font><font>Problem description</font></font>';
+  const onRecoverableError = vi.fn();
+  await act(async () => { root = hydrateRoot(host, view, { onRecoverableError }); });
+  expect(onRecoverableError).not.toHaveBeenCalled();
+  expect(host.querySelector('p')).toBe(original);
+  expect(original.textContent).toBe('Problem description');
+  expect(host.querySelector('code')?.textContent).toBe('안녕');
+});
+
+it('offers a plain reading copy for unsupported imports without moving markup, literals or answers into the page', async () => {
+  const content = '<p>Read <b>this</b>.</p><p>다음 줄</p><pre><code>source</code></pre><img alt="diagram"><p hidden>secret</p>';
+  await act(async () => root.render(<RichTextFrame title="Problem" content={content} translateProse />));
+  const details = host.querySelector('details')!;
+  expect(host.querySelector('iframe')?.getAttribute('sandbox')).toBe('allow-same-origin');
+  expect(details.open).toBe(false);
+  expect(details.querySelector('p[translate="yes"]')?.textContent).toBe('Read this.\n다음 줄');
+  expect(details.querySelector('img,b,code,pre')).toBeNull();
+  await act(async () => root.render(<RichTextFrame title="Problem" content="<p>Other</p>" translateProse />));
+  expect(host.textContent).not.toContain('Read this');
+  await act(async () => root.render(<RichTextFrame title="Preview" content={content} />));
+  expect(host.querySelector('details')).toBeNull();
 });

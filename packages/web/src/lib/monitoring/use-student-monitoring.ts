@@ -1,5 +1,6 @@
 'use client';
 
+import { studentHandoff } from './student-handoff';
 import { createStudentDocumentPublisher } from './student-document-publisher';
 import {
   documentSyncResultSchema,
@@ -81,6 +82,8 @@ export function useStudentMonitoring({
   onAfterCollaborate,
   ready,
   hasLocalEdits = true,
+  draftBase,
+  onDraftConflict,
   statementWidth,
   terminal,
 }: {
@@ -101,6 +104,9 @@ export function useStudentMonitoring({
   ready: boolean;
   /** Only an unsaved student buffer may seed a fresh shared document. */
   hasLocalEdits?: boolean;
+  /** Text the local edit was based on, for an initial concurrent handoff. */
+  draftBase?: string;
+  onDraftConflict?: () => void;
   /**
    * The width the student reads the statement at. Sent to watching teachers
    * so they mirror this layout instead of the student rescaling for them.
@@ -140,7 +146,18 @@ export function useStudentMonitoring({
     socket,
     state,
     report,
+    source,
   } = useStudentPresence();
+  const selected = source === undefined || Boolean(source?.selected &&
+    source.classId === classId && source.materialId === materialId);
+  const sourceRevision = selected ? source?.sourceRevision : null;
+  const sourceRevisionRef = React.useRef(sourceRevision);
+  const recoverBindingRef = React.useRef<() => void>(() => undefined);
+  const callbacks = React.useRef({ onBeforeCollaborate, onAfterCollaborate, onDraftConflict, draftBase });
+  React.useLayoutEffect(() => {
+    callbacks.current = { onBeforeCollaborate, onAfterCollaborate, onDraftConflict, draftBase };
+    sourceRevisionRef.current = sourceRevision;
+  }, [onBeforeCollaborate, onAfterCollaborate, onDraftConflict, draftBase, sourceRevision]);
   const [indicator, setIndicator] = React.useState<StudentIndicatorState>('NONE');
   /** Re-sends the student's awareness; set once the awareness hook exists. */
   const announceRef = React.useRef<() => void>(() => undefined);
@@ -302,6 +319,7 @@ export function useStudentMonitoring({
     const editor = editorRef.current;
     if (
       !editor || !editor.getModel() ||
+      sourceRevisionRef.current === null ||
       !readyRef.current ||
       !syncedRef.current ||
       current.draftId === null ||
@@ -313,8 +331,28 @@ export function useStudentMonitoring({
     if (bindingRef.current && current.phase === 'bound') return;
     if (!bindingRef.current) {
       const firstHandoff = !handedOffRef.current.has(current.draftId);
+      let seed: 'model' | 'text' = firstHandoff && seedFromModelRef.current ? 'model' : 'text';
+      const { draftBase, onDraftConflict } = callbacks.current;
+      if (seed === 'model' && draftBase !== undefined) {
+        const text = docRef.current.getText('code');
+        const local = bundleHostRef.current?.read() ?? editor.getModel()!.getValue();
+        const handoff = studentHandoff(draftBase, local, text.toString());
+        if (handoff.kind === 'conflict') {
+          // Preserve both buffers. Never silently replace an overlapping edit
+          // from another tab or teacher with this tab's stale full snapshot.
+          onDraftConflict?.();
+          return;
+        }
+        if (handoff.kind === 'merge') {
+          const { at, remove, insert } = handoff.edit;
+          text.doc?.transact(() => {
+            if (remove) text.delete(at, remove);
+            if (insert) text.insert(at, insert);
+          });
+        }
+        if (handoff.kind !== 'model') seed = 'text';
+      }
       handedOffRef.current.add(current.draftId);
-      const seed = firstHandoff && seedFromModelRef.current ? 'model' : 'text';
       bindingRef.current = bundleHostRef.current
         ? bindYTextToBundle(docRef.current.getText('code'), bundleHostRef.current, {
           seed,
@@ -355,6 +393,8 @@ export function useStudentMonitoring({
     publisherRef.current = publisher;
     const onWatchStarted = (event: WatchStartedEvent, resync = false) => {
       const current = sessionRef.current;
+      const revision = sourceRevisionRef.current;
+      if (revision === null || (event.sourceRevision !== undefined && event.sourceRevision !== revision)) return;
       // A watch is about one exercise in one class. An event naming anywhere
       // else describes a session this workspace is no longer in, and adopting
       // its draft id would label this problem's bytes with that one's.
@@ -415,7 +455,7 @@ export function useStudentMonitoring({
       // from the student's current Monaco model and sends the server whatever
       // it is missing, so unsaved work is preserved independently of this
       // background durability write.
-      void onBeforeCollaborate?.();
+      void callbacks.current.onBeforeCollaborate?.();
       cancelSyncRef.current();
       cancelSyncRef.current = retryMonitoringCommand({
         keepRetrying: true,
@@ -426,7 +466,8 @@ export function useStudentMonitoring({
         }, monitoringAck(done)),
         onRetry: () => {},
         onResult: ack => {
-          if (!ack?.ok || syncedRef.current) return;
+          if (!ack?.ok || syncedRef.current || revision !== sourceRevisionRef.current ||
+              current.generation !== sessionRef.current.generation) return;
           const result = documentSyncResultSchema.safeParse(ack.data);
           if (result.success) onSynced(result.data);
         },
@@ -470,7 +511,7 @@ export function useStudentMonitoring({
       // resuming ordinary snapshot writes would race it.
       if (!event.snapshot) return;
       cancelSyncRef.current();
-      onAfterCollaborate?.(event.snapshot);
+      callbacks.current.onAfterCollaborate?.(event.snapshot);
       publisher.reset();
       if (current.draftId === null) return;
       bindingRef.current?.destroy();
@@ -505,7 +546,7 @@ export function useStudentMonitoring({
       if (event.draftId !== null && event.draftId !== current.draftId) return;
       if (event.classId !== current.classId) return;
       if (watcherCountRef.current > 0) return;
-      if (event.snapshot) onAfterCollaborate?.(event.snapshot);
+      if (event.snapshot) callbacks.current.onAfterCollaborate?.(event.snapshot);
     };
 
     const onSynced = (event: {
@@ -541,7 +582,12 @@ export function useStudentMonitoring({
     receiveSummaryRef.current = onWatchSummary;
     socket.on(monitoringServerEvents.watchSummary, onWatchSummary);
     socket.on(monitoringServerEvents.studentIndicator, onIndicator);
-    socket.on(monitoringServerEvents.documentSynced, onSynced);
+    // A broadcast has no command identity. Once using source revisions,
+    // accept only the matching command acknowledgement across A → B → A.
+    const syncBroadcast = (event: Parameters<typeof onSynced>[0]) => {
+      if (sourceRevisionRef.current === undefined) onSynced(event);
+    };
+    socket.on(monitoringServerEvents.documentSynced, syncBroadcast);
     socket.on(monitoringServerEvents.documentUpdated, onUpdated);
     let active = true;
     let retry: ReturnType<typeof setTimeout> | undefined;
@@ -549,13 +595,16 @@ export function useStudentMonitoring({
     let bindingAttempts = 0;
     const requestBinding = () => {
       const current = sessionRef.current;
+      const revision = sourceRevisionRef.current;
+      if (revision === null) return;
       if (!active || !socket.connected || !academyId || !current.materialId || current.phase === 'retired') return;
       clearTimeout(retry);
       const request = ++bindingRequest;
       const generation = current.generation;
       socket.timeout(5000).emit(monitoringClientEvents.studentBindingFetch, { eventId: crypto.randomUUID(), academyId,
-        classId: current.classId, materialId: current.materialId }, (failure: Error | null, ack: { ok: boolean; data?: unknown; code?: string }) => {
-        if (!active || request !== bindingRequest || sessionRef.current.generation !== generation) return;
+        classId: current.classId, materialId: current.materialId, sourceRevision: revision }, (failure: Error | null, ack: { ok: boolean; data?: unknown; code?: string }) => {
+        if (!active || request !== bindingRequest || sessionRef.current.generation !== generation ||
+            sourceRevisionRef.current !== revision) return;
         const parsed = watchStartedEventSchema.safeParse(ack?.data);
         if (!failure && ack?.ok && parsed.success) { bindingAttempts = 0; onWatchStarted(parsed.data, true); }
         else if ((failure || !ack?.ok) && !['MONITORING_DISABLED', 'MONITORING_ACCESS_DENIED'].includes(ack?.code ?? '') && bindingAttempts++ < 5) {
@@ -574,20 +623,42 @@ export function useStudentMonitoring({
       if (current.phase === 'bound') publish({ ...current, phase: 'syncing' });
     };
     socket.on('disconnect', disconnect);
-    socket.on('connect', requestBinding);
+    // Keep the authorized document and its publisher alive while another
+    // tab supplies the live view. Only a loss of transport resets the queue.
+    const recover = () => {
+      ++bindingRequest;
+      clearTimeout(retry);
+      bindingAttempts = 0;
+      cancelSyncRef.current();
+      if (!bindingRef.current) syncedRef.current = false;
+      requestBinding();
+    };
+    recoverBindingRef.current = recover;
+    const connected = () => {
+      if (sourceRevisionRef.current === undefined) requestBinding();
+    };
+    socket.on('connect', connected);
     requestBinding();
     return () => {
       active = false; cancelSyncRef.current(); publisher.reset(); publisherRef.current = null;
-      clearTimeout(retry); socket.off('connect', requestBinding);
+      recoverBindingRef.current = () => undefined;
+      clearTimeout(retry); socket.off('connect', connected);
       socket.off('disconnect', disconnect);
       socket.off(monitoringServerEvents.watchStarted, onWatchStarted);
       socket.off(monitoringServerEvents.watchEnded, onWatchEnded);
       socket.off(monitoringServerEvents.watchSummary, onWatchSummary);
       socket.off(monitoringServerEvents.studentIndicator, onIndicator);
-      socket.off(monitoringServerEvents.documentSynced, onSynced);
+      socket.off(monitoringServerEvents.documentSynced, syncBroadcast);
       socket.off(monitoringServerEvents.documentUpdated, onUpdated);
     };
-  }, [academyId, classId, materialId, projectFingerprint, report, bindIfReady, onAfterCollaborate, onBeforeCollaborate, publish, socket]);
+  }, [academyId, classId, materialId, projectFingerprint, report, bindIfReady, publish, socket]);
+
+  const priorSelection = React.useRef(sourceRevision);
+  React.useEffect(() => {
+    const previous = priorSelection.current;
+    priorSelection.current = sourceRevision;
+    if (previous !== sourceRevision) recoverBindingRef.current();
+  }, [sourceRevision]);
 
   /**
    * After a gap, ask rather than infer.
@@ -662,9 +733,11 @@ export function useStudentMonitoring({
   // The teacher's arrow fades three seconds after it stops moving. The student
   // is working, not supervising, and an arrow parked over their code says
   // somebody is following along when nobody may be.
-  const draftId = session.draftId;
+  const draftId = selected && session.classId === classId && session.materialId === materialId
+    ? session.draftId : null;
   const { peers, remote, announce } = useAwareness({
     draftId,
+    sourceRevision: sourceRevision ?? undefined,
     peerOrigin: 'TEACHER',
     remoteCursor: expiresWhenIdle,
     remotePointer: expiresWhenIdle,
@@ -700,6 +773,7 @@ export function useStudentMonitoring({
   // an unwatched student's runs stay entirely local.
   useTerminalMirrorPublisher({
     draftId,
+    sourceRevision: sourceRevision ?? undefined,
     readTranscript: terminal.readTranscript,
     socket,
     subscribeTerminal: terminal.subscribeTerminal,
@@ -716,9 +790,9 @@ export function useStudentMonitoring({
       output: string;
     }) => {
       markActive();
-      if (!socket || !draftId) return;
+      if (!socket?.connected || !draftId || sourceRevision !== sourceRevisionRef.current) return;
       socket.emit(monitoringClientEvents.runActivity, {
-        draftId,
+        draftId, sourceRevision,
         ...run,
         // Bounded before it leaves: the teacher needs the shape of the output,
         // not a megabyte of it.
@@ -726,17 +800,17 @@ export function useStudentMonitoring({
         at: new Date().toISOString(),
       });
     },
-    [draftId, markActive, socket],
+    [draftId, markActive, socket, sourceRevision],
   );
 
   const publishResult = React.useCallback(
     (submissionId: string) => {
-      if (!socket || !draftId) return;
+      if (!socket?.connected || !draftId || sourceRevision !== sourceRevisionRef.current) return;
       // An id only. The server reads the verdict back and decides what the
       // teacher is told about it.
-      socket.emit(monitoringClientEvents.resultPublish, { draftId, submissionId });
+      socket.emit(monitoringClientEvents.resultPublish, { draftId, submissionId, sourceRevision });
     },
-    [draftId, socket],
+    [draftId, socket, sourceRevision],
   );
 
   return {
@@ -747,7 +821,7 @@ export function useStudentMonitoring({
      * statement can switch onto its fixed canvas for exactly as long as there
      * is a peer to share coordinates with — and not one render longer.
      */
-    collaborating: draftId !== null,
+    collaborating: session.draftId !== null,
     editRejected: !!draftId && rejectedDraft === draftId,
     boundDraftId: session.phase === 'bound' && state === 'live' ? draftId : null,
     phase: session.phase,
@@ -768,7 +842,7 @@ export function useStudentMonitoring({
      */
     peers,
     /** Source identity is valid only for the synchronized, currently displayed session. */
-    pointerMaterialId: state === 'live' && session.phase === 'bound' && session.classId === classId &&
+    pointerMaterialId: selected && state === 'live' && session.phase === 'bound' && session.classId === classId &&
       session.materialId === materialId ? session.materialId : null,
     /** Handed to the editor so collaboration can bind to the live model. */
     registerEditor: React.useCallback(

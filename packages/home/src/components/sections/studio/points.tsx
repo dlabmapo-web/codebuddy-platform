@@ -3,13 +3,7 @@ import { Card } from "@/components/ui/card";
 import { CircleCheck } from "@/components/ui/icons";
 import { hues, type Hue } from "@/lib/hues";
 
-/**
- * Four claims about one surface, in a responsive card grid.
- *
- * Shared by the student and teacher sections rather than owned by either. They
- * make the same shape of argument, and a second copy is how the two would
- * start drifting in spacing and weight.
- */
+/** Supporting details for the student workspace. */
 export function Points({
   points,
   hue,

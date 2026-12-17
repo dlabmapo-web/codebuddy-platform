@@ -126,6 +126,7 @@ export function LiveWorkspace({
     studentMembershipId: membershipId,
     displayedMaterialId: selectedMaterialId ?? context.exercise?.exercise.materialId ?? null,
     autoEdit: !requireExplicitCodeEdit,
+    sourceRevision: observation?.sourceRevision,
     availableCode: selectedCodeIsCurrent && observation.source && observation.materialId &&
       observation.state !== 'OFFLINE' && observation.state !== 'RECONNECTING'
       ? { materialId: observation.materialId, source: observation.source } : null,
@@ -606,21 +607,19 @@ export function LiveWorkspace({
               // deciding which of them this student needs to hear. A preview
               // renders through exactly the same presentation, because a public
               // statement is a public statement whichever mode fetched it.
-              <>
-              <GradingNotice exercise={shown.exercise} />
-              <ExerciseReferencePane key={shown.exercise.materialId} academyId={academyId} exercise={shown.exercise} teacher>
-              <ExerciseImageProvider academyId={academyId} materialId={shown.exercise.materialId} staff>
-              <ProblemStatement
-                collaborating={live.collaborating}
-                exercise={shown.exercise}
-                // The student's own reading width (QA S-10); 640 until it
-                // arrives, which is also what a not-yet-updated student uses.
-                mirrorWidth={live.remote.statementWidth ?? STATEMENT_CANVAS_WIDTH}
-                revealedHints={shown.exercise.hints.length}
-              />
-              </ExerciseImageProvider>
+              <ExerciseReferencePane key={shown.exercise.materialId} academyId={academyId} exercise={shown.exercise} teacher
+                notice={<GradingNotice exercise={shown.exercise} />}>
+                <ExerciseImageProvider academyId={academyId} materialId={shown.exercise.materialId} staff>
+                  <ProblemStatement
+                    collaborating={live.collaborating}
+                    exercise={shown.exercise}
+                    // The student's own reading width (QA S-10); 640 until it
+                    // arrives, which is also what a not-yet-updated student uses.
+                    mirrorWidth={live.remote.statementWidth ?? STATEMENT_CANVAS_WIDTH}
+                    revealedHints={shown.exercise.hints.length}
+                  />
+                </ExerciseImageProvider>
               </ExerciseReferencePane>
-              </>
             ) : (
               <div className="px-5 py-6">
                 <h2 className="text-[15px] font-bold">

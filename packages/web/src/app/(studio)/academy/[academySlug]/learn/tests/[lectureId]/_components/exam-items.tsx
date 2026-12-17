@@ -277,12 +277,16 @@ function CodeItem(props: Props & { content: Extract<ExamItemContent, { type: 'CO
     materialId: readOnly ? null : content.materialId,
     statementWidth: statementReadingWidth,
     ready: !readOnly,
+    draftBase: content.starterCode,
     // The shared document is seeded from the server draft, so the buffer is
     // saved there before a teacher's view opens.
     onBeforeCollaborate: async () => {
       await orpc.learn.saveDraft({ academyId: props.academyId, materialId: content.materialId, code: codeRef.current }).catch(() => undefined);
     },
-    onAfterCollaborate: (snapshot) => { setCode(snapshot.code); writeDraft(draftKey, snapshot.code); },
+    onAfterCollaborate: (snapshot) => {
+      // Another tab can release the shared draft after this tab typed.
+      if (snapshot.code === codeRef.current) writeDraft(draftKey, snapshot.code);
+    },
     teacherLabel: tm('peer.teacher'),
     terminal: { readTranscript: runner.readTranscript, subscribeTerminal: runner.subscribeTerminal },
   });

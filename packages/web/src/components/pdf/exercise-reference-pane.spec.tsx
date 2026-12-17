@@ -13,6 +13,23 @@ vi.mock('./pdf-reader', () => ({ PdfReader: function Reader() {
 const roots: Array<ReturnType<typeof createRoot>> = [];
 afterEach(async () => { for (const root of roots.splice(0)) await act(() => root.unmount()); document.body.innerHTML = ''; });
 
+it('reserves space for the grading notice without including it in the shared statement', async () => {
+  const host = document.createElement('div'); document.body.append(host);
+  const root = createRoot(host); roots.push(root);
+  const render = (hasReferencePdf: boolean) => act(() => root.render(
+    <ExerciseReferencePane academyId="academy" notice={<p>Scoring</p>}
+      exercise={{ materialId: 'exercise', hasReferencePdf, referencePdf: null }}>
+      <p>Instructions</p>
+    </ExerciseReferencePane>,
+  ));
+  await render(true);
+  const pane = host.querySelector('[data-testid="exercise-reference-pane"]')!;
+  expect(pane.firstElementChild?.textContent).toBe('Scoring');
+  await render(false);
+  expect(host.firstElementChild?.textContent).toBe('Scoring');
+  expect(host.querySelector('[data-collab-surface="statement"]')?.textContent).toBe('Instructions');
+});
+
 it('keeps reader page state across statement tabs and exposes pointer geometry only over text', async () => {
   const host = document.createElement('div'); document.body.append(host);
   const root = createRoot(host); roots.push(root);

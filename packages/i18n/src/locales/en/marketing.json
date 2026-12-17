@@ -16,18 +16,22 @@
     "eyebrow": "COVE EDU",
     "title_lead": "From learning to experience,",
     "title_rest": "from experience to possibility",
-    "lead": "Personalised coding education,\nopening up what each student can do next.",
+    "lead": "Personalised coding classes help\nstudents explore new possibilities.",
     "cta_primary": "See Cove Studio",
     "cta_secondary": "Talk to us",
-    "audience_label": "Who we teach",
-    "student_title": "Students",
-    "student_body": "Structured AI and software courses, ages 8 to 18",
-    "school_title": "Academies & schools",
-    "school_body": "A platform that carries the class, not just the code",
-    "university_title": "Universities",
-    "university_body": "Hands-on AI that connects to the coursework",
-    "enterprise_title": "Companies & public sector",
-    "enterprise_body": "AI and AX training that changes next week's work"
+    "activities_label": "COVE Edu in action",
+    "exhibition_title": "Exhibits",
+    "exhibition_body": "Live demos of Cove Studio",
+    "exhibition_alt": "A presenter demonstrates Cove Studio on a laptop at the COVE Edu stand",
+    "academy_title": "Academy",
+    "academy_body": "In-person AI and coding classes",
+    "academy_alt": "Students follow a lesson on the projector screen in an academy classroom",
+    "lecture_title": "Lectures",
+    "lecture_body": "AI and software talks for universities and institutions",
+    "lecture_alt": "A lecturer speaks into a microphone on stage",
+    "competition_title": "Contests",
+    "competition_body": "Prep for coding contests and gifted programmes",
+    "competition_alt": "Students work on laptops at an international AI and robotics competition"
   },
   "about": {
     "eyebrow": "About",
@@ -38,30 +42,21 @@
   "areas": {
     "eyebrow": "Business",
     "title": "From the classroom to the platform,\none continuous line",
-    "education_label": "Coding education",
+    "education_label": "Software & AI education",
     "education_body": "Structured software courses for students",
     "education_detail": "Block coding through Python and artificial intelligence,\ntaught on one curriculum built grade by grade.",
-    "solution_label": "Coding solutions",
+    "solution_label": "Education solutions",
     "solution_body": "A coding platform for the classroom, with the content to teach from",
-    "solution_detail": "From a student running code to a teacher running the room,\neverything the class needs in one environment.",
+    "solution_detail": "Video lessons, quizzes and coding practice in Python, C and C++, with AI help and automatic grading.",
     "enterprise_label": "Enterprise & institutional training",
     "enterprise_body": "Custom AI programs and lectures for universities, companies, and government",
     "enterprise_detail": "Designed around your actual work and your actual data.\nWe stay past the lecture, through adoption."
   },
   "studio": {
     "eyebrow": "Cove Studio",
-    "title": "A coding platform that started in a real classroom",
-    "lead": "A student's practice and a teacher's class\nrun in the same place.",
-    "point_run_title": "Python that runs in the browser",
-    "point_run_body": "No install, no account setup.\nFirst line of code **three minutes** into the lesson.",
-    "point_grade_title": "Problems, graded as they're submitted",
-    "point_grade_body": "Students see the result immediately, and get a hint exactly where they're stuck.",
-    "point_live_title": "Live class monitoring",
-    "point_live_body": "Teachers watch the work as it happens, and reach a student before the hand goes up.",
-    "point_data_title": "Progress by class and by student",
-    "point_data_body": "What's landed and what hasn't, so the next lesson plans itself.",
-    "cta": "Explore Cove Studio",
-    "screenshot_alt": "Cove Studio student view — problem description, code editor, and run output"
+    "title": "From the first test to a working solution",
+    "lead": "Write and test Python, C and C++ in your browser. When you get stuck on a Python exercise, ask the AI tutor for a hint.",
+    "cta": "Explore Cove Studio"
   },
   "campus": {
     "eyebrow": "Campus",
@@ -85,7 +80,13 @@
     "outcome_2_body": "Less repetition, and far more time for judgment.",
     "outcome_3_title": "Digital transformation that sticks",
     "outcome_3_body": "DX stops being a project and becomes how the work is done.",
-    "photo_alt": "An AI lecture delivered at a public institution"
+    "gallery_label": "AI training photos",
+    "workshop_caption": "Hands-on AI workshop",
+    "workshop_alt": "Participants follow the instructor with their laptops open",
+    "lecture_caption": "AI lecture at a public institution",
+    "lecture_alt": "A speaker stands beside a projection screen facing a seated audience in an auditorium",
+    "previous_photo": "Previous photo",
+    "next_photo": "Next photo"
   },
   "startup": {
     "eyebrow": "Startup Program",
@@ -139,5 +140,115 @@
     "campus_link": "Mapo campus",
     "rights": "© 2026 COVE Edu. All rights reserved.",
     "language": "Language"
+  },
+  "tour": {
+    "stage_label": "Explore the coding workspace",
+    "library_label": "Learning materials",
+    "teacher_label": "Classroom support",
+    "classroom_title": "Get help right in your editor",
+    "classroom_lead": "Ask your teacher to join you as you code. After class, teachers and team leads can review your work.",
+    "turtle_label": "Public Turtle",
+    "title": "One lesson, six ways to learn",
+    "lead": "Watch a video, read an example and check your understanding with a quiz or written answer.",
+    "turtle_title": "Draw with Python",
+    "turtle_body": "Use your teacher’s six-digit code to open the public Turtle editor without signing in. Change the angle between circles and run the code again to see a new pattern.",
+    "turtle_cta": "Try Turtle",
+    "expand": "Enlarge screenshot",
+    "close": "Close preview",
+    "light": "Show light mode",
+    "dark": "Show dark mode",
+    "zoom_in": "Zoom in",
+    "zoom_out": "Zoom out",
+    "previous": "Previous screenshot",
+    "next": "Next screenshot",
+    "workspace": {
+      "label": "Test run",
+      "description": "Run your code and see the result for each example right away.",
+      "alt": "Python Track with a water temperature problem, solution and sample test results"
+    },
+    "run": {
+      "label": "Run code",
+      "description": "Run Python in your browser and enter a new set of readings in the terminal.",
+      "alt": "Python editor and terminal showing eight days of temperatures and the program output"
+    },
+    "ai": {
+      "label": "AI help",
+      "description": "Your AI tutor explains where your logic went wrong and gives you a hint for your next attempt.",
+      "alt": "Sample AI feedback on a comparison that misses days at the exact threshold"
+    },
+    "grade": {
+      "label": "Auto-grading",
+      "description": "Cove Studio grades your code automatically and shows your score and the result of each test case.",
+      "alt": "All eight tests passed for the water temperature solution"
+    },
+    "c": {
+      "label": "C practice",
+      "description": "Write and run C programs from your browser, then check your score and review each test result.",
+      "alt": "A C exercise using loops to find the longest stretch of warm water"
+    },
+    "cpp": {
+      "label": "C++ practice",
+      "description": "Practise using C++ vectors and algorithms and get feedback on your solution right in the editor.",
+      "alt": "C++ editor showing a vector of readings and code to find and count the maximum"
+    },
+    "requests": {
+      "label": "Help requests",
+      "description": "See who needs help, which problem they’re on and how long they’ve waited.",
+      "alt": "Teacher’s help queue with two students waiting and one receiving help"
+    },
+    "collaboration": {
+      "label": "Code together",
+      "description": "Edit code with a student, check the output together and leave feedback.",
+      "alt": "Teacher and student editing a shared Python solution with a live cursor and feedback panel"
+    },
+    "history": {
+      "label": "Student history",
+      "description": "Review study time, progress and past submissions for each student you teach.",
+      "alt": "Teacher view of a student’s learning time, scores, submissions and course progress"
+    },
+    "lead-history": {
+      "label": "Team lead view",
+      "description": "Team leads can review students’ saved work, submissions and scores across all active classes at their academy.",
+      "alt": "Team lead reviewing a student’s assignments, submission counts and scores"
+    },
+    "roster": {
+      "label": "Live classroom",
+      "description": "See who’s online and which problem each student is working on in real time.",
+      "alt": "Teacher view with online status and current work for each student"
+    },
+    "video": {
+      "label": "Video lessons",
+      "description": "Pause and replay a Python lesson while following the course outline.",
+      "alt": "Course outline and ocean-themed Python video lesson"
+    },
+    "theory": {
+      "label": "Reading",
+      "description": "Follow the program step by step with short examples and explanations.",
+      "alt": "A Python concept lesson with code examples"
+    },
+    "quiz": {
+      "label": "Quizzes",
+      "description": "Predict the output before running the code, then choose from the options.",
+      "alt": "A multiple-choice question about Python output"
+    },
+    "short": {
+      "label": "Short answers",
+      "description": "Work out a result and type a short answer to check your understanding.",
+      "alt": "Short-answer exercise with an answer field"
+    },
+    "written": {
+      "label": "Written responses",
+      "description": "Explain how you reached a result in your own words.",
+      "alt": "A written response describing the reasoning behind a solution"
+    },
+    "pdf": {
+      "label": "PDF handouts",
+      "description": "Review tables and worked examples in the course reader as you practise.",
+      "alt": "Ocean observation handout open in the Studio PDF viewer"
+    },
+    "turtle": {
+      "label": "Public Turtle",
+      "alt": "A six-colour flower drawn with a Python loop in the standalone Turtle editor"
+    }
   }
 }

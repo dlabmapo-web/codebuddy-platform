@@ -74,10 +74,7 @@ const dialog = (page: Page) => page.getByRole('dialog');
 /**
  * The statement's height once it has stopped moving.
  *
- * The description renders in an iframe that measures itself and resizes as
- * fonts and images settle, so a height read straight after load is not the
- * height a moment later. Comparing one of those to a settled one measures the
- * iframe, not the thing under test.
+ * Wait for fonts and images to settle before comparing the two heights.
  */
 async function settledStatementHeight(page: Page): Promise<number> {
   let previous = -1;
@@ -173,7 +170,7 @@ test('help sits below the statement content and leaves the header alone', async 
   // description, formats, or examples.
   const control = await openHints(page).boundingBox();
   const description = await statement(page)
-    .locator('iframe')
+    .locator('[data-lesson-body]')
     .first()
     .boundingBox();
   expect(control!.y).toBeGreaterThan(description!.y + description!.height);

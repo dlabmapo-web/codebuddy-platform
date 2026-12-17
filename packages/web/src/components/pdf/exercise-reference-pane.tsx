@@ -12,14 +12,14 @@ const views = ['pdf', 'statement'] as const;
 type ReferenceView = typeof views[number];
 
 /** Switching materials preserves the reader, statement scroll, and surrounding editor. */
-export function ExerciseReferencePane({ academyId, exercise, children, teacher = false, preview = false }: {
+export function ExerciseReferencePane({ academyId, exercise, notice, children, teacher = false, preview = false }: {
   academyId: string; exercise: Pick<LearnExercise, 'materialId' | 'referencePdf' | 'hasReferencePdf'> & Partial<Pick<LearnExercise, 'description' | 'inputFormat' | 'outputFormat' | 'constraints' | 'sampleTestCases'>>;
-  children: ReactNode; teacher?: boolean; preview?: boolean;
+  notice?: ReactNode; children: ReactNode; teacher?: boolean; preview?: boolean;
 }) {
   const { t } = useTranslation(['content', 'pdf-practice']);
   const linked = Boolean(exercise.hasReferencePdf || exercise.referencePdf);
   const [tab, setTab] = useState<ReferenceView>(linked ? 'pdf' : 'statement');
-  if (!linked) return <div {...surfaceProps('statement')}>{children}</div>;
+  if (!linked) return <>{notice}<div {...surfaceProps('statement')}>{children}</div></>;
   const pdf = exercise.referencePdf;
   const pdfOnly = Boolean(pdf && exercise.description !== undefined &&
     !exercise.description.trim() && !exercise.inputFormat?.trim() &&
@@ -36,6 +36,8 @@ export function ExerciseReferencePane({ academyId, exercise, children, teacher =
     event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[next]?.focus();
   }
   return <div className="flex h-full min-h-0 flex-col" data-testid="exercise-reference-pane">
+    {/* Count the grading notice in the available height so the PDF controls stay in view. */}
+    {notice}
     <div className="z-10 shrink-0 border-b border-border bg-card px-4 py-3">
       <div className="grid grid-cols-2 gap-1 rounded-xl border border-border bg-canvas p-1" role="tablist" aria-label={t('pdf-practice:materials_tab')}>
         {views.map(value => {

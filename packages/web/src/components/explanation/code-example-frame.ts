@@ -12,20 +12,47 @@ export type CodeExampleLabels = {
   copyFailed: string;
 } & ({ corner: true } | { corner?: false; plainText: string });
 
-/** Parent-owned controls enhance a script-disabled iframe using DOM/text APIs. */
+const maxSourceLength = 50_000;
+
+/** Keep authored text available during loading and restore it on frame reattachment. */
+function highlightExample(block: HTMLElement, target: HTMLElement, language: string, source: string) {
+  if ((language !== 'html' && language !== 'css' && language !== 'javascript') ||
+      !source || source.length > maxSourceLength || target.childElementCount) return;
+
+  let disposed = false;
+  let original: ChildNode[] | undefined;
+  void import('./code-example-tokens').then(({ codeTokens, codeFragment }) => {
+    if (disposed || !block.isConnected || !block.contains(target) ||
+        target.childElementCount || target.textContent !== source) return;
+    const fragment = codeFragment(target.ownerDocument, source, codeTokens(language, source));
+    if (!fragment) return;
+    original = Array.from(target.childNodes);
+    target.replaceChildren(fragment);
+  }).catch(() => {
+    // A missing chunk or parser failure leaves the original, copyable example intact.
+  });
+  return () => {
+    disposed = true;
+    if (original) target.replaceChildren(...original);
+  };
+}
+
+/** Scope controls to this reader, even when two panes share one document. */
 export function enhanceCodeExamples(
-  document: Document,
+  root: Document | HTMLElement,
   labels: CodeExampleLabels,
   writeText: (text: string) => Promise<void> = async (text) => {
     await navigator.clipboard.writeText(text);
   },
 ): () => void {
   const cleanup: Array<() => void> = [];
-  for (const pre of document.querySelectorAll<HTMLPreElement>('pre')) {
+  for (const pre of root.querySelectorAll<HTMLPreElement>('pre')) {
     if (pre.dataset.codeExampleReady) continue;
+    const document = pre.ownerDocument;
     const code = pre.querySelector('code');
     const source = code?.textContent ?? pre.textContent ?? '';
     const block = document.createElement('section');
+    block.setAttribute('translate', 'no');
     block.className = labels.corner ? 'cove-code-example cove-code-example--corner' : 'cove-code-example';
     const originalClass = pre.className;
     pre.replaceWith(block);
@@ -73,7 +100,8 @@ export function enhanceCodeExamples(
     }
     pre.className = 'cove-code-source';
     const language = explanationCodeLanguage(
-      pre.dataset.language ?? code?.className.replace(/^language-/, ''),
+      pre.dataset.language ?? code?.dataset.language ??
+      Array.from(code?.classList ?? []).find(name => name.startsWith('language-'))?.slice('language-'.length),
     );
     const header = document.createElement('div');
     header.className = 'cove-code-header';
@@ -96,6 +124,8 @@ export function enhanceCodeExamples(
       .join('\n');
     body.append(numbers, pre, button);
     block.append(header, body);
+    const restore = highlightExample(block, code ?? pre, language, source);
+    if (restore) cleanup.push(restore);
   }
   return () => cleanup.forEach((dispose) => dispose());
 }
@@ -107,6 +137,12 @@ ${copyButtonStyles}
 .cove-code-body{position:relative;display:flex;min-width:0}.cove-code-numbers{flex-shrink:0;min-width:3.5em;white-space:pre;padding:28px 12px 16px;border-right:1px solid #ffffff0d;color:#9AA5B1;text-align:right;font:14px/1.75 ui-monospace,Menlo,Consolas,monospace;user-select:none}
 .cove-code-example .cove-code-source{flex:1;min-width:0;overflow-x:auto;margin:0;border-radius:0;background:transparent;color:inherit;padding:28px 16px 16px;white-space:pre;tab-size:4;font:14px/1.75 ui-monospace,Menlo,Consolas,monospace}
 .cove-code-source code{background:transparent;padding:0;color:inherit;font:inherit;white-space:pre}
+.cove-code-source .syntax-tag{color:#e88f97}
+.cove-code-source .syntax-attribute{color:#e5b580}
+.cove-code-source .syntax-string{color:#a8cf89}
+.cove-code-source .syntax-value{color:#86bdf2}
+.cove-code-source .syntax-keyword{color:#c6a0f6}
+.cove-code-source .syntax-comment{color:#9aa5b1}
 .cove-code-example--corner{position:relative;margin:0 0 0.75em;border-color:#5a5c6c;border-radius:9px;background:#20202a}
 .cove-code-example--corner>pre{margin:0;border-radius:0;background:transparent;padding:28px 14px 14px;white-space:pre}
 `;

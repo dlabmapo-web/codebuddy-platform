@@ -186,33 +186,30 @@ test('duplicate pointers remain distinct and leaving clears only one', async () 
   await expect(students[0]!.getByTestId('peer-pointer')).toHaveCount(1);
 });
 
-test('watch join and leave preserve a long statement and its iframe', async () => {
+test('watch join and leave preserve a long statement and its reader', async () => {
   await watches[0]!.close();
   await students[0]!.goto(exercise(crlf));
-  const selector = '[data-collab-surface="statement"] iframe';
-  const frame = students[0]!.locator(selector).first();
-  const original = await frame.elementHandle();
-  await expect(students[0]!.frameLocator(selector).locator('p')).toHaveCount(40);
-  await frame.evaluate(frame => {
-    const iframe = frame as HTMLIFrameElement;
-    const paragraph = iframe.contentDocument!.querySelectorAll('p')[20]!;
-    const pane = iframe.closest('[data-collab-surface="statement"]')!;
-    pane.scrollTop += iframe.getBoundingClientRect().top + paragraph.getBoundingClientRect().top - pane.getBoundingClientRect().top - 8;
+  const selector = '[data-collab-surface="statement"] [data-lesson-body]';
+  const reader = students[0]!.locator(selector).first();
+  const original = await reader.elementHandle();
+  await expect(reader.locator('p')).toHaveCount(40);
+  await reader.evaluate(body => {
+    const paragraph = body.querySelectorAll('p')[20]!;
+    const pane = body.closest('[data-collab-surface="statement"]')!;
+    pane.scrollTop += paragraph.getBoundingClientRect().top - pane.getBoundingClientRect().top - 8;
   });
   // The contract preserves the visible text boundary. A paragraph's line box
   // includes leading that changes under canvas scaling (notably in WebKit).
-  const anchorOffset = () => frame.evaluate(frame => {
-    const iframe = frame as HTMLIFrameElement;
-    const paragraph = iframe.contentDocument!.querySelectorAll('p')[20]!;
-    const range = iframe.contentDocument!.createRange();
+  const anchorOffset = () => reader.evaluate(body => {
+    const paragraph = body.querySelectorAll('p')[20]!;
+    const range = body.ownerDocument.createRange();
     range.setStart(paragraph.firstChild!, 0); range.setEnd(paragraph.firstChild!, 1);
-    const box = iframe.getBoundingClientRect();
-    const pane = iframe.closest('[data-collab-surface="statement"]')!;
-    return box.top + range.getBoundingClientRect().top * box.height / iframe.offsetHeight - pane.getBoundingClientRect().top;
+    const pane = body.closest('[data-collab-surface="statement"]')!;
+    return range.getBoundingClientRect().top - pane.getBoundingClientRect().top;
   });
   const before = await anchorOffset();
   watches[0] = await teacher.newPage(); await watches[0]!.goto(live(0)); await ready(watches[0]!);
-  await expect.poll(() => original!.evaluate(frame => frame.isConnected)).toBe(true);
+  await expect.poll(() => original!.evaluate(node => node.isConnected)).toBe(true);
   await expect.poll(async () => Math.abs(await anchorOffset() - before)).toBeLessThanOrEqual(2);
   await watches[0]!.close();
   await expect.poll(async () => Math.abs(await anchorOffset() - before)).toBeLessThanOrEqual(2);

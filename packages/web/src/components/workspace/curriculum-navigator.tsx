@@ -1,5 +1,6 @@
 'use client';
 import { useClassroom } from '@/components/classroom/classroom-context';
+import { useOutlineFolders } from './learn-outline';
 import { MaterialIdentity } from './material-identity';
 
 import type {
@@ -146,39 +147,7 @@ function OrdinaryCurriculumNavigator({
     [displayedMaterialId, rows, context],
   );
 
-  /**
-   * Which branches are open.
-   *
-   * Seeded once from the branch holding the displayed exercise — a long course
-   * fully expanded is a wall of titles — and owned by the reader from then on.
-   * Reseeding happens only when the panel is showing a different course, so
-   * neither a watched student moving nor a progress refresh can reach in and
-   * reopen something the reader deliberately closed.
-   */
-  const [expanded, setExpanded] = React.useState<ReadonlySet<string>>(
-    () => new Set(),
-  );
-  const seededCourseRef = React.useRef<string | null>(null);
-  React.useEffect(() => {
-    if (!context || seededCourseRef.current === context.course.id) return;
-    seededCourseRef.current = context.course.id;
-    setExpanded(
-      new Set(
-        displayedBranch
-          ? [displayedBranch.moduleId, displayedBranch.lectureId]
-          : [],
-      ),
-    );
-  }, [context, displayedBranch]);
-
-  const toggle = React.useCallback((id: string) => {
-    setExpanded((current) => {
-      const next = new Set(current);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-  }, []);
+  const { expanded, toggle } = useOutlineFolders(context?.course.id, displayedBranch);
 
   if (!open) return null;
 

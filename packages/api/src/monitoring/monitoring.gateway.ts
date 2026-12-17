@@ -28,6 +28,7 @@ import {
   monitoringTiming,
   monitoringWatchLease,
   presencePublishPayloadSchema,
+  type PresencePublishPayload,
   resultPublishPayloadSchema,
   runActivityPayloadSchema,
   shouldPersistLastSeen,
@@ -61,7 +62,7 @@ import type { z } from "zod";
 import type { SupabaseIdentity } from "../auth/auth.types.js";
 import { SupabaseAuthService } from "../auth/supabase-auth.service.js";
 import { PrismaService } from "../database/prisma.service.js";
-import { effectivelyVisibleActivityWhere } from "../learn/curriculum-visibility.js";
+import { readStudentLocations } from "./student-location.js";
 import { LearningActivityAccumulator } from "../teach/learning-activity.accumulator.js";
 import { CollaborationDocumentService } from "./collaboration-document.service.js";
 import { WatchSessionRegistry, type WatchLease } from "./watch-session.registry.js";
@@ -80,7 +81,7 @@ import { MonitoringCredential } from './monitoring-credential.js';
 import { MonitoringMetricsService } from "./monitoring-metrics.service.js";
 import { MonitoringRevocationService } from "./monitoring-revocation.service.js";
 import { MonitoringVisitService } from "./monitoring-visit.service.js";
-import { PresenceRegistry } from "./presence.registry.js";
+import { PresenceRegistry, type SourceSignal, type SourceIdentity } from "./presence.registry.js";
 import {
   SocketRateLimiter,
   invalidPayloadAllowance,
@@ -182,6 +183,7 @@ type PublishedContext = {
 };
 
 type StudentState = {
+  sourceRevision?: number;
   awarenessGeneration?: number;
   academyId: string;
   membershipId: string;
@@ -225,6 +227,7 @@ type MonitoringSocketData = {
    */
   watchStarts: Promise<unknown>;
   presenceChanges?: Promise<unknown>;
+  resolvingStudent?: { academyId: string; result: Promise<StudentState | null> };
 };
 
 type MonitoringSocket = Socket & { data: MonitoringSocketData };
@@ -424,51 +427,38 @@ export class MonitoringGateway
     await data.presenceChanges;
 
     if (data.student) {
-      // Best effort, and deliberately before the presence work: a clean tab
-      // close should keep the minute the student earned, while a crash simply
-      // lets the key lapse and undercounts by it.
-      if (data.student.courseId && data.student.classId) {
-        await this.activity.close(
-          data.student.membershipId,
-          data.student.classId,
-          data.student.courseId,
-        );
+      const student = data.student;
+      const decision = await this.presence.dropSource(student.academyId, student.membershipId, data.generation);
+      // A background disconnect cannot interrupt a healthy source. If a
+      // fallback exists, ask its own authenticated socket to confirm the page.
+      if (decision?.changed && decision.current) {
+        this.server.to(decision.current.socketId).emit(monitoringServerEvents.sourceRequested);
       }
-      // Interrupted, not gone: the roster shows reconnecting for the grace
-      // window, because a tunnel is not a student going home.
-      await Promise.all(
-        data.student.classes.map((entry) =>
-          this.presence.markInterrupted(
-            data.student!.academyId,
-            entry.classId,
-            entry.membershipId,
-            data.generation,
-          ).then(async (entryState) => {
-            await this.publishPresence(
-              data.student!.academyId,
-              entry.classId,
-              entryState,
-            );
-            await this.observation?.activityChanged({ academyId: data.student!.academyId, classId: entry.classId, membershipId: data.student!.membershipId });
-            if (entryState?.state === "RECONNECTING") {
-              this.scheduleWatchContextExpiry(data.student!, entry.classId);
-            }
-          })
-        ),
-      );
-      if (data.student.draftId) {
-        // The teacher's copy of this student's arrow does not expire on its
-        // own, so a connection that ends without a leave event has to be
-        // spoken for. Announced before the flush, because the flush is a
-        // database round trip and the arrow is already wrong.
-        this.clearAwareness(
-          data.student.academyId,
-          data.student.draftId,
-          "STUDENT",
-          studentPeerId(data.student.membershipId),
-          data.student.awarenessGeneration,
-        );
-        await this.documents.flush(data.student.draftId);
+      if (decision?.changed && !decision.current) {
+        // A fallback can close before it has confirmed its page. In that
+        // interval the class rows still belong to the last verified tab.
+        const last = decision.committed ?? student;
+        if (last.courseId && last.classId) {
+          await this.activity.close(student.membershipId, last.classId, last.courseId,
+            async () => !(await this.presence.hasSource(student.academyId, student.membershipId)));
+        }
+        const classIds = decision.committed?.classIds ?? student.classes.map(row => row.classId);
+        await Promise.all(classIds.map(async classId => {
+          const state = await this.presence.markInterrupted(student.academyId, classId, student.membershipId,
+            decision.committed?.socketGeneration ?? data.generation);
+          if (!state) return;
+          await this.publishPresence(student.academyId, classId, state);
+          await this.observation?.activityChanged({ academyId: student.academyId, classId, membershipId: student.membershipId });
+          if (state.state === "RECONNECTING") this.scheduleWatchContextExpiry(student, classId);
+        }));
+      }
+      if (student.draftId) {
+        if (decision?.changed && decision.previous?.socketGeneration === data.generation) {
+          this.clearAwareness(student.academyId, student.draftId, "STUDENT",
+            studentPeerId(student.membershipId), student.awarenessGeneration);
+        }
+        // Already accepted edits stay durable even after another tab took over.
+        await this.documents.flush(student.draftId);
       }
     }
 
@@ -648,15 +638,9 @@ export class MonitoringGateway
       payload.studentMembershipId,
     );
 
-    const snapshot = await this.presence.snapshot(
-      classClaim.academyId,
-      classClaim.classId,
-    );
-    const entry = snapshot?.entries.find(
-      (candidate) =>
-        candidate.studentMembershipId === payload.studentMembershipId,
-    );
-    if (!entry?.materialId) {
+    // The roster may still display a previous tab during authorization.
+    const entry = await this.presence.currentSource(classClaim.academyId, classClaim.classId, payload.studentMembershipId);
+    if (!entry?.materialId || !entry.socketId || !entry.sourceRevision || entry.interruptedAt !== null) {
       this.metrics.increment("watch.denied");
       throw publicError("MONITORING_STUDENT_UNAVAILABLE");
     }
@@ -667,6 +651,7 @@ export class MonitoringGateway
     );
     const draftId = await this.ensureDraft(claim);
     if (socket.disconnected) throw publicError("MONITORING_REALTIME_UNAVAILABLE");
+    if (!await this.studentTarget(claim)) throw publicError("MONITORING_STUDENT_UNAVAILABLE");
 
     // This connection's previous watch, if it had one. Ended here rather than
     // left to the registry, because its rooms and its document hold are local
@@ -764,6 +749,11 @@ export class MonitoringGateway
     this.localWatches.set(visit.id, { socket, watch: teacher.watch });
     this.scheduleLeaseRenewal(socket, teacher.watch);
 
+    const target = await this.studentTarget(claim);
+    if (!target) {
+      await this.endWatch(socket, "WATCH_REPLACED");
+      throw publicError("MONITORING_STUDENT_UNAVAILABLE");
+    }
     const startedAt = visit.startedAt.toISOString();
     socket.emit(monitoringServerEvents.watchStarted, {
       classId: claim.classId,
@@ -774,36 +764,20 @@ export class MonitoringGateway
       indicator: mode,
       startedAt,
     });
-    // The student's own room, so the indicator follows the person rather
-    // than whichever socket happened to be in the draft room. A second
-    // watcher arriving is an addition: the student uses the visit id to
-    // recognise it as one and keeps the document it has already bound.
-    this.server
-      .to(monitoringRooms.student(claim.academyId, claim.studentMembershipId))
-      .emit(monitoringServerEvents.watchStarted, {
-        classId: claim.classId,
-        studentMembershipId: claim.studentMembershipId,
-        materialId: claim.materialId,
-        draftId,
-        visitId: visit.id,
-        indicator: mode,
-        startedAt,
-      });
+    // The indicator is membership-wide, but only the selected tab can bind a
+    // new document or supply a transcript for this material.
+    this.server.to(target.socketId).emit(monitoringServerEvents.watchStarted, {
+      classId: claim.classId, studentMembershipId: claim.studentMembershipId,
+      materialId: claim.materialId, draftId, visitId: visit.id, indicator: mode,
+      startedAt, sourceRevision: target.sourceRevision,
+    });
+    this.requestTerminalSnapshot(target, draftId);
     await this.publishWatchSummary({
       academyId: claim.academyId,
       classId: claim.classId,
       studentMembershipId: claim.studentMembershipId,
       draftId,
     });
-
-    // A student may already be mid-run. Asking now is what makes the
-    // mirrored terminal show the transcript they are looking at rather than
-    // an empty pane until their next execution.
-    this.requestTerminalSnapshot(
-      claim.academyId,
-      claim.studentMembershipId,
-      draftId,
-    );
 
     this.metrics.increment("watch.started");
     return {
@@ -934,23 +908,26 @@ export class MonitoringGateway
   async studentBindingFetch(@ConnectedSocket() socket: MonitoringSocket, @MessageBody() body: unknown) {
     return this.command(socket, monitoringClientEvents.studentBindingFetch, studentBindingFetchSchema, body, async input => {
       await socket.data.presenceChanges;
-      await this.access.requireFeature(input.academyId);
-      const self = await this.access.requireStudentSelf(socket.data.identity, input.academyId);
       const student = socket.data.student;
-      if (!student || student.membershipId !== self.membershipId || student.academyId !== input.academyId ||
-        student.classId !== input.classId || student.materialId !== input.materialId || !student.classes.some((item: { classId: string }) => item.classId === input.classId)) {
+      if (!student || student.academyId !== input.academyId || student.classId !== input.classId ||
+          student.materialId !== input.materialId || !await this.ownsSource(socket, input.sourceRevision)) {
         throw publicError('MONITORING_STUDENT_UNAVAILABLE');
       }
-      const source = await this.presence.currentSource(input.academyId, input.classId, self.membershipId);
-      if (!source || source.socketGeneration !== socket.data.generation || source.materialId !== input.materialId) throw publicError('MONITORING_STUDENT_UNAVAILABLE');
-      const leases = await this.watchSessions.list({ academyId: input.academyId, classId: input.classId, studentMembershipId: self.membershipId });
-      if (!leases.length) return null;
+      const leases = await this.watchSessions.list({ academyId: input.academyId, classId: input.classId,
+        studentMembershipId: student.membershipId });
+      if (!leases.some(lease => lease.draftId)) return null;
+      const [self] = await Promise.all([
+        this.access.requireStudentSelf(socket.data.identity, input.academyId),
+        this.access.requireFeature(input.academyId),
+      ]);
+      if (self.membershipId !== student.membershipId) throw publicError('MONITORING_STUDENT_UNAVAILABLE');
       const draft = await this.prisma.exerciseDraft.findFirst({ where: { id: { in: leases.flatMap(lease => lease.draftId ? [lease.draftId] : []) },
         userId: self.userId, materialId: input.materialId }, select: { id: true } });
       if (!draft) return null;
       const summary = await this.watchSessions.summarize({ academyId: input.academyId, classId: input.classId, studentMembershipId: self.membershipId, draftId: draft.id });
-      if (!summary.watcherCount) return null;
-      return { classId: input.classId, studentMembershipId: self.membershipId, materialId: input.materialId, draftId: draft.id,
+      if (!summary.watcherCount || !await this.ownsSource(socket, input.sourceRevision)) return null;
+      student.draftId = draft.id;
+      return { sourceRevision: input.sourceRevision, classId: input.classId, studentMembershipId: self.membershipId, materialId: input.materialId, draftId: draft.id,
         indicator: summary.indicator, startedAt: new Date().toISOString() };
     });
   }
@@ -967,12 +944,6 @@ export class MonitoringGateway
     @ConnectedSocket() socket: MonitoringSocket,
     @MessageBody() body: unknown,
   ): Promise<void> {
-    const pending = (socket.data.presenceChanges ?? Promise.resolve()).then(() => this.applyPresencePublish(socket, body));
-    socket.data.presenceChanges = pending.catch(() => undefined);
-    await pending;
-  }
-
-  private async applyPresencePublish(socket: MonitoringSocket, body: unknown): Promise<void> {
     if (!this.allow(socket, "presence.publish")) return;
     const parsed = presencePublishPayloadSchema.safeParse(body);
     if (!parsed.success) return void this.rejectPayload(socket);
@@ -983,199 +954,132 @@ export class MonitoringGateway
 
     if (!this.presence.isAvailable) return;
 
-    const student = await this.resolveStudent(socket, parsed.data.academyId);
-    if (!student) return;
-    // The same verification the roster needs, selecting the titles the
-    // watch-context event needs as well: a movement event has to name where
-    // the student went, and re-reading the curriculum to find out would put a
-    // second query on the heartbeat path.
-    const material = parsed.data.materialId
-      ? await this.prisma.material.findFirst({
-          where: {
-            id: parsed.data.materialId,
-            ...effectivelyVisibleActivityWhere(student.academyId),
-          },
-          select: {
-            id: true,
-            title: true,
-            type: true,
-            lecture: {
-              select: {
-                id: true,
-                title: true,
-                courseModule: {
-                  select: {
-                    id: true,
-                    title: true,
-                    courseId: true,
-                    course: { select: { id: true, title: true } },
-                  },
-                },
-              },
-            },
-          },
-        })
-      : null;
-    const requestedCourseId = parsed.data.materialId
-      ? material?.lecture.courseModule.courseId ?? null
-      : parsed.data.courseId;
-    // Identity can stay cached for the socket, but enrollment cannot: students
-    // may be added to or removed from a class while already signed in. This
-    // replaces the course-assignment lookup rather than adding a query per class.
-    const currentClasses = await this.prisma.class.findMany({
-      where: {
-        academyId: student.academyId,
-        status: "ACTIVE",
-        enrollments: { some: {
-          membershipId: student.membershipId,
-          membership: {
-            academyId: student.academyId, status: "ACTIVE", role: "STUDENT",
-            user: { authUserId: socket.data.identity.authUserId, status: "ACTIVE" },
-          },
-        } },
-      },
-      select: {
-        id: true,
-        courseAssignments: {
-          where: { courseId: { in: requestedCourseId ? [requestedCourseId] : [] } },
-          select: { courseId: true },
-        },
-      },
+    const { focused, reason, sequence } = parsed.data;
+    if (focused === undefined || !reason || sequence === undefined) return void this.rejectPayload(socket);
+    // Stamp receipt before any per-connection backlog or membership query.
+    const receipt = this.presence.nextSourceOrder();
+    const pending = (socket.data.presenceChanges ?? Promise.resolve()).then(async () => {
+      const order = await receipt;
+      if (order === null || socket.disconnected) return;
+      await this.applyPresencePublish(socket, { ...parsed.data, focused, reason, sequence }, order);
     });
-    const currentIds = new Set(currentClasses.map(entry => entry.id));
-    const removedClasses = student.classes.filter(entry => !currentIds.has(entry.classId));
-    student.classes = currentClasses.map(entry => ({ classId: entry.id, membershipId: student.membershipId }));
-    for (const removed of removedClasses) {
-      await this.presence.clear(student.academyId, removed.classId, student.membershipId);
-      const snapshot = await this.presence.snapshot(student.academyId, removed.classId);
-      if (snapshot) this.server.to(monitoringRooms.classPresence(student.academyId, removed.classId))
-        .emit(monitoringServerEvents.classSnapshot, snapshot);
-      this.publishWatchContext(student, removed.classId, { materialId: null, courseId: null, path: null, available: false });
+    socket.data.presenceChanges = pending.catch(() => undefined);
+    await pending;
+  }
+
+  private async applyPresencePublish(
+    socket: MonitoringSocket,
+    data: PresencePublishPayload & Pick<SourceSignal, "focused" | "reason" | "sequence">,
+    order: number,
+  ): Promise<void> {
+    const student = await this.resolveStudent(socket, data.academyId);
+    if (!student || socket.disconnected) return;
+    const signal: SourceSignal = {
+      academyId: student.academyId, studentMembershipId: student.membershipId,
+      socketId: socket.id, socketGeneration: socket.data.generation,
+      classId: data.classId, courseId: data.courseId, materialId: data.materialId,
+      visibility: data.visibility, focused: data.focused, reason: data.reason, sequence: data.sequence, order,
+    };
+    const decision = await this.presence.selectSource(signal);
+    if (!decision || !decision.current) return;
+    const { current, previous, revision: electedRevision, changed } = decision;
+    if (changed && previous && previous.socketGeneration !== current.socketGeneration) {
+      this.server.to(previous.socketId).emit(monitoringServerEvents.sourceChanged, {
+        selected: false, sourceRevision: electedRevision, classId: null, materialId: null,
+      });
     }
-    const eligibleClassIds = new Set(currentClasses
-      .filter(entry => entry.courseAssignments.some(assignment => assignment.courseId === requestedCourseId))
-      .map(entry => entry.id));
-    const verifiedCourseId =
-      requestedCourseId && eligibleClassIds.size > 0 ? requestedCourseId : null;
-    const verifiedClassId =
-      verifiedCourseId && parsed.data.classId && eligibleClassIds.has(parsed.data.classId)
-        ? parsed.data.classId
-        : null;
-    const nextMaterialId = material && verifiedClassId ? material.id : null;
+    if (current.socketGeneration !== signal.socketGeneration) {
+      // Only refresh this candidate's Redis lifetime. No SQL or watch traffic.
+      socket.emit(monitoringServerEvents.sourceChanged, {
+        selected: false, sourceRevision: electedRevision, classId: null, materialId: null,
+      });
+      if (changed) this.server.to(current.socketId).emit(monitoringServerEvents.sourceRequested);
+      return;
+    }
+
+    const locations = await readStudentLocations(this.prisma, signal, socket.data.identity.authUserId);
     if (socket.disconnected) return;
-    if (student.materialId !== nextMaterialId) student.draftId = null;
-    student.materialId = nextMaterialId;
-    // Moving to another course closes the interval that belonged to the last
-    // one, so time is attributed to the course the student was actually in.
-    if (
-      student.courseId &&
-      student.classId &&
-      (student.courseId !== verifiedCourseId || student.classId !== verifiedClassId)
-    ) {
-      await this.activity.close(
-        student.membershipId,
-        student.classId,
-        student.courseId,
-      );
+    const location = locations.find(row => row.classId === signal.classId && row.courseId);
+    const verifiedCourseId = location?.courseId ?? null;
+    const verifiedClassId = location?.classId ?? null;
+    const nextMaterialId = location?.materialId ?? null;
+    const classIds = locations.map(row => row.classId);
+    const committed = await this.presence.commitLocation(student.academyId, student.membershipId,
+      { socketGeneration: signal.socketGeneration, sourceRevision: electedRevision },
+      { classId: verifiedClassId, courseId: verifiedCourseId, materialId: nextMaterialId, classIds });
+    if (!committed) return;
+    const { previous: prior, revision } = committed;
+    const source = { socketGeneration: signal.socketGeneration, sourceRevision: revision };
+    const selected = () => this.presence.isSelected(student.academyId, student.membershipId, signal.socketGeneration, revision);
+    const sourceChanged = student.sourceRevision !== revision;
+    if (sourceChanged) {
+      // The previous per-socket value may predate several moves on other tabs.
+      student.publishedContext.clear();
+      student.terminal = null;
+      student.awarenessGeneration = revision;
+      student.sourceRevision = revision;
     }
-    student.courseId = verifiedClassId ? verifiedCourseId : null;
+    const active = data.active && signal.visibility === "VISIBLE";
+    const currentIds = new Set(classIds);
+    const previousClasses = prior?.classIds ?? student.classes.map(row => row.classId);
+    const removedClasses = previousClasses.filter(id => !currentIds.has(id));
+    student.classes = locations.map(row => ({ classId: row.classId, membershipId: student.membershipId }));
+    if (student.materialId !== nextMaterialId || student.classId !== verifiedClassId) student.draftId = null;
+    student.materialId = nextMaterialId;
+    student.courseId = verifiedCourseId;
     student.classId = verifiedClassId;
 
-    for (const entry of student.classes) {
-      const visibleInClass =
-        verifiedCourseId !== null && verifiedClassId === entry.classId;
+    // All SQL access for every class was resolved above. Commit each row only
+    // while this revision still wins, including during asynchronous cleanup.
+    await Promise.all(removedClasses.map(async classId => {
+      await this.presence.clear(student.academyId, classId, student.membershipId, source);
+      const snapshot = await this.presence.snapshot(student.academyId, classId);
+      if (!await selected()) return;
+      if (snapshot) this.server.to(monitoringRooms.classPresence(student.academyId, classId))
+        .emit(monitoringServerEvents.classSnapshot, snapshot);
+      this.publishWatchContext(student, classId, { materialId: null, courseId: null, path: null, available: false });
+    }));
+    await Promise.all(locations.map(async row => {
       const state = await this.presence.publish({
-        academyId: student.academyId,
-        classId: entry.classId,
-        studentMembershipId: entry.membershipId,
-        socketGeneration: socket.data.generation,
-        materialId: visibleInClass ? material?.id ?? null : null,
-        courseId: visibleInClass ? verifiedCourseId : null,
-        visibility: parsed.data.visibility,
-        active: parsed.data.active,
+        ...source, socketId: socket.id, academyId: student.academyId, classId: row.classId,
+        studentMembershipId: student.membershipId, materialId: row.materialId,
+        courseId: row.courseId, visibility: signal.visibility, active,
       });
-      await this.publishPresence(student.academyId, entry.classId, state);
-      await this.observation?.activityChanged({ academyId: student.academyId, classId: entry.classId, membershipId: student.membershipId });
-      // Manual activities report solving, but cannot become a programming
-      // editor's follow target. Their answers have a separate tutoring view.
-      const watchableInClass = visibleInClass && (!material || material.type === "PROGRAMMING_EXERCISE");
-      this.publishWatchContext(student, entry.classId, {
-        available: watchableInClass,
-        materialId: watchableInClass ? material?.id ?? null : null,
-        courseId: watchableInClass ? verifiedCourseId : null,
-        path:
-          watchableInClass && material
-            ? {
-                course: {
-                  id: material.lecture.courseModule.course.id,
-                  title: material.lecture.courseModule.course.title,
-                },
-                module: {
-                  id: material.lecture.courseModule.id,
-                  title: material.lecture.courseModule.title,
-                },
-                lecture: {
-                  id: material.lecture.id,
-                  title: material.lecture.title,
-                },
-                exercise: { materialId: material.id, title: material.title },
-              }
-            : null,
+      if (!state) return;
+      await this.publishPresence(student.academyId, row.classId, state, source);
+      if (!await selected()) return;
+      const available = !!row.courseId && (!row.materialId || row.type === "PROGRAMMING_EXERCISE");
+      this.publishWatchContext(student, row.classId, {
+        available, materialId: available ? row.materialId : null,
+        courseId: available ? row.courseId : null, path: available ? row.path : null,
       });
-    }
+      await this.observation?.activityChanged({
+        academyId: student.academyId, classId: row.classId, membershipId: student.membershipId,
+      }, { ...row, ...source });
+    }));
+    if (socket.disconnected || !await selected()) return;
+    socket.emit(monitoringServerEvents.sourceChanged, {
+      selected: true, sourceRevision: revision, classId: verifiedClassId, materialId: nextMaterialId,
+    });
 
-    // Reopen a student's binding after reload even when no teacher starts a
-    // new watch. Their new connection missed the original watchStarted event.
-    if (student.materialId && verifiedClassId && !student.draftId) {
-      const leases = await this.watchSessions.list({
-        academyId: student.academyId, classId: verifiedClassId,
-        studentMembershipId: student.membershipId,
-      });
-      if (leases.length) {
-        const draft = await this.prisma.exerciseDraft.findFirst({
-          where: { id: { in: leases.flatMap((lease) => lease.draftId ? [lease.draftId] : []) }, materialId: student.materialId },
-          select: { id: true },
-        });
-        if (draft) {
-          socket.emit(monitoringServerEvents.watchStarted, {
-            classId: verifiedClassId, studentMembershipId: student.membershipId,
-            materialId: student.materialId, draftId: draft.id,
-            indicator: "MONITORING", startedAt: new Date().toISOString(),
-          });
-          await this.publishWatchSummary({ academyId: student.academyId, classId: verifiedClassId,
-            studentMembershipId: student.membershipId, draftId: draft.id });
-        }
-      }
+    // A handoff can cross connections. Only close the interval for the
+    // previous selection, never a losing tab's unrelated cached location.
+    if (prior?.courseId && prior.classId &&
+        (prior.courseId !== verifiedCourseId || prior.classId !== verifiedClassId)) {
+      await this.activity.close(student.membershipId, prior.classId, prior.courseId, selected);
     }
-
-    // Counted active learning time, §7.1.
-    //
-    // Interaction earns time only while the learning page is foreground-visible.
-    // A hidden signal closes the open interval instead of billing a background
-    // tab for an interaction that happened before the visibility transition.
     if (verifiedCourseId && verifiedClassId) {
       await this.activity.record({
-        academyId: student.academyId,
-        membershipId: student.membershipId,
-        classId: verifiedClassId,
-        courseId: verifiedCourseId,
-        active:
-          parsed.data.active && parsed.data.visibility === "VISIBLE",
-      });
+        academyId: student.academyId, membershipId: student.membershipId,
+        classId: verifiedClassId, courseId: verifiedCourseId, active,
+      }, selected);
     }
 
-    // History for an offline label, written at most once a minute rather than
-    // on every fifteen-second beat.
-    if (
-      parsed.data.active &&
-      shouldPersistLastSeen(student.lastSeenPersistedAt, Date.now())
-    ) {
+    // History for an offline label. Hidden tabs never consume this write.
+    if (verifiedClassId && active && shouldPersistLastSeen(student.lastSeenPersistedAt, Date.now()) && await selected()) {
       student.lastSeenPersistedAt = Date.now();
       await this.prisma.classEnrollment.updateMany({
-        where: {
-          membershipId: student.membershipId,
-          classId: verifiedClassId ?? "00000000-0000-0000-0000-000000000000",
-        },
+        where: { membershipId: student.membershipId, classId: verifiedClassId },
         data: { lastLearningSeenAt: new Date() },
       });
     }
@@ -1192,22 +1096,17 @@ export class MonitoringGateway
     // A teacher cannot run anything, so a run event from one is not a state to
     // record — it is a payload to drop.
     const student = socket.data?.student;
-    if (!student || student.draftId !== parsed.data.draftId) return;
-
-    for (const entry of student.classes) {
-      const state = await this.presence.recordRun(
-        student.academyId,
-        entry.classId,
-        entry.membershipId,
-        {
-          lifecycle: parsed.data.lifecycle,
-          passedCount: parsed.data.passedCount,
-          sampleCount: parsed.data.sampleCount,
-          at: parsed.data.at,
-        },
-      );
-      await this.publishPresence(student.academyId, entry.classId, state);
-    }
+    const { sourceRevision } = parsed.data;
+    if (!student?.classId || !sourceRevision || student.sourceRevision !== sourceRevision ||
+        student.draftId !== parsed.data.draftId) return;
+    const source = { socketGeneration: socket.data.generation, sourceRevision };
+    const state = await this.presence.recordRun(student.academyId, student.classId, student.membershipId, {
+      lifecycle: parsed.data.lifecycle, passedCount: parsed.data.passedCount,
+      sampleCount: parsed.data.sampleCount, at: parsed.data.at,
+    }, source);
+    if (!state) return;
+    await this.publishPresence(student.academyId, student.classId, state, source);
+    if (!await this.ownsSource(socket, sourceRevision)) return;
     socket
       .to(monitoringRooms.draft(student.academyId, parsed.data.draftId))
       .emit(monitoringServerEvents.runChanged, parsed.data);
@@ -1328,10 +1227,7 @@ export class MonitoringGateway
     const parsed = terminalSnapshotMessageSchema.safeParse(body);
     if (!parsed.success) return void this.rejectPayload(socket);
     if (socket.data?.teacher?.watch) return;
-    const student = await this.requireStudentForTerminalSnapshot(
-      socket,
-      parsed.data.draftId,
-    );
+    const student = await this.studentForMirror(socket, parsed.data);
     if (!student) return;
 
     // Authoritative: it is the student's own current state, so it re-bases the
@@ -1411,11 +1307,8 @@ export class MonitoringGateway
     // another instance must stop being able to ask the student for their
     // transcript, and this socket has not been told yet.
     if (!(await this.watchSessions.isCurrent(watch))) return;
-    this.requestTerminalSnapshot(
-      watch.claim.academyId,
-      watch.claim.studentMembershipId,
-      parsed.data.draftId,
-    );
+    const target = await this.studentTarget(watch.claim);
+    if (target) this.requestTerminalSnapshot(target, parsed.data.draftId);
   }
 
   /* ---------------------------------------------------------- collaboration */
@@ -1538,7 +1431,13 @@ export class MonitoringGateway
         parsed.data.editorPointer.code.draftId !== parsed.data.draftId) return void this.rejectPayload(socket);
     let room: string;
     try {
-      room = await this.requireDraftAccess(socket, parsed.data.draftId, parsed.data.identity);
+      if (socket.data.teacher?.watch) {
+        room = await this.requireDraftAccess(socket, parsed.data.draftId, parsed.data.identity);
+      } else {
+        const student = await this.studentForMirror(socket, parsed.data);
+        if (!student) return;
+        room = monitoringRooms.draft(student.academyId, parsed.data.draftId);
+      }
     } catch {
       return;
     }
@@ -1594,8 +1493,9 @@ export class MonitoringGateway
     const parsed = resultPublishPayloadSchema.safeParse(body);
     if (!parsed.success) return void this.rejectPayload(socket);
     const student = socket.data?.student;
-    if (!student || student.draftId !== parsed.data.draftId) return;
-
+    const { sourceRevision } = parsed.data;
+    if (!student?.classId || !sourceRevision || student.draftId !== parsed.data.draftId ||
+        !await this.ownsSource(socket, sourceRevision)) return;
     const submission = await this.prisma.submission.findFirst({
       where: {
         id: parsed.data.submissionId,
@@ -1618,18 +1518,14 @@ export class MonitoringGateway
     if (!submission?.materialId) return;
     const { materialId } = submission;
 
-    for (const entry of student.classes) {
-      await this.presence.recordSubmission(
-        student.academyId,
-        entry.classId,
-        entry.membershipId,
-        submission.id,
-      );
-    }
+    if (student.materialId !== materialId || !await this.presence.recordSubmission(
+      student.academyId, student.classId, student.membershipId, submission.id,
+      { socketGeneration: socket.data.generation, sourceRevision },
+    )) return;
     socket
       .to(monitoringRooms.draft(student.academyId, parsed.data.draftId))
       .emit(monitoringServerEvents.resultChanged, {
-        draftId: parsed.data.draftId,
+        sourceRevision, draftId: parsed.data.draftId,
         submissionId: submission.id,
         materialId,
         status: submission.status,
@@ -1724,9 +1620,9 @@ export class MonitoringGateway
    *
    * Every mirror event on the hot path goes through here, so none of them can
    * forget the student check, the draft check, or the per-run accounting — and
-   * none of them performs a database or Redis round trip to do it.
+   * one Redis check also rejects frames from a superseded API instance.
    */
-  private async forwardTerminal<Payload extends { draftId: string }>(
+  private async forwardTerminal<Payload extends { draftId: string; sourceRevision?: number }>(
     socket: MonitoringSocket,
     rule: string,
     schema: z.ZodType<Payload>,
@@ -1740,9 +1636,8 @@ export class MonitoringGateway
     // A teacher cannot run a student's code, so a mirror message from a
     // watching socket is not a state to record — it is a payload to drop.
     if (socket.data?.teacher?.watch) return;
-    const student = socket.data?.student;
-    if (!student || student.draftId !== parsed.data.draftId) return;
-    if (!accept(student, parsed.data)) return;
+    const student = await this.studentForMirror(socket, parsed.data);
+    if (!student || !accept(student, parsed.data)) return;
 
     socket
       .to(monitoringRooms.draft(student.academyId, parsed.data.draftId))
@@ -1796,50 +1691,45 @@ export class MonitoringGateway
     return true;
   }
 
-  /**
-   * Restores the minimum student state needed by a cold terminal snapshot.
-   *
-   * Socket.IO recovery normally retains socket data. After the recovery grace
-   * period it does not, so the first snapshot performs the durable ownership
-   * check once and re-establishes the student's draft. Deltas after it remain
-   * entirely on the in-memory hot path.
-   */
-  private async requireStudentForTerminalSnapshot(
+  private async ownsSource(socket: MonitoringSocket, revision: number | undefined) {
+    const student = socket.data.student;
+    if (!revision || !student || student.sourceRevision !== revision || socket.disconnected) return false;
+    return this.presence.isSelected(student.academyId, student.membershipId, socket.data.generation, revision);
+  }
+
+  /** The first transcript can arrive before document.sync. Bind only a draft
+   * belonging to this student and the selected, authorized exercise. */
+  private async studentForMirror(
     socket: MonitoringSocket,
-    draftId: string,
+    message: { draftId: string; sourceRevision?: number },
   ): Promise<StudentState | null> {
-    const current = socket.data?.student;
-    if (current?.draftId === draftId) return current;
-
-    const ownedDraft = await this.prisma.exerciseDraft.findFirst({
-      where: {
-        id: draftId,
-        user: { authUserId: socket.data.identity.authUserId },
-      },
-      select: { course: { select: { academyId: true } } },
-    });
-    if (!ownedDraft) return null;
-
-    const student = await this.resolveStudent(
-      socket,
-      ownedDraft.course.academyId,
-    );
-    if (!student) return null;
-    student.draftId = draftId;
-    await socket.join(
-      monitoringRooms.student(student.academyId, student.membershipId),
-    );
+    const student = socket.data.student;
+    if (!student?.materialId || !student.classId || student.sourceRevision !== message.sourceRevision ||
+        !message.sourceRevision || socket.data.teacher?.watch) return null;
+    if (student.draftId !== message.draftId) {
+      if (student.draftId) return null;
+      const draft = await this.prisma.exerciseDraft.findFirst({
+        where: { id: message.draftId, materialId: student.materialId,
+          user: { authUserId: socket.data.identity.authUserId } },
+        select: { id: true },
+      });
+      if (!draft) return null;
+    }
+    if (!await this.ownsSource(socket, message.sourceRevision)) return null;
+    student.draftId = message.draftId;
     return student;
   }
 
-  private requestTerminalSnapshot(
-    academyId: string,
-    studentMembershipId: string,
-    draftId: string,
-  ): void {
-    this.server
-      .to(monitoringRooms.student(academyId, studentMembershipId))
-      .emit(monitoringServerEvents.terminalSnapshotRequest, { draftId });
+  private async studentTarget(claim: MonitoringMaterialClaim) {
+    const row = await this.presence.currentSource(claim.academyId, claim.classId, claim.studentMembershipId);
+    if (!row?.socketId || !row.sourceRevision || row.materialId !== claim.materialId || row.interruptedAt !== null) return null;
+    return { socketId: row.socketId, sourceRevision: row.sourceRevision };
+  }
+
+  private requestTerminalSnapshot(target: { socketId: string; sourceRevision: number }, draftId: string): void {
+    this.server.to(target.socketId).emit(monitoringServerEvents.terminalSnapshotRequest, {
+      draftId, sourceRevision: target.sourceRevision,
+    });
     this.metrics.increment("terminal.snapshot.requested");
   }
 
@@ -1914,37 +1804,39 @@ export class MonitoringGateway
     }
 
     const student = socket.data?.student;
+    if (!student) throw publicError("MONITORING_ACCESS_DENIED");
+    // Authorizing pending edits never changes the selected live draft.
     const draft = await this.prisma.exerciseDraft.findFirst({
-      where: { id: draftId },
-      select: { id: true, userId: true },
+      where: { id: draftId, user: { authUserId: socket.data.identity.authUserId },
+        course: { academyId: student.academyId } },
+      select: { materialId: true },
     });
     if (!draft) throw publicError("MONITORING_ACCESS_DENIED");
-
-    const owner = await this.prisma.user.findFirst({
-      where: { id: draft.userId, authUserId: socket.data.identity.authUserId },
-      select: { id: true },
-    });
-    if (!owner) throw publicError("MONITORING_ACCESS_DENIED");
-
-    const academyId = student?.academyId;
-    if (!academyId) throw publicError("MONITORING_ACCESS_DENIED");
-    if (student) student.draftId = draftId;
-    await socket.join(monitoringRooms.student(academyId, student!.membershipId));
-    return monitoringRooms.draft(academyId, draftId);
+    if (student.materialId === draft.materialId) student.draftId = draftId;
+    return monitoringRooms.draft(student.academyId, draftId);
   }
 
   /**
-   * The student's membership and the classes their presence belongs to.
-   *
-   * Resolved once per connection: a student in two classes appears on both
-   * rosters, and each roster only ever sees its own teacher.
+   * Share the membership read with a concurrent watch summary. A late second
+   * result must never reset an already selected socket's material or draft.
    */
   private async resolveStudent(
     socket: MonitoringSocket,
     academyId: string,
   ): Promise<StudentState | null> {
     if (socket.data.student?.academyId === academyId) return socket.data.student;
+    const pending = socket.data.resolvingStudent;
+    if (pending?.academyId === academyId) return pending.result;
+    const result = this.loadStudent(socket, academyId);
+    socket.data.resolvingStudent = { academyId, result };
+    try {
+      return await result;
+    } finally {
+      if (socket.data.resolvingStudent?.result === result) delete socket.data.resolvingStudent;
+    }
+  }
 
+  private async loadStudent(socket: MonitoringSocket, academyId: string): Promise<StudentState | null> {
     const membership = await this.prisma.academyMembership.findFirst({
       where: {
         academyId,
@@ -1955,26 +1847,16 @@ export class MonitoringGateway
           status: "ACTIVE",
         },
       },
-      select: {
-        id: true,
-        classEnrollments: {
-          where: { class: { academyId, status: "ACTIVE" } },
-          select: {
-            classId: true,
-          },
-        },
-      },
+      select: { id: true },
     });
     if (!membership) return null;
 
     const state: StudentState = {
-      awarenessGeneration: this.watchSessions.isAvailable ? await this.watchSessions.nextGeneration(membership.id, "student") : undefined,
+      awarenessGeneration: undefined,
       academyId,
       membershipId: membership.id,
-      classes: membership.classEnrollments.map((enrollment) => ({
-        classId: enrollment.classId,
-        membershipId: membership.id,
-      })),
+      // Enrollment is loaded in the selected tab's location query.
+      classes: [],
       materialId: null,
       courseId: null,
       classId: null,
@@ -2137,12 +2019,13 @@ export class MonitoringGateway
     academyId: string,
     classId: string,
     entry: PresenceEntry | null,
+    source?: SourceIdentity,
   ): Promise<void> {
     if (!entry) return;
     const version = await this.presence.nextVersion(academyId, classId);
     if (version === null) return;
     const snapshot = await this.presence.snapshot(academyId, classId);
-    if (!snapshot) return;
+    if (!snapshot || (source && !await this.presence.isSelected(academyId, entry.studentMembershipId, source.socketGeneration, source.sourceRevision))) return;
     this.server
       .to(monitoringRooms.classPresence(academyId, classId))
       .emit(monitoringServerEvents.presenceChanged, {

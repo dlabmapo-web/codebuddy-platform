@@ -180,3 +180,33 @@ it('ignores the old synchronization reply and keeps a revoked student watch clos
   expect(starts()).toBe(2);
   expect(current.canEditCode).toBe(false);
 });
+
+it('keeps the teacher visit and draft while a newer student tab replaces terminal and run state', async () => {
+  grant = true;
+  await render(available); await act(() => syncReply!());
+  const visit = current.session?.visitId;
+  const receive = (name: string, payload: object) => act(() => {
+    for (const listener of setup.handlers.get(name) ?? []) listener({ draftId, ...payload });
+  });
+  const snapshot = (sourceRevision: number, text: string) => receive(monitoringServerEvents.terminalChanged, {
+    kind: 'snapshot', sourceRevision, clientRunId: 'first-run', sequence: 1, lines: [{ kind: 'stdout', text }],
+    lifecycle: 'STARTED', passedCount: 0, sampleCount: 0, awaitingInput: true, truncated: false,
+  });
+  await snapshot(1, 'first');
+  expect(current.terminal.lines[0]?.text).toBe('first');
+  await receive(monitoringServerEvents.runChanged, { sourceRevision: 1, output: 'first' });
+  expect(current.run?.output).toBe('first');
+  await receive(monitoringServerEvents.terminalChanged, { sourceRevision: 2, kind: 'clear' });
+  expect(current.terminal.lines).toEqual([]);
+  expect(current.run).toBeNull();
+  await snapshot(3, 'back again');
+  await receive(monitoringServerEvents.terminalChanged, { sourceRevision: 1, kind: 'clear' });
+  await snapshot(1, 'stale');
+  await receive(monitoringServerEvents.runChanged, { sourceRevision: 2, output: 'stale' });
+  expect(current.run).toBeNull();
+  expect(current.terminal.lines[0]?.text).toBe('back again');
+  expect(current.terminal.awaitingInput).toBe(true);
+  expect(starts()).toBe(1);
+  expect(current.session?.visitId).toBe(visit);
+  expect(current.canEditCode).toBe(true);
+});

@@ -235,6 +235,8 @@ function ProgrammingWorkspace({
     // reading an old attempt must not turn that attempt into their draft.
     onBeforeCollaborate: draft.flushWithoutPromoting,
     hasLocalEdits: draft.hasLocalEdits,
+    draftBase: draft.draftBase,
+    onDraftConflict: draft.reportConflict,
     onAfterCollaborate: draft.acceptCollaborationSnapshot,
     // Not flushing a reviewed attempt is not enough on its own: the first
     // bind seeds the shared document from the editor. See
@@ -805,15 +807,16 @@ function ProgrammingWorkspace({
             // the statement against Monaco's intrinsic width.
             style={{ flexBasis: `${statementWidth}%` }}
           >
-            <GradingNotice exercise={exercise} />
-          <ExerciseReferencePane key={exercise.materialId} academyId={academyId} exercise={exercise}>
-            <ProblemStatement
-              collaborating={monitoring.collaborating}
-              exercise={exercise}
-              onReadingWidth={setStatementReadingWidth}
-              onRevealHint={handleRevealHint}
-              revealedHints={revealedHints}
-            />
+            <ExerciseReferencePane key={exercise.materialId} academyId={academyId} exercise={exercise}
+              notice={<GradingNotice exercise={exercise} />}>
+              <ProblemStatement
+                translateProse={!selected}
+                collaborating={monitoring.collaborating}
+                exercise={exercise}
+                onReadingWidth={setStatementReadingWidth}
+                onRevealHint={handleRevealHint}
+                revealedHints={revealedHints}
+              />
             </ExerciseReferencePane>
           </section>
 

@@ -121,6 +121,26 @@ if any(volume.get("target") == "/var/run/docker.sock" for volume in services["vi
     raise SystemExit("Video worker must never have Docker access")
 print("Optional learning profiles: private GUI control network and isolated video worker")
 PY
+arduino_json="$(validation_compose --profile arduino config --format json)"
+python3 - "$arduino_json" "$validation_root/compose.resolved.json" <<'PY'
+import json, sys
+assert "arduino-worker" not in json.load(open(sys.argv[2]))["services"]
+services = json.loads(sys.argv[1])["services"]
+worker, api = services["arduino-worker"], services["api"]
+assert worker["image"] == api["image"] and worker["user"] == "1001:1001"
+assert worker["read_only"] and not worker.get("privileged") and not worker.get("ports")
+assert worker["cap_drop"] == ["ALL"] and set(worker["networks"]) == {"backend", "egress"}
+assert worker["environment"]["DOCKER_HOST"] == "unix:///run/arduino-engine/docker.sock"
+mounts = {m["target"]: m for m in worker["volumes"]}
+api_mounts = {m["target"]: m for m in api["volumes"]}
+assert mounts["/run/arduino-engine"]["read_only"] and "/run/arduino-engine" not in api_mounts
+assert not any("docker.sock" in m["source"] for m in [*mounts.values(), *api_mounts.values()])
+store = worker["environment"]["ARDUINO_STORE"]
+assert api["environment"]["ARDUINO_STORE"] == store
+assert mounts[store]["source"] == api_mounts[store]["source"]
+assert api_mounts[store]["read_only"] and not mounts[store].get("read_only")
+print("Arduino worker isolation and private firmware mounts validated")
+PY
 native_json="$(validation_compose --profile native config --format json)"
 python3 - "$native_json" <<'PY'
 import json, sys

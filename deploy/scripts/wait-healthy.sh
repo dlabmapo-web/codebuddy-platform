@@ -10,6 +10,9 @@ services=(redis api judge-sandbox judge-worker home studio mvp caddy alertmanage
 if native_enabled; then
   services+=(native-grader)
 fi
+if arduino_enabled; then
+  services+=(arduino-worker)
+fi
 if feature_enabled VIDEO_LESSONS_ENABLED; then
   services+=(video-worker)
 fi

@@ -1,6 +1,6 @@
-# Arduino exercises on localhost
+# Arduino exercises on localhost and AWS
 
-16 December 2026 · Experimental · Disabled by default
+17 December 2026 · Execution is opt-in per academy
 
 [Arduino Basics migration checklist](../arduino/README.md) · [50-student timings](../qa/2026-12-15-arduino-bursts.md) · [Local test results](../qa/2026-12-14-arduino-results.md) · [Classroom qualification](../qa/2026-12-14-arduino-classroom.md) · [Design](../superpowers/specs/2026-12-14-arduino-design.md)
 
@@ -91,6 +91,50 @@ The [MakeWare setup guide](https://makeware.co.kr/help/product/ai-makeware/?know
 3. Check for **A.I MakeWare (Uno)**, then click **Upload**. Cove checks the Uno processor signature before writing and reads each programmed page back before reporting **Upload verified**.
 4. In **Serial monitor**, select **9600 baud** and allow the board to restart. Send a short unique message. Check for the same text in the output, then click **Disconnect**. A red power light alone does not verify communication.
 
+## Enable the AWS worker
+
+The production Compose profile uses the release API image for the supervisor. Only the supervisor mounts the dedicated rootless Docker socket. The API reads the same private firmware directory with a read-only mount. Never substitute the host Docker socket. The compiler slice allows two CPUs and 4 GiB in total, including standby.
+
+On the Linux host use the deployment account (UID 1001), systemd user lingering, cgroup v2 with delegated controllers, Docker rootless extras, subordinate UID/GID ranges, uidmap and slirp4netns. The image builder also requires Python 3, curl, tar and bzip2. Provision before opening access.
+
+```sh
+cd /opt/cove
+install -d -m 700 state/arduino state/arduino/socket state/arduino/firmware
+mkdir -p ~/.config/systemd/user
+install -m 600 arduino/cove-arduino-docker.service arduino/cove-arduino.slice ~/.config/systemd/user/
+systemctl --user daemon-reload
+systemctl --user enable --now cove-arduino-docker.service
+python3 arduino/build.py --cache "$PWD/state/arduino/archives"
+engine=unix:///opt/cove/state/arduino/socket/docker.sock
+docker save cove-arduino:avr-v1 | docker --host "$engine" load
+docker --host "$engine" image inspect -f '{{.Id}}' cove-arduino:avr-v1
+```
+
+Create `secrets/arduino.env` privately from its example with mode 0600. Set `ARDUINO_IMAGE` to the full image ID above. Match the API database and Redis endpoints. The nonempty file enables the profile on deploy and rollback. Set the same explicit comma-separated academy IDs for compilation in both secrets files. Set upload IDs separately in `secrets/api.env`. For each newly opened academy update both files, even when authoring is global. Drain queued builds before recreating a running worker.
+
+```sh
+source scripts/common.sh
+scripts/preflight.sh
+compose up -d --no-deps --wait arduino-worker
+compose up -d --no-deps --wait api
+scripts/wait-healthy.sh
+scripts/smoke.sh --public
+```
+
+Verify a published exercise in an assigned class using a student account. Compile, connect over USB and upload to an approved spare board. Confirm **Upload verified** and observe the expected board output. To suspend student access, clear both execution lists in the API file and recreate the API. Leave the worker running to drain work and clean up expired firmware.
+
+### AWS classroom check on 17 December 2026
+
+The v2.0.91 worker ran with two slots and one standby on the production host against isolated PostgreSQL and Redis fixtures. Each wave submitted 50 requests at once. Times include admission, queueing and compilation for both boards. They exclude browser, campus network and USB time.
+
+| Workload | Completed | Median | 95th percentile | Slowest |
+| --- | --- | --- | --- | --- |
+| Same class starter | 50/50 | 3.3 s | 4.5 s | 4.5 s |
+| Different Blink delays | 50/50 | 17.7 s | 32.4 s | 33.5 s |
+| Different LCD messages across two academies | 50/50 | 29.0 s | 53.9 s | 55.8 s |
+
+Each wave checked firmware access for the owner and denial to another student. The LCD wave spent about 50 seconds in the queue at the 95th percentile. Stagger whole-class builds when a short turnaround matters. Repeat the test before increasing concurrency.
+
 ## Tune a dedicated worker
 
 Start with one active slot and no standby. Measure CPU, available memory, worker queue time and the impact on normal Cove traffic. Try one standby only when there is headroom for another container. The repeated local benchmark used two slots and one standby. This permits **three simultaneous containers**, including one with no student code. Each container has its own CPU, memory and PID limits. Reserve capacity for the supervisor, Docker and all other services. The laptop test configuration is not an AWS sizing recommendation.
@@ -106,5 +150,5 @@ Start with one active slot and no standby. Measure CPU, available memory, worker
 - The dedicated worker checks the pinned [profile](../../deploy/arduino/avr-v1.json) at startup. Each fresh compilation uses an unprivileged single-use container, no network or host mounts, one CPU, 1 GiB memory and a temporary 512 MiB filesystem. Keep Docker access with the trusted supervisor, outside the API and the compiler container. The supervisor has access to the database and private storage.
 - One active build per user, up to 12 admissions per minute and 50 active builds per academy. A job has 90 seconds to start. The outer compiler deadline is 30 seconds. Redis transports build IDs. PostgreSQL holds the frozen source, state and diagnostics. A worker sweeps overdue jobs, missing queue deliveries, old Runs and expired files every 15 seconds.
 - Both Uno R3 and Mega 2560 must succeed before either firmware file is published. Downloads expire in 15 minutes. Files are private to the owner and checked against the latest scoped Run, project, source and output digests. Run records expire after 30 days. A teaching submission is a separate record.
-- The current store uses private files. Separate worker machines need the same protected storage or an object-storage implementation. Independent per-host directories will break downloads. No worker capacity or hardware support is provisioned by the normal web deployment.
+- The current store uses private files. Separate worker machines need the same protected storage or an object-storage implementation. Independent per-host directories will break downloads. The release reuses a provisioned worker host. It does not install the daemon or build the AVR image.
 - Leave all three controls off for live academies until the hardware and capacity checks pass. For an incident disable new builds and downloads, leave reviewed work readable, and allow a local write already in progress to finish. Keep cleanup running. Use the Arduino compatibility check before deploying or rolling back across schema versions.

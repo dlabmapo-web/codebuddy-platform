@@ -18,12 +18,19 @@ compose() {
   if native_enabled; then
     profiles+=(--profile native)
   fi
+  if arduino_enabled; then
+    profiles+=(--profile arduino)
+  fi
   docker compose \
     --project-directory "$deploy_root" \
     --env-file "$deployment_env" \
     -f "$compose_file" \
     ${profiles[@]+"${profiles[@]}"} \
     "$@"
+}
+
+arduino_enabled() {
+  [[ -s "$deploy_root/secrets/arduino.env" ]]
 }
 
 # Admission is part of the release manifest so application rollback also stops

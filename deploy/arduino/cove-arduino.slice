@@ -1,0 +1,10 @@
+[Unit]
+Description=Cove Arduino compiler budget
+
+[Slice]
+CPUQuota=200%
+CPUWeight=40
+MemoryHigh=3G
+MemoryMax=4G
+MemorySwapMax=0
+TasksMax=640

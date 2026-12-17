@@ -10,6 +10,7 @@ Run a private staging rehearsal with synthetic users first. Use [local operation
 
 ## Course and teacher walkthrough
 
+- [ ] Complete the [live monitoring rehearsal](live-monitoring-qa.md) with separate teacher and student sessions. Verify pointer alignment, authorized editing, navigation, build and upload status, and access revocation. Keep serial sharing off unless the separate pilot is approved and verified.
 - [ ] Match the 21 published regular sections and 123 counted items, plus the separate ten-question test. Keep solutions hidden and projects unpublished. Verify rights and student access for each image, PDF, link and video.
 - [ ] Compare Week 2 and 9 homework 4 to the actual videos. Verify Week 4 self-review. Check all eight Week 1 responses with the instructor's keys. Verify each choice, written submission and project feedback with a student account.
 - [ ] Compile the actual academy files on the staged Uno profile, including the Week 11 header. Record missing libraries, flash/RAM and filename errors. Test a deliberate syntax error and a corrected upload.

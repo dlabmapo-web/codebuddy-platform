@@ -1,5 +1,9 @@
 # Arduino course implementation and acceptance
 
+## Live teacher help
+
+See the [observed behavior and proposed classroom flow](live-monitoring.md), [implementation plan](live-monitoring-plan.md) and [acceptance checklist](live-monitoring-qa.md). Keep serial text local by default. The optional sharing pilot requires separate approval.
+
 ## One timed midterm
 
 Recreate Week 9 as one 50-minute, 100-point attempt. Q1 and Q3–8 use written responses worth 50 total. Check case, comma formatting, diagrams, accepted variants and teacher scoring with the instructor. Q2 is an ordered response worth 5. Q9 and Q10 are Arduino practicals worth 20 and 25. Preserve the exam clock when navigating. No retake. Check result visibility immediately after ending, including partial scores and work pending review.

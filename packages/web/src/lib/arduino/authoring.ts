@@ -4,5 +4,6 @@ import 'server-only';
 export function canOfferArduino(academyId: string) {
   const allowed = (process.env.ARDUINO_AUTHORING_ACADEMIES ?? '').split(',').map(id => id.trim());
   return process.env.NEXT_PUBLIC_ARDUINO_ENABLED === 'true' &&
-    (allowed.includes(academyId) || (process.env.NODE_ENV !== 'production' && allowed.includes('*')));
+    (process.env.ARDUINO_AUTHORING_ALL_ACADEMIES === 'true' || allowed.includes(academyId) ||
+      (process.env.NODE_ENV !== 'production' && allowed.includes('*')));
 }

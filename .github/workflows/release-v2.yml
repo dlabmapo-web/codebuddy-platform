@@ -91,6 +91,7 @@ jobs:
             NEXT_PUBLIC_STUDIO_URL=https://cs.coveedu.com
             NEXT_PUBLIC_MVP_URL=https://mvp.coveedu.com
             NEXT_PUBLIC_GUI_ENABLED=${{ vars.NEXT_PUBLIC_GUI_ENABLED || 'false' }}
+            NEXT_PUBLIC_ARDUINO_ENABLED=${{ vars.NEXT_PUBLIC_ARDUINO_ENABLED || 'false' }}
             NEXT_PUBLIC_TURTLE_TRIAL_ENABLED=${{ vars.NEXT_PUBLIC_TURTLE_TRIAL_ENABLED || 'false' }}
             NEXT_PUBLIC_SHORT_ANSWER_ENABLED=${{ vars.NEXT_PUBLIC_SHORT_ANSWER_ENABLED || 'false' }}
             NEXT_PUBLIC_MULTIPLE_CHOICE_ENABLED=${{ vars.NEXT_PUBLIC_MULTIPLE_CHOICE_ENABLED || 'false' }}

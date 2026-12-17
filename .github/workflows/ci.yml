@@ -105,6 +105,8 @@ jobs:
         run: python3 deploy/scripts/language-floor.test.py
       - name: Verify rollback refuses a target that cannot read multi-file C/C++ problems
         run: python3 deploy/scripts/project-floor.test.py
+      - name: Verify Arduino reader compatibility before rollout and rollback
+        run: python3 deploy/scripts/arduino-floor.test.py
       - name: Verify rollback switches the AI assistant off for an older API
         run: python3 deploy/scripts/ai-gates.test.py
       - name: Verify browser pilot release configuration
@@ -162,6 +164,7 @@ jobs:
             NEXT_PUBLIC_STUDIO_URL=https://cs.coveedu.com
             NEXT_PUBLIC_MVP_URL=https://mvp.coveedu.com
             NEXT_PUBLIC_GUI_ENABLED=true
+            NEXT_PUBLIC_ARDUINO_ENABLED=true
             NEXT_PUBLIC_TURTLE_TRIAL_ENABLED=true
             NEXT_PUBLIC_SHORT_ANSWER_ENABLED=true
             NEXT_PUBLIC_MULTIPLE_CHOICE_ENABLED=true

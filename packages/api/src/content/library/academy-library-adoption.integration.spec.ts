@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { PrismaPg } from "@prisma/adapter-pg";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { AuditService } from "../../academies/audit.service.js";
 import type { SupabaseIdentity } from "../../auth/auth.types.js";
@@ -12,7 +12,7 @@ import { deleteSyncFixture } from "../../library-sync/sync-fixture-cleanup.js";
 import { AcademyLibraryService } from "./academy-library.service.js";
 import { CourseService } from "../course.service.js";
 import type { MonitoringRevocationService } from "../../monitoring/monitoring-revocation.service.js";
-import { createProgrammingExerciseSchema, defaultEliceGradingProfile, starterBundleFor } from "@cove/shared";
+import { arduinoProject, createProgrammingExerciseSchema, defaultEliceGradingProfile, starterBundleFor } from "@cove/shared";
 
 /**
  * Adoption materializes the latest library release through the sync writer
@@ -304,6 +304,46 @@ describe.skipIf(!databaseUrl)("adopting a library course (PostgreSQL)", () => {
     expect(exercise.starterCode).toBe(starterBundleFor(project));
     expect(exercise.starterCode).not.toContain("library_secret");
     expect(exercise.solutions[0]!.code).toBe("//@cove-file sum.c\nint sum(int a, int b) { return a + b; }\n");
+  });
+
+  it("lets an admin author an Arduino master and a campus lead preview and copy its sketch without a compiler", async () => {
+    vi.stubEnv("ARDUINO_AUTHORING_ALL_ACADEMIES", "true");
+    vi.stubEnv("ARDUINO_AUTHORING_ACADEMIES", "");
+    vi.stubEnv("ARDUINO_COMPILE_ACADEMIES", "");
+    vi.stubEnv("ARDUINO_UPLOAD_ACADEMIES", "");
+    try {
+      const db = client as unknown as PrismaService;
+      const access = new AcademyAccessService(db, new SupportGrantResolver(db));
+      const courses = new CourseService(db, access, new AuditService(), { revokeClass: async () => undefined } as unknown as MonitoringRevocationService);
+      const platformAdmin = { authUserId: adminAuth, email: "admin@library.test" } as SupabaseIdentity;
+      const project = arduinoProject("void setup() {}\nvoid loop() {}");
+      const course = await courses.create(platformAdmin, { academyId: library, title: "Library Arduino", description: "", language: "ARDUINO" });
+      const scope = { academyId: library, courseId: course.id };
+      await courses.createModule(platformAdmin, { ...scope, title: "Uno", description: "" });
+      const { id: moduleId } = await client.courseModule.findFirstOrThrow({ where: { courseId: course.id }, select: { id: true } });
+      await courses.createLecture(platformAdmin, { ...scope, moduleId, title: "LCD", description: "" });
+      const { id: lectureId } = await client.lecture.findFirstOrThrow({ where: { courseModuleId: moduleId }, select: { id: true } });
+      await courses.createExercise(platformAdmin, createProgrammingExerciseSchema.parse({
+        ...scope, lectureId, title: "Display text", difficulty: "EASY", description: "<p>Hello</p>",
+        inputFormat: "", outputFormat: "", constraints: "", starterCode: "", language: "ARDUINO",
+        sourceProject: project, submissionPolicy: "MANUAL_REVIEW", solutions: [], aiFeedbackEnabled: false,
+        isVisible: true, grading: defaultEliceGradingProfile, hints: [], testCases: [],
+      }));
+      await client.courseModule.update({ where: { id: moduleId }, data: { isVisible: true } });
+      await client.lecture.update({ where: { id: lectureId }, data: { isVisible: true } });
+      await client.course.update({ where: { id: course.id }, data: { isVisible: true } });
+      const request = { academyId: academy, libraryCourseId: course.id };
+      expect((await service.preview(identity, request)).course.language).toBe("ARDUINO");
+      const summary = await service.adopt(identity, { ...request, title: "Campus Arduino" });
+      const copy = await tree(summary.id);
+      expect(copy.language).toBe("ARDUINO");
+      expect(copy.modules[0]!.lectures[0]!.materials[0]!.programmingExercise).toMatchObject({
+        language: "ARDUINO", submissionPolicy: "MANUAL_REVIEW", sourceProject: project,
+        starterCode: starterBundleFor(project), testCases: [],
+      });
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it("costs the same number of statements for a small and a large course", async () => {

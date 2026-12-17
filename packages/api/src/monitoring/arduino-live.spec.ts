@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { arduinoLiveCapabilities } from './arduino-live';
+import { arduinoLiveCapabilities } from './arduino-live.js';
 
 afterEach(() => vi.unstubAllEnvs());
 

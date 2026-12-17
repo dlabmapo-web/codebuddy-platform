@@ -1,10 +1,24 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { enabled } from "../arduino/runtime.js";
 import { requireArduinoAuthoring } from "./arduino-authoring.js";
 
 describe("Arduino authoring rollout", () => {
   const campus = "10000000-0000-4000-8000-000000000001";
   const other = "10000000-0000-4000-8000-000000000002";
+  beforeEach(() => { vi.stubEnv("ARDUINO_AUTHORING_ALL_ACADEMIES", undefined); });
   afterEach(() => vi.unstubAllEnvs());
+
+  it("can enable library and campus authoring independently of student builds and USB uploads", () => {
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("ARDUINO_AUTHORING_ALL_ACADEMIES", "true");
+    vi.stubEnv("ARDUINO_AUTHORING_ACADEMIES", undefined);
+    vi.stubEnv("ARDUINO_COMPILE_ACADEMIES", undefined);
+    vi.stubEnv("ARDUINO_UPLOAD_ACADEMIES", undefined);
+    expect(() => requireArduinoAuthoring(campus, "ARDUINO")).not.toThrow();
+    expect(() => requireArduinoAuthoring(other, "ARDUINO")).not.toThrow();
+    expect(enabled("COMPILE", campus)).toBe(false);
+    expect(enabled("UPLOAD", campus)).toBe(false);
+  });
 
   it("defaults to off without affecting existing courses", () => {
     vi.stubEnv("ARDUINO_AUTHORING_ACADEMIES", undefined);

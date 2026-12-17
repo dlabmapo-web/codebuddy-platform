@@ -60,6 +60,7 @@ Use the normal Cove setup with a disposable migrated database and Redis. Run all
 | Process | Setting | Purpose |
 | --- | --- | --- |
 | Web build | `NEXT_PUBLIC_ARDUINO_ENABLED=true` | Show the Arduino course type and language filter |
+| Web server and API | `ARDUINO_AUTHORING_ALL_ACADEMIES=true` | Enable normal course authoring, library releases, campus adoption and sync for current and future academies. Existing role checks still apply. Overrides the authoring list only |
 | Web server and API | `ARDUINO_AUTHORING_ACADEMIES` | Comma-separated academy IDs for creating and changing Arduino content. Include the library academy ID for library authoring |
 | API and worker | `ARDUINO_COMPILE_ACADEMIES` | Academies allowed to queue and compile sketches |
 | API | `ARDUINO_UPLOAD_ACADEMIES` | Academies allowed to download current verified firmware |
@@ -68,7 +69,9 @@ Use the normal Cove setup with a disposable migrated database and Redis. Run all
 | Worker | `ARDUINO_STANDBY` | How many unused containers to start ahead of work. Default 0, maximum `ARDUINO_SLOTS` |
 | API and worker | `DATABASE_URL` and `REDIS_URL` | Same private PostgreSQL and Redis services |
 
-An empty list disables that operation. The wildcard `*` is for non-production use only. In the worker environment, build the pinned image, select it by ID, then start the separately built supervisor.
+For an authoring-only AWS release, set the GitHub repository variable `NEXT_PUBLIC_ARDUINO_ENABLED=true` before tagging. Match it in Studio and enable `ARDUINO_AUTHORING_ALL_ACADEMIES=true` in both Studio and API. A platform admin can create a master in Content Library and publish a release for campus leads to copy. Keep copies unassigned during preparation. Leave compile and upload lists empty until classroom qualification.
+
+By default an empty list disables that operation. The wildcard `*` is for non-production use only. In the worker environment, build the pinned image, select it by ID, then start the separately built supervisor.
 
 ```sh
 python3 deploy/arduino/build.py

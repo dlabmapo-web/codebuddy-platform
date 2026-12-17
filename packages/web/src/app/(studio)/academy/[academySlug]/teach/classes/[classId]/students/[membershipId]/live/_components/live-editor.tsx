@@ -45,7 +45,8 @@ export function LiveEditor({
   readOnly,
   text,
   multiFile = false,
-}: {
+  ...navigation
+}: Pick<React.ComponentProps<typeof MultiFileEditor>, 'onManualSelect' | 'onRevealReady' | 'followPath'> & {
   pointerIdentity?: { draftId: string; material: string };
   fontSize: number;
   language?: ExerciseLanguage;
@@ -81,6 +82,7 @@ export function LiveEditor({
   if (multiFile && (language === 'C' || language === 'CPP' || language === 'ARDUINO')) {
     return (
       <MultiFileEditor
+        {...navigation}
         key={text.doc?.guid}
         code={text.toString()}
         documentManaged

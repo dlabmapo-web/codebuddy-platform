@@ -246,6 +246,7 @@ export const documentSyncPayloadSchema = commandBase.extend({
 export const documentUpdatePayloadSchema = commandBase.extend({
   draftId: z.uuid(),
   update: binaryUpdateSchema,
+  projectFingerprint: z.string().regex(/^[a-f0-9]{64}$/).optional(),
   identity: watchIdentitySchema.optional(),
 });
 
@@ -562,6 +563,8 @@ export const monitoringClientEvents = {
   terminalSnapshot: "terminal.snapshot",
   terminalClear: "terminal.clear",
   /** A teacher asking for a snapshot after a gap or a reconnection. */
+  arduinoStatus: "arduino.status",
+  arduinoResync: "arduino.resync",
   terminalResync: "terminal.resync",
 } as const;
 
@@ -598,6 +601,8 @@ export const monitoringServerEvents = {
    * could apply a delta without consulting the sequence is exactly the drift
    * this protocol exists to prevent.
    */
+  arduinoChanged: "arduino.changed",
+  arduinoRequest: "arduino.request",
   terminalChanged: "terminal.changed",
   /** Sent only to a student, and only by the server. */
   terminalSnapshotRequest: "terminal.snapshot.request",

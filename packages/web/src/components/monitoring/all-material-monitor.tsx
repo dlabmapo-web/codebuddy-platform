@@ -47,6 +47,8 @@ function MonitorContent(props: {
   const [initialized, setInitialized] = React.useState(false);
   const transition = React.useRef<(() => Promise<boolean>) | null>(null);
   const navigating = React.useRef(false);
+  const [arduinoCourse, setArduinoCourse] = React.useState<string | null>(null);
+  const [paused, setPaused] = React.useState(Boolean(props.initialMaterialId));
   const current = watch.snapshot;
   const currentRef = React.useRef(current);
   React.useEffect(() => {
@@ -127,6 +129,7 @@ function MonitorContent(props: {
       const target = url.searchParams.get("materialId") ?? currentRef.current?.materialId ?? null;
       const previous = displayRef.current;
       if (target === previous) return;
+      setPaused(true);
       const type = event.state?.monitorMaterialType as MaterialType | undefined;
       void (async () => {
         const allowed = prepareMaterialChange?.() !== false && (await transition.current?.()) !== false;
@@ -146,12 +149,24 @@ function MonitorContent(props: {
     return () => window.removeEventListener("popstate", pop);
   }, [prepareMaterialChange]);
   const select = React.useCallback(
-    async (materialId: string, type?: MaterialType) => {
-      if (materialId === id || navigating.current || prepareMaterialChange?.() === false) return;
+    async (materialId: string, type?: MaterialType, mode: "manual" | "auto" | "resume" = "manual") => {
+      if (mode !== "auto") setPaused(mode === "manual");
+      if (materialId === id || navigating.current) return;
+      if (prepareMaterialChange?.() === false) { setPaused(true); return; }
       navigating.current = true;
       try {
         const startingUrl = location.href;
-        if ((await transition.current?.()) === false || location.href !== startingUrl) return;
+        if ((await transition.current?.()) === false || location.href !== startingUrl) {
+          setPaused(true);
+          return;
+        }
+        if (mode === "auto") {
+          const latest = currentRef.current;
+          if (!latest?.materialId || latest.path?.course.id !== arduinoCourse ||
+              latest.type !== "PROGRAMMING_EXERCISE" || latest.state === "OFFLINE" || latest.state === "RECONNECTING") return;
+          materialId = latest.materialId;
+          if (materialId === id) return;
+        }
         const url = new URL(startingUrl);
         // Remember the material actually on screen for Back, even when this
         // entry started at the student's bare live URL.
@@ -160,7 +175,8 @@ function MonitorContent(props: {
           window.history.replaceState({ monitorMaterialType: codeAttached ? "PROGRAMMING_EXERCISE" : shown?.type }, "", url);
         }
         url.searchParams.set("materialId", materialId);
-        window.history.pushState({ monitorMaterialType: type }, "", url);
+        if (mode === "auto") window.history.replaceState({ monitorMaterialType: type }, "", url);
+        else window.history.pushState({ monitorMaterialType: type }, "", url);
         setSelected(materialId);
         setAlignment((value) => value + 1);
         setCodeAttached(type === "PROGRAMMING_EXERCISE");
@@ -168,8 +184,18 @@ function MonitorContent(props: {
         navigating.current = false;
       }
     },
-    [codeAttached, id, prepareMaterialChange, shown?.type],
+    [arduinoCourse, codeAttached, id, prepareMaterialChange, shown?.type],
   );
+  if (arduinoCourse && historyPresentation?.covered && !paused) setPaused(true);
+  React.useEffect(() => {
+    if (!arduinoCourse || !codeAttached || paused || historyPresentation?.covered || watch.state !== "live" ||
+        current?.path?.course.id !== arduinoCourse || current.state === "OFFLINE" || current.state === "RECONNECTING" ||
+        !current.materialId || current.materialId === id || current.type !== "PROGRAMMING_EXERCISE") return;
+    // Only navigate once the current observation survives the next frame.
+    const target = current.materialId;
+    const frame = requestAnimationFrame(() => void select(target, "PROGRAMMING_EXERCISE", "auto"));
+    return () => cancelAnimationFrame(frame);
+  }, [arduinoCourse, codeAttached, paused, historyPresentation?.covered, watch.state, current, id, select]);
   const selectFromCurriculum = (materialId: string) => {
     const material = materials.find((item) => item.materialId === materialId);
     if (material) void select(materialId, material.type);
@@ -182,7 +208,7 @@ function MonitorContent(props: {
     },
     [setLeaveGuard],
   );
-  // Freeze initial selection. Student movement never takes over staff reading.
+  // Only an active Arduino follow can advance this initial selection.
   if ((!initialized || !selected) && current?.materialId) {
     setInitialized(true);
     if (!selected) setSelected(current.materialId);
@@ -228,11 +254,14 @@ function MonitorContent(props: {
         onSelectMaterial={select}
         onRegisterTransition={registerTransition}
         observation={current}
+        onArduinoCourse={setArduinoCourse}
+        followPaused={paused}
+        onPauseFollow={() => setPaused(true)}
         observationAwareness={watch.awareness}
         observationConnection={watch.state}
         onReturnToObserved={() => {
           if (current?.materialId && current.type)
-            void select(current.materialId, current.type);
+            void select(current.materialId, current.type, "resume");
         }}
       />
     );
@@ -296,7 +325,7 @@ function MonitorContent(props: {
             <button
               type="button"
               className="rounded-lg border border-border px-3 py-2 text-xs font-semibold"
-              onClick={() => void select(current.materialId!, current.type!)}
+              onClick={() => void select(current.materialId!, current.type!, "resume")}
             >
               {t("observation.return_live")}
             </button>

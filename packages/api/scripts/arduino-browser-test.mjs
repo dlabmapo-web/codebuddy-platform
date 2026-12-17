@@ -250,9 +250,57 @@ try {
   await expect(panel.getByText('Submission saved').first()).toBeVisible();
   await expect(panel.getByRole('button', { name: /^Refresh/ })).toHaveCount(1);
   await snap(student, 'receipt');
+  await lesson('lcd');
+  // Reuse the student's live exercise and the same Web Serial double.
+  // The helper must never be prompted for access to a device.
+  const helper = await open('teacher');
+  await helper.goto(academy + '/teach/classes/' + ids.class + '/students/' + studentMembership + '/live', {
+    timeout: 120000,
+  });
+  const status = helper.getByTestId('arduino-live');
+  const lines = (page) => page.locator('.monaco-editor .view-lines:visible').first();
+  async function comment(page, marker) {
+    await lines(page).click({ position: { x: 25, y: 10 } });
+    await page.keyboard.press('Home');
+    await page.keyboard.insertText('// ' + marker + '\n');
+  }
+  await expect(status).toContainText('Arduino board not connected', { timeout: 30000 });
+  await expect(student.locator('body')).toContainText(/teacher is helping/i);
+  await expect(helper.getByRole('button', { name: 'Connect', exact: true })).toHaveCount(0);
+  await expect(helper.getByTestId('arduino-upload')).toHaveCount(0);
+  const marker = 'live' + Date.now();
+  await comment(helper, marker);
+  await expect(lines(student)).toContainText(marker);
+  await connect.click();
+  await expect(status).toContainText('Uno R3 connected');
+  await build(true);
+  await expect(upload).toBeEnabled();
+  await upload.click();
+  await expect(status).toContainText('Upload verified', { timeout: 30000 });
+  await expect(status).not.toContainText('Simulated USB');
+  await snap(helper, 'live-upload');
+  await helper.reload();
+  await expect(status).toContainText('Upload verified', { timeout: 30000 });
+  await student.getByRole('tab', { name: /display\.h/ }).click();
+  await expect(lines(helper)).toContainText('GREETING');
+  await comment(student, 'header' + marker);
+  await expect(lines(helper)).toContainText('header' + marker);
+  await expect(upload).toBeDisabled();
+  await expect(status).toContainText('Earlier sketch');
+  await helper.getByRole('tab', { name: /sketch\.ino/ }).click();
+  await expect(lines(helper)).toContainText(marker);
+  await expect(lines(student)).toContainText('GREETING');
+  await helper.getByRole('button', { name: 'Return to live' }).click();
+  await expect(lines(helper)).toContainText('GREETING');
   await lesson('bad');
+  await expect(status).toContainText('Arduino board not connected', { timeout: 20000 });
+  await expect(status).not.toContainText('Upload verified');
   await expect(guide).toHaveCount(0);
   const bad = await build(false);
+  await expect(status).toContainText('Compilation failed');
+  await status.getByRole('button', { name: /sketch\.ino:3:/ }).first().click();
+  await snap(helper, 'live-diagnostics');
+  await helper.close();
   await expect(upload).toBeDisabled();
   expect((await student.request.get(origin + '/api/arduino/builds/' + bad + '/firmware/uno')).status()).toBe(
     410,

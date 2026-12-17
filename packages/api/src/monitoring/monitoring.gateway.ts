@@ -1,3 +1,4 @@
+import { arduinoLiveCapabilities } from "./arduino-live.js";
 import { randomUUID } from "node:crypto";
 
 import { Logger, Optional } from "@nestjs/common";
@@ -16,6 +17,7 @@ import {
   classJoinPayloadSchema,
   documentSyncPayloadSchema,
   documentUpdatePayloadSchema,
+  arduinoResyncSchema, arduinoStatusSchema,
   feedbackSendPayloadSchema,
   monitoringClientEvents,
   monitoringLimits,
@@ -722,6 +724,7 @@ export class MonitoringGateway
     await socket.join([
       monitoringRooms.teacher(claim.academyId, claim.membershipId),
       monitoringRooms.draft(claim.academyId, draftId),
+      `arduino-visit:${visit.id}`,
       // Joined by the server, after the whole predicate has passed. The
       // room name is never accepted from a client, and a teacher without
       // an authorized watch is never in it.
@@ -1351,6 +1354,43 @@ export class MonitoringGateway
     this.metrics.increment("terminal.snapshot.forwarded");
   }
 
+  @SubscribeMessage(monitoringClientEvents.arduinoResync)
+  async arduinoResync(@ConnectedSocket() socket: MonitoringSocket, @MessageBody() body: unknown) {
+    if (!this.allow(socket, "arduino.resync")) return;
+    const parsed = arduinoResyncSchema.safeParse(body);
+    const watch = socket.data.teacher?.watch;
+    if (!parsed.success || !watch || watch.draftId !== parsed.data.draftId ||
+        !arduinoLiveCapabilities(watch.claim.academyId).status ||
+        !matchesWatch(watch, parsed.data.identity) || !this.documents.sketchRules(watch.draftId)?.standard ||
+        !(await this.watchSessions.isCurrent(watch))) return;
+    this.server.to(monitoringRooms.student(watch.claim.academyId, watch.claim.studentMembershipId))
+      .emit(monitoringServerEvents.arduinoRequest, { draftId: watch.draftId, requestId: parsed.data.requestId });
+  }
+
+  @SubscribeMessage(monitoringClientEvents.arduinoStatus)
+  async arduinoStatus(@ConnectedSocket() socket: MonitoringSocket, @MessageBody() body: unknown) {
+    if (!this.allow(socket, "arduino.status")) return;
+    const parsed = arduinoStatusSchema.safeParse(body);
+    const student = socket.data.student;
+    if (!parsed.success || !student?.classId || socket.data.teacher?.watch || student.draftId !== parsed.data.draftId) return;
+    const { draftId, state } = parsed.data;
+    const rules = this.documents.sketchRules(draftId);
+    if (!rules?.standard || !arduinoLiveCapabilities(student.academyId).status || rules.materialId !== student.materialId || rules.fingerprint !== state.fingerprint ||
+        !rules.project.files[state.file] || state.targets.some(t => t.location && !rules.project.files[t.location.file])) return;
+    const { academyId, classId, membershipId } = student;
+    const [source, leases] = await Promise.all([
+      this.presence.currentSource(academyId, classId, membershipId),
+      this.watchSessions.list({ academyId, classId, studentMembershipId: membershipId, draftId }),
+    ]);
+    if (!source || source.interruptedAt !== null || source.socketGeneration !== socket.data.generation ||
+        source.materialId !== rules.materialId || student.draftId !== draftId || socket.disconnected) return;
+    for (const { visitId, generation, sessionId } of leases) {
+      this.server.to(`arduino-visit:${visitId}`).emit(monitoringServerEvents.arduinoChanged, {
+        ...parsed.data, source: source.socketGeneration, identity: { visitId, generation, sessionId },
+      });
+    }
+  }
+
   /**
    * A teacher asking for the transcript again, after a gap or a reconnection.
    *
@@ -1455,7 +1495,23 @@ export class MonitoringGateway
           }
         }
 
-        await this.documents.applyUpdate(payload.draftId, payload.update);
+        const rules = this.documents.sketchRules(payload.draftId);
+        if (payload.projectFingerprint && !rules) throw publicError("MONITORING_STUDENT_UNAVAILABLE");
+        if (rules) {
+          if (watch && !arduinoLiveCapabilities(watch.claim.academyId).edit)
+            throw publicError("MONITORING_EDIT_NOT_ENABLED");
+          const student = socket.data.student;
+          const scope = watch?.claim ?? student;
+          const membership = watch?.claim.studentMembershipId ?? student?.membershipId;
+          if (!membership || !scope?.classId || scope.materialId !== rules.materialId)
+            throw publicError("MONITORING_ACCESS_DENIED");
+          const source = await this.presence.currentSource(scope.academyId, scope.classId, membership);
+          if (!source || source.interruptedAt !== null || source.materialId !== rules.materialId ||
+              (!watch && source.socketGeneration !== socket.data.generation))
+            throw publicError("MONITORING_STUDENT_UNAVAILABLE");
+        }
+        if (payload.projectFingerprint) await this.documents.applyUpdate(payload.draftId, payload.update, payload.projectFingerprint);
+        else await this.documents.applyUpdate(payload.draftId, payload.update);
         const origin = watch ? "TEACHER" : "STUDENT";
 
         socket.to(room).emit(monitoringServerEvents.documentUpdated, {
@@ -2173,6 +2229,7 @@ export class MonitoringGateway
       watch.peerId,
       watch.generation,
     );
+    await socket.leave(`arduino-visit:${watch.visitId}`);
     await socket.leave(
       monitoringRooms.draft(watch.claim.academyId, watch.draftId),
     );

@@ -60,3 +60,20 @@ it('sends a typing burst in order with one outstanding acknowledgement and no ti
     expect(h.teacher.getText('code').toString()).toBe('print(83006)');
   } finally { h.publisher.reset(); h.learner.destroy(); h.teacher.destroy(); }
 });
+
+it('keeps the local sketch and reports a rejected project without replaying queued edits', async () => {
+  vi.useFakeTimers();
+  const socket = { connected: true, timeout: vi.fn(), emit: vi.fn() };
+  socket.timeout.mockReturnValue(socket);
+  const rejected = vi.fn();
+  const fingerprint = 'a'.repeat(64);
+  const publisher = createStudentDocumentPublisher(socket as unknown as Socket, () => true, fingerprint, rejected);
+  publisher.publish('draft', new Uint8Array([1]));
+  publisher.publish('draft', new Uint8Array([2]));
+  const [, packet, ack] = socket.emit.mock.calls[0]!;
+  expect(packet.projectFingerprint).toBe(fingerprint);
+  ack(null, { ok: false, code: 'CONTENT_EDIT_CONFLICT' });
+  await vi.advanceTimersByTimeAsync(5000);
+  expect(rejected).toHaveBeenCalledOnce();
+  expect(socket.emit).toHaveBeenCalledOnce();
+});

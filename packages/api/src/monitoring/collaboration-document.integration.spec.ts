@@ -1,3 +1,4 @@
+import { arduinoProject, starterBundleFor } from '@cove/shared';
 import { randomUUID } from 'node:crypto';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { expect, it } from 'vitest';
@@ -7,6 +8,7 @@ import type { PrismaService } from '../database/prisma.service.js';
 import { DraftCoordinator } from '../drafts/draft-coordinator.service.js';
 import { PrismaClient } from '../generated/prisma/client.js';
 import { CollaborationDocumentService } from './collaboration-document.service.js';
+import { MonitoringService } from './monitoring.service.js';
 
 const databaseUrl = process.env.COVE_INTEGRATION_DATABASE_URL;
 
@@ -26,6 +28,9 @@ it.skipIf(!databaseUrl)('saves a live draft in one statement and merges competin
     await client.academy.create({ data: { id, slug: id, name: 'Monitoring test', organizationId: id } });
     await client.course.create({ data: { id, academyId: id, title: 'Monitoring test', createdByUserId: id } });
     await client.exerciseDraft.create({ data: { id, userId: id, sourceMaterialId: id, courseId: id, code: '' } });
+    statements = 0;
+    await first.load(id);
+    expect(statements).toBe(2);
     peer.getText('code').insert(0, 'code');
     await first.applyUpdate(id, Y.encodeStateAsUpdate(peer));
     statements = 0;
@@ -49,11 +54,53 @@ it.skipIf(!databaseUrl)('saves a live draft in one statement and merges competin
     Y.applyUpdate(stored, saved.collaborationDocument!.yjsState);
     expect(stored.getText('code').toString()).toBe(saved.code);
     stored.destroy();
+
+    const project = arduinoProject('void setup() {}\nvoid loop() {}');
+    const code = starterBundleFor(project);
+    const sketch = randomUUID();
+    await client.courseModule.create({ data: { id, courseId: id, externalKey: id, title: 'Arduino', position: 1 } });
+    await client.lecture.create({ data: { id, courseModuleId: id, externalKey: id, title: 'Arduino', position: 1 } });
+    await client.material.create({ data: {
+      id, lectureId: id, title: 'Blink', position: 1, type: 'PROGRAMMING_EXERCISE',
+      programmingExercise: { create: {
+        language: 'ARDUINO', sourceProject: project, starterCode: code, externalKey: id,
+        description: 'Blink', difficulty: 'EASY', submissionPolicy: 'MANUAL_REVIEW',
+      } },
+    } });
+    await client.exerciseDraft.create({ data: { id: sketch, userId: id, sourceMaterialId: id, materialId: id, courseId: id, code } });
+    statements = 0;
+    const doc = await first.load(sketch);
+    expect(statements).toBe(2);
+    const fingerprint = first.sketchRules(sketch)!.fingerprint;
+    // Measure only the detail readers, after the class scope has been resolved.
+    const monitor = new MonitoringService(db, { monitoredMaterialScope: () => ({}) } as never,
+      {} as never, {} as never, {} as never, {} as never);
+    statements = 0;
+    const preview = await monitor['loadPublicExercise']({academyId: id} as never, id);
+    expect(preview?.exercise.project?.fingerprint).toEqual(fingerprint);
+    expect(statements).toBe(12);
+    statements = 0;
+    const live = await monitor['loadExercise']({academyId: id} as never, id, id);
+    expect(live?.exercise.project).toEqual(preview?.exercise.project);
+    expect(statements).toBe(15);
+    const editor = new Y.Doc();
+    Y.applyUpdate(editor, Y.encodeStateAsUpdate(doc));
+    editor.getText('code').insert(code.indexOf('void'), '// shared\n');
+    const update = Y.encodeStateAsUpdate(editor);
+    editor.destroy();
+    statements = 0;
+    await first.applyUpdate(sketch, update, fingerprint);
+    expect(statements).toBe(1);
+    statements = 0;
+    expect((await first.flush(sketch)).persisted).toBe(true);
+    expect(statements).toBe(1);
+    await client.programmingExercise.update({ where: { materialId: id }, data: { sourceProject: arduinoProject('void setup() { }') } });
+    await expect(first.applyUpdate(sketch, update, fingerprint)).rejects.toThrow();
   } finally {
     peer.destroy();
     other.destroy();
     await Promise.all([first.onModuleDestroy(), second.onModuleDestroy()]);
-    await client.exerciseDraft.deleteMany({ where: { id } });
+    await client.exerciseDraft.deleteMany({ where: { userId: id } });
     await client.course.deleteMany({ where: { id } });
     await client.academy.deleteMany({ where: { id } });
     await client.organization.deleteMany({ where: { id } });

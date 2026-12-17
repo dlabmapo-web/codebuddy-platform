@@ -102,6 +102,7 @@ function ProgrammingWorkspace({
   const { t: tp } = useTranslation('pdf-practice');
   const { t: tpractice } = useTranslation('practice');
   const { t: tm } = useTranslation('monitoring');
+  const { t: ta } = useTranslation('arduino');
   const { t: tsample } = useTranslation('sample-check');
   const [activeSample, setActiveSample] = React.useState<number | null>(null);
   const [sampleResults, setSampleResults] = React.useState<SampleRun[]>([]);
@@ -225,6 +226,7 @@ function ProgrammingWorkspace({
   // they copy this layout; the student's own layout never changes (QA S-10).
   const [statementReadingWidth, setStatementReadingWidth] = React.useState<number | null>(null);
   const monitoring = useStudentMonitoring({
+    projectFingerprint: exercise.language === 'ARDUINO' ? exercise.project?.fingerprint : undefined,
     classId,
     statementWidth: statementReadingWidth,
     courseId: workspace.breadcrumb.course.id,
@@ -715,6 +717,12 @@ function ProgrammingWorkspace({
         />
       </div>
 
+      {monitoring.editRejected && (
+        <p role="alert" className="shrink-0 border-b border-warning/25 bg-warning/5 px-4 py-2 text-[13px] font-semibold text-warning">
+          {ta('editRejected')}
+        </p>
+      )}
+
       {/* Asked for, and not loaded. The ordinary workspace below is intact,
           including whatever draft was already saved, so this is a focused
           message rather than a failed page. */}
@@ -832,6 +840,7 @@ function ProgrammingWorkspace({
                 if (draft.reviewing) void draft.flushNow();
                 monitoring.replaceDocument(code);
               }}
+              arduinoWatch={{ socket: monitoring.socket, draftId: monitoring.boundDraftId }}
               arduino={exercise.language === 'ARDUINO' ? {
                 academyId, classId, userId, materialId: exercise.materialId,
                 projectFingerprint: exercise.project?.fingerprint ?? '',

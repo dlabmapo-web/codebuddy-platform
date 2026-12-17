@@ -1,5 +1,6 @@
 'use client';
 
+import { usePublishArduino, type ArduinoWatch } from '@/lib/monitoring/arduino-live';
 import type { LearnerProject } from '@cove/shared';
 import { ChevronRight, Cpu, History, LoaderCircle, Plug, Play, Send, Square, Terminal, Upload } from 'lucide-react';
 import * as React from 'react';
@@ -28,6 +29,8 @@ const tabIcons = { logs: Terminal, serial: Plug, runs: History, review: Send };
 
 type Props = {
   scope: ArduinoScope;
+  arduinoWatch?: ArduinoWatch;
+  activePath?: string;
   height: number;
   autoWelcome?: boolean;
   editorReady?: boolean;
@@ -126,7 +129,7 @@ function useCompile(scope: ArduinoScope, code: string, onDiagnostics: Props['onD
 }
 
 export function ArduinoConsole({
-  scope, height, autoWelcome = true, editorReady = true, code, project, onDiagnostics, onReveal, onReset, onSubmit, practiceOnly,
+  scope, arduinoWatch, activePath, height, autoWelcome = true, editorReady = true, code, project, onDiagnostics, onReveal, onReset, onSubmit, practiceOnly,
   canSubmit, submitting, showReview, reviewId, review, summary, aiHelpButton, aiPanel, starterCode, reviewing, onRestore,
 }: Props) {
   const { t } = useTranslation('arduino');
@@ -134,6 +137,24 @@ export function ArduinoConsole({
   const locked = reviewing || !sketch?.matches || !scope.projectFingerprint;
   const run = useCompile(scope, code, onDiagnostics);
   const usb = useDevice(locked ? null : run.ready);
+  const [source, setSource] = React.useState({ code, revision: 0 });
+  if (source.code !== code) setSource({ code, revision: source.revision + 1 });
+  const [operation, setOperation] = React.useState(0);
+  const [buildRevision, setBuildRevision] = React.useState<number | null>(null);
+  const [uploadRevision, setUploadRevision] = React.useState<number | null>(null);
+  const targets = React.useMemo(() => (run.build?.targets ?? []).map(({ board, ok, diagnostics }) => {
+    const match = !ok && /(?:^|[\\/])([a-zA-Z0-9_.-]+\.(?:ino|h)):(\d+)(?::(\d+))?:/m.exec(diagnostics);
+    const file = match ? project?.files.findIndex(item => item.path === match[1]) ?? -1 : -1;
+    return { board, ok, location: match && file >= 0 ? { file, line: Number(match[2]), column: Number(match[3] || 1) } : undefined };
+  }), [run.build, project]);
+  usePublishArduino(locked || scope.preview || scope.attemptId ? undefined : arduinoWatch, {
+    fingerprint: scope.projectFingerprint,
+    file: Math.max(0, project?.files.findIndex(item => item.path === activePath) ?? 0),
+    revision: source.revision, operation, buildRevision, uploadRevision, targets,
+    connected: usb.boardName ? usb.boardName === 'Mega 2560' ? 'mega' : 'uno' : null,
+    notice: usb.notice,
+    phase: run.failure ?? (run.expired ? 'expired' : run.build?.status ?? (run.busy ? 'queued' : 'idle')),
+  });
   const [tab, setTab] = React.useState<Tab>(showReview && !practiceOnly ? 'review' : 'logs');
   const [previousReview, setPreviousReview] = React.useState(reviewId);
   if (previousReview !== reviewId) {
@@ -185,11 +206,13 @@ export function ArduinoConsole({
         <Square className="size-3" />{t('cancel')}
       </button> : <button className={primaryExerciseAction}
         type="button" data-testid="arduino-compile" disabled={locked || deviceBusy}
-        onClick={() => { setTab('logs'); usb.clearNotice(); void run.compile(); }}>
+        onClick={() => { setTab('logs'); usb.clearNotice();
+          setBuildRevision(source.revision); setUploadRevision(null); setOperation(n => n + 1);
+          void run.compile(); }}>
         <Play className="size-3" />{t('compile')}
       </button>}
       <button className={primaryExerciseAction} type="button" data-testid="arduino-upload" disabled={locked || !run.ready || deviceBusy}
-        onClick={() => { setTab('serial'); void usb.upload(); }}>
+        onClick={() => { setTab('serial'); setUploadRevision(buildRevision); setOperation(n => n + 1); void usb.upload(); }}>
         <Upload className="size-3" />{t('upload')}
       </button>
     </ExerciseActions>

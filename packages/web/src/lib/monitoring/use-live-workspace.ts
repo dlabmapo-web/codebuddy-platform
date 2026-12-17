@@ -127,6 +127,10 @@ export function useLiveWorkspace({
   if (sessionIdRef.current === undefined) {
     sessionIdRef.current = crypto.randomUUID();
   }
+  const projectFingerprint = React.useRef<string | undefined>(undefined);
+  const setProjectFingerprint = React.useCallback((value?: string) => {
+    projectFingerprint.current = value;
+  }, []);
   const [session, setSession] = React.useState<LiveWorkspaceSession | null>(null);
   /**
    * Terminal until the page reloads.
@@ -609,6 +613,7 @@ export function useLiveWorkspace({
       if (!pendingUpdates.pending && current.mode === 'HELPING' && !recoveringRef.current) {
         pendingDocumentRef.current = { draftId: current.draftId, baseVector: beforeVector };
       }
+      const captured = projectFingerprint.current;
       const eventId = crypto.randomUUID();
       pendingUpdates.add(eventId, (done) => {
         const active = sessionRef.current;
@@ -618,7 +623,7 @@ export function useLiveWorkspace({
         }
         socket.emit(
           monitoringClientEvents.documentUpdate,
-          { eventId, draftId: current.draftId, update, identity: identityOf(active) },
+          { eventId, draftId: current.draftId, update, projectFingerprint: captured, identity: identityOf(active) },
           monitoringAck((ack) => {
             done(ack?.ok === true);
             if (sessionRef.current?.visitId !== active.visitId) return;
@@ -1007,6 +1012,7 @@ export function useLiveWorkspace({
      * it through `state`. The server enforces the same rule independently, so
      * this is the UI agreeing with the gate rather than being it.
      */
+    setProjectFingerprint,
     canEditCode:
       !switching && !pendingRecovery &&
       session?.mode === 'HELPING' &&

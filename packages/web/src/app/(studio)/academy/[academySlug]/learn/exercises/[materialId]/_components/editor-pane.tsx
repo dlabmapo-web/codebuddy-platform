@@ -64,6 +64,7 @@ export function EditorPane({
   serverCheck,
   language = 'PYTHON',
   arduino,
+  arduinoWatch,
   reviewingSketch = false,
   onRestoreSketch,
   project = null,
@@ -106,6 +107,7 @@ export function EditorPane({
   serverCheck?: { active: boolean; stopping: boolean; stop: () => void };
   language?: ExerciseLanguage;
   arduino?: ArduinoScope;
+  arduinoWatch?: import('@/lib/monitoring/arduino-live').ArduinoWatch;
   reviewingSketch?: boolean;
   onRestoreSketch?: (code: string) => void;
   /** A multi-file exercise: `code` is then its file bundle. */
@@ -134,6 +136,7 @@ export function EditorPane({
   const [resetCount, setResetCount] = React.useState(0);
   const revealFile = React.useRef<((path: string, line: number, column: number) => void) | null>(null);
   const [markers, setMarkers] = React.useState<{ code: string; source: string; diagnostics: string } | null>(null);
+  const [activePath, setActivePath] = React.useState('');
   const source = arduino ? [arduino.userId, arduino.academyId, arduino.classId, arduino.materialId,
     arduino.projectFingerprint, arduino.preview, resetCount].join('/') : '';
   const onDiagnostics = React.useCallback((snapshot: string, diagnostics: string) => {
@@ -203,6 +206,7 @@ export function EditorPane({
       <div className="flex min-h-0 flex-1 flex-col" {...surfaceProps('editor')}>
         {project && isProjectLanguage(language) ? (
           <MultiFileEditor
+            onActivePathChange={arduino ? setActivePath : undefined}
             key={arduino?.materialId}
             readOnly={reviewingSketch}
             code={code}
@@ -246,6 +250,8 @@ export function EditorPane({
         <ArduinoConsole
           key={source}
           scope={arduino}
+          arduinoWatch={arduinoWatch}
+          activePath={activePath}
           autoWelcome={arduino.materialId !== resetMaterial}
           editorReady={!project || loadedMaterial === arduino.materialId}
           height={outputHeight}

@@ -50,6 +50,8 @@ import {
 import { useSplitPane } from '@/lib/workspace/use-split-pane';
 
 import { useTeacherDisplay } from '../_hooks/use-teacher-display';
+import { useArduinoStatus } from '@/lib/monitoring/arduino-live';
+import { ArduinoStatus } from './arduino-status';
 import { LiveEditor } from './live-editor';
 import { feedbackScope } from '@/lib/monitoring/feedback-draft-store';
 import { useFeedbackDraft } from '@/lib/monitoring/feedback-draft-provider';
@@ -91,7 +93,7 @@ export function LiveWorkspace({
   observationAwareness,
   observationConnection,
   onRegisterTransition,
-  onReturnToObserved,
+  onReturnToObserved, onPauseFollow, followPaused, onArduinoCourse,
   canEditProblem,
   requireExplicitCodeEdit = false,
 }: {
@@ -106,6 +108,9 @@ export function LiveWorkspace({
   observationAwareness?: ObservationAwarenessEvent | null;
   observationConnection?: React.ComponentProps<typeof LiveHeader>['connection'];
   onRegisterTransition?: (prepare: (() => Promise<boolean>) | null) => void;
+  followPaused?: boolean;
+  onPauseFollow?: () => void;
+  onArduinoCourse?: (id: string | null) => void;
   onReturnToObserved?: () => void;
   requireExplicitCodeEdit?: boolean;
   canEditProblem?: boolean;
@@ -368,6 +373,28 @@ export function LiveWorkspace({
   } = useSplitPane({ axis: 'vertical', initial: 240, min: 96, max: 1_200 });
 
   const shownLanguage = shown?.exercise.language;
+  const arduino = shownLanguage === 'ARDUINO';
+  const project = arduino ? shown?.exercise.project : undefined;
+  const watchingSketch = arduino && display.isLive && pointerSourceMaterialId === shown?.exercise.materialId &&
+    !historyPresentation?.covered && shown?.breadcrumb.lecture.kind !== 'TEST' && !!project;
+  const capabilities = shown?.arduinoLive;
+  const sketchSession = watchingSketch && capabilities?.status ? live.session : null;
+  const status = useArduinoStatus(live.socket, sketchSession, observation?.source ?? null, project?.fingerprint);
+  const reveal = React.useRef<((path: string, line: number, column: number) => void) | null>(null);
+  const { setProjectFingerprint } = live;
+  React.useLayoutEffect(() => {
+    setProjectFingerprint(watchingSketch ? project?.fingerprint : undefined);
+  }, [setProjectFingerprint, watchingSketch, project?.fingerprint]);
+  const courseId = shown?.breadcrumb.course.id;
+  React.useEffect(() => {
+    if (courseId) onArduinoCourse?.(arduino && capabilities?.follow ? courseId : null);
+  }, [arduino, courseId, onArduinoCourse, capabilities?.follow]);
+  const sketchVisit = arduino ? sketchSession?.visitId ?? 'preview' : null;
+  const [previousSketchVisit, setPreviousSketchVisit] = React.useState<string | null>(null);
+  if (previousSketchVisit !== sketchVisit) {
+    setPreviousSketchVisit(sketchVisit);
+    if (sketchVisit) setOutputTab('student');
+  }
   const getCode = React.useCallback(() => previewed ? previewed.studentCode ?? previewed.exercise.starterCode : live.text.toString(), [live.text, previewed]);
 
   /**
@@ -442,7 +469,7 @@ export function LiveWorkspace({
           ) : null}
           studentSwitcher={<StudentSwitcher academyId={academyId} classId={classId} membershipId={membershipId} name={context.student.displayName ?? context.student.email ?? membershipId} className={context.class.name} prepare={live.prepareStudentSwitch} cancel={live.cancelStudentSwitch} />}
           answer={<>
-            {observation?.materialId && observation.materialId !== (selectedMaterialId ?? materialId) && onReturnToObserved
+            {observation?.materialId && (observation.materialId !== (selectedMaterialId ?? materialId) || (arduino && followPaused)) && onReturnToObserved
               ? <button type="button" className="inline-flex h-8 items-center rounded-lg border border-border bg-card px-3 text-[12.5px] font-bold text-ink" onClick={onReturnToObserved}>{t('preview.return')}</button> : null}
             {display.isLive && live.session && liveExercise && !loadingSelection ? (
               <AnswerCodeModal
@@ -656,8 +683,11 @@ export function LiveWorkspace({
                     pointerIdentity={live.session ? { draftId: live.session.draftId, material: live.session.materialId } : undefined}
                     fontSize={preferences.fontSize}
                     language={shownLanguage}
-                    project={shownLanguage === 'ARDUINO' ? shown?.exercise.project : undefined}
-                    readOnly={!live.canEditCode || !display.isLive || (shownLanguage === 'ARDUINO' && !shown?.exercise.project)}
+                    project={project}
+                    onManualSelect={capabilities?.follow ? onPauseFollow : undefined}
+                    followPath={capabilities?.follow && status && !followPaused ? project?.files[status.file]?.path : undefined}
+                    onRevealReady={fn => { reveal.current = fn; }}
+                    readOnly={!live.canEditCode || !display.isLive || (arduino && (!watchingSketch || !capabilities?.edit))}
                     text={live.text}
                     multiFile={isFileBundle(shown?.exercise.starterCode ?? '')}
                   />
@@ -679,6 +709,10 @@ export function LiveWorkspace({
                 {...surfaceProps('terminal')}
               >
                 <LiveOutput
+                  arduinoPanel={arduino ? <ArduinoStatus state={status} project={project} onReveal={(path, line, column) => {
+                    onPauseFollow?.();
+                    reveal.current?.(path, line, column);
+                  }} /> : undefined}
                   activeSample={activeSample}
                   // C/C++ compile on the server for the student only; a teacher
                   // follows the student's mirrored runs rather than running their own.

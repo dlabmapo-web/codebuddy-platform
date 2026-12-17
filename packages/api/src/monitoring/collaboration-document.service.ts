@@ -1,3 +1,6 @@
+import { composeArduinoProject, encodeFileBundle, type ExerciseProject } from "@cove/shared";
+import { arduinoFingerprint, storedExerciseProject } from "../content/exercise-project.js";
+import { AppException } from "../common/app-exception.js";
 import { createHash, randomUUID } from "node:crypto";
 
 import { Inject, Injectable, Logger, Optional, type OnModuleDestroy, type OnModuleInit } from "@nestjs/common";
@@ -40,7 +43,29 @@ const codeField = "code";
  */
 const repairOrigin = "repair";
 
+type SketchRules = { materialId: string; fingerprint: string; project: ExerciseProject; standard: boolean };
+
+function validateMerge(cached: CachedDocument, update: Uint8Array) {
+  if (!cached.sketch) return;
+  const candidate = new Y.Doc();
+  try {
+    Y.applyUpdate(candidate, Y.encodeStateAsUpdate(cached.doc));
+    Y.applyUpdate(candidate, update);
+    const text = candidate.getText(codeField);
+    const code = text.toString();
+    const result = composeArduinoProject(cached.sketch.project, code);
+    // Composition silently restores locked text. Only accept an exact
+    // round-trip, with no unresolved operations that could activate later.
+    if (candidate.store.pendingDs || candidate.store.pendingStructs || candidate.share.size !== 1 ||
+        text.length !== code.length || !result.ok || encodeFileBundle(result.files) !== code)
+      throw new AppException("EXERCISE_VALIDATION_FAILED", 409);
+  } finally {
+    candidate.destroy();
+  }
+}
+
 type CachedDocument = {
+  sketch?: SketchRules;
   doc: Y.Doc;
   snapshotVersion: bigint | null;
   /**
@@ -250,15 +275,20 @@ export class CollaborationDocumentService implements OnModuleInit, OnModuleDestr
   }
 
   private async loadUncached(draftId: string): Promise<CachedDocument> {
-    const [document, draft] = await Promise.all([
+    const [document, [draft]] = await Promise.all([
       this.prisma.exerciseCollaborationDocument.findUnique({
         where: { draftId },
         select: { yjsState: true, snapshotVersion: true, codeHash: true },
       }),
-      this.prisma.exerciseDraft.findUnique({
-        where: { id: draftId },
-        select: { code: true },
-      }),
+      this.prisma.$queryRaw<Array<{ code: string; materialId: string; arduino: boolean; project: unknown; standard: boolean }>>`
+        SELECT d.code, d.material_id AS "materialId", e.language = 'ARDUINO' AS arduino,
+               CASE WHEN e.language = 'ARDUINO' THEN e.source_project END AS project,
+               l.kind = 'STANDARD' AS standard
+        FROM exercise_drafts d
+        LEFT JOIN programming_exercises e ON e.material_id = d.material_id
+        LEFT JOIN materials m ON m.id = d.material_id
+        LEFT JOIN lectures l ON l.id = m.lecture_id
+        WHERE d.id = ${draftId}::uuid`,
     ]);
 
     // A caller that started after this one may have finished while it waited.
@@ -308,6 +338,10 @@ export class CollaborationDocumentService implements OnModuleInit, OnModuleDestr
 
     await this.evictIdle();
     const cached: CachedDocument = {
+      sketch: draft?.arduino ? {
+        materialId: draft.materialId, standard: draft.standard,
+        fingerprint: arduinoFingerprint(draft.project), project: storedExerciseProject(draft.project)!,
+      } : undefined,
       doc,
       snapshotVersion: document?.snapshotVersion ?? null,
       revision: 0,
@@ -387,8 +421,19 @@ export class CollaborationDocumentService implements OnModuleInit, OnModuleDestr
    * accepted", not "saved" — the two are reported separately so an unsaved
    * warning can be honest.
    */
-  async applyUpdate(draftId: string, update: Uint8Array): Promise<void> {
-    await this.loadCached(draftId);
+  async applyUpdate(draftId: string, update: Uint8Array, fingerprint?: string): Promise<void> {
+    const cached = await this.loadCached(draftId);
+    if (cached.sketch) {
+      const { materialId, standard, project } = cached.sketch;
+      if (!standard || cached.sketch.fingerprint !== fingerprint) throw new AppException("CONTENT_EDIT_CONFLICT", 409);
+      const published = await this.prisma.$queryRaw<Array<{ id: string }>>`
+        SELECT e.material_id AS id FROM programming_exercises e
+        JOIN materials m ON m.id = e.material_id
+        JOIN lectures l ON l.id = m.lecture_id
+        WHERE e.material_id = ${materialId}::uuid AND l.kind = 'STANDARD'
+        AND e.language = 'ARDUINO' AND e.source_project = ${JSON.stringify(project)}::jsonb`;
+      if (!published.length) throw new AppException("CONTENT_EDIT_CONFLICT", 409);
+    }
     this.applyCachedUpdate(draftId, update);
     await this.publish(draftId, update);
   }
@@ -430,6 +475,7 @@ export class CollaborationDocumentService implements OnModuleInit, OnModuleDestr
         const latest = await this.prisma.exerciseCollaborationDocument.findUniqueOrThrow({
           where: { draftId }, select: { snapshotVersion: true, yjsState: true },
         });
+        validateMerge(cached, new Uint8Array(latest.yjsState));
         Y.applyUpdate(cached.doc, new Uint8Array(latest.yjsState), "remote");
         this.normalizeCached(draftId, cached);
         persisted = await this.writeSnapshot(draftId, cached, latest.snapshotVersion);
@@ -487,6 +533,10 @@ export class CollaborationDocumentService implements OnModuleInit, OnModuleDestr
          SELECT d.id, $2, COALESCE($3::bigint, 0) + 1, $4, clock_timestamp()
          FROM locked CROSS JOIN exercise_drafts d
          WHERE d.id = $1::uuid
+           AND ($6::jsonb IS NULL OR EXISTS (
+             SELECT 1 FROM programming_exercises e WHERE e.material_id = d.material_id
+             AND e.language = 'ARDUINO' AND e.source_project = $6::jsonb
+           ))
            AND ($3::bigint IS NULL OR EXISTS (
              SELECT 1 FROM exercise_collaboration_documents WHERE draft_id = d.id
            ))
@@ -500,7 +550,7 @@ export class CollaborationDocumentService implements OnModuleInit, OnModuleDestr
          updated_at = GREATEST(date_trunc('milliseconds', clock_timestamp()),
                                date_trunc('milliseconds', d.updated_at) + interval '1 millisecond')
        FROM written WHERE d.id = written.draft_id RETURNING d.updated_at AS "updatedAt"`,
-      draftId, state, expectedVersion, codeHash, code,
+      draftId, state, expectedVersion, codeHash, code, cached.sketch ? JSON.stringify(cached.sketch.project) : null,
     );
     return saved && { writtenRevision, snapshotVersion, codeHash, snapshot: { code, updatedAt: saved.updatedAt } };
   }
@@ -594,6 +644,10 @@ export class CollaborationDocumentService implements OnModuleInit, OnModuleDestr
     return draft ? { code: draft.code, updatedAt: draft.updatedAt.toISOString() } : null;
   }
 
+  sketchRules(draftId: string) {
+    return this.documents.get(draftId)?.sketch;
+  }
+
   hasUnsavedWork(draftId: string): boolean {
     const cached = this.documents.get(draftId);
     return cached ? isDirty(cached) : false;
@@ -677,6 +731,7 @@ export class CollaborationDocumentService implements OnModuleInit, OnModuleDestr
   private applyCachedUpdate(draftId: string, update: Uint8Array): void {
     const cached = this.documents.get(draftId);
     if (!cached) return;
+    validateMerge(cached, update);
     Y.applyUpdate(cached.doc, update, "remote");
     cached.revision += 1;
     cached.lastTouchedAt = Date.now();

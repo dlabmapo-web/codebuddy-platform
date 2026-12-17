@@ -1,3 +1,4 @@
+import { arduinoProject, starterBundleFor } from "@cove/shared";
 import { createHash } from "node:crypto";
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -21,6 +22,7 @@ type StoredDocument = {
  */
 function createService(options?: {
   draftCode?: string;
+  project?: unknown;
   stored?: StoredDocument | null;
   /** Simulates another instance committing between our read and our write. */
   concurrentWrite?: () => StoredDocument;
@@ -38,7 +40,9 @@ function createService(options?: {
   };
 
   const db = {
-    $queryRaw: vi.fn(async (_sql: TemplateStringsArray, materialId: string, _courseId: string) => [{ id: materialId }]),
+    $queryRaw: vi.fn(async (sql: TemplateStringsArray, materialId: string) => sql[0]!.includes('SELECT d.code')
+      ? [{ code: state.draftCode, arduino: Boolean(options?.project), standard: true, project: options?.project, materialId }]
+      : [{ id: materialId }]),
     $queryRawUnsafe: vi.fn(async (_sql, _draftId, yjsState: Buffer, expected: bigint | null, codeHash: string, code: string) => {
       if (options?.concurrentWrite) {
         state.document = options.concurrentWrite();
@@ -749,6 +753,42 @@ describe("flush outage and concurrency recovery", () => {
       persisted: true, codeHash: createHash("sha256").update("ab").digest("hex"),
     }));
     client.destroy();
+    await service.onModuleDestroy();
+  });
+});
+
+describe("Arduino live file rules", () => {
+  it("accepts current editable text only and leaves the document intact after a refusal", async () => {
+    const project = arduinoProject("void setup() {}");
+    project.files.push({ path: "fixed.h", content: "locked", readOnly: true, hidden: false, openByDefault: true });
+    const draftCode = starterBundleFor(project);
+    const { service, state } = createService({ draftCode, project });
+    const doc = await service.load(draftId);
+    const fingerprint = service.sketchRules(draftId)!.fingerprint;
+    const change = (target: string) => {
+      const peer = new Y.Doc();
+      Y.applyUpdate(peer, Y.encodeStateAsUpdate(doc));
+      peer.getText("code").insert(draftCode.indexOf(target), "// edit\n");
+      const update = Y.encodeStateAsUpdate(peer, Y.encodeStateVector(doc));
+      peer.destroy();
+      return update;
+    };
+    const valid = change("void");
+    await expect(service.applyUpdate(draftId, valid)).rejects.toThrow();
+    await expect(service.applyUpdate(draftId, valid, "0".repeat(64))).rejects.toThrow();
+    for (const target of ["fixed.h", "sketch.ino", "locked"]) {
+      await expect(service.applyUpdate(draftId, change(target), fingerprint)).rejects.toThrow();
+    }
+    const peer = new Y.Doc();
+    peer.getText("code").insert(0, "missing");
+    const vector = Y.encodeStateVector(peer);
+    peer.getText("code").insert(7, "pending");
+    await expect(service.applyUpdate(draftId, Y.encodeStateAsUpdate(peer, vector), fingerprint)).rejects.toThrow();
+    peer.destroy();
+    expect(await service.readCode(draftId)).toBe(draftCode);
+    await service.applyUpdate(draftId, valid, fingerprint);
+    await service.flush(draftId);
+    expect(state.draftCode).toBe(draftCode.replace("void", "// edit\nvoid"));
     await service.onModuleDestroy();
   });
 });

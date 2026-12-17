@@ -57,6 +57,8 @@ export function MultiFileEditor({
   onMount,
   theme = 'paircode-dark',
   initialActive,
+  followPath,
+  onManualSelect,
   onActivePathChange,
   onRevealReady,
 }: {
@@ -79,6 +81,8 @@ export function MultiFileEditor({
   theme?: 'paircode-dark' | 'light';
   initialActive?: string;
   /** The file on screen, whenever it changes: for actions on one file, like Copy. */
+  followPath?: string;
+  onManualSelect?: () => void;
   onActivePathChange?: (path: string) => void;
   /** Registers file-aware navigation for diagnostics from an external compiler. */
   onRevealReady?: (reveal: (path: string, line: number, column: number) => void) => void;
@@ -299,6 +303,10 @@ export function MultiFileEditor({
     setTabs((current) => (current.includes(path) ? current : [...current, path]));
     setActive(path);
   }, []);
+  const availablePath = followPath && paths.includes(followPath) ? followPath : null;
+  React.useEffect(() => {
+    if (availablePath) open(availablePath);
+  }, [availablePath, open]);
   // Reveal after React has switched Monaco to the requested model and restored
   // its cursor. Keep the request pending if the editor is still mounting.
   const [location, setLocation] = React.useState<{ path: string; line: number; column: number } | null>(null);
@@ -419,14 +427,14 @@ export function MultiFileEditor({
               key={path}
               className={`group flex shrink-0 items-center gap-1 border-r border-white/10 pl-3 pr-1 ${path === active ? 'bg-editor-bg text-white' : 'text-white/60 hover:bg-white/5'}`}
             >
-              <button type="button" role="tab" aria-selected={path === active} onClick={() => setActive(path)} className="flex h-8 items-center gap-1.5">
+              <button type="button" role="tab" aria-selected={path === active} onClick={() => { onManualSelect?.(); setActive(path); }} className="flex h-8 items-center gap-1.5">
                 <FileIcon path={path} />
                 <span>{path}</span>
                 {filesWithErrors.has(path) ? <span aria-label={t('source_files.has_errors')} className="size-1.5 rounded-full bg-red-400" /> : null}
                 {peerFile === path && path !== active ? <span aria-label={t('source_files.peer_here')} title={t('source_files.peer_here')} className="size-2 animate-pulse rounded-full bg-brand" /> : null}
                 {authorFiles.get(path)?.readOnly ? <Lock aria-label={t('source_files.read_only')} className="size-3 opacity-60" /> : null}
               </button>
-              {!fixedTabs ? <button type="button" aria-label={t('source_files.close_tab', { path })} onClick={() => closeTab(path)} className="rounded p-0.5 opacity-50 hover:bg-white/10 hover:opacity-100">
+              {!fixedTabs ? <button type="button" aria-label={t('source_files.close_tab', { path })} onClick={() => { onManualSelect?.(); closeTab(path); }} className="rounded p-0.5 opacity-50 hover:bg-white/10 hover:opacity-100">
                 <X className="size-3" />
               </button> : null}
             </div>
@@ -470,7 +478,7 @@ export function MultiFileEditor({
                   {naming?.from === path ? (
                     <NameInput naming={naming} setNaming={setNaming} commit={commitName} error={nameError(naming.value.trim(), path)} />
                   ) : (
-                    <button type="button" onClick={() => open(path)} className="flex min-w-0 flex-1 items-center gap-1.5 px-2 py-1 text-left" title={showsNotCompiled(path) ? t('source_files.not_compiled_hint') : path}>
+                    <button type="button" onClick={() => { onManualSelect?.(); open(path); }} className="flex min-w-0 flex-1 items-center gap-1.5 px-2 py-1 text-left" title={showsNotCompiled(path) ? t('source_files.not_compiled_hint') : path}>
                       <FileIcon path={path} />
                       <span className="truncate">{path}</span>
                       {authorFiles.get(path)?.readOnly ? <Lock className="size-3 shrink-0 opacity-60" /> : null}

@@ -75,6 +75,7 @@ export const exerciseNamespaces = [
  * the same list because a teacher moves between them through the class header.
  */
 export const teachNamespaces = [
+  "arduino",
   // AI hints in a statement a teacher reads, and AI replies on an attempt.
   "learning-help",
   "classroom",

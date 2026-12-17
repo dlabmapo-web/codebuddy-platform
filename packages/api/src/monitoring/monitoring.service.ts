@@ -1,3 +1,5 @@
+import { arduinoLiveCapabilities } from "./arduino-live.js";
+import { learnerProjectView } from "../content/exercise-project.js";
 import { privateSolutions, solutionOrder } from "../content/exercise-solutions.js";
 import type { ExerciseSolutionEntry } from "@cove/shared";
 import { referencePdfMetadata } from "../documents/pdf-reference.js";
@@ -763,6 +765,7 @@ export class MonitoringService {
             outputFormat: true,
             constraints: true,
             starterCode: true,
+            sourceProject: true,
             timeLimitMs: true,
             memoryLimitMb: true,
             gradingMode: true,
@@ -782,6 +785,8 @@ export class MonitoringService {
     }
 
     return {
+      ...(exercise.language === "ARDUINO" && material.lecture.kind === "STANDARD"
+        ? { arduinoLive: arduinoLiveCapabilities(claim.academyId) } : {}),
       breadcrumb: {
         course: {
           id: material.lecture.courseModule.course.id,
@@ -808,6 +813,7 @@ export class MonitoringService {
         referencePdf: referencePdfMetadata(exercise.referencePdf, material.lecture.courseModule.course.id),
         quiz: publicQuiz(exercise.quiz),
         starterCode: exercise.starterCode,
+        project: exercise.language === "ARDUINO" ? learnerProjectView(exercise.sourceProject, exercise.language) : undefined,
         timeLimitMs: exercise.timeLimitMs,
         memoryLimitMb: exercise.memoryLimitMb,
         gradingMode: exercise.gradingMode,

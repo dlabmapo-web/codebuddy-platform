@@ -73,6 +73,7 @@ type StudentSession = {
 };
 
 export function useStudentMonitoring({
+  projectFingerprint,
   classId,
   courseId,
   materialId,
@@ -83,6 +84,7 @@ export function useStudentMonitoring({
   statementWidth,
   terminal,
 }: {
+  projectFingerprint?: string;
   classId: string;
   courseId: string | null;
   materialId: string | null;
@@ -185,6 +187,7 @@ export function useStudentMonitoring({
   const bundleHostRef = React.useRef<BundleHost | null>(null);
   const bindingRef = React.useRef<YjsMonacoBinding | null>(null);
   /** Whether this session's authoritative snapshot has arrived. */
+  const [rejectedDraft, setRejectedDraft] = React.useState<string | null>(null);
   const syncedRef = React.useRef(false);
   const cancelSyncRef = React.useRef<() => void>(() => {});
   const publisherRef = React.useRef<ReturnType<typeof createStudentDocumentPublisher> | null>(null);
@@ -341,7 +344,14 @@ export function useStudentMonitoring({
     if (!socket) return;
 
     const publisher = createStudentDocumentPublisher(socket, draftId =>
-      sessionRef.current.draftId === draftId && sessionRef.current.phase !== 'retired' && syncedRef.current);
+      sessionRef.current.draftId === draftId && sessionRef.current.phase !== 'retired' && syncedRef.current,
+      projectFingerprint, () => {
+        // Keep the editor intact so the student can recover local work.
+        syncedRef.current = false;
+        setRejectedDraft(sessionRef.current.draftId);
+        report({ type: 'recovery_failed' });
+        publish({ ...sessionRef.current, phase: 'syncing' });
+      });
     publisherRef.current = publisher;
     const onWatchStarted = (event: WatchStartedEvent, resync = false) => {
       const current = sessionRef.current;
@@ -577,7 +587,7 @@ export function useStudentMonitoring({
       socket.off(monitoringServerEvents.documentSynced, onSynced);
       socket.off(monitoringServerEvents.documentUpdated, onUpdated);
     };
-  }, [academyId, classId, materialId, bindIfReady, onAfterCollaborate, onBeforeCollaborate, publish, socket]);
+  }, [academyId, classId, materialId, projectFingerprint, report, bindIfReady, onAfterCollaborate, onBeforeCollaborate, publish, socket]);
 
   /**
    * After a gap, ask rather than infer.
@@ -738,6 +748,8 @@ export function useStudentMonitoring({
      * is a peer to share coordinates with — and not one render longer.
      */
     collaborating: draftId !== null,
+    editRejected: !!draftId && rejectedDraft === draftId,
+    boundDraftId: session.phase === 'bound' && state === 'live' ? draftId : null,
     phase: session.phase,
     indicator:
       indicator !== 'NONE' && state === 'reconnecting' ? 'RECONNECTING' : indicator,

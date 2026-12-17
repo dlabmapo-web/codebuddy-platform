@@ -1,4 +1,7 @@
 {
+  "oldRevision": "Earlier sketch",
+  "editRejected": "Live edits stopped syncing. Copy your changes before reloading this page.",
+  "statusUnavailable": "Waiting for live Arduino status",
   "plot": "Plot",
   "plotHelp": "Print numbers on each line, for example raw:512 mapped:2.5",
   "channel": "Channel {{number}}",

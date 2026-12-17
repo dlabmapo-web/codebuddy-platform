@@ -111,6 +111,7 @@ function createGateway(overrides?: {
       .mockImplementation(overrides?.snapshot ?? (async () => null)),
   };
   const documents = {
+    sketchRules: vi.fn(),
     applyUpdate: vi.fn().mockResolvedValue(undefined),
     endWatch: vi.fn().mockResolvedValue(null),
     hasWatch: vi.fn().mockReturnValue(false),
@@ -1689,5 +1690,45 @@ describe("expired watch authorization", () => {
     const revalidate = gateway as unknown as { revalidate(socket: GatewaySocket, claim: MonitoringMaterialClaim): Promise<void> };
     await expect(revalidate.revalidate(createSocket({}), { ...claim, grantedAt: 0 })).rejects.toThrow("unenrolled");
     expect(requireMonitorableStudent).toHaveBeenCalledWith(expect.anything(), studentMembershipId);
+  });
+});
+
+describe("Arduino status", () => {
+  it("routes only bounded current student snapshots to matching live visits", async () => {
+    const { gateway, documents, watchSessions, emissions, presence } = createGateway();
+    const socket = createSocket({
+      generation: sessionId,
+      student: { academyId, classId, membershipId: studentMembershipId, draftId, materialId },
+    });
+    const state = {
+      fingerprint: "a".repeat(64), connected: "uno", file: 0, revision: 0, operation: 0,
+      phase: "idle", targets: [], buildRevision: null, uploadRevision: null, notice: null,
+    };
+    const rules = { standard: true, materialId, fingerprint: state.fingerprint, project: { files: [{}] } };
+    Object.assign(documents, { sketchRules: () => rules });
+    const source = { materialId, socketGeneration: sessionId, interruptedAt: null };
+    Object.assign(presence, { currentSource: async () => source });
+    const identity = { sessionId, visitId, generation: 1 };
+    watchSessions.list.mockResolvedValue([identity]);
+    const packet = { draftId, sequence: 1, state };
+    for (const change of [{ serial: "private" }, { port: "USB" }, { file: 1 }, { fingerprint: "b".repeat(64) }]) {
+      await gateway.arduinoStatus(socket, { ...packet, state: { ...state, ...change } });
+    }
+    rules.standard = false;
+    await gateway.arduinoStatus(socket, packet);
+    expect(watchSessions.list).not.toHaveBeenCalled();
+    rules.standard = true;
+    source.socketGeneration = visitId;
+    await gateway.arduinoStatus(socket, packet);
+    source.socketGeneration = sessionId;
+    watchSessions.list.mockResolvedValueOnce([]);
+    await gateway.arduinoStatus(socket, packet);
+    expect(emissions).toHaveLength(0);
+    await gateway.arduinoStatus(socket, packet);
+    expect(watchSessions.list).toHaveBeenCalledWith({ academyId, classId, studentMembershipId, draftId });
+    expect(emissions).toEqual([{
+      room: 'arduino-visit:' + visitId, event: monitoringServerEvents.arduinoChanged,
+      payload: { ...packet, source: sessionId, identity },
+    }]);
   });
 });

@@ -5,7 +5,7 @@ import { mergeUpdates } from 'yjs';
 import type { MonitoringAckResult } from './types';
 
 /** Send edits immediately. If delivery stalls, retain and combine missing Yjs operations. */
-export function createStudentDocumentPublisher(socket: Socket, isCurrent: (draftId: string) => boolean) {
+export function createStudentDocumentPublisher(socket: Socket, isCurrent: (draftId: string) => boolean, projectFingerprint?: string, onRejected?: () => void) {
   let draft: string | null = null;
   let generation = 0;
   let queue: Uint8Array[] = [];
@@ -38,7 +38,7 @@ export function createStudentDocumentPublisher(socket: Socket, isCurrent: (draft
     // One request per student at a time. Keystrokes that arrive before its
     // acknowledgement travel together immediately after it succeeds.
     socket.timeout(5_000).emit(monitoringClientEvents.documentUpdate,
-      { eventId: crypto.randomUUID(), draftId, update }, (error: Error | null, ack?: MonitoringAckResult<{ applied: true }>) => {
+      { eventId: crypto.randomUUID(), draftId, update, projectFingerprint }, (error: Error | null, ack?: MonitoringAckResult<{ applied: true }>) => {
         if (generation !== attempt) return;
         sending = false;
         if (!socket.connected || !isCurrent(draftId)) { reset(); return; }
@@ -48,7 +48,11 @@ export function createStudentDocumentPublisher(socket: Socket, isCurrent: (draft
           delay = Math.min(delay * 2, 3_000);
           return;
         }
-        if (!ack.ok) { reset(); return; }
+        if (!ack.ok) {
+          reset();
+          if (projectFingerprint) onRejected?.();
+          return;
+        }
         delay = 300;
         drain(draftId);
       });

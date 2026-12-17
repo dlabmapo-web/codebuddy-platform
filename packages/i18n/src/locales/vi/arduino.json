@@ -1,4 +1,7 @@
 {
+  "oldRevision": "Bản mã trước",
+  "editRejected": "Đã dừng đồng bộ chỉnh sửa trực tiếp. Hãy sao chép các thay đổi trước khi tải lại trang.",
+  "statusUnavailable": "Đang chờ trạng thái Arduino trực tiếp",
   "plot": "Đồ thị",
   "plotHelp": "In các số trên mỗi dòng, ví dụ raw:512 mapped:2.5",
   "channel": "Kênh {{number}}",

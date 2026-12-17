@@ -75,6 +75,8 @@ export const monitoringRateRules: Record<string, RateLimitRule> = {
    */
   "terminal.delta": { capacity: 900, windowMs: 60_000 },
   "terminal.snapshot": { capacity: 30, windowMs: 60_000 },
+  "arduino.status": { capacity: 900, windowMs: 60_000 },
+  "arduino.resync": { capacity: 30, windowMs: 60_000 },
   "terminal.resync": { capacity: 30, windowMs: 60_000 },
 };
 

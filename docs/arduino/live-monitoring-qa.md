@@ -1,6 +1,13 @@
 # Arduino live monitoring rehearsal
 
-Use this checklist for the [proposed behavior](live-monitoring.md) and [implementation plan](live-monitoring-plan.md). All boxes cover future acceptance. The baseline observations are separate.
+Use this checklist for the [classroom behavior](live-monitoring.md) and [implementation plan](live-monitoring-plan.md). The checklist covers the full release rehearsal. A partial local check leaves the corresponding box open.
+
+## Local evidence on 17 December 2026
+
+- Two signed-in Chromium sessions used disposable PostgreSQL and Redis, the local compiler and a simulated USB device. The teacher changed the sketch and the student changed a header. The teacher saw the board connect, upload verification, the result after reloading, an earlier build marked stale, and a compile failure on another exercise. Opening its diagnostic navigated to the code. The student retained upload control. The [paired browser test](../../packages/api/scripts/arduino-browser-test.mjs) runs inside the local Arduino suite.
+- Separate local Python and C pairs exchanged edits and showed matching program output in the teacher view. The synthetic ten-question Arduino assessment also completed with student and teacher scores.
+- The [disposable database spec](../../packages/api/src/monitoring/collaboration-document.integration.spec.ts) counted 12 statements for preview and 15 for live detail after resolving class scope. The projection reuses the exercise read. A cold document load takes two statements and a flush takes one. Each incoming Arduino document update adds one publication check. Status delivery adds no SQL.
+- Outstanding checks include a paired physical USB run, multi-academy load and isolation rehearsal, mixed versions, and the actual transferred lessons. The test device cannot confirm physical output. Raw serial sharing is outside this release.
 
 ## Set up
 
@@ -10,7 +17,7 @@ Use synthetic accounts and disposable infrastructure. Sign in as the student and
 - Single-file Blink, a practice lesson, a graded mission and a timed Arduino question.
 - A private exercise the teacher cannot access, a PDF, a Python exercise and a multi-file C exercise.
 
-Extend the [Arduino browser suite](../../packages/api/scripts/arduino-browser-test.mjs) run by `pnpm test:arduino:local`. Reuse [pointer parity assertions](../../e2e/specs/monitoring-pointer-parity.spec.ts). The existing Arduino command alone does not establish monitoring parity. Use simulated ports in automation. Keep a real USB check separate.
+Run the [Arduino browser suite](../../packages/api/scripts/arduino-browser-test.mjs) run by `pnpm test:arduino:local`. Reuse [pointer parity assertions](../../e2e/specs/monitoring-pointer-parity.spec.ts). The existing Arduino command alone does not establish monitoring parity. Use simulated ports in automation. Keep a real USB check separate.
 
 ## Core rehearsal
 

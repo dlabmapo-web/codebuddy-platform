@@ -734,6 +734,7 @@ export type MonitoringClassRoster = z.infer<typeof monitoringClassRosterSchema>;
  * teacher monitoring surface must not become the one place they leak.
  */
 export const monitoringPublicExerciseSchema = z.object({
+  arduinoLive: z.object({ edit: z.boolean(), status: z.boolean(), follow: z.boolean() }).optional(),
   breadcrumb: z.object({
     course: z.object({ id: z.uuid(), title: z.string().min(1) }),
     module: z.object({ id: z.uuid(), title: z.string().min(1) }),

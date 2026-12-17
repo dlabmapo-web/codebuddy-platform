@@ -1,4 +1,7 @@
 {
+  "oldRevision": "이전 스케치",
+  "editRejected": "실시간 편집 동기화가 중단되었습니다. 새로고침하기 전에 변경 내용을 복사하세요.",
+  "statusUnavailable": "아두이노 실시간 상태를 기다리는 중입니다",
   "plot": "그래프",
   "plotHelp": "한 줄에 숫자를 출력하세요. 예시 raw:512 mapped:2.5",
   "channel": "채널 {{number}}",

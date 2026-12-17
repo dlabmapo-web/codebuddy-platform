@@ -42,6 +42,7 @@ export function LiveOutput({
   run,
   runner,
   sampleTestCases,
+  arduinoPanel,
   studentName,
   submission,
   tab,
@@ -69,6 +70,7 @@ export function LiveOutput({
   run: RunActivityPayload | null;
   runner: PythonRunnerState;
   sampleTestCases: LearnSampleTestCase[];
+  arduinoPanel?: React.ReactNode;
   studentName: string;
   tab: LiveOutputTab;
   /** The student's own terminal, mirrored. Read-only by construction. */
@@ -186,7 +188,7 @@ export function LiveOutput({
               />
             </div>
           </>
-        ) : (
+        ) : arduinoPanel ?? (
           // The transcript is the content. The lifecycle line above it is
           // compact metadata — when it ran, how it ended, the latest verdict —
           // and deliberately does not restate the output underneath it.

@@ -227,7 +227,9 @@ export function StaffWorkspace({ academyId, bootstrap, userId }: {
               academyId, userId, materialId: exercise.materialId, practice: true, preview,
               projectFingerprint: exercise.project?.fingerprint ?? '',
             } : undefined}
-            project={exercise.project ?? null} starterCode={exercise.starterCode} compileDiagnostics={compileDiagnostics}
+            project={exercise.project ?? null} starterCode={exercise.starterCode} compileDiagnostics={compiled && tab === 'result'
+              ? submission.submittedCode === draft.code ? submission.result?.compileDiagnostics ?? null : null
+              : compileDiagnostics}
             sampleTestCases={exercise.sampleTestCases} activeSample={activeSample} testingSamples={testing} sampleResults={samples} sampleRunFailed={false}
             onReset={() => {
               // Confirmed in the editor pane's dialog. The output always clears;

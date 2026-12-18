@@ -1,3 +1,4 @@
+import { java as javaFixture } from "../../../grading-runtime/test/fixtures.js";
 import { nativeRuntimeVersion } from "@cove/grading-runtime";
 import { encodeFileBundle, type NativeGccDescriptor } from "@cove/shared";
 import { describe, expect, it, vi } from "vitest";
@@ -121,7 +122,7 @@ function createService(options: {
       request.actual.trimEnd() === request.expected ? { kind: "match" as const } : { kind: "no-match" as const }),
   } satisfies OutputComparator;
   const points = { awardSolve: vi.fn() } as unknown as PointAwardService;
-  return { prisma, tx, compile, run, release, service: new GradingService(prisma, engine, points, comparator) };
+  return { prisma, tx, compile, run, release, points, service: new GradingService(prisma, engine, points, comparator) };
 }
 
 describe("GradingService with a compiled language", () => {
@@ -254,5 +255,59 @@ describe("GradingService with a compiled language", () => {
         status: "FAILED", compileFailed: true, compileDiagnostics: expect.stringContaining("'-o.c' is not a valid file name"),
       });
     });
+  });
+});
+
+describe("Java official grading", () => {
+  const java = { ...javaFixture, comparator: gcc.comparator };
+  const policy = { ...profile.gradingPolicySnapshot, language: "JAVA", version: 7, runtime: java };
+  const program = "public class Main { public static void main(String[] args) {} }";
+  const attempt = { language: "JAVA", code: program, executionRuntimeSnapshot: java, gradingPolicySnapshot: policy };
+  const engineVersion = nativeRuntimeVersion(java);
+  it("compiles once, reports live stages and releases the shared lease after every case", async () => {
+    const { service, compile, run, release, tx } = createService({ profile: attempt, engineVersion });
+    const report = vi.fn(async (_progress: unknown) => undefined);
+    await service.grade(submissionId, report);
+    expect(report.mock.calls.map(([p]) => p)).toMatchObject([
+      { phase: "compiling" }, { phase: "running" }, { position: 1 }, { position: 2 }, { position: 3 },
+    ]);
+    expect(compile).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ language: "JAVA", code: program }));
+    for (const [request] of run.mock.calls) expect(request).toMatchObject({ artifact, lease, timeLimitMs: 1000 });
+    expect(release).toHaveBeenCalledExactlyOnceWith(lease);
+    expect(release.mock.invocationCallOrder[0]).toBeGreaterThan(run.mock.invocationCallOrder[2]!);
+    expect(tx.submission.updateMany.mock.calls[0]![0].data).toMatchObject({ score: 100, appliedScoreHundredths: 10000 });
+  });
+  it("records an exam score without awarding practice progress or points", async () => {
+    const { service, tx, points } = createService({ profile: attempt, engineVersion });
+    tx.$queryRaw.mockResolvedValue([{ grading_revision: 1, in_exam: true }]);
+    await service.grade(submissionId, async () => undefined);
+    expect(tx.submission.updateMany.mock.calls[0]![0].data).toMatchObject({ score: 100 });
+    expect(tx.studentExerciseProgress.upsert).not.toHaveBeenCalled();
+    expect(points.awardSolve).not.toHaveBeenCalled();
+  });
+  it.each([
+    { executionRuntimeSnapshot: gcc },
+    { gradingPolicySnapshot: profile.gradingPolicySnapshot },
+    { gradingPolicySnapshot: { ...policy, runtime: { ...java, javaVersion: "17.0.18" } } },
+    { language: "CPP" },
+  ])("rejects mismatched snapshots before compilation", async override => {
+    const { service, compile, run, tx, prisma } = createService({ profile: { ...attempt, ...override }, engineVersion });
+    await service.grade(submissionId, async () => undefined);
+    expect(compile).not.toHaveBeenCalled();
+    expect(run).not.toHaveBeenCalled();
+    expect(prisma.submission.updateMany).toHaveBeenLastCalledWith(expect.objectContaining({ data: expect.objectContaining({ status: "ERRORED" }) }));
+    expect(tx.studentExerciseProgress.upsert).not.toHaveBeenCalled();
+  });
+  it("releases a late compiler reply without counting an attempt", async () => {
+    const clock = vi.spyOn(Date, "now");
+    const future = Date.now() + 120000;
+    const { service, release, run, tx } = createService({ profile: attempt, engineVersion, compile: async () => {
+      clock.mockReturnValue(future);
+      return { status: "COMPILED", artifact, lease, diagnostics: "", compileMs: 10, cached: false };
+    } });
+    try { await service.grade(submissionId, async () => undefined); } finally { clock.mockRestore(); }
+    expect(release).toHaveBeenCalledExactlyOnceWith(lease);
+    expect(run).not.toHaveBeenCalled();
+    expect(tx.studentExerciseProgress.upsert).not.toHaveBeenCalled();
   });
 });

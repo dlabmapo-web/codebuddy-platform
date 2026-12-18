@@ -1,3 +1,5 @@
+import { RegradeService } from "../platform/regrade.service.js";
+import { java as javaFixture } from "../../../grading-runtime/test/fixtures.js";
 import { randomUUID } from "node:crypto";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -71,6 +73,7 @@ const gcc: NativeGccDescriptor = {
   sandboxPolicyVersion: "nsjail-gcc-v1", compilePolicyDigest: digest, runPolicyDigest: digest,
   execGateDigest: digest, comparator: comparatorIdentity,
 };
+const java = { ...javaFixture, comparator: comparatorIdentity };
 const artifact = `sha256:${"a".repeat(64)}`;
 /** A client that reports every statement, as navigation-performance's does. */
 const countingClient = (connectionString: string) =>
@@ -83,6 +86,8 @@ describe.skipIf(!databaseUrl || !redisUrl)("C and C++ exercises, end to end", ()
   let courses: CourseService;
   let countedCourses: CourseService;
   let submissions: SubmissionService;
+  let countedSubmissions: SubmissionService;
+  let repairs: RegradeService;
   let checks: SampleCheckService;
   let countedChecks: SampleCheckService;
   let queue: JudgeQueue;
@@ -171,7 +176,7 @@ describe.skipIf(!databaseUrl || !redisUrl)("C and C++ exercises, end to end", ()
     manifestDirectory = mkdtempSync(join(tmpdir(), "cove-gcc-manifest-"));
     const manifestPath = join(manifestDirectory, "manifest.json");
     writeFileSync(manifestPath, JSON.stringify({
-      schemaVersion: 2, descriptor: cpython, gcc,
+      schemaVersion: 2, descriptor: cpython, gcc, java,
       resources: {
         physicalMemoryMb: 8192, envelopeMemoryMb: 4096, serviceOverheadMb: 1024, caseOverheadMb: 128, cpuSlots: 3,
         officialReservedSlots: 1, officialReservedMemoryMb: 656, maxCaseMemoryMb: 512, maxCasePids: 8, scratchMb: 16,
@@ -179,11 +184,11 @@ describe.skipIf(!databaseUrl || !redisUrl)("C and C++ exercises, end to end", ()
       },
       eligibility: [{
         contexts: ["live", "preview"], kinds: ["official", "staff-practice", "sample", "regrade", "run"],
-        maxCaseTimeLimitMs: 60_000, languages: ["PYTHON", "C", "CPP"],
+        maxCaseTimeLimitMs: 60_000, languages: ["PYTHON", "C", "CPP", "JAVA"],
       }],
     }));
     const config = new ConfigService({
-      DATABASE_URL: databaseUrl,
+      DATABASE_URL: databaseUrl, REDIS_URL: redisUrl,
       PYODIDE_VERSION: "0.27.5",
       SUBMISSION_RATE_LIMIT: 100,
       SAMPLE_CHECK_PER_MINUTE: 100,
@@ -198,12 +203,16 @@ describe.skipIf(!databaseUrl || !redisUrl)("C and C++ exercises, end to end", ()
     counted.$on("query", (event) => { statements += 1; if (process.env.LOG_STATEMENTS) console.log("SQL", event.query.slice(0, 140)); });
     const access = new AcademyAccessService(prisma, new SupportGrantResolver(prisma));
     courses = new CourseService(prisma, access, new AuditService(), { revokeClass: async () => undefined } as unknown as MonitoringRevocationService);
+    repairs = new RegradeService(prisma, { requirePermission: async () => ({ userId: ids.manager }) } as never,
+      access, new AuditService(), config as never);
     queue = new JudgeQueue(redisUrl!);
     await (await queue.redis()).flushdb();
     const classContext = new LearningClassContextService(prisma);
     submissions = new SubmissionService(prisma, access, config as never, classContext, queue);
     checks = new SampleCheckService(prisma, access, config as never, classContext, queue);
     const countedPrisma = counted as unknown as PrismaService;
+    countedSubmissions = new SubmissionService(countedPrisma, new AcademyAccessService(countedPrisma,
+      new SupportGrantResolver(countedPrisma)), config as never, new LearningClassContextService(countedPrisma), queue);
     countedCourses = new CourseService(
       countedPrisma, new AcademyAccessService(countedPrisma, new SupportGrantResolver(countedPrisma)),
       new AuditService(), { revokeClass: async () => undefined } as unknown as MonitoringRevocationService,
@@ -229,6 +238,7 @@ describe.skipIf(!databaseUrl || !redisUrl)("C and C++ exercises, end to end", ()
 
   afterAll(async () => {
     for (const q of [queue?.forRuntime(gcc)]) await q?.queue.obliterate({ force: true }).catch(() => undefined);
+    await repairs?.onModuleDestroy();
     await queue?.close();
     await prisma?.$disconnect();
     await counted?.$disconnect();
@@ -677,5 +687,63 @@ describe.skipIf(!databaseUrl || !redisUrl)("C and C++ exercises, end to end", ()
       expect(single.material!.programmingExercise!.sourceProject).toBeNull();
       expect(single.material!.programmingExercise!.gradingRevision).toBe(projectRevision + 2);
     });
+  });
+
+  it("admits Java once per request, freezes hidden cases and uses the same statements as C", async () => {
+    const control = await courses.createExercise(manager, { ...exerciseInput(), title: "C admission control" });
+    const controlId = control.material!.id;
+    await courses.setExerciseVisibility(manager, { academyId: ids.academy, courseId, lectureId, materialId: controlId, isVisible: true });
+    const target = await courseWithLecture("Java submissions", "JAVA");
+    const code = "class Main { public static void main(String[] args) {} }";
+    const created = await courses.createExercise(manager, { ...exerciseInput({ courseId: target.courseId, lectureId: target.lectureId }), title: "Double in Java",
+      language: "JAVA", starterCode: code, solutions: [{ title: null, code }] });
+    const id = created.material!.id;
+    const javaId = target.courseId;
+    await courses.setExerciseVisibility(manager, { academyId: ids.academy, courseId: javaId, lectureId: target.lectureId, materialId: id, isVisible: true });
+    await prisma.courseModule.updateMany({ where: { courseId: javaId }, data: { isVisible: true } });
+    await prisma.lecture.update({ where: { id: target.lectureId }, data: { isVisible: true } });
+    await courses.setVisibility(manager, { academyId: ids.academy, courseId: javaId, isVisible: true });
+    await prisma.classCourse.create({ data: { classId: ids.klass, courseId: javaId, assignedByUserId: ids.manager } });
+    const request = { academyId: ids.academy, classId: ids.klass, materialId: id, code, requestId: randomUUID() };
+    await expect(submissions.submit(student, request)).rejects.toThrow("Java grading is unavailable");
+    expect(await prisma.submission.count({ where: { materialId: id } })).toBe(0);
+    await heartbeat();
+    await (await queue.redis()).eval(NATIVE_READINESS_HEARTBEAT, 1, nativeReadinessKey(java, "official"), "integration-node");
+    statements = 0;
+    await countedSubmissions.submit(student, { ...request, materialId: controlId, code: doubling, requestId: randomUUID() });
+    const baseline = statements;
+    statements = 0;
+    const accepted = await countedSubmissions.submit(student, request);
+    expect(baseline).toBe(11);
+    expect(statements).toBe(baseline);
+    const { submissionId } = accepted;
+    const stored = await prisma.submission.findUniqueOrThrow({ where: { id: submissionId } });
+    expect(stored.gradingPolicySnapshot).toMatchObject({ version: 7, language: "JAVA", runtime: java });
+    expect(stored.executionQueue).toContain("-native-java-v1-");
+    const engine = { ...gccEngine({}), version: nativeRuntimeVersion(java) };
+    await grade(submissionId, engine);
+    expect(await submissions.submit(student, request)).toMatchObject({ submissionId });
+    expect(await prisma.submission.count({ where: { materialId: id } })).toBe(1);
+    const result = await submissions.get(student, { academyId: ids.academy, submissionId });
+    expect(result).toMatchObject({ status: "PASSED", score: 100, attemptCount: 1 });
+    expect(result.cases.filter(c => !c.isSample)).toEqual(Array(2).fill(expect.objectContaining({
+      input: null, expectedOutput: null, actualOutput: null,
+    })));
+
+    await prisma.programmingExercise.update({ where: { materialId: id }, data: { gradingRevision: { increment: 1 } } });
+    const plan = await repairs.planRegrade(manager, { academyId: ids.academy, materialId: id }, { requestId: randomUUID() });
+    const dispatched: string[] = [];
+    await repairs.startRegrade(manager, { runId: plan.runId }, async (job, descriptor) => {
+      expect(descriptor).toEqual(java);
+      dispatched.push(job.submissionId);
+    });
+    expect(dispatched).toHaveLength(1);
+    await grade(dispatched[0]!, engine);
+    expect(await prisma.submission.findUniqueOrThrow({ where: { id: dispatched[0]! } })).toMatchObject({
+      language: "JAVA", score: 100, regradeRunId: plan.runId, gradingRevision: stored.gradingRevision + 1,
+    });
+    expect(await prisma.studentExerciseProgress.findUniqueOrThrow({
+      where: { userId_materialId: { userId: ids.student, materialId: id } },
+    })).toMatchObject({ attemptCount: 1, bestScore: 100, gradingRevision: stored.gradingRevision + 1 });
   });
 });

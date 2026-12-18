@@ -1,6 +1,6 @@
 import { nativeRuntimeVersion } from "@cove/grading-runtime";
-import { sameNativeRuntime } from "@cove/shared";
-import { frozenNativeDescriptor } from "./native-admission.js";
+import { isCompiledLanguage, sameNativeRuntime } from "@cove/shared";
+import { frozenNativeDescriptor, matchesExerciseRuntime } from "./native-admission.js";
 import { quizSnapshotSchema } from "@cove/shared";
 import { Injectable, Logger } from "@nestjs/common";
 import { ExecutionTelemetry, withExecutionCaseCount } from "./execution-telemetry.js";
@@ -93,9 +93,6 @@ export function caseExit(
     ? { exitCode: termination.exit, exitSignal: null }
     : { exitCode: null, exitSignal: termination.signal };
 }
-
-/** C and C++ are compiled by the native GCC runtime before their first case. */
-const isCompiled = (language: GradingWork["language"]) => language === "C" || language === "CPP";
 
 type AbortReason = "TOTAL_DEADLINE" | "INFRASTRUCTURE_FAILURE";
 
@@ -251,17 +248,17 @@ export class GradingService {
     let descriptor;
     try { descriptor = frozenNativeDescriptor(submission.executionRuntimeSnapshot); }
     catch { await fail("RUNTIME_VERSION_MISMATCH"); return; }
-    const compiled = isCompiled(submission.language);
-    const nativePolicy = profile.kind === "elice" && (profile.policy?.version === 4 || isGccPolicy(profile.policy))
+    const compiled = isCompiledLanguage(submission.language);
+    const nativePolicy = profile.kind === "elice" && (profile.policy?.version === 4 || profile.policy?.version === 7 || isGccPolicy(profile.policy))
       ? profile.policy : undefined;
     if ((descriptor && nativeRuntimeVersion(descriptor) !== this.engine.version) ||
         (!descriptor && this.engine.version.startsWith("native-")) ||
         (nativePolicy && (!descriptor || !sameNativeRuntime(descriptor, nativePolicy.runtime))) ||
-        (descriptor && profile.kind === "elice" &&
-          (descriptor.engine === "native-gcc" ? !isGccPolicy(profile.policy) : profile.policy?.version !== 4)) ||
-        // C and C++ only ever run compiled, on the GCC runtime they were admitted to.
-        compiled !== (descriptor?.engine === "native-gcc") ||
-        (compiled && (profile.kind !== "elice" || !this.engine.compile))) {
+        !matchesExerciseRuntime(submission.language, descriptor) ||
+        (descriptor && profile.kind === "elice" && !nativePolicy) ||
+        (compiled && (!nativePolicy || nativePolicy.version === 4 ||
+          nativePolicy.language !== submission.language || !this.engine.compile ||
+          (nativePolicy.version === 7 && !this.engine.release)))) {
       await fail("RUNTIME_VERSION_MISMATCH"); return;
     }
     if (profile.kind === "legacy") {
@@ -384,15 +381,18 @@ export class GradingService {
     let build: { artifact: string; lease: string } | undefined;
 
     try {
-      if (isCompiled(submission.language)) {
+      if (isCompiledLanguage(submission.language)) {
+        if (submission.language === "JAVA") await report({ submissionId, phase: "compiling" });
         // Once per attempt, within the job's deadline and never a case's limit.
         const compiled = await this.compileFor(submission, profile, deadline);
+        // Even a late compiler reply owns a lease until the finally block.
+        if (compiled.status === "COMPILED") build = { artifact: compiled.artifact, lease: compiled.lease };
         assertWithin(deadline);
         if (compiled.status === "COMPILE_ERROR") {
           await this.finalizeCompileError(submission, profile, compiled.diagnostics, sink);
           return;
         }
-        build = { artifact: compiled.artifact, lease: compiled.lease };
+        if (submission.language === "JAVA") await report({ submissionId, phase: "running" });
       }
       let stopped = false;
       for (const testCase of cases) {
@@ -521,9 +521,10 @@ export class GradingService {
     }, sink);
   }
 
-  /** Compiles a C/C++ attempt, leased until the job's deadline and its cleanup. */
+  /** Compiles an attempt, leased until the job's deadline and its cleanup. */
   private async compileFor(submission: GradingWork, profile: EliceProfile, deadline: number): Promise<CompileResult> {
-    const language = submission.language as "C" | "CPP";
+    const language = submission.language;
+    if (!isCompiledLanguage(language)) throw new Error("Expected a compiled language");
     // A multi-file attempt composes its project; one that cannot is the
     // learner's compile error, said plainly, and nothing is compiled.
     const input = compileInputFor(language, submission.code, profile.policy);
@@ -537,7 +538,7 @@ export class GradingService {
 
   /**
    * A program that did not compile: the learner's failed attempt, worth 0 and
-   * counted as an attempt, with GCC's messages and no case run. It goes through
+   * counted as an attempt, with compiler messages and no case run. It goes through
    * `finalize` like any verdict, so progress and history see one rule.
    */
   private async finalizeCompileError(

@@ -87,7 +87,7 @@ export type RegradeJob = {
  * Progress pushed while a submission runs, mirroring the `job.updateProgress`
  * streaming already proven in the `docquery` worker.
  */
-export type GradingProgress = {
+export type GradingProgress = { submissionId: string; phase: "compiling" | "running"; position?: never } | {
   submissionId: string;
   position: number;
   of: number;

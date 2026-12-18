@@ -673,7 +673,7 @@ describe("GradingService.grade — the total deadline covers every wait", () => 
       cases: weightedCases(),
       run: answers([1, 2, 3]),
     });
-    const report = vi.fn(async (progress: { position: number }) => {
+    const report = vi.fn(async (progress: { position?: number }) => {
       if (progress.position === 3) await new Promise((resolve) => setTimeout(resolve, 6_100));
     });
 

@@ -77,7 +77,8 @@ export class SubmissionController {
       subscriber.next({type: 'result', data: JSON.stringify({status: 'RECORDED', passedCount: 0, totalCount: 0})}); subscriber.complete();
     });
     const descriptor = frozenNativeDescriptor(routing?.executionRuntimeSnapshot);
-    const events = descriptor ? this.queue?.forRuntime(descriptor).events : this.queue?.events;
+    const family = descriptor ? this.queue?.forRuntime(descriptor) : this.queue;
+    const events = family?.events;
 
     // Replay one event so a verdict found by the initial database check cannot
     // race ahead of the Observable subscription.
@@ -122,8 +123,13 @@ export class SubmissionController {
 
     const onProgress = ({ jobId, data }: { jobId: string; data: unknown }) => {
       if (jobId !== submissionId) return;
+      if (descriptor?.engine === "native-java" && data && typeof data === "object" && "phase" in data &&
+          (data.phase === "compiling" || data.phase === "running")) {
+        subject.next({ type: "phase", data: data.phase });
+        return;
+      }
       const progress = submissionProgressEventSchema.safeParse(data);
-      if (!progress.success) return;
+      if (!progress.success || progress.data.submissionId !== submissionId) return;
       // Parse through the public schema so extra worker fields can never turn
       // into a hidden-case disclosure.
       subject.next({
@@ -146,6 +152,14 @@ export class SubmissionController {
     events?.on("progress", onProgress);
     events?.on("completed", onCompleted);
     events?.on("failed", onFailed);
+
+    // A warm worker can start before the browser subscribes. Replay its latest
+    // public phase or case once, including on an EventSource reconnect.
+    if (family && descriptor?.engine === "native-java" && routing && !isTerminalStatus(routing.status)) {
+      void family.queue.getJob(submissionId).then(job => {
+        if (!closed && job) onProgress({ jobId: submissionId, data: job.progress });
+      }).catch(() => undefined);
+    }
 
     // A submission graded before the stream opened would otherwise never emit.
     void emitResult();

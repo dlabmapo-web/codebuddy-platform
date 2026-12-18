@@ -62,7 +62,7 @@ export type ExerciseGradingSource = ProfileColumns & {
   submissionPolicy?: "AUTOMATIC" | "PRACTICE_ONLY" | "MANUAL_REVIEW";
   /** Absent means Python, as every exercise was before C and C++. */
   language?: ExerciseLanguage;
-  /** A multi-file C/C++ exercise's project (`exerciseProjectSchema`); null or absent for one file. */
+  /** A multi-file exercise's project (`exerciseProjectSchema`); null or absent for one file. */
   sourceProject?: unknown;
   timeLimitMs: number;
   memoryLimitMb: number;
@@ -230,7 +230,7 @@ export function gradingSnapshotFor(
     comparator: { ...policy.comparator, engineVersion: runtime.descriptor.comparator.version },
   });
   if (language !== "PYTHON" && policy?.version !== 7 && !isGccPolicy(policy))
-    throw new Error("C and C++ submissions need weighted grading on the GCC runtime");
+    throw new Error("Compiled submissions require weighted grading and the matching native runtime");
   return {
     submission: {
       ...(runtime.descriptor ? { executionRuntimeSnapshot: nativeAnyRuntimeDescriptorSchema.parse(runtime.descriptor) } : {}),

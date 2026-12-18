@@ -5,7 +5,7 @@ import { nativeRuntimeVersion } from "@cove/grading-runtime";
 import type { NativeAnyRuntimeDescriptor } from "@cove/shared";
 import { programExit } from "../judge/program-exit.js";
 import { readPythonError } from "../judge/python-error-fields.js";
-import { NativeAdmission, frozenNativeDescriptor } from "../judge/native-admission.js";
+import { NativeAdmission, frozenNativeDescriptor, matchesExerciseRuntime } from "../judge/native-admission.js";
 import { snapshotTransaction } from "../judge/snapshot-transaction.js";
 import { runtimeQueueName } from "../judge/judge.queue.js";
 import { isCompiledLanguage, quizDefinitionSchema, quizFeedback } from "@cove/shared";
@@ -218,9 +218,8 @@ export class SubmissionService {
           academyId: input.academyId, materialId: material.id, gradingRevision: exercise.gradingRevision,
           context: "live", kind: "official",
         }, exercise, tx);
-        // C and C++ run only on the native GCC runtime: no attempt is recorded
-        // while it is unavailable, and nothing falls back to Pyodide.
-        if (compiled && descriptor?.engine !== "native-gcc")
+        // Reject unavailable toolchains before recording an attempt.
+        if (compiled && !matchesExerciseRuntime(exercise.language, descriptor))
           throw new AppException("GRADING_UNAVAILABLE", HttpStatus.SERVICE_UNAVAILABLE);
         const snapshot = gradingSnapshotFor(exercise, { engineVersion, descriptor });
 

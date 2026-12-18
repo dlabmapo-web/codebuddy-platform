@@ -71,7 +71,9 @@ const presentationVisual = {
 
 export function ResultHero({
   presentation,
+  phase,
 }: {
+  phase?: 'queued' | 'compiling' | 'running';
   presentation: ResultPresentation;
 }) {
   const { t } = useLayoutTranslation('learn');
@@ -99,7 +101,7 @@ export function ResultHero({
           {t(`submit.presentation.${presentation}.eyebrow`)}
         </p>
         <h3 className="mt-0.5 text-[17px] font-extrabold leading-tight text-[#f8fafc]">
-          {t(`submit.presentation.${presentation}.headline`)}
+          {presentation === 'grading' && phase ? t(`submit.presentation.grading.${phase}`) : t(`submit.presentation.${presentation}.headline`)}
         </h3>
         <p className="mt-1 text-[11.5px] leading-relaxed text-[#94a3b8]">
           {t(`submit.presentation.${presentation}.guidance`)}

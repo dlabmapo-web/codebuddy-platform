@@ -63,7 +63,7 @@ export function ResultPanel({
 
   return (
     <div className="space-y-4 px-4 py-4 sm:px-5">
-      <ResultHero presentation={presentation} />
+      <ResultHero presentation={presentation} phase={submission.phase} />
 
       {pythonError ? (
         <div className="-mx-4 sm:-mx-5">

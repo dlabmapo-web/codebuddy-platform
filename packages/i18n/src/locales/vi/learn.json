@@ -185,8 +185,11 @@
   "presentation":{
    "grading":{
     "eyebrow":"Đang chấm bài",
+    "queued":"Chờ chấm",
+    "compiling":"Đang biên dịch",
+    "running":"Đang chạy kiểm thử",
     "headline":"Đang kiểm tra bài làm",
-    "guidance":"Kết quả kiểm thử sẽ hiện khi hệ thống chấm từng ca."
+    "guidance":"Kết quả sẽ hiện sau mỗi ca kiểm thử."
    },
    "accepted":{
     "eyebrow":"Đạt",

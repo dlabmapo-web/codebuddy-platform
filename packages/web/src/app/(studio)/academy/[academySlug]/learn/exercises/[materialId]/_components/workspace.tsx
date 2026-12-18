@@ -161,7 +161,7 @@ function ProgrammingWorkspace({
 
   const { exercise } = workspace;
   const compiled = isCompiledLanguage(exercise.language);
-  /** GCC's messages from the latest C/C++ Run or Test, marked in the editor. */
+  /** Compiler messages from the latest Run or Test, marked in the editor. */
   const [compileMarks, setCompileMarks] = React.useState<{ materialId: string; diagnostics: string | null } | null>(null);
   // A transition inside the workspace leaves the reviewed attempt behind: it
   // described the problem the student entered on, not the one they moved to.
@@ -521,7 +521,9 @@ function ProgrammingWorkspace({
    * The mark lives exactly as long as the error does: a new run clears
    * `lastError` and the cleanup takes the red line with it.
    */
-  const marks = compileMarks?.materialId === exercise.materialId ? compileMarks.diagnostics : null;
+  const marks = compiled && outputTab === 'result'
+    ? submission.submittedCode === draft.code ? submission.result?.compileDiagnostics ?? null : null
+    : compileMarks?.materialId === exercise.materialId ? compileMarks.diagnostics : null;
   React.useEffect(() => {
     const editor = editorRef.current;
     // A multi-file editor marks each file itself, from the same messages.

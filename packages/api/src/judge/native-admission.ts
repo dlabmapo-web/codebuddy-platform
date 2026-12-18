@@ -6,6 +6,13 @@ import type { PrismaService } from "../database/prisma.service.js";
 import type { ExerciseGradingSource } from "./grading-profile.js";
 import { runtimeQueueName, type JudgeQueue } from "./judge.queue.js";
 
+/** Only Python has a compatibility engine when there is no native descriptor. */
+export function matchesExerciseRuntime(language: ExerciseGradingSource["language"], descriptor?: NativeAnyRuntimeDescriptor | null) {
+  if (language === "JAVA") return descriptor?.engine === "native-java";
+  if (language === "C" || language === "CPP") return descriptor?.engine === "native-gcc";
+  return !descriptor || descriptor.engine === "native-cpython";
+}
+
 function freeze<T>(value: T): T {
   if (value && typeof value === "object") { Object.values(value).forEach(freeze); Object.freeze(value); }
   return value;

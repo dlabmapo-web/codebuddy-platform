@@ -185,6 +185,9 @@
     "presentation": {
       "grading": {
         "eyebrow": "채점 중",
+        "queued": "채점 대기 중",
+        "compiling": "코드 컴파일 중",
+        "running": "테스트 케이스 실행 중",
         "headline": "풀이를 확인하고 있어요",
         "guidance": "채점기가 각 테스트를 확인하면 결과가 여기에 표시됩니다."
       },

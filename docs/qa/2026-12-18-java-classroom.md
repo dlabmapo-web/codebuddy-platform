@@ -1,8 +1,33 @@
 # Java acceptance and classroom capacity
 
-18 December 2026 · Local runtime, queue, editor and practice tests · Classroom and end-to-end score tests pending
+18 December 2026 · Local runtime, queue, editor and official grading tests · Classroom load testing pending
 
 [Design](../superpowers/specs/2026-12-18-java-design.md) · [Implementation order](../superpowers/plans/2026-12-18-java-implementation.md)
+
+## Phase 5 Java Submit and scoring
+
+[Full score](assets/java-phase-5-accepted.png) · [Partial credit](assets/java-phase-5-partial.png) · [Compiling](assets/java-phase-5-compiling.png) · [Compiler diagnostics](assets/java-phase-5-compile.png) · [Runtime failure](assets/java-phase-5-runtime.png)
+
+[Earlier attempt](assets/java-phase-5-history.png) · [Teacher review](assets/java-phase-5-teacher.png) · [Single file](assets/java-phase-5-student.png) · [Staff practice](assets/java-phase-5-manager.png)
+
+The local browser exercised the student editor, API, queue, native Java worker and result stream. A two-file solution returning 42 passed the public example worth two points and failed two hidden cases worth one point each. It earned 50/100. Adding the two arguments earned 100/100. Compiler and runtime errors each earned zero. A retry returned the same submission ID, repeated solves earned one reward, and reopening the partial attempt showed the earlier code and score. Staff practice and teacher review were checked separately.
+
+### Time from clicking Submit to the score appearing
+
+A browser event listener started the timer on click. A DOM observer stopped it when the result panel displayed the numeric score. These are individual observations on a running local stack.
+
+| Java attempt | New source | Repeated source |
+| --- | ---: | ---: |
+| Partial credit | 962 ms | 668 ms |
+| Full credit | 1,014 ms | 755 ms |
+
+The compiler error appeared in 408 ms and the runtime failure in 1,523 ms. An earlier first attempt after startup took about 4.4 seconds measured around the whole browser action and assertion. The timing methods differ.
+
+### Scope and limits
+
+The checks covered 181 API tests, 59 web tests, 317 translation checks and four browser scenarios including C and C++ regressions. Prisma recorded 11 SQL statements each for Java and C submission admission. A Java grading test checked that exam scores leave practice progress and rewards unchanged. The database integration test uses disposable PostgreSQL and Redis with a scripted engine for regrading. The browser test uses the real Java engine. Exam and live monitoring coverage comes from existing automated suites. A separate Java exam with a live teacher dashboard remains unverified.
+
+Two cold starts needed a retry before the worker was ready. Under overlapping local workloads a trivial program exceeded the one-second case limit. The isolated browser run passed with that limit unchanged. Measure cold starts and concurrent submissions before enabling Java for a class. These results do not establish AWS capacity.
 
 ## Phase 4 Java Run and Test
 
@@ -24,7 +49,7 @@ These are individual local measurements. They include browser automation time an
 - Staff practice recovered a dropped status read without duplicating the job, stopped at an input prompt and ran a new check. This covers a transient connection loss while the page stays open.
 - The combined run passed 116 API tests, 71 web tests, 317 translation tests and five browser scenarios, including C terminal input and C++ multi-file Run, Test and Submit. The API suite included Python sample checks and hidden-case access tests.
 
-The version 7 Java policy records the validated project, runtime, comparator and limits for practice. Official Java grading, points and submission latency remain for Phase 5.
+The version 7 Java policy records the validated project, runtime, comparator and limits for practice. Phase 5 covers official grading, points and submission latency.
 
 ## Phase 3 course authoring and multi-file editing
 
@@ -36,7 +61,7 @@ Playwright used separate student and teacher sessions against the local app and 
 
 Both a fresh installation and an upgrade from the pre-Java schema applied all 105 migrations. Prisma query events showed 23 statements for exercise creation with either 2 or 10 files. The previous commit also used 23. The previous course language change and rename counts were 16 and 15. The regression assertions now reflect those measured baselines. Catalog and preview each used four statements across both fixture sizes. Adoption used 53 for each size.
 
-The browser screenshots show authoring and collaboration. The example result of 42 is supplied with the exercise. Phase 4 covers Java Run and Test. Submission, scoring and end-to-end timing remain pending.
+The browser screenshots show authoring and collaboration. The example result of 42 is supplied with the exercise. Phase 4 covers Java Run and Test. See Phase 5 for submission, scoring and end-to-end timing.
 
 ## Phase 2 local service and queue results
 

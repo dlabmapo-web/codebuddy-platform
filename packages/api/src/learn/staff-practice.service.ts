@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { freezeArduinoSubmission, receiptCodeMatches } from "../content/exercise-project.js";
 import { manualProgrammingResult } from "./programming-assessment.js";
-import { NativeAdmission, frozenNativeDescriptor } from "../judge/native-admission.js";
+import { NativeAdmission, frozenNativeDescriptor, matchesExerciseRuntime } from "../judge/native-admission.js";
 import { runtimeQueueName } from "../judge/judge.queue.js";
 import { snapshotTransaction } from "../judge/snapshot-transaction.js";
 import type { Prisma } from "../generated/prisma/client.js";
@@ -117,8 +117,8 @@ export class StaffPracticeService {
         academyId: input.academyId, materialId: material.id, gradingRevision: exercise.gradingRevision,
         context: input.preview ? "preview" : "live", kind: "staff-practice",
       }, exercise, tx);
-      // C and C++ have no compatibility runtime to fall back to.
-      if (!quiz && isCompiledLanguage(exercise.language) && descriptor?.engine !== "native-gcc")
+      // Compiled languages have no compatibility runtime.
+      if (!quiz && isCompiledLanguage(exercise.language) && !matchesExerciseRuntime(exercise.language, descriptor))
         throw new AppException("GRADING_UNAVAILABLE", HttpStatus.SERVICE_UNAVAILABLE);
       const grading = gradingSnapshotFor(exercise, { engineVersion: String(this.config.get("PYODIDE_VERSION")), descriptor });
       const snapshot = practiceSnapshotSchema.parse({

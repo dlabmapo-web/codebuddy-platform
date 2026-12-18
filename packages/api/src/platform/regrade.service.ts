@@ -1,9 +1,9 @@
-import { NativeAdmission, frozenNativeDescriptor } from "../judge/native-admission.js";
+import { NativeAdmission, frozenNativeDescriptor, matchesExerciseRuntime } from "../judge/native-admission.js";
 import { JudgeQueue, runtimeQueueName } from "../judge/judge.queue.js";
 import { snapshotTransaction } from "../judge/snapshot-transaction.js";
 import type { NativeAnyRuntimeDescriptor } from "@cove/shared";
 import { nativeRuntimeVersion } from "@cove/grading-runtime";
-import { isCompiledLanguage, quizDefinitionSchema } from "@cove/shared";
+import { quizDefinitionSchema } from "@cove/shared";
 import { HttpStatus, Injectable, Logger } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import {
@@ -770,8 +770,8 @@ export class RegradeService {
       // deployment, and must say so.
       const origin = frozenNativeDescriptor(original.executionRuntimeSnapshot);
       // A repair runs on the original's family. An exercise moved between
-      // Python and C/C++ since has no runtime that could judge both.
-      if (!quiz && isCompiledLanguage(exercise.language) !== (origin?.engine === "native-gcc")) continue;
+      // runtime families since has no runtime that could judge both.
+      if (!quiz && !matchesExerciseRuntime(exercise.language, origin)) continue;
       const engineVersion = origin ? origin.comparator.version : (original.engineVersion?.replace(/^pyodide-/, "") ?? this.config.get("PYODIDE_VERSION", { infer: true }));
       let descriptor: NativeAnyRuntimeDescriptor | null = null;
       if (origin) {

@@ -1,6 +1,6 @@
 # Implement Java courses, execution and grading in Cove
 
-18 December 2026 · Phases 1–4 passed locally · Branch `feat/java-exercises` · Base `origin/feat/cove-studio-v2` at `9e1cca87`
+18 December 2026 · Phases 1–5 passed locally · Branch `feat/java-exercises` · Base `origin/feat/cove-studio-v2` at `9e1cca87`
 
 [Design and Elice observations](../specs/2026-12-18-java-design.md) · [Acceptance and capacity tests](../../qa/2026-12-18-java-classroom.md) · [Native node operations](../../../deploy/native/README.md)
 
@@ -48,10 +48,10 @@ Keep all implementation commits on the Java branch. The original prototype remai
 
 ## 5. Connect official grading and live feedback
 
-- [ ] Use the version 7 Java snapshot from `grading-profile.ts` for official submissions and verify parity with public Test. Freeze language, project, compiler and runtime identity, case budgets and comparison policy. Reject incompatible snapshots safely.
-- [ ] Use the same Java compiler input builder as Run and Test. Extend `grading.service.ts` to build or lease once, run isolated cases sequentially within existing budgets, then release in a finally block. Keep compile time outside individual case limits and bound total job time.
-- [ ] Reuse existing submission transactions, score conversion, progress, rewards and regrading. Verify retries are idempotent. Keep hidden test data out of student responses.
-- [ ] Reuse submission streams and existing fallback recovery. Display queued, compiling, running and final states without adding periodic polling. Cover staff practice, review, student history, exams and live monitoring.
+- [x] Use the version 7 Java snapshot from `grading-profile.ts` for official submissions and verify parity with public Test. Freeze language, project, compiler and runtime identity, case budgets and comparison policy. Reject incompatible snapshots safely.
+- [x] Use the same Java compiler input builder as Run and Test. Extend `grading.service.ts` to build or lease once, run isolated cases sequentially within existing budgets, then release in a finally block. Keep compile time outside individual case limits and bound total job time.
+- [x] Reuse existing submission transactions, score conversion, progress, rewards and regrading. Verify retries are idempotent. Keep hidden test data out of student responses.
+- [x] Reuse submission streams and existing fallback recovery. Display queued, compiling, running and final states without adding periodic polling. Cover staff practice, review, student history, exams and live monitoring.
 
 ## 6. Finish multi-file coursework and release
 

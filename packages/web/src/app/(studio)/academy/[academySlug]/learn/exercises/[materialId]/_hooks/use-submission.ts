@@ -65,6 +65,7 @@ export function useSubmission({
 }) {
   const queryClient = useQueryClient();
   const latest = useLatestSubmission({ academyId, materialId, classId, mode: 'student' }, userId, true, initialLatest);
+  const [phase, setPhase] = React.useState<'queued' | 'compiling' | 'running'>('queued');
   const [submitting, setSubmitting] = React.useState(false);
   const [submissionId, setSubmissionId] = React.useState<string | null>(null);
   /** The code each accepted attempt was made with, so a verdict is never explained against later edits. */
@@ -151,6 +152,7 @@ export function useSubmission({
   const submit = React.useCallback(
     async (code: string) => {
       teardown();
+      setPhase('queued');
       setSubmitting(true);
       setResult(null);
       setReported([]);
@@ -219,11 +221,21 @@ export function useSubmission({
       );
       sourceRef.current = source;
 
+      source.addEventListener('phase', event => {
+        if (sourceRef.current !== source) return;
+        const stage = (event as MessageEvent<string>).data;
+        if (stage === 'compiling' || stage === 'running') {
+          setPhase(previous => previous === 'running' ? previous : stage);
+          fallbackRef.current?.touch();
+        }
+      });
       source.addEventListener('progress', (event) => {
+        if (sourceRef.current !== source) return;
         const payload = submissionProgressEventSchema.safeParse(
           JSON.parse((event as MessageEvent<string>).data),
         );
-        if (!payload.success) return;
+        if (!payload.success || payload.data.submissionId !== accepted.submissionId) return;
+        setPhase('running');
         setReported((current) => [
           ...current.filter((item) => item.position !== payload.data.position),
           payload.data,
@@ -231,7 +243,10 @@ export function useSubmission({
         fallbackRef.current?.touch();
       });
 
-      source.addEventListener('result', () => {
+      source.addEventListener('result', event => {
+        if (sourceRef.current !== source) return;
+        const { status } = JSON.parse((event as MessageEvent<string>).data);
+        if (status === 'QUEUED' || status === 'RUNNING') return;
         void loadResult(accepted.submissionId);
       });
 
@@ -284,6 +299,7 @@ export function useSubmission({
     refreshSummary: () => { void latest.refetch(); }, summaryRefreshing: latest.isFetching, latestSubmission: latest.data, summaryLoading: latest.isPending, summaryError: latest.isError,
     submit,
     submitting,
+    phase,
     submissionId,
     result,
     /** The code the shown verdict is about. Null when it is not known. */
@@ -316,4 +332,5 @@ function isSolveSessionInvalid(error: unknown): boolean {
   return code === 'SOLVE_SESSION_INVALID';
 }
 
-export type SubmissionState = ReturnType<typeof useSubmission>;
+type StudentSubmission = ReturnType<typeof useSubmission>;
+export type SubmissionState = Omit<StudentSubmission, 'phase'> & Partial<Pick<StudentSubmission, 'phase'>>;

@@ -40,7 +40,7 @@ for (const [role, user] of Object.entries(identities)) {
   const membership = await db.academyMembership.create({ data: { academyId: ids.academy, userId: user.id, role: role.toUpperCase(), status: 'ACTIVE', joinedAt: new Date() } });
   ids[role + 'Membership'] = membership.id;
 }
-await db.academyFeatureFlag.createMany({ data: [{ academyId: ids.academy, feature: 'TEACHER_LIVE_MONITORING', isEnabled: true }] });
+await db.academyFeatureFlag.createMany({ data: [{ academyId: ids.academy, feature: 'TEACHER_LIVE_MONITORING', isEnabled: true }, { academyId: ids.academy, feature: 'STUDENT_POINTS', isEnabled: true }] });
 // Two C/C++ courses: one holding the C problem, one the C++ ones. A C/C++
 // course may mix both; each problem below chooses C or C++.
 for (const [course, module, lecture, title] of [
@@ -103,7 +103,11 @@ await db.material.create({ data: { id: ids.JAVA, lectureId: ids.lectureJava, tit
     starterCode: bundle(javaFiles), sourceProject: javaProject, solutionCode: bundle(javaFiles),
     timeLimitMs: 1000, memoryLimitMb: 512, gradingMode: 'ELICE_STDIO', gradingSemanticVersion: 'elice-v1', continuationPolicy: 'CONTINUE_WITHIN_BUDGET', exitStatusPolicy: 'FAIL_ON_RUNTIME_ERROR', totalTimeLimitMs: 60000, comparatorTimeLimitMs: 100,
     materialMaximumHundredths: 10000, materialScorePolicy: 'PROPORTIONAL', solutions: { create: { position: 1, code: bundle(javaFiles) } },
-    testCases: { create: [{ position: 1, input: '19 23\n', expectedOutput: '42', visibility: 'SAMPLE', weight: 1 }] },
+    testCases: { create: [
+      { position: 1, input: '19 23\n', expectedOutput: '42', visibility: 'SAMPLE', weight: 2 },
+      { position: 2, input: '-31817 702\n', expectedOutput: '-31115', visibility: 'HIDDEN', weight: 1 },
+      { position: 3, input: '16379 413\n', expectedOutput: '16792', visibility: 'HIDDEN', weight: 1 },
+    ] },
   } },
 } });
 const javaReader = `import java.io.*;

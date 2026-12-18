@@ -30,9 +30,16 @@ Keep all implementation commits on the Java branch. The unfinished prototype is 
 - [ ] Cover academy and library creation, language locking, imports, duplication, adoption, sync, exams, grading policy validation, solutions and staff preview. Enforce authoring access server-side.
 - [ ] Preserve existing cached server reads. Measure changed read paths with Prisma query events against disposable Docker PostgreSQL through `COVE_INTEGRATION_DATABASE_URL`. Compare small and large fixtures and report any change in the commit message.
 
+### Multi-file editor parity with C/C++ is required before rollout
+
+- [ ] Extend the instructor `project-editor.tsx`, `exercise-workspace.tsx` and `packages/web/src/lib/workspace/file-bundle.ts`. Add a two-file template, preserve existing Main.java text when enabling project mode, and preview the selected Java sources and entry class.
+- [ ] Extend `packages/web/src/components/editor/multi-file-editor.tsx` with Java models, explorer modes, default tabs, uploads, file actions, locked and excluded markers, and file-specific diagnostics. Keep the existing C/C++ behavior intact.
+- [ ] Verify whole-bundle editing and autosave through tab changes, renames, reconnects and teacher collaboration. Use the shared viewer for staff practice, solutions, exams and historical reviews.
+
 ## 4. Connect Run and Test
 
 - [ ] Extend `compile-input.ts`, `execution-engine.ts`, sample snapshots, store and runner. Keep Java source identical for Run, Test and Submit. Never append the C terminal prelude.
+- [ ] Compose Java projects server-side with `composeProject`. Compile only the explicit source list with an empty source search path and a clean output directory to prevent implicit javac discovery or stale classes. Use the same builder for Submit. Map diagnostic paths to visible tabs and reveal line and column.
 - [ ] Integrate `packages/web/src/lib/workspace/use-sample-runner.ts` and the existing terminal. Support Scanner, BufferedReader, prompts without newlines, multiline paste, EOF, cancellation, rerun and reconnect. Stop stale replies from overwriting newer output.
 - [ ] Parse compiler file, line, column and severity into editor markers. Show useful runtime exceptions. Keep the student's draft intact.
 - [ ] Run the chosen public test using the same compiler, runtime and comparator as Submit. Confirm no graded attempt or progress change.

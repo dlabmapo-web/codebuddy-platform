@@ -15,6 +15,15 @@ A teacher creates a Java course, provides starter files and defines examples and
 
 Preserve automatic, practice-only and manual-review policies where already supported. A missing grader must never award points. Refuse publication of an automatically graded problem with no positive case weight. Keep noncoding quizzes independent of Java execution.
 
+## Multi-file editor required for the first Java release
+
+Offer both single-file and project exercises. Reuse the C/C++ project editor and learner `MultiFileEditor` with Java syntax highlighting. A project is one draft, one submission and one score, regardless of which tab is active.
+
+- **Teachers** can start from Main.java and Calculator.java, add or upload sources, rename and remove files, choose the compiled sources, and decide whether learner-created sources join the build. Set editable, read-only, hidden and initially open files. Support the same open, closed and disabled explorer modes as C/C++.
+- **Learners** can switch, close and reopen tabs without losing edits, cursor or scroll position. Allow creating and uploading Java files when file management is available. Rename and delete only learner-owned files. Confirm deletion and per-file reset. Mark locked and excluded files clearly.
+- **Run, Test and Submit** use the complete draft and identical source selection rules. Compile selected files together once and launch Main. An excluded helper must stay excluded even if referenced by an included file. Show compiler errors in the correct visible file, including files in inactive tabs.
+- **Review and collaboration** preserve file boundaries in autosave, restored drafts, live teacher monitoring, solutions, feedback, exams and submission history. A past attempt must open its submitted revision even after the starter changes.
+
 ## Evidence from Elice
 
 The [course outline](https://dlab.elice.io/lxp/courses/768718/lectures/all) showed 15 folders with 187 listed materials, including 25 in an unpublished folder. Counts include quizzes. This was a sample review, not a test of every material.

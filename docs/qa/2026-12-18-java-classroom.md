@@ -37,6 +37,16 @@ Recheck defaults and tuning on the target architecture, including compute-heavy 
 
 Use disposable PostgreSQL and Redis with synthetic users and no shared Supabase connections. Verify query counts against the v2 baseline for every changed read path. Record the counts and fixture sizes. Do not log source, private tests or student identities.
 
+## Multi-file editor release checks
+
+Run the following in a browser against the real isolated grader before enabling Java. Repeat the shared editor checks with C and C++.
+
+1. Create a project with read-only Main.java and editable Calculator.java. Open Calculator.java by default. Test each explorer mode. Confirm the learner cannot change or remove Main.java, even through a forged bundle.
+2. Create, upload, rename and delete learner files. Reject duplicate names differing only by case, invalid paths and non-Java uploads. Reset one starter file and verify other changes remain. Close and reopen tabs, reload the draft and check the teacher's live view.
+3. Introduce a syntax error in Calculator.java, switch to Main.java and run. Selecting the diagnostic must open Calculator.java at the right line. Fix the helper only. Test and submit from different tabs and verify the new output and score.
+4. Reference a learner-created helper with learner sources disabled. Confirm the editor marks it excluded and compilation fails. Enable inclusion and verify success. Disable it again and check that cached classes cannot satisfy the reference.
+5. Submit a project with a hidden driver. Verify the learner sees no hidden source in the editor, terminal, diagnostic, solution or review payload. Change the starter after submission and reopen the original attempt in student history and teacher review.
+
 ## Performance protocol
 
 1. Use an isolated staging node and run the same browser workload on v2 and the candidate. Record image digests, host architecture, quotas, browser, network location and CPU burst balance where available.

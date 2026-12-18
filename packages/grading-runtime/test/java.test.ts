@@ -10,7 +10,7 @@ const project = {
   sources: ["Main.java", "Calc.java"],
 };
 
-test("Java is available for local qualification only", () => {
+test("Java and GCC accept only their own compile requests", () => {
   assert.ok(javaCompileRequestSchema.safeParse(project).success);
   assert.ok(!compileRequestSchema.safeParse(project).success);
   assert.ok(!javaCompileRequestSchema.safeParse({ ...project, code: "class Main {}" }).success);

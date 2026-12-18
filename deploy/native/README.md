@@ -13,7 +13,18 @@ snapshot 20260301T000000Z; pnpm 9.15.9 consumes the frozen repository lockfile.
 local tag, checked before/after BuildKit consumes it. The final image identity
 must be recorded separately for each architecture. Never reuse ARM64 hashes on
 AMD64. The image contains an exportable `/opt/cove` artifact, with its deployed
-worker closure, node binary, Python-only rootfs, NsJail, policy and operator tools.
+worker closure, node binary, separate Python, GCC and OpenJDK roots, NsJail,
+policies and operator tools.
+
+Java is packaged for qualification. Leave `JAVA` out of `NATIVE_ELIGIBILITY`
+until authoring, grading and target-host qualification are complete. Older
+manifests without a Java descriptor remain valid. New images record both JVM
+roots, the compiler wrapper and the policy in the Java tree digest. The launcher
+verifies this digest and runs a Java 8 stdin probe before the worker publishes
+readiness. For a Java-only failure, check the Java health response and restore
+the matching image so pending jobs can resume on the same descriptor. Never
+route an accepted submission to a different runtime version. See the
+[local Java checks](../../docs/qa/2026-12-18-java-classroom.md).
 
 `package-launcher.py` sets `$ORIGIN/launcher-lib` RUNPATH on the exported NsJail
 binary before measuring it. Bundled non-glibc dependencies are hashed in the

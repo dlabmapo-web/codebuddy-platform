@@ -8,6 +8,7 @@ import {
   sourceFileLimits,
   sourcePathError,
   type NativeAnyRuntimeDescriptor,
+  type NativeJavaDescriptor,
   type NativeGccDescriptor,
   type NativeRuntimeDescriptor,
   type InputPromptPolicy,
@@ -112,10 +113,11 @@ function validateSources(request: Omit<z.infer<typeof compileShape>, "language">
       issue(`Invalid source ${source}`);
 }
 export const compileRequestSchema = compileShape.superRefine(validateSources);
-// Local qualification only. No Java admission on the GCC wire protocol.
+// Java and GCC have disjoint input schemas even though they share the wire format.
 export const javaCompileRequestSchema = compileShape.extend({ language: z.literal("JAVA") }).superRefine(validateSources);
 export type JavaCompileRequest = z.infer<typeof javaCompileRequestSchema>;
-export type NativeCompileRequest = z.infer<typeof compileRequestSchema> & {
+export const compiledRequestSchema = z.union([compileRequestSchema, javaCompileRequestSchema]);
+export type NativeCompileRequest = z.infer<typeof compiledRequestSchema> & {
   signal?: AbortSignal;
 };
 export const releaseRequestSchema = z
@@ -230,8 +232,8 @@ export const healthSchema = z
 export type NativeHealth = z.infer<typeof healthSchema>;
 /**
  * One request per connection. A body matches its operation and runtime: CPython
- * runs source (`request`); GCC compiles (`compile`), runs a leased artifact
- * (`binary`) and releases the lease (`release`).
+ * runs source (`request`); GCC and Java compile (`compile`), run a leased artifact
+ * (`binary`) and release the lease (`release`).
  */
 export const wireRequestSchema = z
   .object({
@@ -242,7 +244,7 @@ export const wireRequestSchema = z
     lane: z.enum(["official", "background"]),
     request: requestSchema.optional(),
     binary: binaryRequestSchema.optional(),
-    compile: compileRequestSchema.optional(),
+    compile: compiledRequestSchema.optional(),
     release: releaseRequestSchema.optional(),
   })
   .strict()
@@ -250,16 +252,17 @@ export const wireRequestSchema = z
     const bodies = [x.request, x.binary, x.compile, x.release].filter(
       (body) => body !== undefined,
     ).length;
-    const gcc = x.descriptor.engine === "native-gcc";
+    const compiled = x.descriptor.engine !== "native-cpython";
     switch (x.operation) {
       case "health":
         return bodies === 0;
       case "run":
-        return bodies === 1 && (gcc ? Boolean(x.binary) : Boolean(x.request));
+        return bodies === 1 && (compiled ? Boolean(x.binary) : Boolean(x.request));
       case "compile":
-        return bodies === 1 && gcc && Boolean(x.compile);
+        return bodies === 1 && compiled && !!x.compile &&
+          (x.descriptor.engine === "native-java") === (x.compile.language === "JAVA");
       case "release":
-        return bodies === 1 && gcc && Boolean(x.release);
+        return bodies === 1 && compiled && Boolean(x.release);
     }
   }, "Request body must match its operation and runtime");
 export const wireResponseSchema = z
@@ -292,7 +295,7 @@ export class NativeInfrastructureError extends Error {
     this.name = "NativeInfrastructureError";
   }
 }
-/** `native-cpython-…` or `native-gcc-…`, then the identity's full SHA-256. */
+/** `native-cpython-…` `native-gcc-…` or `native-java-…`, then the identity's full SHA-256. */
 export function nativeRuntimeVersion(
   descriptor: NativeAnyRuntimeDescriptor,
 ): string {
@@ -300,6 +303,7 @@ export function nativeRuntimeVersion(
 }
 export type {
   NativeAnyRuntimeDescriptor,
+  NativeJavaDescriptor,
   NativeGccDescriptor,
   NativeRuntimeDescriptor,
   InputPromptPolicy,

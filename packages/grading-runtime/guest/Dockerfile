@@ -28,5 +28,8 @@ RUN cp /opt/cove/gcc-compile.${TARGETARCH}.policy /opt/cove/gcc-compile.policy \
  && /opt/cove/check-policy /opt/cove/gcc-run.amd64.policy /opt/cove/gcc-run.arm64.policy \
  && gcc -static -O2 -Wall -Wextra -Werror -o /opt/cove/exec-gate /opt/cove/exec-gate.c \
  && cd /opt/cove && python3 /opt/cove/build-gcc-rootfs.py
+RUN apt-get update && apt-get install -y --no-install-recommends openjdk-17-jdk-headless && rm -rf /var/lib/apt/lists/*
+COPY Compile.java build-java.sh /opt/cove/
+RUN sh /opt/cove/build-java.sh "$TARGETARCH"
 COPY --from=node /usr/local/bin/node /usr/local/bin/node
 CMD ["/usr/local/bin/nsjail", "--help"]

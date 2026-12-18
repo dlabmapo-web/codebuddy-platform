@@ -17,8 +17,8 @@ export function measuredNativeClient(client: NativeExecutionClient, telemetry: E
       // budget that sets the next case's limit, are integers.
       return { ...result, runtimeMs: Math.round(result.runtimeMs) };
     },
-    // A GCC client compiles once per attempt and runs the leased artifact.
-    ...(client.descriptor?.engine === "native-gcc"
+    // A compiled language client compiles once per attempt and runs the leased artifact.
+    ...(client.descriptor?.engine === "native-gcc" || client.descriptor?.engine === "native-java"
       ? {
           async compile(request: Parameters<NativeExecutionClient["compile"]>[0]) {
             const result = await client.compile(request);

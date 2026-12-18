@@ -188,6 +188,8 @@ try {
         console.log(JSON.stringify({ gate: 'cold-start', status: 'PASS', coldStartupMs: cold.timings.startupMs }));
         if (config.manifest.gcc)
             await (await import('./gcc-qualification.mjs')).qualifyGcc({ runtime, config });
+        if (config.manifest.java)
+            await import('./java-qualification.mjs');
         console.log(JSON.stringify({ gate: 'actual-linux-containment', status: 'PASS', passed, descriptor: config.manifest.descriptor }));
     }
 }

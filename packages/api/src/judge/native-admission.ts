@@ -1,5 +1,5 @@
 import { open, stat } from "node:fs/promises";
-import { Logger } from "@nestjs/common";
+import { Logger, ServiceUnavailableException } from "@nestjs/common";
 import { nativeAnyRuntimeDescriptorSchema, nativeReleaseManifestSchema, type NativeAnyRuntimeDescriptor, type NativeReleaseManifest } from "@cove/shared";
 import type { Prisma } from "../generated/prisma/client.js";
 import type { PrismaService } from "../database/prisma.service.js";
@@ -48,6 +48,9 @@ export type NativeAdmissionContext = {
   academyId: string; materialId: string; gradingRevision: number;
   context: "live" | "preview"; kind: "official" | "staff-practice" | "sample" | "regrade" | "run";
 };
+type NativeExercise = Omit<ExerciseGradingSource, "language"> & {
+  language?: ExerciseGradingSource["language"] | "JAVA";
+};
 export class NativeAdmission {
   private readonly logger = new Logger(NativeAdmission.name);
   private manifest?: Promise<NativeReleaseManifest>;
@@ -60,7 +63,13 @@ export class NativeAdmission {
    * grading. For C and C++ there is no compatibility runtime: callers refuse
    * the work as unavailable, never route it to Pyodide.
    */
-  async select(context: NativeAdmissionContext, exercise: ExerciseGradingSource, reader: Pick<Prisma.TransactionClient, "academy"> = this.prisma): Promise<NativeAnyRuntimeDescriptor | null> {
+  async select(context: NativeAdmissionContext, exercise: NativeExercise, reader: Pick<Prisma.TransactionClient, "academy"> = this.prisma): Promise<NativeAnyRuntimeDescriptor | null> {
+    const selected = await this.selectAvailable(context, exercise, reader);
+    if (exercise.language === "JAVA" && !selected)
+      throw new ServiceUnavailableException("Java grading is unavailable. Please retry in a moment.");
+    return selected;
+  }
+  private async selectAvailable(context: NativeAdmissionContext, exercise: NativeExercise, reader: Pick<Prisma.TransactionClient, "academy">) {
     if (this.config.get("NATIVE_GRADING_ENABLED") !== true || !this.queue) return null;
     if (this.config.get("NATIVE_GRADING_BRIDGE_ACK") !== "filtered-compatibility-workers-v1") throw new Error("Native admission requires completed filtered compatibility worker rollout");
     const path = this.config.get("NATIVE_GRADING_MANIFEST") as string | undefined;
@@ -71,7 +80,7 @@ export class NativeAdmission {
     try { manifest = await this.current(path); } catch (error) {
       if (Date.now() - this.lastFailureLog > 60_000) {
         this.lastFailureLog = Date.now();
-        this.logger.warn(`native manifest unavailable, using compatibility grading: ${String(error)}`);
+        this.logger.warn(`native manifest unavailable: ${String(error)}`);
       }
       return null;
     }
@@ -91,7 +100,7 @@ export class NativeAdmission {
     return this.manifest;
   }
   /** Repairs retain their original family. A new native revision needs explicit certification. */
-  async retain(descriptor: NativeAnyRuntimeDescriptor, context: NativeAdmissionContext, exercise: ExerciseGradingSource, reader: Pick<Prisma.TransactionClient, "academy"> = this.prisma) {
+  async retain(descriptor: NativeAnyRuntimeDescriptor, context: NativeAdmissionContext, exercise: NativeExercise, reader: Pick<Prisma.TransactionClient, "academy"> = this.prisma) {
     const path = this.config.get("NATIVE_GRADING_MANIFEST") as string | undefined;
     if (!path || !this.queue) throw new Error("Native repair requires retained certification");
     const manifest = await this.current(path);
@@ -100,11 +109,11 @@ export class NativeAdmission {
     if (!selected || runtimeQueueName("official", descriptor) !== runtimeQueueName("official", selected)) throw new Error("Native repair is not certified for its retained runtime");
     return selected;
   }
-  private async certified(manifest: NativeReleaseManifest, context: NativeAdmissionContext, exercise: ExerciseGradingSource, reader: Pick<Prisma.TransactionClient, "academy">, requireReady: boolean) {
+  private async certified(manifest: NativeReleaseManifest, context: NativeAdmissionContext, exercise: NativeExercise, reader: Pick<Prisma.TransactionClient, "academy">, requireReady: boolean) {
     const language = exercise.language ?? "PYTHON";
     if (language === "ARDUINO") return null;
-    // Each language has one native family: CPython, or GCC for C and C++.
-    const descriptor = language === "PYTHON" ? manifest.descriptor : manifest.gcc;
+    const descriptor = language === "PYTHON" ? manifest.descriptor : language === "JAVA" ? manifest.java : manifest.gcc;
+    if (language === "JAVA" && !manifest.eligibility.some(e => e.languages?.includes("JAVA"))) return null;
     if (!descriptor) return null;
     // The node's certified class bounds every entry; the job gate refuses larger work.
     if (exercise.memoryLimitMb > Math.min(512, manifest.resources.maxCaseMemoryMb) || !exercise.testCases.length) return null;
@@ -125,8 +134,13 @@ export class NativeAdmission {
           (e.academyId === undefined || e.academyId === context.academyId) &&
           e.contexts.includes(context.context) && longestCaseMs <= e.maxCaseTimeLimitMs))) return null;
     if (!requireReady) return descriptor;
-    const redis = await this.queue!.redis();
-    const count = Number(await redis.eval(READ_READY, 1, nativeReadinessKey(descriptor, context.kind === "official" ? "official" : "background")));
-    return count > 0 ? descriptor : null;
+    try {
+      const redis = await this.queue!.redis();
+      const count = Number(await redis.eval(READ_READY, 1, nativeReadinessKey(descriptor, context.kind === "official" ? "official" : "background")));
+      return count > 0 ? descriptor : null;
+    } catch (error) {
+      if (language !== "JAVA") throw error;
+      return null;
+    }
   }
 }

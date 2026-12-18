@@ -107,8 +107,10 @@ const jvmArgs = Object.freeze([
   "-Dfile.encoding=UTF-8", "-Duser.home=/tmp", "-Xms8m",
 ]);
 export const JAVA_COMPILER = Object.freeze([...jvmArgs, "-Xmx192m", "-cp", "/opt/cove", "Compile"]);
+export const JAVA_RUNNER = Object.freeze([...jvmArgs, "-Xmx{heap}m", "-cp", "/box/main", "Main"]);
+export const JAVA_HEAP_DIVISOR = 2;
 export const javaRunArgs = (memoryMb: number) =>
-  [...jvmArgs, `-Xmx${Math.floor(memoryMb / 2)}m`, "-cp", "/box/main", "Main"];
+  JAVA_RUNNER.map(arg => arg.replace("{heap}", String(Math.floor(memoryMb / JAVA_HEAP_DIVISOR))));
 export const GCC_SOURCE_NAME = Object.freeze({ JAVA: "Main.java", C: "main.c", CPP: "main.cpp" });
 /**
  * The compiler argv for a compile: the descriptor's own argv for a single

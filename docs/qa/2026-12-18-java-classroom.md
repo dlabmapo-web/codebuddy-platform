@@ -1,14 +1,44 @@
 # Java acceptance and classroom capacity
 
-18 December 2026 · Proposed tests · No end-to-end Java results yet
+18 December 2026 · Local runtime and queue tests · Classroom and end-to-end score tests pending
 
 [Design](../superpowers/specs/2026-12-18-java-design.md) · [Implementation order](../superpowers/plans/2026-12-18-java-implementation.md)
+
+## Phase 2 local service and queue results
+
+[Service screenshot](assets/java-phase-2-local.png) · [Queue and regression screenshot](assets/java-phase-2-queues.png)
+
+On Linux ARM64, a worker client compiled and ran Java through the private service socket. The startup probe read two integers and verified the product, stdout, stderr and successful termination. The suite checked two-file compilation, excluded sources, Java 8 API restrictions, Unicode, interactive input, cancellation, runtime errors and cleanup. GCC could neither run a Java archive nor release its lease. With Java withdrawn, Python and GCC remained ready.
+
+The final local image passed 56 GCC and 39 containment checks. One Java compile took 248 ms with a 39.6 MiB peak. One Scanner case took 45 ms with a 16.2 MiB peak.
+
+A disposable Redis 8 instance held an accepted job while the Java worker was paused. The job returned to waiting with zero failed attempts and completed on recovery. A separate dispatch test rejected a mismatched stored queue. The PostgreSQL 17 fixture measured four reads per idle recovery sweep across all three families, unchanged from the single-family sweep. Individual job updates and accounting are separate from that count. The API suite used local fixtures for admission and readiness. Production eligibility still excludes Java.
+
+| Local suite | Passed |
+| --- | ---: |
+| Grading runtime | 75 |
+| Shared | 2,164 |
+| Selected API tests | 38 |
+| Additional native application regressions | 3 |
+| Deployment contract | 2 |
+
+The three application checks used a deterministic Python backend with real PostgreSQL, Redis and BullMQ. They covered legacy routing, weighted scoring and recovery after lost dispatch. Run the deployment and real-kernel checks on a local Docker host with the freshly built image.
+
+```bash
+bash deploy/native/build-image.sh
+image=$(docker image inspect -f '{{.Id}}' cove-native-node:qualification)
+bash deploy/native/verify-image.sh "$image"
+bash deploy/native/qualify-local-container.sh "$image"
+node --test deploy/native/deployment-contract.test.mjs
+```
+
+These tests cover the service, scheduling and recovery. The editor, persisted Java courses and end-to-end score timing remain in later phases. The screenshots show test output, including single-run timings. They do not establish AWS classroom capacity.
 
 ## Phase 1 local runtime results
 
 [Local test output screenshot](assets/java-phase-1-local.png)
 
-OpenJDK 17.0.17 targeted Java 8 in separate compiler and execution roots on Linux ARM64. Both ARM64 and AMD64 policies compiled. Only ARM64 ran on a real kernel. Java admission is disabled. This trial calls the backend directly using the existing native node's verified artifact store. Phase 2 must establish independent Java readiness, versioning and queue admission.
+OpenJDK 17.0.17 targeted Java 8 in separate compiler and execution roots on Linux ARM64. Both ARM64 and AMD64 policies compiled. Only ARM64 ran on a real kernel. Java admission is disabled. This initial trial called the backend directly using the existing native node's verified artifact store.
 
 | Final local trial | Time | Cgroup peak memory | Maximum sampled tasks |
 | --- | ---: | ---: | ---: |

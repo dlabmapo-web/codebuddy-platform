@@ -42,7 +42,9 @@ export interface NativeBackend {
   ): Promise<NativeExecutionResult>;
   /** The service leaf within its overhead, checked on every health probe. */
   withinServiceOverhead?(): boolean;
-  /** native-gcc: absent on a CPython-only backend. */
+  /** Compiled families report readiness independently. */
+  readonly javaAvailable?: boolean;
+  withdrawJava?(reason: string): void;
   readonly gccAvailable?: boolean;
   withdrawGcc?(reason: string): void;
   cachedCompile?(request: NativeCompileRequest): NativeCompileResult | undefined;
@@ -56,8 +58,9 @@ export interface NativeBackend {
     signal: AbortSignal,
     draining: () => void,
     deliver?: (result: NativeExecutionResult) => void,
+    format?: "elf" | "jar",
   ): Promise<NativeExecutionResult>;
-  releaseLease?(lease: string): void;
+  releaseLease?(lease: string, format?: "elf" | "jar"): void;
 }
 export class NativeExecutionService {
   readonly generation = randomUUID();
@@ -182,7 +185,9 @@ export class NativeExecutionService {
     }
     const request = parsed.data;
     const gcc = request.descriptor.engine === "native-gcc";
-    const descriptor = gcc ? this.manifest.gcc : this.manifest.descriptor;
+    const java = request.descriptor.engine === "native-java";
+    const format = java ? "jar" : "elf";
+    const descriptor = java ? this.manifest.java : gcc ? this.manifest.gcc : this.manifest.descriptor;
     const backend = this.options.backend;
     const respond = async (
       body: Pick<WireResponse, "result" | "health" | "compiled" | "released" | "error">,
@@ -219,7 +224,8 @@ export class NativeExecutionService {
       this.ready &&
       this.bank.ready &&
       (backend.withinServiceOverhead?.() ?? true) &&
-      (!gcc || backend.gccAvailable === true);
+      (!gcc || backend.gccAvailable === true) &&
+      (!java || backend.javaAvailable === true);
     if (request.operation === "health") {
       const { active, draining, quarantined } = this.bank.snapshot();
       await respond({
@@ -235,7 +241,7 @@ export class NativeExecutionService {
       return;
     }
     if (request.operation === "release") {
-      backend.releaseLease?.(request.release!.lease);
+      backend.releaseLease?.(request.release!.lease, format);
       await respond({ released: true });
       return;
     }
@@ -302,13 +308,14 @@ export class NativeExecutionService {
         replied = respond(
           controller.signal.aborted ? { error: "CANCELLED" } : { compiled },
         );
-      } else if (gcc)
+      } else if (gcc || java)
         deliver(
           await backend.executeBinary!(
             request.binary!,
             controller.signal,
             allocation.draining,
             deliver,
+            format,
           ),
         );
       else
@@ -333,7 +340,9 @@ export class NativeExecutionService {
       // doesn't. GCC withdraws only itself unless cleanup is uncertain, which
       // leaves the shared envelope unaccounted.
       if (!controller.signal.aborted && !contention) {
-        if (gcc && !(error instanceof CleanupUncertainError))
+        if (java && !(error instanceof CleanupUncertainError))
+          backend.withdrawJava?.(error instanceof Error ? error.message : String(error));
+        else if (gcc && !(error instanceof CleanupUncertainError))
           backend.withdrawGcc?.(error instanceof Error ? error.message : String(error));
         else this.bank.quarantine();
       }

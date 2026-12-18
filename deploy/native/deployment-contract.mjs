@@ -2,6 +2,10 @@
 export function validateDeployment(plan, config) {
     if (plan.family !== 'native' || plan.descriptor !== JSON.stringify(config.manifest.descriptor))
         throw Error('Queue family or descriptor mismatch');
+    if (plan.javaDescriptor !== JSON.stringify(config.manifest.java) ||
+        (config.manifest.java && (!config.javaRoot?.startsWith('/') || !config.gcc ||
+            !['gcc-artifacts', 'gcc-staging'].every(kind => plan.mounts?.some(m => m.kind === kind && !m.readOnly)))))
+        throw Error('Java descriptor, root or compiled stores mismatch');
     if (plan.publicPorts?.length || plan.privileged || plan.dockerSocket || plan.hostRoot || plan.network === 'host')
         throw Error('Unsafe public/network/host access');
     if (plan.uid !== plan.launcherUid || plan.uid !== plan.workerUid || !Number.isInteger(plan.uid))

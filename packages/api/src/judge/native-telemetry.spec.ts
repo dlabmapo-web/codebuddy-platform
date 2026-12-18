@@ -14,3 +14,22 @@ it("reports whole-millisecond runtimes like every other engine", async () => {
   expect(result.runtimeMs).toBe(4);
   expect(Number.isInteger(result.runtimeMs)).toBe(true);
 });
+
+it("counts a Java compile once and forwards release for cached builds", async () => {
+  const telemetry = new ExecutionTelemetry();
+  let cached = false, released = "";
+  const client = measuredNativeClient({
+    descriptor: { engine: "native-java" },
+    compile: async () => ({ compileMs: cached ? 0 : 10.6, cached }),
+    release: async (lease: string) => { released = lease; },
+  } as unknown as NativeExecutionClient, telemetry);
+  await withExecutionKind("official", async () => {
+    const source = { language: "JAVA" as const, code: "class Main {}", leaseMs: 60000 };
+    expect((await client.compile!(source)).compileMs).toBe(11);
+    cached = true;
+    await client.compile!(source);
+    await client.release!("java-lease");
+  });
+  expect(released).toBe("java-lease");
+  expect(telemetry.snapshot()).toMatchObject([{ stage: "compile", kind: "official", count: 1 }]);
+});

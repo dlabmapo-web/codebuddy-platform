@@ -9,3 +9,13 @@ test('requires immutable exact descriptor, private mounts, common UID and envelo
         assert.throws(() => validateDeployment({ ...good, ...bad }, config));
     assert.throws(() => validateDeployment(good, { ...config, manifest: { ...config.manifest, resources: { ...config.manifest.resources, envelopeMemoryMb: 4000 } } }));
 });
+test('binds Java to its descriptor and both private stores', () => {
+    const java = { engine: 'native-java', release: 8 };
+    const node = { ...config, manifest: { ...config.manifest, java }, gcc: {}, javaRoot: '/opt/cove/java' };
+    const plan = { ...good, javaDescriptor: JSON.stringify(java), mounts: [...good.mounts,
+        { kind: 'gcc-artifacts', readOnly: false }, { kind: 'gcc-staging', readOnly: false }] };
+    assert.equal(validateDeployment(plan, node), true);
+    assert.throws(() => validateDeployment({ ...plan, javaDescriptor: 'wrong' }, node));
+    assert.throws(() => validateDeployment({ ...plan, mounts: good.mounts }, node));
+    assert.throws(() => validateDeployment(plan, { ...node, javaRoot: 'relative' }));
+});

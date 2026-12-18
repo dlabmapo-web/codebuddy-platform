@@ -28,9 +28,7 @@ import {
 import { gradingDataLimits } from "@cove/shared/grading-limits";
 import {
   binaryRequestSchema,
-  compileRequestSchema,
-  javaCompileRequestSchema,
-  type JavaCompileRequest,
+  compiledRequestSchema,
   requestSchema,
   COMPILE_DIAGNOSTICS_LIMIT,
   NativeInfrastructureError,
@@ -51,7 +49,8 @@ import {
   GCC_COMPILE_ARGV,
   JAVA_COMPILER,
   JAVA_PIDS,
-  javaRunArgs,
+  JAVA_RUNNER,
+  JAVA_HEAP_DIVISOR,
   GCC_COMPILE_LIMITS,
   GCC_SOURCE_NAME,
   jailConfig,
@@ -82,7 +81,8 @@ export type NsJailOptions = {
   cleanupTimeoutMs?: number;
   /** Idle verified jails per CPU slot; 0 starts every case cold. */
   standbyPerSlot?: number;
-  /** The native-gcc runtime's trees and stores, when the manifest carries one. */
+  javaRoot?: string;
+  /** GCC trees and the shared compiler staging and artifact stores. */
   gcc?: NsJailGccOptions;
 };
 export type NsJailGccOptions = {
@@ -180,15 +180,37 @@ export class NsJailBackend implements NativeBackend {
   private gccReady = false;
   private java?: { root: string; identity: string };
 
-  /** Explicit local qualification hook. No guest path comes from the wire. */
-  async prepareJava(root: string, digest: string) {
-    if (!this.gccReady || !this.store || resolve(root) !== root || (await rootfsDigest(root)) !== digest)
-      throw new NativeInfrastructureError("Java roots or store unavailable");
-    const identity = createHash("sha256")
-      .update(JSON.stringify([digest, JAVA_COMPILER, javaRunArgs(256), JAVA_PIDS, this.manifest.descriptor.nsjailBinaryDigest]))
-      .digest("hex");
-    this.java = { root, identity };
-    return identity;
+  javaFailure?: string;
+  get javaAvailable() { return !!this.java && this.javaFailure === undefined; }
+  withdrawJava(reason: string) { this.javaFailure ??= reason; }
+
+  private async prepareJava() {
+    const root = this.options.javaRoot, d = this.manifest.java!;
+    if (!root || !this.store || resolve(root) !== root ||
+        (await rootfsDigest(root)) !== d.treeDigest ||
+        readFileSync(join(root, "version"), "utf8").match(/version "([^"]+)"/)?.[1] !== d.javaVersion ||
+        JSON.stringify(d.compiler) !== JSON.stringify(JAVA_COMPILER) ||
+        JSON.stringify(d.runner) !== JSON.stringify(JAVA_RUNNER) ||
+        d.heapDivisor !== JAVA_HEAP_DIVISOR || d.maxPids !== JAVA_PIDS)
+      throw new NativeInfrastructureError("Immutable Java build or policy mismatch");
+    this.java = { root, identity: nativeRuntimeIdentity(d) };
+    const signal = new AbortController().signal;
+    try {
+      const built = await this.compile({
+        language: "JAVA", leaseMs: 60000,
+        code: "public class Main { public static void main(String[] args) { java.util.Scanner s = new java.util.Scanner(System.in); System.out.println(s.nextInt()*s.nextInt()); } }",
+      }, signal, () => {});
+      if (built.status !== "COMPILED" || built.diagnostics)
+        throw new NativeInfrastructureError("Java readiness compile failed");
+      const run = await this.executeBinary({
+        artifact: built.artifact, lease: built.lease, stdin: "6 7\n",
+        timeLimitMs: 2000, memoryLimitMb: Math.min(256, this.manifest.resources.maxCaseMemoryMb), outputLimitBytes: 64,
+      }, signal, () => {}, undefined, "jar");
+      if (run.outcome !== "PASSED" || run.stdout !== "42\n" || run.stderr || (run.termination && (!("exit" in run.termination) || run.termination.exit !== 0)))
+        throw new NativeInfrastructureError("Java readiness probe failed");
+    } finally {
+      this.store.clear();
+    }
   }
   /** Why the GCC runtime is not ready, for operators; never a learner value. */
   gccFailure?: string;
@@ -360,11 +382,20 @@ export class NsJailBackend implements NativeBackend {
     // A GCC failure withdraws only GCC readiness; Python is ready either way.
     if (this.manifest.gcc)
       try {
+        await this.prepareStores();
         await this.prepareGcc();
       } catch (error) {
         this.gccFailure = error instanceof Error ? error.message : String(error);
         if (error instanceof CleanupUncertainError) this.bank?.quarantine();
       }
+    if (this.manifest.java && this.bank?.ready) {
+      try {
+        await this.prepareJava();
+      } catch (error) {
+        this.withdrawJava(error instanceof Error ? error.message : String(error));
+        if (error instanceof CleanupUncertainError) this.bank.quarantine();
+      }
+    }
     // Fill the pool before the first case asks for it.
     this.replenish();
   }
@@ -390,28 +421,13 @@ export class NsJailBackend implements NativeBackend {
       this.manifest.resources.serviceOverheadMb * MiB
     );
   }
-  private async prepareGcc() {
+  private async prepareStores() {
     const g = this.options.gcc,
-      d = this.manifest.gcc!,
       r = this.manifest.resources;
     if (!g) throw new NativeInfrastructureError("GCC runtime paths are not configured");
     for (const p of Object.values(g))
       if (!p.startsWith("/") || resolve(p) !== p)
         throw new NativeInfrastructureError("Trusted paths must be canonical absolute paths");
-    if (
-      d.nsjailRevision !== NSJAIL_REVISION ||
-      JSON.stringify(d.compile.C.argv) !== JSON.stringify(GCC_COMPILE_ARGV.C) ||
-      JSON.stringify(d.compile.CPP.argv) !== JSON.stringify(GCC_COMPILE_ARGV.CPP) ||
-      (await fileDigest(g.compilePolicyPath)) !== d.compilePolicyDigest ||
-      (await fileDigest(g.runPolicyPath)) !== d.runPolicyDigest ||
-      (await fileDigest(join(g.rootPath, "opt/cove/exec-gate"))) !== d.execGateDigest ||
-      (await fileDigest(join(g.runRootPath, "opt/cove/exec-gate"))) !== d.execGateDigest ||
-      (await fileDigest(join(g.rootPath, "opt/cove/pch/bits/stdc++.h.gch"))) !== d.compile.CPP.pchDigest ||
-      (await fileDigest(join(g.rootPath, "opt/cove/packages.json"))) !== d.packageManifestDigest ||
-      (await rootfsDigest(g.rootPath)) !== d.toolchainRootfsDigest ||
-      (await rootfsDigest(g.runRootPath)) !== d.runRootfsDigest
-    )
-      throw new NativeInfrastructureError("Immutable GCC build identity mismatch");
     const mounts = readFileSync("/proc/self/mountinfo", "utf8").split("\n");
     const mount = (point: string) => {
       const line = mounts.find((x) => x.split(" ")[4] === point);
@@ -449,6 +465,23 @@ export class NsJailBackend implements NativeBackend {
     )
       throw new NativeInfrastructureError("Service overhead cannot hold a full artifact store");
     this.store = new ArtifactStore({ root: g.artifactPath, capacityBytes: r.artifactStoreMb * MiB });
+  }
+  private async prepareGcc() {
+    const g = this.options.gcc!, d = this.manifest.gcc!, r = this.manifest.resources;
+    if (
+      d.nsjailRevision !== NSJAIL_REVISION ||
+      JSON.stringify(d.compile.C.argv) !== JSON.stringify(GCC_COMPILE_ARGV.C) ||
+      JSON.stringify(d.compile.CPP.argv) !== JSON.stringify(GCC_COMPILE_ARGV.CPP) ||
+      (await fileDigest(g.compilePolicyPath)) !== d.compilePolicyDigest ||
+      (await fileDigest(g.runPolicyPath)) !== d.runPolicyDigest ||
+      (await fileDigest(join(g.rootPath, "opt/cove/exec-gate"))) !== d.execGateDigest ||
+      (await fileDigest(join(g.runRootPath, "opt/cove/exec-gate"))) !== d.execGateDigest ||
+      (await fileDigest(join(g.rootPath, "opt/cove/pch/bits/stdc++.h.gch"))) !== d.compile.CPP.pchDigest ||
+      (await fileDigest(join(g.rootPath, "opt/cove/packages.json"))) !== d.packageManifestDigest ||
+      (await rootfsDigest(g.rootPath)) !== d.toolchainRootfsDigest ||
+      (await rootfsDigest(g.runRootPath)) !== d.runRootfsDigest
+    )
+      throw new NativeInfrastructureError("Immutable GCC build identity mismatch");
     // Both languages through the real jails, as the CPython probe does.
     this.probing = true;
     try {
@@ -467,13 +500,13 @@ export class NsJailBackend implements NativeBackend {
           new AbortController().signal,
           () => {},
         );
-        this.store.release(compiled.lease);
+        this.store!.release(compiled.lease);
         if (run.outcome !== "PASSED" || run.stdout !== "42\n" || run.stderr || run.termination?.hasOwnProperty("signal"))
           throw new NativeInfrastructureError(`GCC ${language} readiness probe failed`);
       }
     } finally {
       this.probing = false;
-      this.store.clear();
+      this.store!.clear();
     }
     this.gccReady = true;
   }
@@ -997,9 +1030,10 @@ export class NsJailBackend implements NativeBackend {
     signal: AbortSignal,
     draining: () => void,
     deliver?: (result: NativeExecutionResult) => void,
+    format: "elf" | "jar" = "elf",
   ): Promise<NativeExecutionResult> {
-    if (!this.gccReady && !this.probing)
-      throw new NativeInfrastructureError("GCC runtime is not ready");
+    if (format === "jar" ? !this.javaAvailable : !this.gccReady && !this.probing)
+      throw new NativeInfrastructureError("Compiled runtime is not ready");
     const { signal: ignored, ...data } = raw;
     const request = binaryRequestSchema.parse(data),
       r = this.manifest.resources,
@@ -1007,7 +1041,7 @@ export class NsJailBackend implements NativeBackend {
     if (request.memoryLimitMb > r.maxCaseMemoryMb)
       throw new NativeInfrastructureError("Memory exceeds native certificate");
     const held = this.store?.resolveArtifact(request.artifact, request.lease);
-    if (!held) throw new ArtifactLeaseError("Artifact lease is not live");
+    if (!held || held.format !== format) throw new ArtifactLeaseError("Artifact lease is not live");
     const artifact = held.path;
     const java = held.format === "jar";
     const o = this.options;
@@ -1091,9 +1125,9 @@ export class NsJailBackend implements NativeBackend {
    * CPU slot: nothing runs.
    */
   cachedCompile(raw: NativeCompileRequest): NativeCompileResult | undefined {
-    if (!this.gccReady || !this.store) return undefined;
+    if ((raw.language === "JAVA" ? !this.javaAvailable : !this.gccReady) || !this.store) return undefined;
     const { signal: ignored, ...data } = raw;
-    const request = compileRequestSchema.parse(data);
+    const request = compiledRequestSchema.parse(data);
     const key = this.compileKey(request);
     return this.cachedBuild(key, request.leaseMs);
   }
@@ -1112,8 +1146,8 @@ export class NsJailBackend implements NativeBackend {
         }
       : { status: "COMPILE_ERROR", reason: "ERRORS", diagnostics: cached.diagnostics, compileMs: 0, cached: true };
   }
-  releaseLease(lease: string) {
-    this.store?.release(lease);
+  releaseLease(lease: string, format?: "elf" | "jar") {
+    this.store?.release(lease, format);
   }
   /**
    * Compiles in a fresh compile jail. The binary is copied into the store and
@@ -1126,19 +1160,13 @@ export class NsJailBackend implements NativeBackend {
     signal: AbortSignal,
     draining: () => void,
   ): Promise<NativeCompileResult> {
-    if (!this.gccReady && !this.probing)
-      throw new NativeInfrastructureError("GCC runtime is not ready");
+    if (raw.language === "JAVA" ? !this.javaAvailable : !this.gccReady && !this.probing)
+      throw new NativeInfrastructureError("Compiled runtime is not ready");
     const { signal: ignored, ...data } = raw;
-    return this.compileValidated(compileRequestSchema.parse(data), signal, draining);
-  }
-  async compileJava(raw: JavaCompileRequest, signal: AbortSignal, draining: () => void) {
-    if (!this.java || !this.store) throw new NativeInfrastructureError("Java unavailable");
-    const request = javaCompileRequestSchema.parse(raw);
-    return this.cachedBuild(this.compileKey(request), request.leaseMs)
-      ?? this.compileValidated(request, signal, draining);
+    return this.compileValidated(compiledRequestSchema.parse(data), signal, draining);
   }
   private async compileValidated(
-    request: NativeCompileRequest | JavaCompileRequest, signal: AbortSignal, draining: () => void,
+    request: NativeCompileRequest, signal: AbortSignal, draining: () => void,
   ): Promise<NativeCompileResult> {
     const java = request.language === "JAVA";
     const r = this.manifest.resources,
@@ -1158,13 +1186,13 @@ export class NsJailBackend implements NativeBackend {
       output = join(staging, "out");
     let outcome: NativeCompileResult | undefined;
     try {
-      // Traverse-only, for NsJail's bind-mount lookup (see prepareGcc).
+      // Traverse-only, for NsJail's bind-mount lookup (see prepareStores).
       chmodSync(staging, 0o711);
       mkdirSync(source, { mode: 0o755 });
       if (request.files) {
         for (const file of request.files) {
           const target = join(source, file.path);
-          // Paths passed `compileRequestSchema`: no `..`, no absolute paths.
+          // Paths passed `compiledRequestSchema`: no `..`, no absolute paths.
           mkdirSync(dirname(target), { recursive: true, mode: 0o755 });
           writeFileSync(target, file.content, { mode: 0o444, flag: "wx" });
         }

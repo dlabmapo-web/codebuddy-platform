@@ -31,7 +31,7 @@ export type NativeRuntimeDescriptor = z.infer<
   typeof nativeRuntimeDescriptorSchema
 >;
 /** The compiled languages and the argv each is compiled with. */
-export const nativeCompiledLanguages = ["C", "CPP"] as const;
+export const nativeCompiledLanguages = ["C", "CPP", "JAVA"] as const;
 export type NativeCompiledLanguage = (typeof nativeCompiledLanguages)[number];
 const compilerArgvSchema = z.array(z.string().min(1).max(256)).min(1).max(32);
 /**
@@ -64,20 +64,32 @@ export const nativeGccDescriptorSchema = z
   })
   .strict();
 export type NativeGccDescriptor = z.infer<typeof nativeGccDescriptorSchema>;
+/** The tree covers both Java roots, gate, compiler driver, policy and JDK version. */
+export const nativeJavaDescriptorSchema = nativeGccDescriptorSchema.pick({
+  schemaVersion: true, architecture: true, nsjailRevision: true, nsjailBinaryDigest: true, comparator: true,
+}).extend({
+  engine: z.literal("native-java"),
+  sandboxPolicyVersion: z.literal("nsjail-java-v1"),
+  javaVersion: z.string().regex(/^17\.\d+\.\d+$/),
+  release: z.literal(8),
+  treeDigest: nativeDigestSchema,
+  compiler: compilerArgvSchema,
+  runner: compilerArgvSchema,
+  heapDivisor: z.literal(2),
+  maxPids: z.literal(32),
+}).strict();
+export type NativeJavaDescriptor = z.infer<typeof nativeJavaDescriptorSchema>;
 export const nativeAnyRuntimeDescriptorSchema = z.discriminatedUnion("engine", [
   nativeRuntimeDescriptorSchema,
   nativeGccDescriptorSchema,
+  nativeJavaDescriptorSchema,
 ]);
-export type NativeAnyRuntimeDescriptor = NativeRuntimeDescriptor | NativeGccDescriptor;
+export type NativeAnyRuntimeDescriptor = NativeRuntimeDescriptor | NativeGccDescriptor | NativeJavaDescriptor;
 /** Schema parse fixes property order and rejects unknown fields before comparison. */
 export function nativeRuntimeIdentity(
   descriptor: NativeAnyRuntimeDescriptor,
 ): string {
-  return JSON.stringify(
-    descriptor.engine === "native-gcc"
-      ? nativeGccDescriptorSchema.parse(descriptor)
-      : nativeRuntimeDescriptorSchema.parse(descriptor),
-  );
+  return JSON.stringify(nativeAnyRuntimeDescriptorSchema.parse(descriptor));
 }
 export function sameNativeRuntime(
   a: NativeAnyRuntimeDescriptor,
@@ -133,7 +145,7 @@ export const nativeNodeResourcesSchema = z
 export type NativeNodeResources = z.infer<typeof nativeNodeResourcesSchema>;
 const nativeAdmissionKindSchema = z.enum(["official", "staff-practice", "sample", "regrade", "run"]);
 /** Absent means Python only, so an entry written before C/C++ admits what it did. */
-const nativeLanguagesSchema = z.array(z.enum(["PYTHON", "C", "CPP"])).min(1).max(3).optional();
+const nativeLanguagesSchema = z.array(z.enum(["PYTHON", "C", "CPP", "JAVA"])).min(1).max(4).optional();
 /** One certified exercise revision, exactly as authored when it was qualified. */
 export const nativeMaterialEligibilitySchema = z
   .object({
@@ -187,14 +199,25 @@ export const nativeReleaseManifestSchema = z
     schemaVersion: z.union([z.literal(1), z.literal(2)]),
     descriptor: nativeRuntimeDescriptorSchema,
     gcc: nativeGccDescriptorSchema.optional(),
+    java: nativeJavaDescriptorSchema.optional(),
     resources: nativeNodeResourcesSchema,
     /** Explicit scope only. Empty means no admission, useful for qualification. */
     eligibility: z.array(nativeEligibilitySchema).max(10000),
   })
   .strict()
   .superRefine((m, ctx) => {
-    if (!m.gcc) return;
     const fail = (message: string) => ctx.addIssue({ code: "custom", message });
+    if (!m.java && m.eligibility.some(entry => entry.languages?.includes("JAVA")))
+      fail("Java eligibility requires a Java descriptor");
+    if (m.java) {
+      if (!m.gcc) fail("Java requires the shared compiled artifact stores");
+      if (m.java.architecture !== m.descriptor.architecture ||
+          m.java.nsjailRevision !== m.descriptor.nsjailRevision ||
+          m.java.nsjailBinaryDigest !== m.descriptor.nsjailBinaryDigest ||
+          JSON.stringify(m.java.comparator) !== JSON.stringify(m.descriptor.comparator))
+        fail("Java must share the node architecture, NsJail and comparator");
+    }
+    if (!m.gcc) return;
     if (m.schemaVersion !== 2) fail("A GCC runtime needs manifest version 2");
     if (m.gcc.architecture !== m.descriptor.architecture ||
         m.gcc.nsjailRevision !== m.descriptor.nsjailRevision ||

@@ -1,5 +1,5 @@
 import { ResourceBank, type Lane } from "@cove/grading-runtime";
-import type { NativeNodeResources } from "@cove/shared";
+import type { NativeAnyRuntimeDescriptor, NativeNodeResources } from "@cove/shared";
 import { setTimeout as delay } from "node:timers/promises";
 
 export function nativeBackgroundCapable(r: NativeNodeResources) {
@@ -14,12 +14,13 @@ export class NativeJobGate {
     this.bank = new ResourceBank(resources);
   }
   stop() { this.stopped = true; }
-  async run<T>(memoryMb: number, lane: Lane, action: () => Promise<T>): Promise<T> {
+  async run<T>(memoryMb: number, lane: Lane, action: () => Promise<T>, engine?: NativeAnyRuntimeDescriptor["engine"]): Promise<T> {
     if (!Number.isInteger(memoryMb) || memoryMb < 16 || memoryMb > 512) throw new Error("Work exceeds native classroom capacity");
     let reservation;
     while (!reservation) {
       if (this.stopped) throw new Error("Native worker draining");
-      try { reservation = this.bank.acquire(memoryMb, lane); }
+      // The Java compiler reserves the full class. Cases retain the authored limit.
+      try { reservation = this.bank.acquire(engine === "native-java" ? 512 : memoryMb, lane); }
       catch { await delay(25); }
     }
     try { return await action(); }

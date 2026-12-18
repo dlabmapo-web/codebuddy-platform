@@ -1,5 +1,5 @@
-import type { NativeReleaseManifest } from "@cove/shared";
-import { NSJAIL_REVISION } from "../src/policy.js";
+import type { NativeGccDescriptor, NativeJavaDescriptor, NativeReleaseManifest } from "@cove/shared";
+import { GCC_COMPILE_ARGV, JAVA_COMPILER, JAVA_RUNNER, NSJAIL_REVISION } from "../src/policy.js";
 const digest = `sha256:${"1".repeat(64)}`;
 export const manifest: NativeReleaseManifest = {
   schemaVersion: 1,
@@ -37,6 +37,20 @@ export const manifest: NativeReleaseManifest = {
     artifactStoreMb: 192,
   },
   eligibility: [],
+};
+export const gcc: NativeGccDescriptor = {
+  schemaVersion: 1, engine: "native-gcc", gccVersion: "12.2.0", architecture: manifest.descriptor.architecture,
+  toolchainRootfsDigest: digest, runRootfsDigest: digest, packageManifestDigest: digest,
+  compile: { C: { argv: [...GCC_COMPILE_ARGV.C] }, CPP: { argv: [...GCC_COMPILE_ARGV.CPP], pchDigest: digest } },
+  nsjailRevision: manifest.descriptor.nsjailRevision, nsjailBinaryDigest: manifest.descriptor.nsjailBinaryDigest,
+  sandboxPolicyVersion: "nsjail-gcc-v1", compilePolicyDigest: digest, runPolicyDigest: digest, execGateDigest: digest,
+  comparator: manifest.descriptor.comparator,
+};
+export const java: NativeJavaDescriptor = {
+  schemaVersion: 1, engine: "native-java", javaVersion: "17.0.17", release: 8,
+  architecture: gcc.architecture, treeDigest: digest, nsjailRevision: gcc.nsjailRevision,
+  nsjailBinaryDigest: digest, sandboxPolicyVersion: "nsjail-java-v1", comparator: gcc.comparator,
+  compiler: [...JAVA_COMPILER], runner: [...JAVA_RUNNER], heapDivisor: 2, maxPids: 32,
 };
 export const request = {
   code: "print(1)",

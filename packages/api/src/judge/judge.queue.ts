@@ -1,7 +1,7 @@
 import { nativeRuntimeVersion } from "@cove/grading-runtime";
 import { nativeAnyRuntimeDescriptorSchema, type NativeAnyRuntimeDescriptor } from "@cove/shared";
 import { Injectable, Logger, type OnModuleDestroy } from "@nestjs/common";
-import { Queue, QueueEvents, Worker, type ConnectionOptions } from "bullmq";
+import { type Job, WaitingError, Queue, QueueEvents, Worker, type ConnectionOptions } from "bullmq";
 import { Redis } from "ioredis";
 
 export const GRADING_QUEUE = "cove-grading";
@@ -32,12 +32,26 @@ export const REGRADE_QUEUE = "cove-regrade";
  */
 export const SAMPLE_QUEUE = "cove-sample-checks";
 
+/** Raised before a submission is claimed, after pausing the affected consumers. */
+export class RuntimeOfflineBeforeClaim extends Error {}
+
+async function processWhenReady<T>(job: Job, action: () => Promise<T>): Promise<T> {
+  try {
+    return await action();
+  } catch (error) {
+    if (!(error instanceof RuntimeOfflineBeforeClaim) || !job.token) throw error;
+    // Keep the same job and retry budget for a compatible worker.
+    await job.moveToWait(job.token);
+    throw new WaitingError();
+  }
+}
+
 export type WorkKind = "official" | "practice" | "sample" | "regrade";
 export function runtimeQueueName(kind: WorkKind, descriptor?: NativeAnyRuntimeDescriptor | null): string {
   const base = { official: GRADING_QUEUE, practice: PRACTICE_QUEUE, sample: SAMPLE_QUEUE, regrade: REGRADE_QUEUE }[kind];
   if (!descriptor) return base;
-  // CPython's names are unchanged since native grading began; GCC has its own.
-  const family = descriptor.engine === "native-gcc" ? "native-gcc-v1" : "native-v1";
+  // CPython's names are unchanged since native grading began; compiled families have their own.
+  const family = descriptor.engine === "native-cpython" ? "native-v1" : `${descriptor.engine}-v1`;
   return `${base}-${family}-${nativeRuntimeVersion(descriptor).slice(`${descriptor.engine}-`.length)}`;
 }
 
@@ -359,13 +373,13 @@ export class JudgeQueue implements OnModuleDestroy {
   ): Worker<GradingJob> {
     const worker = new Worker<GradingJob>(
       runtimeQueueName("official", this.descriptor),
-      async (job) =>
+      (job) => processWhenReady(job, () =>
         handler({
           data: job.data,
           queuedAtMs: job.timestamp,
           updateProgress: (progress) => job.updateProgress(progress),
-        }),
-      { connection: redisConnection(this.redisUrl), concurrency },
+        })),
+      { connection: redisConnection(this.redisUrl), autorun: this.descriptor?.engine !== "native-java", concurrency },
     );
 
     worker.on("failed", (job, error) => {
@@ -377,8 +391,8 @@ export class JudgeQueue implements OnModuleDestroy {
   }
 
   createPracticeWorker(handler: (job: PracticeJob, queuedAtMs?: number) => Promise<void>, concurrency: number): Worker<PracticeJob> {
-    const worker = new Worker<PracticeJob>(runtimeQueueName("practice", this.descriptor), (job) => handler(job.data, job.timestamp), {
-      connection: redisConnection(this.redisUrl), concurrency,
+    const worker = new Worker<PracticeJob>(runtimeQueueName("practice", this.descriptor), (job) => processWhenReady(job, () => handler(job.data, job.timestamp)), {
+      connection: redisConnection(this.redisUrl), autorun: this.descriptor?.engine !== "native-java", concurrency,
     });
     worker.on("failed", (job, error) => this.logger.error(`practice job ${job?.id ?? "unknown"} failed: ${error.message}`));
     return worker;
@@ -390,8 +404,8 @@ export class JudgeQueue implements OnModuleDestroy {
   ): Worker<RegradeJob> {
     const worker = new Worker<RegradeJob>(
       runtimeQueueName("regrade", this.descriptor),
-      async (job) => handler({ data: job.data, queuedAtMs: job.timestamp }),
-      { connection: redisConnection(this.redisUrl), concurrency },
+      (job) => processWhenReady(job, () => handler({ data: job.data, queuedAtMs: job.timestamp })),
+      { connection: redisConnection(this.redisUrl), autorun: this.descriptor?.engine !== "native-java", concurrency },
     );
     worker.on("failed", (job, error) => {
       this.logger.error(
@@ -408,8 +422,8 @@ export class JudgeQueue implements OnModuleDestroy {
   ): Worker<SampleCheckJob> {
     const worker = new Worker<SampleCheckJob>(
       runtimeQueueName("sample", this.descriptor),
-      async (job) => handler({ data: job.data, queuedAtMs: job.timestamp }),
-      { connection: redisConnection(this.redisUrl), concurrency },
+      (job) => processWhenReady(job, () => handler({ data: job.data, queuedAtMs: job.timestamp })),
+      { connection: redisConnection(this.redisUrl), autorun: this.descriptor?.engine !== "native-java", concurrency },
     );
     worker.on("failed", (job, error) => {
       if (job) onFailed(job.data.checkId, error);

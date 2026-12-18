@@ -6,6 +6,7 @@ import {
   wireResponseSchema,
   binaryRequestSchema,
   compileRequestSchema,
+  javaCompileRequestSchema,
   requestSchema,
   nativeRuntimeVersion,
   NativeInfrastructureError,
@@ -24,7 +25,7 @@ import type { Lane } from "./resource-bank.js";
 import { GCC_COMPILE_LIMITS } from "./policy.js";
 type Body = Pick<WireRequest, "request" | "binary" | "compile" | "release">;
 /**
- * A case for either runtime. CPython runs `code`; a GCC client runs the
+ * A case for either runtime. CPython runs `code`; a compiled client runs the
  * artifact its compile leased and ignores `code`.
  */
 export type NativeRunRequest = NativeExecutionRequest & {
@@ -238,7 +239,7 @@ export class NativeExecutionClient {
       ...(request.outputLimitBytes === undefined ? {} : { outputLimitBytes: request.outputLimitBytes }),
     };
     const body: Body =
-      this.descriptor.engine === "native-gcc"
+      this.descriptor.engine !== "native-cpython"
         ? { binary: binaryRequestSchema.parse({ ...limits, artifact: request.artifact, lease: request.lease, ...(request.holdStdin ? { holdStdin: true } : {}) }) }
         : {
             request: requestSchema.parse({
@@ -255,12 +256,13 @@ export class NativeExecutionClient {
     if (value.timings) value.timings.acquisitionMs = acquisitionMs;
     return value;
   }
-  /** GCC only: compiles or reuses the cached build, leased for this attempt. */
+  /** Compiles or reuses the cached build, leased for this attempt. */
   async compile(request: NativeCompileRequest): Promise<NativeCompileResult> {
-    if (this.descriptor.engine !== "native-gcc")
-      throw new NativeInfrastructureError("Only a GCC runtime compiles");
+    if (this.descriptor.engine === "native-cpython")
+      throw new NativeInfrastructureError("Python does not compile native artifacts");
     const { signal, ...data } = request;
-    const body: Body = { compile: compileRequestSchema.parse(data) };
+    const schema = this.descriptor.engine === "native-java" ? javaCompileRequestSchema : compileRequestSchema;
+    const body: Body = { compile: schema.parse(data) };
     const { value } = await this.acquire(
       () => this.exchange("compile", body, signal, GCC_COMPILE_LIMITS.wallMs),
       (response) => response.compiled,
@@ -270,7 +272,7 @@ export class NativeExecutionClient {
   }
   /** Ends a lease early; an unknown or expired lease is already released. */
   async release(lease: string): Promise<void> {
-    if (this.descriptor.engine !== "native-gcc") return;
+    if (this.descriptor.engine === "native-cpython") return;
     const response = await this.exchange("release", { release: { lease } });
     if (!response.released)
       throw new NativeInfrastructureError(

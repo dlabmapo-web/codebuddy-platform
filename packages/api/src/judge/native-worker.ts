@@ -11,7 +11,7 @@ import { ComparatorPool } from "./comparator-pool.js";
 import { actualComparatorIdentity } from "./comparator-identity.js";
 import { NativeJobGate, nativeBackgroundCapable } from "./native-job-gate.js";
 import { loadNativeManifest, frozenNativeDescriptor, nativeReadinessKey, NATIVE_READINESS_HEARTBEAT } from "./native-admission.js";
-import { JudgeQueue, runtimeQueueName } from "./judge.queue.js";
+import { JudgeQueue, RuntimeOfflineBeforeClaim, runtimeQueueName } from "./judge.queue.js";
 import { GradingService } from "./grading.service.js";
 import { AiHelpCheckRunner } from "./ai-help-check.runner.js";
 import { LibraryCheckRunner } from "./library-check.runner.js";
@@ -60,13 +60,13 @@ export async function bootstrapNativeWorker(configuration: Record<string, unknow
   const background = nativeBackgroundCapable(manifest.resources);
   const lanes = background ? ["official", "background"] as const : ["official"] as const;
   /**
-   * One consumer set per runtime family on this node: CPython always, GCC
-   * when the manifest carries it. Both share the job gate, so they share the
+   * One consumer set per runtime family on this node: CPython always, plus the
+   * compiled runtimes present in the manifest. All share the job gate, so they share the
    * node's slots and memory. Each family's readiness is its own: a GCC
    * problem withdraws GCC and leaves Python admitting work.
    */
   type Family = { descriptor: NativeAnyRuntimeDescriptor; queue: JudgeQueue; probe: NativeExecutionClient; workers: Worker[] };
-  const families: Family[] = [manifest.descriptor, ...(manifest.gcc ? [manifest.gcc] : [])].map(descriptor => ({
+  const families: Family[] = [manifest.descriptor, ...(manifest.gcc ? [manifest.gcc] : []), ...(manifest.java ? [manifest.java] : [])].map(descriptor => ({
     descriptor,
     queue: queue.forRuntime(descriptor),
     probe: new NativeExecutionClient({ socketPath: env.NATIVE_GRADING_SOCKET, descriptor, lane: "official" }),
@@ -148,29 +148,30 @@ export async function bootstrapNativeWorker(configuration: Record<string, unknow
     };
     if (!(await probe.health()).ready) throw new Error("Native launcher is not ready");
     const grading = new GradingService(prisma, probe, new PointAwardService(prisma), comparator, telemetry);
-    const execute = async <T>(memory: number, descriptor: unknown, lane: "official" | "background", action: (grading: GradingService, client: NativeExecutionClient) => Promise<T>) => {
+    const execute = async <T>(family: Family, memory: number, descriptor: unknown, lane: "official" | "background", action: (grading: GradingService, client: NativeExecutionClient) => Promise<T>) => {
       const frozen = frozenNativeDescriptor(descriptor);
-      const family = frozen && families.find(f => runtimeQueueName("official", f.descriptor) === runtimeQueueName("official", frozen));
-      if (!frozen || !family) throw new Error("Native queue/descriptor mismatch");
+      if (!frozen || runtimeQueueName("official", family.descriptor) !== runtimeQueueName("official", frozen)) throw new Error("Native queue/descriptor mismatch");
       return gate.run(memory, lane, async () => {
         const client = new NativeExecutionClient({ socketPath: env.NATIVE_GRADING_SOCKET, descriptor: frozen, lane });
         try {
           try {
             if (!(await client.health()).ready) throw new Error("Native launcher unavailable before claim");
           } catch (error) {
-            await setConsumersReady(family, false); await withdraw(family).catch(() => undefined); throw error;
+            await setConsumersReady(family, false); await withdraw(family).catch(() => undefined);
+            if (frozen.engine === "native-java") throw new RuntimeOfflineBeforeClaim();
+            throw error;
           }
           const result = await action(grading.withEngine(measuredNativeClient(client, telemetry)), client);
           await ready();
           return result;
         } finally { await client.dispose(); }
-      });
+      }, frozen.engine);
     };
     for (const family of families) {
       const q = family.queue;
       family.workers.push(q.createWorker(async job => {
         const row = await prisma.submission.findUniqueOrThrow({ where: { id: job.data.submissionId }, select: { memoryLimitMb: true, executionRuntimeSnapshot: true } });
-        return execute(row.memoryLimitMb, row.executionRuntimeSnapshot, "official", g => withExecutionKind("official", () => telemetry.time("service", () => g.grade(job.data.submissionId, job.updateProgress)), job.data.submissionId));
+        return execute(family, row.memoryLimitMb, row.executionRuntimeSnapshot, "official", g => withExecutionKind("official", () => telemetry.time("service", () => g.grade(job.data.submissionId, job.updateProgress)), job.data.submissionId));
       }, manifest.resources.cpuSlots));
       if (!background) continue;
       family.workers.push(q.createPracticeWorker(async job => {
@@ -180,15 +181,15 @@ export async function bootstrapNativeWorker(configuration: Record<string, unknow
         // A library check goes with its exercise; nothing is left to run.
         if (!row) return;
         const snapshot = practiceSnapshotSchema.parse(row.snapshot);
-        await execute(snapshot.memoryLimitMb, snapshot.executionRuntimeSnapshot, "background", g => withExecutionKind("practice", () => telemetry.time("service", () => job.kind === "library" ? new LibraryCheckRunner(prisma, g).run(job.attemptId) : new PracticeRunner(prisma, g).run(job.attemptId)), job.attemptId));
+        await execute(family, snapshot.memoryLimitMb, snapshot.executionRuntimeSnapshot, "background", g => withExecutionKind("practice", () => telemetry.time("service", () => job.kind === "library" ? new LibraryCheckRunner(prisma, g).run(job.attemptId) : new PracticeRunner(prisma, g).run(job.attemptId)), job.attemptId));
       }, 1));
       family.workers.push(q.createRegradeWorker(async job => {
         const row = await prisma.submission.findUniqueOrThrow({ where: { id: job.data.submissionId }, select: { memoryLimitMb: true, executionRuntimeSnapshot: true } });
-        await execute(row.memoryLimitMb, row.executionRuntimeSnapshot, "background", g => withExecutionKind("regrade", () => telemetry.time("service", () => new RegradeRunner(prisma, g).run(job.data)), job.data.submissionId));
+        await execute(family, row.memoryLimitMb, row.executionRuntimeSnapshot, "background", g => withExecutionKind("regrade", () => telemetry.time("service", () => new RegradeRunner(prisma, g).run(job.data)), job.data.submissionId));
       }, 1));
-      // C/C++ Run and Test are each a compile plus one case: every background
+      // Compiled Run and Test are each a compile plus one case: every background
       // slot may serve them. The job gate still keeps the official reserve.
-      const sampleConcurrency = family.descriptor.engine === "native-gcc"
+      const sampleConcurrency = family.descriptor.engine !== "native-cpython"
         ? Math.max(1, manifest.resources.cpuSlots - manifest.resources.officialReservedSlots)
         : 1;
       family.workers.push(q.createSampleWorker(async job => {
@@ -202,12 +203,12 @@ export async function bootstrapNativeWorker(configuration: Record<string, unknow
           const snapshot = practiceSnapshotSchema.safeParse(row.snapshot);
           if (!snapshot.success) { await new AiHelpCheckRunner(prisma, grading, new ExecutionCapacity(2)).markFailed(job.data.checkId); return; }
           // The native gate holds the background slot; the runner's own capacity never waits.
-          await execute(snapshot.data.memoryLimitMb, snapshot.data.executionRuntimeSnapshot, "background", g => withExecutionKind("sample", () => telemetry.time("service", () => new AiHelpCheckRunner(prisma, g, new ExecutionCapacity(2)).run(job.data.checkId))));
+          await execute(family, snapshot.data.memoryLimitMb, snapshot.data.executionRuntimeSnapshot, "background", g => withExecutionKind("sample", () => telemetry.time("service", () => new AiHelpCheckRunner(prisma, g, new ExecutionCapacity(2)).run(job.data.checkId))));
           return;
         }
         const record = await store.get(job.data.checkId);
         if (!record) return;
-        await execute(record.snapshot.memoryLimitMb, record.snapshot.executionRuntimeSnapshot, "background", async (_, client) => {
+        await execute(family, record.snapshot.memoryLimitMb, record.snapshot.executionRuntimeSnapshot, "background", async (_, client) => {
           // Native gate already reserves background capacity for the entire job.
           await withExecutionKind(record.kind === "run" ? "run" : "sample", () => telemetry.time("service", () => new SampleCheckRunner(store, measuredNativeClient(client, telemetry), comparator, new ExecutionCapacity(2)).run(job.data.checkId)), job.data.checkId);
         });
@@ -219,7 +220,7 @@ export async function bootstrapNativeWorker(configuration: Record<string, unknow
     await Promise.all(workers().map(w => w.waitUntilReady()));
     await ready();
     pulse = setInterval(() => { if (!pulseBusy) readinessWork = ready(); }, 5_000);
-    const recovery = new RuntimeRecovery(prisma, queue);
+    const recovery = new RuntimeRecovery(prisma, queue, families.map(family => family.queue));
     let recovering = false;
     sweep = setInterval(() => {
       if (recovering) return;

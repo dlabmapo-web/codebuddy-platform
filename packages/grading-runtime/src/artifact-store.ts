@@ -104,9 +104,9 @@ export class ArtifactStore {
     if (!held || held.entry.artifact !== artifact) return undefined;
     return { path: this.binaryPath(artifact), format: held.entry.format };
   }
-  release(lease: string) {
+  release(lease: string, format?: "elf" | "jar") {
     const held = this.leases.get(lease);
-    if (!held) return;
+    if (!held || (format && held.entry.format !== format)) return;
     this.leases.delete(lease);
     held.entry.leases.delete(lease);
   }

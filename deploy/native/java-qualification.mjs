@@ -1,9 +1,9 @@
-// Exercise the actual local backend without enabling Java on any service socket.
+// Exercise the same private service socket and runtime identities used by workers.
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 const [artifact, configPath] = process.argv.slice(2);
 const config = JSON.parse(readFileSync(configPath, 'utf8'));
-const { NsJailBackend } = await import(artifact + '/worker/node_modules/@cove/grading-runtime/dist/index.js');
+const { NsJailBackend, NativeExecutionClient, NativeExecutionService } = await import(artifact + '/worker/node_modules/@cove/grading-runtime/dist/index.js');
 const backend = new NsJailBackend({ ...config, standbyPerSlot: 0 });
 // Qualification runs serially. Sample only its own temporary case groups.
 async function measure(label, work) {
@@ -29,24 +29,27 @@ async function measure(label, work) {
   }
 }
 const signal = new AbortController().signal;
-const drain = () => {};
-const build = (src) => backend.compileJava({ language: 'JAVA', leaseMs: 60000,
-  ...(typeof src === 'string' ? { code: src } : src) }, signal, drain);
-const run = (built, stdin, extra = {}, abort = signal) => backend.executeBinary({
+const service = new NativeExecutionService({ ...config, backend });
+const [client, gcc, python] = [config.manifest.java, config.manifest.gcc, config.manifest.descriptor]
+  .map(descriptor => new NativeExecutionClient({ socketPath: config.socketPath, descriptor, lane: 'official' }));
+const build = (src) => client.compile({ language: 'JAVA', leaseMs: 60000,
+  ...(typeof src === 'string' ? { code: src } : src) });
+const run = (built, stdin, extra = {}, abort = signal) => client.run({ code: "", signal: abort,
   artifact: built.artifact, lease: built.lease, memoryLimitMb: 256, timeLimitMs: 2000,
   outputLimitBytes: 4096, stdin, ...extra
-}, abort, drain);
+});
 const main = body => 'public class Main { public static void main(String[] args) throws Exception { ' + body + ' } }';
 const sum = main('java.util.Scanner s = new java.util.Scanner(System.in); System.out.println(s.nextInt()+s.nextInt());');
 try {
-  await backend.prepare();
-  assert.ok(backend.gccAvailable, backend.gccFailure);
-  const digest = readFileSync(artifact + '/java.digest','utf8').trim();
-  const id = await backend.prepareJava(artifact + '/java',digest);
-  console.log('Cove Java  /  Phase 1  /  Linux', process.arch, ' /  NsJail + cgroup v2');
+  await service.listen();
+  assert.ok((await client.health()).ready, backend.javaFailure);
+  assert.ok((await gcc.health()).ready, backend.gccFailure);
+  assert.ok((await python.health()).ready);
+  const id = client.version;
+  console.log('Cove Java  /  Phase 2  /  Linux', process.arch, ' /  NsJail + cgroup v2');
   console.log(readFileSync(artifact + '/java/version','utf8').split('\n')[0], ' /  target Java 8');
   console.log('Build', id);
-  console.log('PASS  Python, C and C++ readiness probes');
+  console.log('PASS  Java, Python, C and C++ readiness probes over service socket');
   const compiled = await measure('Compiler', () => build(sum));
   assert.equal(compiled.status, 'COMPILED', compiled.diagnostics);
   console.log('PASS  Compiled Main.java', Math.round(compiled.compileMs), 'ms');
@@ -64,8 +67,12 @@ try {
   assert.equal(cached.cached, true);
   assert.equal(cached.artifact, compiled.artifact);
   assert.notEqual(cached.lease, compiled.lease);
-  backend.releaseLease(compiled.lease);
-  await assert.rejects(run(compiled, ''), /lease is not live/);
+  await gcc.release(compiled.lease);
+  await expectOutput(compiled, '2 3\n', '5\n');
+  await assert.rejects(gcc.run({code:'', artifact:compiled.artifact, lease:compiled.lease, stdin:'', memoryLimitMb:256, timeLimitMs:1000}), /INVALID_REQUEST/);
+  console.log('PASS  GCC cannot run or release Java artifacts');
+  await client.release(compiled.lease);
+  await assert.rejects(run(compiled, ''), /INVALID_REQUEST/);
   console.log('PASS  Cache hit, fresh lease, rejected released lease');
 
   const project = {
@@ -115,8 +122,13 @@ try {
   assert.equal(sandbox.status,'COMPILED',sandbox.diagnostics);
   await expectOutput(sandbox,'','isolated\n');
   console.log('PASS  Filesystem, environment and network isolation smoke test');
+  backend.withdrawJava("simulated Java outage");
+  assert.equal((await client.health()).ready, false);
+  assert.ok((await gcc.health()).ready && (await python.health()).ready);
+  console.log('PASS  Java outage leaves Python and GCC ready');
 } finally {
-  await backend.close();
+  await Promise.all([client.dispose(), gcc.dispose(), python.dispose()]);
+  await service.close();
 }
 assert.deepEqual(readdirSync(config.gcc.stagingPath),[]);
 assert.deepEqual(readdirSync(config.gcc.artifactPath),[]);

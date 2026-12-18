@@ -14,6 +14,7 @@ const schema = z
     cgroupRoot: z.string(),
     workRoot: z.string(),
     standbyPerSlot: z.number().int().min(0).max(16).optional(),
+    javaRoot: z.string().optional(),
     gcc: z
       .object({
         rootPath: z.string(),

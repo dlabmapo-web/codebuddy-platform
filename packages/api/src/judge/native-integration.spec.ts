@@ -1,6 +1,10 @@
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { PrismaPg } from "@prisma/adapter-pg";
+import { PrismaClient } from "../generated/prisma/client.js";
+import type { PrismaService } from "../database/prisma.service.js";
+import { RuntimeRecovery } from "./runtime-recovery.js";
 import { ConfigService } from "@nestjs/config";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { NativeAdmission, frozenNativeDescriptor, loadNativeManifest } from "./native-admission.js";
@@ -8,9 +12,9 @@ import { NativeJobGate, nativeBackgroundCapable } from "./native-job-gate.js";
 import { nativeWorkerEnvironmentSchema } from "./native-worker.js";
 import { gradingPolicySnapshotSchema, gradingSnapshotFor, runtimeMismatch } from "./grading-profile.js";
 import { practiceSnapshotSchema } from "./practice-snapshot.js";
-import { runtimeQueueName } from "./judge.queue.js";
+import { JudgeQueue, RuntimeOfflineBeforeClaim, runtimeQueueName } from "./judge.queue.js";
 import { sampleSnapshotFor } from "./sample-check-snapshot.js";
-import { manifest as fixture } from "../../../grading-runtime/test/fixtures.js";
+import { gcc, java, manifest as fixture } from "../../../grading-runtime/test/fixtures.js";
 import { legacyCaseGrading, nativeReleaseManifestSchema } from "@cove/shared";
 import { nativeRuntimeVersion } from "@cove/grading-runtime";
 
@@ -147,12 +151,12 @@ describe("native node bounds", () => {
     const gate = new NativeJobGate(fixture.resources);
     let release!: () => void; const held = new Promise<void>(resolve => { release = resolve; });
     let background2 = false, official = false;
-    const first = gate.run(512, "background", () => held);
+    const first = gate.run(128, "background", () => held, "native-java");
     const second = gate.run(512, "background", async () => { background2 = true; });
     await gate.run(512, "official", async () => { official = true; });
     expect(official).toBe(true); expect(background2).toBe(false);
     release(); await Promise.all([first, second]); expect(background2).toBe(true);
-    await expect(gate.run(1024, "official", async () => undefined)).rejects.toThrow("capacity");
+    await expect(gate.run(1024, "official", async () => undefined, "native-java")).rejects.toThrow("capacity");
     await expect(gate.run(NaN, "official", async () => undefined)).rejects.toThrow("capacity");
   });
   it("does not consume background work when a node cannot support the maximum classroom class", () => {
@@ -168,4 +172,108 @@ describe("native node bounds", () => {
     expect(nativeWorkerEnvironmentSchema.safeParse({ ...env, DATABASE_POOL_MAX: 3 }).success).toBe(false);
     expect(nativeWorkerEnvironmentSchema.safeParse({ ...env, JUDGE_RUNTIME_FAMILY: "pyodide" }).success).toBe(false);
   });
+});
+
+describe("Java admission and recovery", () => {
+  const project = { ...exercise, language: "JAVA" as const };
+  const scope = { contexts: ["live"], kinds: ["official", "run", "sample"], languages: ["JAVA", "PYTHON"], maxCaseTimeLimitMs: 5000 };
+  const release = { ...fixture, schemaVersion: 2, gcc, java, eligibility: [scope] };
+  it("requires explicit eligibility and matching node identity", async () => {
+    await expect(admission().admission.select(context, project)).rejects.toThrow("Java grading is unavailable");
+    for (const invalid of [{ java: undefined }, { gcc: undefined }, { java: { ...java, architecture: "amd64" } },
+      { java: { ...java, release: 17 } }]) {
+      expect(nativeReleaseManifestSchema.safeParse({ ...release, ...invalid }).success).toBe(false);
+    }
+    for (const kind of ["official", "practice", "sample", "regrade"] as const) {
+      expect(runtimeQueueName(kind, java)).toMatch(/-native-java-v1-[a-f0-9]{64}$/);
+      expect(runtimeQueueName(kind, gcc)).toMatch(/-native-gcc-v1-[a-f0-9]{64}$/);
+    }
+  });
+  it("checks the requested lane and retains only compatible accepted jobs during an outage", async () => {
+    const file = join(directory, "java.json");
+    await writeFile(file, JSON.stringify(release));
+    const { admission: live, redis } = admission({ NATIVE_GRADING_MANIFEST: file });
+    expect(await live.select(context, project)).toEqual(java);
+    expect(redis.eval.mock.lastCall?.[2]).toMatch(/native-java-v1-.*:official$/);
+    expect(await live.select({ ...context, kind: "run" }, project)).toEqual(java);
+    expect(redis.eval.mock.lastCall?.[2]).toMatch(/native-java-v1-.*:background$/);
+    redis.eval.mockResolvedValueOnce(0);
+    await expect(live.select(context, project)).rejects.toThrow("retry");
+    expect(await live.retain(java, context, project)).toEqual(java);
+    await expect(live.retain({ ...java, treeDigest: "sha256:" + "2".repeat(64) }, context, project)).rejects.toThrow("retained runtime");
+    expect(redis.eval).toHaveBeenCalledTimes(3);
+    redis.eval.mockRejectedValueOnce(new Error("lost readiness connection"));
+    await expect(live.select(context, project)).rejects.toThrow("retry");
+    expect(await live.select(context, exercise)).toEqual(fixture.descriptor);
+  });
+  it.runIf(process.env.COVE_INTEGRATION_REDIS_URL)("keeps a Java job waiting without spending retries until the worker recovers", async () => {
+    const queue = new JudgeQueue(process.env.COVE_INTEGRATION_REDIS_URL!, java);
+    const submissionId = crypto.randomUUID();
+    let offline = true;
+    const worker = queue.createWorker(async () => {
+      if (offline) {
+        await worker.pause(true);
+        throw new RuntimeOfflineBeforeClaim();
+      }
+      return 42;
+    }, 1);
+    try {
+      await worker.waitUntilReady();
+      await queue.enqueue(submissionId);
+      expect(worker.isRunning()).toBe(false);
+      worker.resume();
+      await vi.waitFor(async () => {
+        expect(worker.isPaused()).toBe(true);
+        const job = await queue.queue.getJob(submissionId);
+        expect(await job?.getState()).toBe("waiting");
+        expect(job?.attemptsMade).toBe(0);
+      }, { timeout: 5000 });
+      offline = false;
+      worker.resume();
+      await vi.waitFor(async () => {
+        const job = await queue.queue.getJob(submissionId);
+        expect(job?.returnvalue).toBe(42);
+        expect(job?.attemptsMade).toBe(1);
+      }, { timeout: 5000 });
+    } finally {
+      await worker.close();
+      await queue.close();
+    }
+  }, 15000);
+});
+
+it.runIf(process.env.COVE_INTEGRATION_DATABASE_URL && process.env.COVE_INTEGRATION_REDIS_URL && process.env.COVE_NATIVE_FIXTURE_ID)(
+  "uses four recovery reads for Python, GCC and Java together", async () => {
+    const client = new PrismaClient({
+      adapter: new PrismaPg({ connectionString: process.env.COVE_INTEGRATION_DATABASE_URL! }),
+      log: [{ emit: "event", level: "query" }],
+    });
+    let statements = 0;
+    client.$on("query", () => { statements++; });
+    const queue = new JudgeQueue(process.env.COVE_INTEGRATION_REDIS_URL!, fixture.descriptor);
+    try {
+      const families = [queue, queue.forRuntime(gcc), queue.forRuntime(java)];
+      await new RuntimeRecovery(client as unknown as PrismaService, queue, families).sweep();
+      expect(statements).toBe(4);
+    } finally {
+      await queue.close();
+      await client.$disconnect();
+    }
+  },
+);
+
+it("re-enqueues lost Java dispatch only when the recorded queue matches the snapshot", async () => {
+  const row = { id, status: "QUEUED", executionQueue: runtimeQueueName("official", java), executionRuntimeSnapshot: java };
+  const db = {
+    submission: { findMany: vi.fn().mockResolvedValueOnce([row, { ...row, id: "wrong", executionRuntimeSnapshot: gcc }]).mockResolvedValue([]) },
+    staffPracticeAttempt: { findMany: vi.fn().mockResolvedValue([]) },
+  };
+  const queues = [fixture.descriptor, gcc, java].map(descriptor => ({
+    descriptor, enqueue: vi.fn(), queue: { getJob: vi.fn() },
+  }));
+  const families = queues as unknown as JudgeQueue[];
+  await new RuntimeRecovery(db as unknown as PrismaService, families[0]!, families).sweep();
+  expect(queues[2]!.enqueue).toHaveBeenCalledExactlyOnceWith(id);
+  expect(queues[0]!.enqueue).not.toHaveBeenCalled();
+  expect(queues[1]!.enqueue).not.toHaveBeenCalled();
 });

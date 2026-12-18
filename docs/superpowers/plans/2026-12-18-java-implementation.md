@@ -1,10 +1,10 @@
 # Implement Java courses, execution and grading in Cove
 
-18 December 2026 · Phase 1 passed locally on Linux ARM64 · Branch `feat/java-exercises` · Base `origin/feat/cove-studio-v2` at `9e1cca87`
+18 December 2026 · Phases 1 and 2 passed locally on Linux ARM64 · Branch `feat/java-exercises` · Base `origin/feat/cove-studio-v2` at `9e1cca87`
 
 [Design and Elice observations](../specs/2026-12-18-java-design.md) · [Acceptance and capacity tests](../../qa/2026-12-18-java-classroom.md) · [Native node operations](../../../deploy/native/README.md)
 
-Keep all implementation commits on the Java branch. The original prototype remains stashed. See the [Phase 1 test report](../../qa/2026-12-18-java-classroom.md) for measured results and limits.
+Keep all implementation commits on the Java branch. The original prototype remains stashed. See the [local test report](../../qa/2026-12-18-java-classroom.md) for measured results and limits.
 
 ## 1. Prove compilation and execution on Linux first
 
@@ -19,10 +19,10 @@ Keep all implementation commits on the Java branch. The original prototype remai
 
 ## 2. Register Java safely across the native stack
 
-- [ ] Extend `packages/shared/src/native-grading.ts`, grading-runtime contracts, client, service, identity and exports with a versioned Java descriptor. Include it optionally in the release manifest. Reject Java eligibility without a matching healthy runtime.
-- [ ] Update `deploy/native/manifest.mjs`, image packaging, verification, startup and deployment validation. Probe compile, stdin, stdout and exit status before announcing Java readiness. Ship with Java admission disabled.
-- [ ] Update `packages/api/src/judge/native-admission.ts`, `native-worker.ts`, job gates and telemetry. Share the existing CPU and memory limits across all languages. Reserve official capacity and bound background queue concurrency.
-- [ ] Verify a Java outage stops only new Java work. Preserve accepted jobs for compatible recovery and return an actionable availability message.
+- [x] Extend `packages/shared/src/native-grading.ts`, grading-runtime contracts, client, service, identity and exports with a versioned Java descriptor. Include it optionally in the release manifest. Reject Java eligibility without a matching healthy runtime.
+- [x] Update `deploy/native/manifest.mjs`, image packaging, verification, startup and deployment validation. Probe compile, stdin, stdout and exit status before announcing Java readiness. Ship with Java admission disabled.
+- [x] Update `packages/api/src/judge/native-admission.ts`, `native-worker.ts`, job gates and telemetry. Share the existing CPU and memory limits across all languages. Reserve official capacity and bound background queue concurrency.
+- [x] Verify a Java outage stops only new Java work. Preserve accepted jobs for compatible recovery and return an actionable availability message.
 
 ## 3. Add course and exercise authoring
 

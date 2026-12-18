@@ -9,18 +9,9 @@ import { NativeExecutionService, CleanupUncertainError, type NativeBackend } fro
 import { NativeExecutionClient } from "../src/client.js";
 import { ArtifactLeaseError, ArtifactStoreBusyError } from "../src/artifact-store.js";
 import { NativeInfrastructureError, type NativeCompileResult } from "../src/contract.js";
-import { GCC_COMPILE_ARGV } from "../src/policy.js";
-import { manifest, request, result } from "./fixtures.js";
 
-const digest = `sha256:${"1".repeat(64)}`;
-const gcc: NativeGccDescriptor = {
-  schemaVersion: 1, engine: "native-gcc", gccVersion: "12.2.0", architecture: manifest.descriptor.architecture,
-  toolchainRootfsDigest: digest, runRootfsDigest: digest, packageManifestDigest: digest,
-  compile: { C: { argv: [...GCC_COMPILE_ARGV.C] }, CPP: { argv: [...GCC_COMPILE_ARGV.CPP], pchDigest: digest } },
-  nsjailRevision: manifest.descriptor.nsjailRevision, nsjailBinaryDigest: manifest.descriptor.nsjailBinaryDigest,
-  sandboxPolicyVersion: "nsjail-gcc-v1", compilePolicyDigest: digest, runPolicyDigest: digest, execGateDigest: digest,
-  comparator: manifest.descriptor.comparator,
-};
+import { gcc, java, manifest, request, result } from "./fixtures.js";
+
 const withGcc: NativeReleaseManifest = { ...manifest, schemaVersion: 2, gcc };
 const artifact = `sha256:${"a".repeat(64)}`;
 const compiled = (lease = randomUUID()): NativeCompileResult =>
@@ -51,11 +42,11 @@ async function fixture(backend: NativeBackend, served: NativeReleaseManifest = w
   const socketPath = join(directory, "s");
   const service = new NativeExecutionService({ socketPath, manifest: served, backend });
   await service.listen();
-  const client = (descriptor: NativeReleaseManifest["descriptor"] | NativeGccDescriptor) =>
+  const client = (descriptor: NativeReleaseManifest["descriptor"] | NativeGccDescriptor | typeof java) =>
     new NativeExecutionClient({ socketPath, descriptor, lane: "official", acquisitionTimeoutMs: 1000 });
   const python = client(manifest.descriptor), native = client(gcc);
   return {
-    service, python, native,
+    service, python, native, client,
     close: async () => {
       await python.dispose(); await native.dispose();
       await service.close();
@@ -194,4 +185,27 @@ test("release ends a lease, and a node without GCC refuses GCC requests", async 
     await assert.rejects(pythonOnly.native.health(), /identity|INVALID_REQUEST/);
     assert.equal((await pythonOnly.python.health()).ready, true);
   } finally { await pythonOnly.close(); }
+});
+
+test("Java rejects GCC builds and withdraws only Java on compiler failure", async () => {
+  const { backend } = gccBackend({
+    javaAvailable: true,
+    compile: async () => { throw new NativeInfrastructureError("broken JDK"); },
+  });
+  backend.withdrawJava = () => { Object.assign(backend, { javaAvailable: false }); };
+  const f = await fixture(backend, { ...withGcc, java });
+  const jvm = f.client(java);
+  try {
+    assert.ok((await jvm.health()).ready);
+    await assert.rejects(jvm.compile(compileRequest));
+    const source = { language: "JAVA" as const, code: "class Main {}", leaseMs: 60000 };
+    await assert.rejects(f.native.compile(source));
+    assert.ok((await jvm.health()).ready);
+    await assert.rejects(jvm.compile(source));
+    assert.equal((await jvm.health()).ready, false);
+    assert.ok((await f.python.health()).ready && (await f.native.health()).ready);
+  } finally {
+    await jvm.dispose();
+    await f.close();
+  }
 });

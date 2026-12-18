@@ -77,7 +77,7 @@ export function ExamItemView(props: Props) {
     );
   }
   if (!content) return <div className="grid h-full place-items-center text-[13px] text-sub">{t('mode.loading')}</div>;
-  if (content.type === 'CODE' && !['PYTHON', 'C', 'CPP'].includes(content.language) && !(content.language === 'ARDUINO' && content.arduino?.project.fingerprint)) {
+  if (content.type === 'CODE' && !['PYTHON', 'C', 'CPP', 'JAVA'].includes(content.language) && !(content.language === 'ARDUINO' && content.arduino?.project.fingerprint)) {
     return <p role="alert" className="p-6 text-center text-sm text-sub">{t('authoring.problems.invalid')}</p>;
   }
   if (content.type === 'CODE') return <CodeItem {...props} content={content} />;
@@ -357,8 +357,8 @@ function CodeItem(props: Props & { content: Extract<ExamItemContent, { type: 'CO
           </div>
         </header>
         <div className="flex min-h-0 flex-1 flex-col" {...surfaceProps('editor')}>
-          {sketch ? (
-            <MultiFileEditor language="ARDUINO" project={sketch.project} code={code} fontSize={preferences.fontSize}
+          {language !== 'PYTHON' && (sketch || content.project) ? (
+            <MultiFileEditor language={language} project={sketch?.project ?? content.project} code={code} fontSize={preferences.fontSize}
               readOnly={readOnly} starterCode={content.starterCode} onChange={change}
               diagnostics={markers?.code === code ? markers.diagnostics : null} onRevealReady={fn => { reveal.current = fn; }}
               documentManaged={monitoring.collaborating} onMount={monitoring.registerEditor} />

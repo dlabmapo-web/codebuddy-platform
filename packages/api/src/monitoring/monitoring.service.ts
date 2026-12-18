@@ -813,7 +813,7 @@ export class MonitoringService {
         referencePdf: referencePdfMetadata(exercise.referencePdf, material.lecture.courseModule.course.id),
         quiz: publicQuiz(exercise.quiz),
         starterCode: exercise.starterCode,
-        project: exercise.language === "ARDUINO" ? learnerProjectView(exercise.sourceProject, exercise.language) : undefined,
+        project: learnerProjectView(exercise.sourceProject, exercise.language) ?? undefined,
         timeLimitMs: exercise.timeLimitMs,
         memoryLimitMb: exercise.memoryLimitMb,
         gradingMode: exercise.gradingMode,

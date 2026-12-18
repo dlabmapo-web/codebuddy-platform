@@ -284,6 +284,7 @@ export function ContentRecordModal({
                   locked: library('language.locked'),
                   options: {
                     PYTHON: { title: library('language.options.PYTHON.title'), description: library('language.options.PYTHON.description') },
+                    JAVA: { title: library('language.options.JAVA.title'), description: library('language.options.JAVA.description') },
                     C_CPP: { title: library('language.options.C_CPP.title'), description: library('language.options.C_CPP.description') },
                     ARDUINO: { title: library('language.options.ARDUINO.title'), description: library('language.options.ARDUINO.description') },
                     WEB: { title: library('language.options.WEB.title'), description: library('language.options.WEB.description') },

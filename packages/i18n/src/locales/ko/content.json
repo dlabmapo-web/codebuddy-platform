@@ -61,6 +61,7 @@
     "language_python": "Python 3",
     "language_c": "C (GCC 12, gnu11)",
     "language_arduino": "Arduino",
+    "language_java": "Java 8 (OpenJDK 17)",
     "language_cpp": "C++17 (GCC 12)",
     "required": {
       "title": "문제 제목",

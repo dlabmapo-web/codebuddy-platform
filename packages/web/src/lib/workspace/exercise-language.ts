@@ -1,21 +1,23 @@
-import { compiledStarterTemplates, decodeFileBundle, isCompiledLanguage, isCompiledSource, parseGccDiagnostics, type ExerciseLanguage, type LearnerProject } from '@cove/shared';
+import { compiledStarterTemplates, decodeFileBundle, isCompiledLanguage, isCompiledSource, parseGccDiagnostics, type CompiledLanguage, type ExerciseLanguage, type LearnerProject } from '@cove/shared';
 
 import type { MonacoCodeEditor } from '@/lib/monitoring/yjs-monaco';
 
-/** Monaco's language id for an exercise: Python, or GCC's C and C++. */
 /** Accepts a stored language string too; anything unknown reads as Python. */
-export function monacoLanguageFor(language: ExerciseLanguage | string | undefined): 'python' | 'c' | 'cpp' {
+export function monacoLanguageFor(language: ExerciseLanguage | string | undefined): 'python' | 'c' | 'cpp' | 'java' {
+  if (language === 'JAVA') return 'java';
   return language === 'C' ? 'c' : language === 'CPP' || language === 'ARDUINO' ? 'cpp' : 'python';
 }
 
 /** The editor header's label key, in the `learn` and `content` namespaces. */
-export function languageLabelKey(language: ExerciseLanguage | string | undefined): 'language_python' | 'language_c' | 'language_cpp' | 'language_arduino' {
+export function languageLabelKey(language: ExerciseLanguage | string | undefined): 'language_python' | 'language_c' | 'language_cpp' | 'language_arduino' | 'language_java' {
+  if (language === 'JAVA') return 'language_java';
   if (language === 'ARDUINO') return 'language_arduino';
   return language === 'C' ? 'language_c' : language === 'CPP' ? 'language_cpp' : 'language_python';
 }
 
 /** The source file the native compiler is given. */
 export function sourceFileName(language: ExerciseLanguage | undefined): string {
+  if (language === 'JAVA') return 'Main.java';
   if (language === 'ARDUINO') return 'sketch.ino';
   return language === 'C' ? 'main.c' : language === 'CPP' ? 'main.cpp' : 'main.py';
 }
@@ -30,7 +32,7 @@ export function runCommandFor(
   project?: { project: LearnerProject; code: string } | null,
 ): string {
   if (language === 'ARDUINO') return 'arduino-cli compile';
-  if (project && (language === 'C' || language === 'CPP')) {
+  if (project && language && isCompiledLanguage(language)) {
     const authored = new Set(project.project.files.map((file) => file.path));
     const sources = [
       ...project.project.files.filter((file) => file.compiled).map((file) => file.path),
@@ -40,13 +42,21 @@ export function runCommandFor(
           .filter((path) => !authored.has(path) && isCompiledSource(path, language))
         : []),
     ];
-    return `${language === 'C' ? 'gcc' : 'g++'} ${sources.join(' ')} -o main && ./main`;
+    return projectCommand(language, sources);
   }
+  if (language === 'JAVA') return projectCommand(language, ['Main.java']);
   return language === 'C'
     ? 'gcc main.c -o main && ./main'
     : language === 'CPP'
       ? 'g++ main.cpp -o main && ./main'
       : 'python solution.py';
+}
+
+export function projectCommand(language: CompiledLanguage, sources: string[], includeOwn = false): string {
+  const files = sources.join(' ') + (includeOwn ? ' …' : '');
+  return language === 'JAVA'
+    ? `javac --release 8 -encoding UTF-8 -proc:none ${files} && java Main`
+    : `${language === 'C' ? 'gcc' : 'g++'} ${files} -o main && ./main`;
 }
 
 export { compiledStarterTemplates };
@@ -63,7 +73,7 @@ export function starterAfterLanguageChange(starter: string, next: ExerciseLangua
 }
 
 /**
- * GCC's located messages as editor marks: errors red, warnings amber. The
+ * Located compiler messages as editor marks: errors red, warnings amber. The
  * terminal keeps the full text; this connects it to the lines it names.
  * Returns its own removal, like `markErrorLine`.
  */

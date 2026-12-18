@@ -71,7 +71,7 @@ export function SubmissionReview({
 
   if (review.manualAssessment) return <div className="grid gap-5 p-4 lg:grid-cols-2">
     <section className="min-w-0 space-y-3"><h1 className="text-lg font-bold">{review.problemTitle}</h1><p className="text-sm text-sub">{review.studentName} · {formatDateTime(review.createdAt, locale, true)}</p>
-      <div className="flex h-[32rem] flex-col overflow-hidden rounded-xl border border-border">{isFileBundle(review.code) && (review.language === 'C' || review.language === 'CPP' || review.language === 'ARDUINO') ? <MultiFileEditor code={review.code} fontSize={14} language={review.language} /> : <MonacoEditor beforeMount={registerPaircodeTheme} height="100%" language={monacoLanguageFor(review.language)} theme="paircode-dark" value={review.code} options={{readOnly: true, domReadOnly: true, minimap: {enabled: false}, automaticLayout: true, fontSize: 14}}/>}</div>
+      <div className="flex h-[32rem] flex-col overflow-hidden rounded-xl border border-border">{isFileBundle(review.code) && (review.language === 'C' || review.language === 'CPP' || review.language === 'JAVA' || review.language === 'ARDUINO') ? <MultiFileEditor code={review.code} fontSize={14} language={review.language} /> : <MonacoEditor beforeMount={registerPaircodeTheme} height="100%" language={monacoLanguageFor(review.language)} theme="paircode-dark" value={review.code} options={{readOnly: true, domReadOnly: true, minimap: {enabled: false}, automaticLayout: true, fontSize: 14}}/>}</div>
     </section>
     <ProgrammingGradingPanel key={review.submissionId} academyId={academyId} classId={classId} submissionId={review.submissionId} initial={review.manualAssessment} canPublish={review.canPublishManualReview ?? false}/>
   </div>;
@@ -173,7 +173,7 @@ export function SubmissionReview({
             {t('progress.review.code_heading')}
           </h2>
           <div className="flex min-h-0 flex-1 flex-col">
-            {isFileBundle(review.code) && (review.language === 'C' || review.language === 'CPP' || review.language === 'ARDUINO') ? (
+            {isFileBundle(review.code) && (review.language === 'C' || review.language === 'CPP' || review.language === 'JAVA' || review.language === 'ARDUINO') ? (
               <MultiFileEditor code={review.code} fontSize={13} language={review.language} />
             ) : <MonacoEditor
               beforeMount={registerPaircodeTheme}

@@ -26,6 +26,7 @@ export {
   exerciseLanguageSchema,
   exerciseLanguagesFor,
   isCompiledLanguage,
+  isGccLanguage,
   isProjectLanguage,
   type ProjectLanguage,
   type CourseLanguage,

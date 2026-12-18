@@ -6,7 +6,7 @@ import { z } from "zod";
  * Its own module because both the course schemas and the library schemas need
  * it, and `course.ts` already imports `platform/library.ts`.
  */
-export const exerciseLanguages = ["PYTHON", "C", "CPP", "ARDUINO"] as const;
+export const exerciseLanguages = ["PYTHON", "C", "CPP", "JAVA", "ARDUINO"] as const;
 export const exerciseLanguageSchema = z.enum(exerciseLanguages);
 export type ExerciseLanguage = z.infer<typeof exerciseLanguageSchema>;
 /**
@@ -14,10 +14,14 @@ export type ExerciseLanguage = z.infer<typeof exerciseLanguageSchema>;
  * Run, Test and Submit all go to the native node, with no browser runtime and
  * no compatibility fallback.
  */
-export function isCompiledLanguage(
+export function isGccLanguage(
   language: ExerciseLanguage,
 ): language is "C" | "CPP" {
   return language === "C" || language === "CPP";
+}
+
+export function isCompiledLanguage(language: ExerciseLanguage): language is "C" | "CPP" | "JAVA" {
+  return language === "JAVA" || isGccLanguage(language);
 }
 
 export type ProjectLanguage = Exclude<ExerciseLanguage, "PYTHON">;
@@ -26,13 +30,13 @@ export function isProjectLanguage(language: ExerciseLanguage): language is Proje
 }
 
 /**
- * A course's type: Python, C/C++, Arduino or Web. A C/C++ course mixes the two, each
+ * A course's type: Python, C/C++, Java, Arduino or Web. A C/C++ course mixes the two, each
  * problem choosing C or C++; a Python course's problems are all Python. A Web
  * course teaches HTML, CSS and JavaScript through reading, quizzes, written
  * answers and videos, and counts every material towards progress. Students
  * code in their own editor, so it holds no coding problem of any language.
  */
-export const courseLanguages = ["PYTHON", "C_CPP", "WEB", "ARDUINO"] as const;
+export const courseLanguages = ["PYTHON", "C_CPP", "JAVA", "WEB", "ARDUINO"] as const;
 export const courseLanguageSchema = z.enum(courseLanguages);
 export type CourseLanguage = z.infer<typeof courseLanguageSchema>;
 
@@ -46,8 +50,9 @@ export function defaultExerciseLanguage(course: Exclude<CourseLanguage, "WEB">):
   return course === "C_CPP" ? "C" : course;
 }
 
-/** Starter code a new C or C++ exercise gets, from the editor or an import. */
+/** Starter code a new compiled exercise gets, from the editor or an import. */
 export const compiledStarterTemplates = {
   C: '#include <stdio.h>\n\nint main(void) {\n\n    return 0;\n}\n',
+  JAVA: 'public class Main {\n    public static void main(String[] args) {\n        \n    }\n}\n',
   CPP: '#include <iostream>\nusing namespace std;\n\nint main() {\n\n    return 0;\n}\n',
 } as const;

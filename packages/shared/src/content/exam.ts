@@ -77,6 +77,7 @@ export function exitAllowed(input: { exitOpensAt: Date | null; now: Date }): boo
 export function languageReferenceUrl(language: string, locale: string): string {
   if (language === "C") return "https://en.cppreference.com/w/c";
   if (language === "ARDUINO") return "https://docs.arduino.cc/language-reference/";
+  if (language === "JAVA") return "https://docs.oracle.com/javase/8/docs/api/";
   if (language === "CPP") return "https://en.cppreference.com/w/cpp";
   return locale.startsWith("ko") ? "https://docs.python.org/ko/3/" : "https://docs.python.org/3/";
 }
@@ -231,6 +232,7 @@ export const examItemContentSchema = z.discriminatedUnion("type", [
     /** How many graded cases stay hidden, as the normal workspace says. */
     hiddenCount: z.number().int().min(0),
     language: z.string(), starterCode: z.string(),
+    project: learnerProjectSchema.optional(),
     arduino: z.object({ userId: z.uuid(), project: learnerProjectSchema }).optional(),
     /** How Submit grades it, so a sample run judges in the browser only what the server would. */
     gradingMode: programmingExerciseGradingModeSchema.default("LEGACY_STDIO"),

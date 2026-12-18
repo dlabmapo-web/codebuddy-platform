@@ -129,6 +129,14 @@ const add = (material: ProjectedMaterial) =>
   validateMaterial(material.type, units(material), context, null);
 
 describe("validateMaterial", () => {
+  it("keeps Java and GCC course families separate during sync", () => {
+    const check = (language: string, courseLanguage: string) =>
+      validateMaterial("PROGRAMMING_EXERCISE", units(exercise({ language: language as ProjectedExercise["language"] })), { ...context, courseLanguage }, null);
+    expect(check("JAVA", "C_CPP")).toMatch(/outside/);
+    expect(check("CPP", "JAVA")).toMatch(/outside/);
+    expect(check("JAVA", "JAVA")).toMatch(/weighted grading/);
+  });
+
   it("accepts a valid addition", () => {
     expect(add(exercise())).toBeNull();
   });

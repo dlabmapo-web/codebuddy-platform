@@ -1,5 +1,7 @@
 'use client';
 
+import { monacoLanguageFor, projectCommand } from '@/lib/workspace/exercise-language';
+
 import {
   exerciseFileTreeModes,
   exerciseProjectIssues,
@@ -148,7 +150,7 @@ export function ProjectEditor({
 
   const flag = 'inline-flex items-center gap-1.5 text-xs';
   return (
-    <SectionCard description={t(arduino ? 'arduino.help' : 'help')} icon={Code2} title={t(arduino ? 'arduino.title' : 'title')}>
+    <SectionCard description={t(arduino ? 'arduino.help' : language === 'JAVA' ? 'java_help' : 'help')} icon={Code2} title={t(arduino ? 'arduino.title' : 'title')}>
       <div className="space-y-4">
         {arduino && editable ? (
           <div className="flex flex-wrap items-center gap-2 text-sm">
@@ -183,7 +185,7 @@ export function ProjectEditor({
               const template = projectTemplate(language);
               onChange(template);
               setSelected(template.files[0]!.path);
-            }}>{language === 'C' ? 'main.c + sum.c + sum.h' : 'main.cpp + rectangle.cpp + rectangle.h'}</button>
+            }}>{language === 'JAVA' ? 'Main.java + Calculator.java' : language === 'C' ? 'main.c + sum.c + sum.h' : 'main.cpp + rectangle.cpp + rectangle.h'}</button>
           </div>
         ) : null}
 
@@ -194,7 +196,7 @@ export function ProjectEditor({
                 <li key={file.path}>
                   {renaming?.from === file.path ? (
                     <NameField
-                      placeholder={arduino ? 'helper.h' : 'helper.c'}
+                      placeholder={arduino ? 'helper.h' : language === 'JAVA' ? 'Helper.java' : 'helper.c'}
                       value={renaming.value}
                       error={renaming.value.trim() ? nameError(renaming.value.trim(), file.path) : null}
                       label={t('file_name')}
@@ -246,7 +248,7 @@ export function ProjectEditor({
               {adding !== null ? (
                 <li>
                   <NameField
-                    placeholder={arduino ? 'helper.h' : 'helper.c'}
+                    placeholder={arduino ? 'helper.h' : language === 'JAVA' ? 'Helper.java' : 'helper.c'}
                     value={adding}
                     error={adding.trim() ? nameError(adding.trim()) : null}
                     label={t('file_name')}
@@ -299,7 +301,7 @@ export function ProjectEditor({
                   <input type="checkbox" disabled={!editable || current.hidden || (arduino && project.fileTree === 'DISABLED')} checked={current.openByDefault} onChange={(event) => setFile(current.path, { openByDefault: event.target.checked })} />{t('open_by_default')}
                 </label>}
                 {!arduino && isCompiledSource(current.path, language) ? (
-                  <label className={flag} title={t('compiled_help')}>
+                  <label className={flag} title={t(language === 'JAVA' ? 'java_compiled_help' : 'compiled_help')}>
                     <input type="checkbox" disabled={!editable} checked={compiled.has(current.path)} onChange={(event) => setCompiled(current.path, event.target.checked)} />{t('compiled')}
                   </label>
                 ) : null}
@@ -309,7 +311,7 @@ export function ProjectEditor({
                   key={current.path}
                   beforeMount={registerPaircodeTheme}
                   height="100%"
-                  language={language === 'C' ? 'c' : 'cpp'}
+                  language={monacoLanguageFor(language)}
                   theme="paircode-dark"
                   value={current.content}
                   onChange={(content) => setFile(current.path, { content: content ?? '' })}
@@ -328,7 +330,7 @@ export function ProjectEditor({
             </div>
           ) : <label className="flex items-start gap-2">
             <input type="checkbox" className="mt-1" disabled={!editable} checked={project.includeLearnerSources} onChange={(event) => onChange({ ...project, includeLearnerSources: event.target.checked })} />
-            <span>{t('learner_sources')}<span className="block text-xs text-sub">{t(project.includeLearnerSources ? 'learner_sources_on' : 'learner_sources_off')}</span></span>
+            <span>{t('learner_sources')}<span className="block text-xs text-sub">{t(project.includeLearnerSources ? language === 'JAVA' ? 'java_learner_sources' : 'learner_sources_on' : 'learner_sources_off')}</span></span>
           </label>}
           <div>
             <p>{t('file_tree')}</p>
@@ -353,7 +355,7 @@ export function ProjectEditor({
         {!arduino && <div className="text-sm">
           <p className="text-sub">{t('command')}</p>
           <code className="mt-1 block overflow-x-auto rounded-lg bg-[#1e1e1e] px-3 py-2 font-mono text-[12px] text-white/80">
-            {`${language === 'C' ? 'gcc' : 'g++'} ${project.sources.join(' ')}${project.includeLearnerSources ? ' …' : ''} -o main && ./main`}
+            {projectCommand(language, project.sources, project.includeLearnerSources)}
           </code>
         </div>}
 

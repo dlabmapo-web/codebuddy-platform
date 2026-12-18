@@ -58,7 +58,7 @@ export function SolutionCodeEditor({ value, onChange, error, language = 'PYTHON'
     commit(entries, reorderedKeys);
   }
   const button = 'rounded-lg border border-border px-3 py-2 text-sm disabled:opacity-40';
-  return <SectionCard title={t('title')} description={starterBundle ? t('help_files') : language === 'PYTHON' ? t('help') : t('help_compiled', { language: language === 'C' ? 'C' : 'C++' })} icon={BadgeCheck}>
+  return <SectionCard title={t('title')} description={starterBundle ? t('help_files') : language === 'PYTHON' ? t('help') : t('help_compiled', { language: language === 'JAVA' ? 'Java' : language === 'C' ? 'C' : 'C++' })} icon={BadgeCheck}>
     <div className="space-y-5" data-testid="solution-editors">
       {value.map((entry, index) => <section key={keys[index]} className="space-y-3 rounded-xl border border-border p-3" aria-label={t('answer', { number: index + 1 })}>
         <div className="flex flex-wrap items-center gap-2">
@@ -74,7 +74,7 @@ export function SolutionCodeEditor({ value, onChange, error, language = 'PYTHON'
           <input className="mt-1 w-full rounded-lg border border-border bg-canvas px-3 py-2" maxLength={80} value={entry.title ?? ''} onChange={event => change(keys[index], { title: event.target.value || null })} />
         </label>
         <div className="flex h-[320px] flex-col overflow-hidden rounded-lg border border-border">
-          {starterBundle && isFileBundle(entry.code) && (language === 'C' || language === 'CPP' || language === 'ARDUINO') ? (
+          {starterBundle && isFileBundle(entry.code) && (language === 'C' || language === 'CPP' || language === 'JAVA' || language === 'ARDUINO') ? (
             <MultiFileEditor code={entry.code} fontSize={13} language={language} onChange={code => change(keys[index], { code })} />
           ) : <MonacoEditor loading={common('state.loading')} beforeMount={registerPaircodeTheme} height="280px" language={monacoLanguageFor(language)} theme="paircode-dark" value={entry.code}
             onMount={editor => { if (focusNew.current && index === value.length - 1) { editor.focus(); focusNew.current = false; } }}

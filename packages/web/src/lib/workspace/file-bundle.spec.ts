@@ -29,7 +29,15 @@ describe('coerceToBundle', () => {
 });
 
 describe('projectTemplate', () => {
-  it.each(['C', 'CPP'] as const)('is a valid %s project', (language) => {
+  it('keeps earlier work in Main even with a helper first', () => {
+    const project = projectTemplate('JAVA');
+    const starter = encodeFileBundle([...project.files].reverse());
+    const files = decodeFileBundle(coerceToBundle('class Main {}', starter))!;
+    expect(files[0]?.content).toContain('class Calculator');
+    expect(files[1]).toEqual({ path: 'Main.java', content: 'class Main {}' });
+    expect(exerciseProjectIssues({ ...project, sources: ['Calculator.java'] }, 'JAVA')).not.toEqual([]);
+  });
+  it.each(['C', 'CPP', 'JAVA'] as const)('is a valid %s project', (language) => {
     expect(exerciseProjectIssues(projectTemplate(language), language)).toEqual([]);
   });
 });

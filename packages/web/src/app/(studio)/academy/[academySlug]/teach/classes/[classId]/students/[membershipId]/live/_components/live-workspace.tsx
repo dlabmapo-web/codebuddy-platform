@@ -375,7 +375,7 @@ export function LiveWorkspace({
 
   const shownLanguage = shown?.exercise.language;
   const arduino = shownLanguage === 'ARDUINO';
-  const project = arduino ? shown?.exercise.project : undefined;
+  const project = shown?.exercise.project;
   const watchingSketch = arduino && display.isLive && pointerSourceMaterialId === shown?.exercise.materialId &&
     !historyPresentation?.covered && shown?.breadcrumb.lecture.kind !== 'TEST' && !!project;
   const capabilities = shown?.arduinoLive;

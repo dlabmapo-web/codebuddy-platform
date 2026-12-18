@@ -75,6 +75,10 @@
         "title": "Arduino",
         "description": "Biên dịch chương trình cho Uno và Mega, nạp qua USB và nộp bài để giáo viên đánh giá."
       },
+      "JAVA": {
+        "title": "Java",
+        "description": "Java 8 với OpenJDK 17. Tạo bài tập với một hoặc nhiều tệp Java."
+      },
       "C_CPP": {
         "title": "C / C++",
         "description": "GCC Mỗi vấn đề là C hoặc C++; chạy, kiểm tra và gửi bản sao trên máy chủ."

@@ -1044,23 +1044,30 @@ describe.skipIf(!databaseUrl)("library course sync (PostgreSQL)", () => {
       shortAnswer: { ...academyWritten.config.shortAnswer, expectedAnswer: "Different local key" } }))).rejects.toThrow("answer definitions are locked");
   });
 
-  it("adopts and updates a multi-file C/C++ library problem, files and flags included", async () => {
+  it.each(["CPP", "JAVA"] as const)("adopts and updates a multi-file %s library problem, files and flags included", async (language) => {
+    const java = language === "JAVA";
+    const courseLanguage = java ? "JAVA" : "C_CPP";
+    const solution = java ? "//@cove-file Calculator.java\nclass Calculator { static int add(int a, int b) { return a + b; } }\n"
+      : "//@cove-file sum.c\nint sum(int a, int b) { return a + b; }\n";
     const master = randomUUID(), moduleId = randomUUID(), lectureId = randomUUID(), added = randomUUID();
     const project = (secret: string) => ({
       version: 1 as const,
-      files: [
+      files: java ? [
+        { path: "Main.java", content: "class Main { public static void main(String[] args) {} }", readOnly: true, hidden: false, openByDefault: true },
+        { path: "Calculator.java", content: "class Calculator {}", readOnly: false, hidden: false, openByDefault: true },
+        { path: "Check.java", content: `class Check { int library_secret = ${secret}; }`, readOnly: false, hidden: true, openByDefault: false },
+      ] : [
         { path: "main.cpp", content: '#include "sum.h"\nint main() { return sum(1, 2) == 3 ? 0 : 1; }\n', readOnly: false, hidden: false, openByDefault: true },
         { path: "sum.c", content: "int sum(int a, int b) { return 0; }\n", readOnly: false, hidden: false, openByDefault: true },
         { path: "sum.h", content: "int sum(int a, int b);\n", readOnly: true, hidden: false, openByDefault: true },
         { path: "checks.c", content: `int library_secret(void) { return ${secret}; }\n`, readOnly: false, hidden: true, openByDefault: false },
       ],
-      sources: ["main.cpp", "sum.c", "checks.c"],
+      sources: java ? ["Main.java", "Calculator.java", "Check.java"] : ["main.cpp", "sum.c", "checks.c"],
       includeLearnerSources: false,
       fileTree: "OPEN" as const,
     });
     const first = project("1");
-    // A C/C++ library course of its own: a C++ problem belongs only in one.
-    await client.course.create({ data: { id: master, academyId: ids.library, title: `C++ files ${master.slice(0, 8)}`, description: "", isVisible: true, language: "C_CPP", createdByUserId: ids.admin } });
+    await client.course.create({ data: { id: master, academyId: ids.library, title: `C++ files ${master.slice(0, 8)}`, description: "", isVisible: true, language: courseLanguage, createdByUserId: ids.admin } });
     await client.courseModule.create({ data: { id: moduleId, courseId: master, externalKey: "m1", title: "Headers", position: 1, isVisible: true } });
     await client.lecture.create({ data: { id: lectureId, courseModuleId: moduleId, externalKey: "l1", title: "Three files", position: 1, isVisible: true } });
     await client.material.create({
@@ -1068,11 +1075,11 @@ describe.skipIf(!databaseUrl)("library course sync (PostgreSQL)", () => {
         id: added, lectureId, type: "PROGRAMMING_EXERCISE", title: "Sum in three files", position: 1, isVisible: true,
         programmingExercise: {
           create: {
-            externalKey: `files-${added}`, difficulty: "EASY", language: "CPP", gradingRevision: 1,
+            externalKey: `files-${added}`, difficulty: "EASY", language, gradingRevision: 1,
             gradingMode: "ELICE_STDIO", inputPromptPolicy: "INCLUDE", gradingSemanticVersion: "elice-v1",
             totalTimeLimitMs: 10000, comparatorTimeLimitMs: 1000, materialMaximumHundredths: 10000, materialScorePolicy: "PROPORTIONAL",
             starterCode: starterBundleFor(first), sourceProject: first,
-            solutions: { create: [{ position: 0, code: "//@cove-file sum.c\nint sum(int a, int b) { return a + b; }\n" }] },
+            solutions: { create: [{ position: 0, code: solution }] },
             testCases: { create: [{ position: 1, input: "4 6\n", expectedOutput: "10", visibility: "SAMPLE" }] },
           },
         },
@@ -1084,7 +1091,7 @@ describe.skipIf(!databaseUrl)("library course sync (PostgreSQL)", () => {
     }, { timeout: 60_000 });
     await release("First", false);
     const library = new AcademyLibraryService(db, new AcademyAccessService(db, new SupportGrantResolver(db)), audit);
-    const copy = (await library.adopt(identity, { academyId: ids.academy, libraryCourseId: master, title: "C++ files copy" })).id;
+    const copy = (await library.adopt(identity, { academyId: ids.academy, libraryCourseId: master, title: `${language} files copy` })).id;
     const localId = (await client.librarySyncLink.findFirstOrThrow({ where: { copyCourseId: copy, nodeKey: added } })).localId!;
     const copied = await client.programmingExercise.findUniqueOrThrow({ where: { materialId: localId } });
     expect(copied.sourceProject).toEqual(first);

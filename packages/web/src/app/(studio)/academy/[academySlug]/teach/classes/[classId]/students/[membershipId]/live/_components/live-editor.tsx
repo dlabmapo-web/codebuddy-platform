@@ -79,7 +79,7 @@ export function LiveEditor({
     return () => binding.destroy();
   }, [editor, multiFile, text, pointerDraftId, pointerMaterial]);
 
-  if (multiFile && (language === 'C' || language === 'CPP' || language === 'ARDUINO')) {
+  if (multiFile && (language === 'C' || language === 'CPP' || language === 'JAVA' || language === 'ARDUINO')) {
     return (
       <MultiFileEditor
         {...navigation}

@@ -996,7 +996,7 @@ export class ContentImportService {
                       defaultEliceGradingProfile.mode,
                       defaultEliceGradingProfile.inputPromptPolicy,
                     ),
-                    ...(planned.starterCode.trim() ? {} : { starterCode: compiledStarterTemplates[input.language as "C" | "CPP"] }),
+                    ...(planned.starterCode.trim() ? {} : { starterCode: compiledStarterTemplates[input.language as keyof typeof compiledStarterTemplates] }),
                   }
                 : {}),
               testCases: { create: planned.testCases },

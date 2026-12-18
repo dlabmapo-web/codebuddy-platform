@@ -3,6 +3,8 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   compiledStarterTemplates,
   languageLabelKey,
+  projectCommand,
+  sourceFileName,
   markCompileDiagnostics,
   monacoLanguageFor,
   runCommandFor,
@@ -12,6 +14,10 @@ import {
 describe('exercise language helpers', () => {
   it('maps each language to Monaco, its label and its Run command', () => {
     expect(['PYTHON', 'C', 'CPP', undefined, 'RUST'].map(monacoLanguageFor)).toEqual(['python', 'c', 'cpp', 'python', 'python']);
+    expect(monacoLanguageFor('JAVA')).toBe('java');
+    expect(languageLabelKey('JAVA')).toBe('language_java');
+    expect(sourceFileName('JAVA')).toBe('Main.java');
+    expect(projectCommand('JAVA', ['Main.java', 'Calculator.java'])).toContain('Main.java Calculator.java && java Main');
     expect(languageLabelKey('CPP')).toBe('language_cpp');
     expect(monacoLanguageFor('ARDUINO')).toBe('cpp');
     expect(languageLabelKey('ARDUINO')).toBe('language_arduino');

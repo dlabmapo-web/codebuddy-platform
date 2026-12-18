@@ -41,6 +41,7 @@ describe.skipIf(!databaseUrl)("exams against PostgreSQL", () => {
   const lectureId = randomUUID();
   const students = Array.from({ length: 40 }, () => ({ id: randomUUID(), auth: randomUUID(), membership: randomUUID() }));
   const materials = Array.from({ length: 15 }, (_, index) => ({ id: randomUUID(), kind: index % 3 === 0 ? "MC" : index % 3 === 1 ? "CODE" : "SHORT" }));
+  const javaId = materials.filter((m) => m.kind === "CODE").at(-1)!.id;
   const identity = (auth: string) => ({ authUserId: auth }) as SupabaseIdentity;
   const base = { academyId, classId, lectureId };
 
@@ -76,6 +77,13 @@ describe.skipIf(!databaseUrl)("exams against PostgreSQL", () => {
     })) });
     await client.programmingExercise.createMany({ data: materials.filter((m) => m.kind === "CODE").map((m) => ({
       materialId: m.id, externalKey: randomUUID(), difficulty: "EASY" as const, description: "print", starterCode: "",
+      ...(m.id === javaId ? { language: "JAVA" as const, sourceProject: {
+        version: 1, includeLearnerSources: false, fileTree: "OPEN", sources: ["Main.java", "Private.java"],
+        files: [
+          { path: "Main.java", content: "class Main {}", readOnly: false, openByDefault: true, hidden: false },
+          { path: "Private.java", content: "class Private {}", readOnly: false, openByDefault: false, hidden: true },
+        ],
+      } } : {}),
     })) });
     const optionA = randomUUID();
     const optionB = randomUUID();
@@ -123,6 +131,10 @@ describe.skipIf(!databaseUrl)("exams against PostgreSQL", () => {
     const shell = await exams.attempt(identity(student.auth), { academyId, attemptId });
     expect(shell.open).toBe(true);
     expect(shell.items).toHaveLength(15);
+    const java = await exams.item(identity(student.auth), { academyId, attemptId, materialId: javaId });
+    expect(java).toMatchObject({ language: "JAVA", project: { files: [{ path: "Main.java" }] },
+      starterCode: expect.stringContaining("class Main {}") });
+    expect(JSON.stringify(java)).not.toContain("Private");
     expect(shell.deadlineAt!.getTime() - shell.startedAt.getTime()).toBe(50 * 60_000);
     expect(shell.items.every((item) => !item.submitted && item.scoreHundredths === null)).toBe(true);
     // A student has started: points change only knowingly, and reach the attempt.

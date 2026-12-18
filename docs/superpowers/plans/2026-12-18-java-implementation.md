@@ -1,6 +1,6 @@
 # Implement Java courses, execution and grading in Cove
 
-18 December 2026 · Phases 1 and 2 passed locally on Linux ARM64 · Branch `feat/java-exercises` · Base `origin/feat/cove-studio-v2` at `9e1cca87`
+18 December 2026 · Phases 1–3 passed locally · Branch `feat/java-exercises` · Base `origin/feat/cove-studio-v2` at `9e1cca87`
 
 [Design and Elice observations](../specs/2026-12-18-java-design.md) · [Acceptance and capacity tests](../../qa/2026-12-18-java-classroom.md) · [Native node operations](../../../deploy/native/README.md)
 
@@ -26,17 +26,17 @@ Keep all implementation commits on the Java branch. The original prototype remai
 
 ## 3. Add course and exercise authoring
 
-- [ ] Extend Prisma CourseLanguage and ExerciseLanguage with JAVA in an additive migration. In a subsequent migration allow Java source projects while preserving Arduino and quiz constraints. Regenerate Prisma and test fresh installation plus upgrade from v2.
-- [ ] Update `packages/shared/src/content/language.ts` and `source-files.ts`. Separate general compiled-language checks from GCC-specific checks. A C_CPP course must continue to accept only C and CPP coding exercises.
-- [ ] Add the Java course option, icon, filters, translated English, Korean and Vietnamese labels, starter code, Monaco language, Main.java filename and run banner. Follow the local Next.js guide before web changes.
-- [ ] Cover academy and library creation, language locking, imports, duplication, adoption, sync, exams, grading policy validation, solutions and staff preview. Enforce authoring access server-side.
-- [ ] Preserve existing cached server reads. Measure changed read paths with Prisma query events against disposable Docker PostgreSQL through `COVE_INTEGRATION_DATABASE_URL`. Compare small and large fixtures and report any change in the commit message.
+- [x] Extend Prisma CourseLanguage and ExerciseLanguage with JAVA in an additive migration. In a subsequent migration allow Java source projects while preserving Arduino and quiz constraints. Regenerate Prisma and test fresh installation plus upgrade from v2.
+- [x] Update `packages/shared/src/content/language.ts` and `source-files.ts`. Separate general compiled-language checks from GCC-specific checks. A C_CPP course must continue to accept only C and CPP coding exercises.
+- [x] Add the Java course option, icon, filters, translated English, Korean and Vietnamese labels, starter code, Monaco language, Main.java filename and run banner. Follow the local Next.js guide before web changes.
+- [x] Cover academy and library creation, language locking, imports, duplication, adoption, sync, exams, grading policy validation, solutions and staff preview. Enforce authoring access server-side.
+- [x] Preserve existing cached server reads. Measure changed read paths with Prisma query events against disposable Docker PostgreSQL through `COVE_INTEGRATION_DATABASE_URL`. Compare small and large fixtures and report any change in the commit message.
 
 ### Multi-file editor parity with C/C++ is required before rollout
 
-- [ ] Extend the instructor `project-editor.tsx`, `exercise-workspace.tsx` and `packages/web/src/lib/workspace/file-bundle.ts`. Add a two-file template, preserve existing Main.java text when enabling project mode, and preview the selected Java sources and entry class.
-- [ ] Extend `packages/web/src/components/editor/multi-file-editor.tsx` with Java models, explorer modes, default tabs, uploads, file actions, locked and excluded markers, and file-specific diagnostics. Keep the existing C/C++ behavior intact.
-- [ ] Verify whole-bundle editing and autosave through tab changes, renames, reconnects and teacher collaboration. Use the shared viewer for staff practice, solutions, exams and historical reviews.
+- [x] Extend the instructor `project-editor.tsx`, `exercise-workspace.tsx` and `packages/web/src/lib/workspace/file-bundle.ts`. Add a two-file template, preserve existing Main.java text when enabling project mode, and preview the selected Java sources and entry class.
+- [x] Extend `packages/web/src/components/editor/multi-file-editor.tsx` with Java models, explorer modes, default tabs, uploads, file actions, locked and excluded markers, and file-specific diagnostics. Keep the existing C/C++ behavior intact.
+- [x] Verify whole-bundle editing and autosave through tab changes, renames, reconnects and teacher collaboration. Use the shared viewer for staff practice, solutions, exams and historical reviews.
 
 ## 4. Connect Run and Test
 

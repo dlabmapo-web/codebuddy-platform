@@ -13,6 +13,7 @@ import {
   updateProgrammingExerciseSchema,
   defaultEliceGradingProfile,
   legacyGradingProfile,
+  type ExerciseProject,
   type NativeGccDescriptor,
   type NativeRuntimeDescriptor,
 } from "@cove/shared";
@@ -113,7 +114,7 @@ describe.skipIf(!databaseUrl || !redisUrl)("C and C++ exercises, end to end", ()
       grading, hints: [],
     });
   /** A course with one module and one lecture, in the given language. */
-  const courseWithLecture = async (title: string, language: "PYTHON" | "C_CPP") => {
+  const courseWithLecture = async (title: string, language: "PYTHON" | "C_CPP" | "JAVA") => {
     const course = await courses.create(manager, { academyId: ids.academy, title, description: "", language });
     await courses.createModule(manager, { academyId: ids.academy, courseId: course.id, title: "M", description: "" });
     const courseModule = await prisma.courseModule.findFirstOrThrow({ where: { courseId: course.id } });
@@ -282,10 +283,10 @@ describe.skipIf(!databaseUrl || !redisUrl)("C and C++ exercises, end to end", ()
     const renameStatements = statements;
     // A language change costs the course lock and one count over a plain
     // update; a rename's title check costs one. Both return the course's
-    // summary, which reads its library sync state (one statement, since the
-    // library course sync release). Exercise creation reads the language from
+    // summary, including sync state and archived library links. The v2
+    // baseline includes both. Exercise creation reads the language from
     // the lock it already takes: no statement of its own.
-    expect({ changeStatements, renameStatements, createStatements }).toEqual({ changeStatements: 15, renameStatements: 14, createStatements: 22 });
+    expect({ changeStatements, renameStatements, createStatements }).toEqual({ changeStatements: 16, renameStatements: 15, createStatements: 23 });
 
     // A quiz-style problem has no code and is stored as Python, but it is a
     // problem: a course holding only one is fixed too.
@@ -303,6 +304,37 @@ describe.skipIf(!databaseUrl || !redisUrl)("C and C++ exercises, end to end", ()
     // The course list counts that problem, which is what locks its form.
     const listed = (await courses.list(manager, ids.academy)).courses.find((course) => course.id === quizzes.courseId);
     expect(listed).toMatchObject({ language: "C_CPP", content: { problems: 1 } });
+  });
+
+  it("authorizes and locks Java courses and keeps project reads constant", async () => {
+    const { courseId: javaCourse, lectureId: javaLecture } = await courseWithLecture("Java", "JAVA");
+    const target = { courseId: javaCourse, lectureId: javaLecture };
+    const input = exerciseInput(target);
+    await expect(courses.createExercise(student, input)).rejects.toThrow();
+    await expect(courses.createExercise(manager, { ...input, language: "CPP" })).rejects.toMatchObject({ code: "EXERCISE_VALIDATION_FAILED" });
+    await expect(courses.createExercise(manager, { ...exerciseInput(), language: "JAVA" })).rejects.toMatchObject({ code: "EXERCISE_VALIDATION_FAILED" });
+    await expect(courses.createExercise(manager, exerciseInput(target, { ...defaultEliceGradingProfile, inputPromptPolicy: "IGNORE" })))
+      .rejects.toMatchObject({ code: "EXERCISE_VALIDATION_FAILED" });
+    const create = async (size: number) => {
+      const files = Array.from({ length: size }, (_, i) => ({
+        path: i ? `Helper${i}.java` : "Main.java", content: i ? `class Helper${i} {}` : "class Main { public static void main(String[] args) {} }",
+        readOnly: i === 1, openByDefault: i === 0, hidden: i > 1,
+      }));
+      const project: ExerciseProject = { version: 1, files, includeLearnerSources: false, sources: files.map(f => f.path), fileTree: "OPEN" };
+      const bundle = starterBundleFor(project);
+      statements = 0;
+      const result = await countedCourses.createExercise(manager, createProgrammingExerciseSchema.parse({
+        ...input, title: `Java project ${size}`, sourceProject: project, solutions: [{ title: null, code: bundle }],
+      }));
+      const count = statements;
+      expect(result.material!.programmingExercise).toMatchObject({ language: "JAVA", starterCode: bundle, sourceProject: project });
+      expect(bundle).not.toContain("Helper2");
+      return count;
+    };
+    expect(await create(2)).toBe(23);
+    expect(await create(10)).toBe(23);
+    await expect(courses.update(manager, { academyId: ids.academy, courseId: javaCourse, language: "C_CPP" }))
+      .rejects.toMatchObject({ code: "CONTENT_VALIDATION_FAILED" });
   });
 
   it("refuses a C submission while no GCC runtime is ready, recording nothing", async () => {

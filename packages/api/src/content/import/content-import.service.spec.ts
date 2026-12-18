@@ -147,7 +147,7 @@ describe("ContentImportService problems in a course's language", () => {
     testCases: [{ position: 1, input: "1 2\n", expectedOutput: "3", visibility: "SAMPLE" }],
     hints: [], solutions: [],
   };
-  async function importInto(language: "PYTHON" | "C" | "CPP") {
+  async function importInto(language: "PYTHON" | "C" | "CPP" | "JAVA") {
     const create = vi.fn().mockResolvedValue({ id: "60000000-0000-4000-8000-000000000001" });
     const tx = {
       material: { create, aggregate: vi.fn().mockResolvedValue({ _max: { position: null } }) },
@@ -168,6 +168,13 @@ describe("ContentImportService problems in a course's language", () => {
       gradingMode: "ELICE_STDIO",
       inputPromptPolicy: "INCLUDE",
       starterCode: expect.stringContaining("#include <iostream>"),
+    });
+  });
+
+  it("imports Java with a Main starter and weighted grading", async () => {
+    expect(await importInto("JAVA")).toMatchObject({
+      language: "JAVA", gradingMode: "ELICE_STDIO", inputPromptPolicy: "INCLUDE",
+      starterCode: expect.stringContaining("public class Main"),
     });
   });
 

@@ -75,6 +75,10 @@
         "title": "Arduino",
         "description": "우노와 메가 보드용 스케치를 컴파일하고 USB로 업로드한 뒤 선생님께 제출해요."
       },
+      "JAVA": {
+        "title": "Java",
+        "description": "OpenJDK 17에서 Java 8을 사용합니다. 하나 이상의 Java 파일로 문제를 만들 수 있습니다."
+      },
       "C_CPP": {
         "title": "C / C++",
         "description": "GCC 12. 문제마다 C 또는 C++를 고르며, 실행·테스트·제출 모두 채점 서버에서 컴파일합니다."

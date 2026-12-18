@@ -159,6 +159,7 @@ export function LibraryCourseModal({
                 locked: t('language.locked'),
                 options: {
                   PYTHON: { title: t('language.options.PYTHON.title'), description: t('language.options.PYTHON.description') },
+                  JAVA: { title: t('language.options.JAVA.title'), description: t('language.options.JAVA.description') },
                   C_CPP: { title: t('language.options.C_CPP.title'), description: t('language.options.C_CPP.description') },
                   ARDUINO: { title: t('language.options.ARDUINO.title'), description: t('language.options.ARDUINO.description') },
                   WEB: { title: t('language.options.WEB.title'), description: t('language.options.WEB.description') },

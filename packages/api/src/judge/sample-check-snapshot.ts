@@ -19,7 +19,7 @@ export function examplesSnapshotFor(
   engineVersion: string,
   descriptor?: NativeAnyRuntimeDescriptor | null,
 ): PracticeSnapshot | null {
-  if (exercise.language === "ARDUINO" || resolveGradingProfile(exercise, exercise.testCases).kind === "unsupported") return null;
+  if (exercise.language === "JAVA" || exercise.language === "ARDUINO" || resolveGradingProfile(exercise, exercise.testCases).kind === "unsupported") return null;
   const grading = gradingSnapshotFor(exercise, { engineVersion, descriptor });
   let cases = grading.cases.filter((testCase) => testCase.isSample);
   if (!cases.length) return null;
@@ -42,7 +42,7 @@ export function sampleSnapshotFor(
 ): SampleSnapshot | null {
   const profile = resolveGradingProfile(exercise, exercise.testCases);
   if (profile.kind === "unsupported" || testCase.visibility !== "SAMPLE") return null;
-  if (exercise.language === "ARDUINO") return null;
+  if (exercise.language === "JAVA" || exercise.language === "ARDUINO") return null;
   const language = exercise.language && exercise.language !== "PYTHON" ? exercise.language : undefined;
   // C and C++ run only on the GCC runtime, with weighted grading.
   if (language && (profile.kind !== "elice" || descriptor?.engine !== "native-gcc")) return null;
@@ -119,7 +119,7 @@ export function runSnapshotFor(
   endOfInput = false,
 ): SampleSnapshot | null {
   exercise = runExerciseFor(exercise, stdin);
-  if (exercise.language === "ARDUINO") return null;
+  if (exercise.language === "JAVA" || exercise.language === "ARDUINO") return null;
   const language = exercise.language;
   if (language !== "C" && language !== "CPP" || descriptor.engine !== "native-gcc") return null;
   const profile = resolveGradingProfile(exercise, exercise.testCases);

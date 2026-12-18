@@ -840,7 +840,7 @@ function ReviewCopyBody({ data, ...props }: PrivateProps & { data: ReviewData })
                 {coding ? (
                   <span className="self-center px-3 py-1.5">
                     <LanguageTag
-                      language={data.review.language === "ARDUINO" ? "ARDUINO" : monacoLanguageFor(data.review.language) === "c" ? "C" : monacoLanguageFor(data.review.language) === "cpp" ? "CPP" : "PYTHON"}
+                      language={data.review.language === "JAVA" ? "JAVA" : data.review.language === "ARDUINO" ? "ARDUINO" : monacoLanguageFor(data.review.language) === "c" ? "C" : monacoLanguageFor(data.review.language) === "cpp" ? "CPP" : "PYTHON"}
                       label={tl(`workspace.${languageLabelKey(data.review.language)}`)}
                     />
                   </span>

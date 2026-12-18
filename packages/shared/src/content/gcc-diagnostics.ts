@@ -1,5 +1,5 @@
 /**
- * GCC's diagnostics for a C/C++ exercise, as editor markers.
+ * Located compiler diagnostics for an exercise, as editor markers.
  *
  * The compile jail runs GCC in the source's own directory, so every located
  * message reads `FILE:LINE:COLUMN: severity: text`: `main.c` or `main.cpp`
@@ -17,7 +17,7 @@ export type GccDiagnostic = {
 };
 
 const located =
-  /^(?:\.\/)?((?:[A-Za-z0-9_][A-Za-z0-9_.-]*\/){0,3}[A-Za-z0-9_][A-Za-z0-9_.-]*\.(?:c|cc|cpp|h|hpp|ino)):(\d+):(\d+): (fatal error|error|warning|note): (.*)$/;
+  /^(?:\.\/)?((?:[A-Za-z0-9_][A-Za-z0-9_.-]*\/){0,3}[A-Za-z0-9_][A-Za-z0-9_.-]*\.(?:c|cc|cpp|h|hpp|ino|java)):(\d+):(\d+): (fatal error|error|warning|note): (.*)$/;
 
 export function parseGccDiagnostics(text: string): GccDiagnostic[] {
   const diagnostics: GccDiagnostic[] = [];

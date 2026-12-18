@@ -257,26 +257,34 @@ describe.skipIf(!databaseUrl)("adopting a library course (PostgreSQL)", () => {
     expect(copy.modules[0]!.lectures[0]!.materials[0]!.programmingExercise).toMatchObject({ language: "CPP", gradingSemanticVersion: "elice-v1" });
   });
 
-  it("lets a platform admin author a multi-file C/C++ library problem, and adoption keeps its files", async () => {
+  it.each(["CPP", "JAVA"] as const)("lets a platform admin author a multi-file %s library problem, and adoption keeps its files", async (language) => {
+    const java = language === "JAVA";
+    const courseLanguage = java ? "JAVA" : "C_CPP";
+    const solution = java ? "//@cove-file Calculator.java\nclass Calculator { static int add(int a, int b) { return a + b; } }\n"
+      : "//@cove-file sum.c\nint sum(int a, int b) { return a + b; }\n";
     const db = client as unknown as PrismaService;
     const access = new AcademyAccessService(db, new SupportGrantResolver(db));
     const courses = new CourseService(db, access, new AuditService(), { revokeClass: async () => undefined } as unknown as MonitoringRevocationService);
     const platformAdmin = { authUserId: adminAuth, email: "admin@library.test" } as SupabaseIdentity;
     const project = {
       version: 1 as const,
-      files: [
+      files: java ? [
+        { path: "Main.java", content: "class Main { public static void main(String[] args) {} }", readOnly: true, hidden: false, openByDefault: true },
+        { path: "Calculator.java", content: "class Calculator {}", readOnly: false, hidden: false, openByDefault: true },
+        { path: "Check.java", content: `class Check { int library_secret = 1; }`, readOnly: false, hidden: true, openByDefault: false },
+      ] : [
         { path: "main.cpp", content: '#include <cstdio>\n#include "sum.h"\nint main() { int a, b; scanf("%d %d", &a, &b); printf("%d\\n", sum(a, b)); }\n', readOnly: false, hidden: false, openByDefault: true },
         { path: "sum.c", content: "int sum(int a, int b) { return 0; }\n", readOnly: false, hidden: false, openByDefault: true },
         { path: "sum.h", content: "int sum(int a, int b);\n", readOnly: true, hidden: false, openByDefault: true },
         { path: "checks.c", content: "int library_secret(void) { return 1; }\n", readOnly: false, hidden: true, openByDefault: false },
       ],
-      sources: ["main.cpp", "sum.c", "checks.c"],
+      sources: java ? ["Main.java", "Calculator.java", "Check.java"] : ["main.cpp", "sum.c", "checks.c"],
       includeLearnerSources: false,
       fileTree: "OPEN" as const,
     };
 
     // The library is authored with the same services a Team Lead's academy uses.
-    const course = await courses.create(platformAdmin, { academyId: library, title: `Library C++ ${randomUUID().slice(0, 8)}`, description: "", language: "C_CPP" });
+    const course = await courses.create(platformAdmin, { academyId: library, title: `Library ${language} ${randomUUID().slice(0, 8)}`, description: "", language: courseLanguage });
     await courses.createModule(platformAdmin, { academyId: library, courseId: course.id, title: "Headers", description: "" });
     const moduleId = (await client.courseModule.findFirstOrThrow({ where: { courseId: course.id } })).id;
     await courses.createLecture(platformAdmin, { academyId: library, courseId: course.id, moduleId, title: "Three files", description: "" });
@@ -284,8 +292,8 @@ describe.skipIf(!databaseUrl)("adopting a library course (PostgreSQL)", () => {
     const created = await courses.createExercise(platformAdmin, createProgrammingExerciseSchema.parse({
       academyId: library, courseId: course.id, lectureId, title: "Sum in three files", difficulty: "EASY",
       description: "<p>Write sum.</p>", inputFormat: "", outputFormat: "", constraints: "", starterCode: "",
-      language: "CPP", sourceProject: project,
-      solutions: [{ title: null, code: "//@cove-file sum.c\nint sum(int a, int b) { return a + b; }\n" }],
+      language, sourceProject: project,
+      solutions: [{ title: null, code: solution }],
       aiFeedbackEnabled: false, isVisible: true, grading: defaultEliceGradingProfile, hints: [],
       testCases: [{ input: "4 6\n", expectedOutput: "10", weight: 100, visibility: "SAMPLE", comparator: "STDOUT", timeLimitMsOverride: null, softTimeLimitMs: null, softPenalty: null, label: null }],
     }));
@@ -295,15 +303,15 @@ describe.skipIf(!databaseUrl)("adopting a library course (PostgreSQL)", () => {
     await client.course.update({ where: { id: course.id }, data: { isVisible: true } });
 
     // A Team Lead adopts it: the copy keeps every file, flag and compile rule.
-    const summary = await service.adopt(identity, { academyId: academy, libraryCourseId: course.id, title: "Branch C++ files" });
+    const summary = await service.adopt(identity, { academyId: academy, libraryCourseId: course.id, title: `Branch ${language} files` });
     const copy = await tree(summary.id);
-    expect(copy.language).toBe("C_CPP");
+    expect(copy.language).toBe(courseLanguage);
     const exercise = copy.modules[0]!.lectures[0]!.materials[0]!.programmingExercise!;
-    expect(exercise.language).toBe("CPP");
+    expect(exercise.language).toBe(language);
     expect(exercise.sourceProject).toEqual(project);
     expect(exercise.starterCode).toBe(starterBundleFor(project));
     expect(exercise.starterCode).not.toContain("library_secret");
-    expect(exercise.solutions[0]!.code).toBe("//@cove-file sum.c\nint sum(int a, int b) { return a + b; }\n");
+    expect(exercise.solutions[0]!.code).toBe(solution);
   });
 
   it("lets an admin author an Arduino master and a campus lead preview and copy its sketch without a compiler", async () => {

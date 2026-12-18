@@ -204,3 +204,21 @@ describe("Arduino sketches", () => {
     expect(exerciseProjectIssues(p, "CPP")).not.toEqual([]);
   });
 });
+
+it("composes only the chosen Java files and restores protected teacher files", () => {
+  const java = project({
+    files: [
+      { path: "Main.java", content: "class Main {}", readOnly: true, hidden: false, openByDefault: true },
+      { path: "Calc.java", content: "", readOnly: false, hidden: false, openByDefault: true },
+      { path: "Hidden.java", content: "class Hidden {}", readOnly: false, hidden: true, openByDefault: false },
+    ],
+    sources: ["Main.java", "Calc.java", "Hidden.java"],
+  });
+  expect(exerciseProjectIssues(java, "JAVA")).toEqual([]);
+  expect(learnerProjectFor(java).files.map(f => f.path)).toEqual(["Main.java", "Calc.java"]);
+  const code = encodeFileBundle([{ path: "Main.java", content: "changed" }, { path: "Extra.java", content: "class Extra {}" }]);
+  expect(composeProject(java, code, "JAVA")).toMatchObject({ ok: true, sources: java.sources, files: expect.arrayContaining([{ path: "Main.java", content: "class Main {}" }]) });
+  expect(composeProject({ ...java, includeLearnerSources: true }, code, "JAVA")).toMatchObject({ ok: true, sources: [...java.sources, "Extra.java"] });
+  expect(composeProject(java, encodeFileBundle([{ path: "Hidden.java", content: "" }]), "JAVA")).toMatchObject({ ok: false, reason: "path_reserved" });
+  expect(sourcePathError("Bad.JAVA", "JAVA")).toBe("path_extension");
+});

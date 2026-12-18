@@ -30,7 +30,7 @@ const db = new PrismaService(new ConfigService({ DATABASE_URL: database.href }))
 const ownership = await db.$queryRawUnsafe('SELECT fixture_id FROM native_qualification_fixture');
 if (ownership.length !== 1 || ownership[0].fixture_id !== process.env.COVE_NATIVE_FIXTURE_ID)
   throw Error('Disposable database ownership mismatch');
-const ids = Object.fromEntries(['organization', 'academy', 'manager', 'teacher', 'student', 'course', 'module', 'lecture', 'courseCpp', 'moduleCpp', 'lectureCpp', 'class', 'C', 'CPP', 'CPP10', 'MULTI'].map(k => [k, randomUUID()]));
+const ids = Object.fromEntries(['organization', 'academy', 'manager', 'teacher', 'student', 'course', 'module', 'lecture', 'courseCpp', 'moduleCpp', 'lectureCpp', 'courseJava', 'moduleJava', 'lectureJava', 'JAVA', 'class', 'C', 'CPP', 'CPP10', 'MULTI'].map(k => [k, randomUUID()]));
 const identities = Object.fromEntries(['manager', 'teacher', 'student'].map(role => [role, { id: ids[role], authId: randomUUID() }]));
 const slug = 'cpp-local-' + ids.academy.slice(0, 8);
 await db.organization.create({ data: { id: ids.organization, name: 'Disposable C/C++ acceptance', slug } });
@@ -45,14 +45,15 @@ await db.academyFeatureFlag.createMany({ data: [{ academyId: ids.academy, featur
 // course may mix both; each problem below chooses C or C++.
 for (const [course, module, lecture, title] of [
   [ids.course, ids.module, ids.lecture, playground ? 'C Practice' : 'C browser acceptance'],
+  [ids.courseJava, ids.moduleJava, ids.lectureJava, 'Java Fundamentals'],
   [ids.courseCpp, ids.moduleCpp, ids.lectureCpp, playground ? 'C++ Practice' : 'C++ browser acceptance'],
 ]) {
-  await db.course.create({ data: { id: course, academyId: ids.academy, createdByUserId: ids.manager, title, language: 'C_CPP', isVisible: true } });
+  await db.course.create({ data: { id: course, academyId: ids.academy, createdByUserId: ids.manager, title, language: course === ids.courseJava ? 'JAVA' : 'C_CPP', isVisible: true } });
   await db.courseModule.create({ data: { id: module, courseId: course, externalKey: randomUUID(), title: 'Native languages', position: 1, isVisible: true } });
   await db.lecture.create({ data: { id: lecture, courseModuleId: module, externalKey: randomUUID(), title: 'Addition', position: 1, isVisible: true } });
 }
 await db.class.create({ data: { id: ids.class, academyId: ids.academy, createdByUserId: ids.manager, teacherMembershipId: ids.teacherMembership, name: 'Local C/C++ class' } });
-await db.classCourse.createMany({ data: [ids.course, ids.courseCpp].map(courseId => ({ classId: ids.class, courseId, assignedByUserId: ids.manager })) });
+await db.classCourse.createMany({ data: [ids.course, ids.courseCpp, ids.courseJava].map(courseId => ({ classId: ids.class, courseId, assignedByUserId: ids.manager })) });
 await db.classEnrollment.create({ data: { classId: ids.class, membershipId: ids.studentMembership, enrolledByUserId: ids.manager } });
 const sources = {
   C: '#include <stdio.h>\nint main(void) { int a, b; if (scanf("%d %d", &a, &b) != 2) return 1; printf("%d\\n", a+b); return 0; }\n',
@@ -89,6 +90,21 @@ await db.material.create({ data: { id: ids.MULTI, lectureId: ids.lectureCpp, tit
       { position: 1, input: '4 6\n', expectedOutput: '10', visibility: 'SAMPLE', weight: 1 },
       { position: 2, input: '3 5\n', expectedOutput: '8', visibility: 'HIDDEN', weight: 1 },
     ] } } },
+} });
+const javaFiles = [
+  { path: 'Main.java', content: 'import java.util.Scanner;\n\npublic class Main {\n    public static void main(String[] args) {\n        Scanner input = new Scanner(System.in);\n        int a = input.nextInt();\n        int b = input.nextInt();\n        System.out.println(Calculator.add(a, b));\n    }\n}\n', readOnly: true, hidden: false, openByDefault: true },
+  { path: 'Calculator.java', content: 'public class Calculator {\n    public static int add(int a, int b) {\n        return a + b;\n    }\n}\n', readOnly: false, hidden: false, openByDefault: true },
+  { path: 'Notes.java', content: '// This file is excluded from compilation.\n', readOnly: false, hidden: false, openByDefault: false },
+];
+const javaProject = { version: 1, files: javaFiles, sources: ['Main.java', 'Calculator.java'], includeLearnerSources: false, fileTree: 'OPEN' };
+await db.material.create({ data: { id: ids.JAVA, lectureId: ids.lectureJava, title: 'Add two integers', type: 'PROGRAMMING_EXERCISE', position: 1, isVisible: true,
+  programmingExercise: { create: { externalKey: randomUUID(), language: 'JAVA', difficulty: 'EASY',
+    description: '<p>Implement <code>Calculator.add</code> in <code>Calculator.java</code>. The main method reads two integers and prints their sum.</p>',
+    starterCode: bundle(javaFiles), sourceProject: javaProject, solutionCode: bundle(javaFiles),
+    timeLimitMs: 1000, memoryLimitMb: 512, gradingMode: 'ELICE_STDIO', gradingSemanticVersion: 'elice-v1', continuationPolicy: 'CONTINUE_WITHIN_BUDGET', exitStatusPolicy: 'FAIL_ON_RUNTIME_ERROR', totalTimeLimitMs: 60000, comparatorTimeLimitMs: 100,
+    materialMaximumHundredths: 10000, materialScorePolicy: 'PROPORTIONAL', solutions: { create: { position: 1, code: bundle(javaFiles) } },
+    testCases: { create: [{ position: 1, input: '19 23\n', expectedOutput: '42', visibility: 'SAMPLE', weight: 1 }] },
+  } },
 } });
 await db.$disconnect();
 const provider = nextAuthFixture(studio);

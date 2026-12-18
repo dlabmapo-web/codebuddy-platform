@@ -1,5 +1,6 @@
 import {
   isCompiledLanguage,
+  isGccLanguage,
   saveExplanationSchema,
   saveManualSchema,
   savePdfSchema,
@@ -154,8 +155,9 @@ function ruleIssues(
       (context.courseLanguage === "WEB" ||
         (context.courseLanguage === "PYTHON" && row.language !== "PYTHON") ||
         (context.courseLanguage === "ARDUINO" && !row.quiz && row.language !== "ARDUINO") ||
+        (context.courseLanguage === "JAVA" && !row.quiz && row.language !== "JAVA") ||
         (context.courseLanguage === "C_CPP" && !row.quiz &&
-          !isCompiledLanguage(row.language as never)))
+          !isGccLanguage(row.language as never)))
     )
       issues.push(
         rule("The exercise language is outside this course's language family."),
@@ -177,7 +179,7 @@ function ruleIssues(
       (row.gradingMode !== "ELICE_STDIO" || row.inputPromptPolicy !== "INCLUDE")
     )
       issues.push(
-        rule("C and C++ problems use weighted grading and keep input prompts."),
+        rule("Compiled problems use weighted grading and keep input prompts."),
       );
     const reference = merged["exercise.referencePdf"];
     if (typeof reference === "string" && !context.pdfAvailable(reference))

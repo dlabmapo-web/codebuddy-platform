@@ -70,7 +70,7 @@ export function CodeEditor({
   code: string;
   fontSize: number;
   /** Monaco's language id: `python`, `c` or `cpp`. */
-  language?: 'python' | 'c' | 'cpp';
+  language?: 'python' | 'c' | 'cpp' | 'java';
   onChange: (value: string) => void;
   onMount?: OnMount;
   readOnly?: boolean;

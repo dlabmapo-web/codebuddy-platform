@@ -229,7 +229,7 @@ export class ExamService {
       const arduino = exercise.language === "ARDUINO";
       if (arduino && exercise.submissionPolicy !== "MANUAL_REVIEW")
         throw new AppException("EXAM_INVALID_MATERIAL", HttpStatus.BAD_REQUEST);
-      const project = arduino ? learnerProjectView(exercise.sourceProject, "ARDUINO") : null;
+      const project = learnerProjectView(exercise.sourceProject, exercise.language);
       return { type: "CODE", materialId: material.id, title: material.title, description: exercise.description,
         inputFormat: exercise.inputFormat, outputFormat: exercise.outputFormat, constraints: exercise.constraints,
         // Hidden cases are counted, never sent.
@@ -238,7 +238,7 @@ export class ExamService {
         hiddenCount: exercise.testCases.filter((testCase) => testCase.visibility !== "SAMPLE").length,
         language: exercise.language,
         starterCode: project ? starterBundleFor(storedExerciseProject(exercise.sourceProject)!) : exercise.starterCode,
-        ...(project ? { arduino: { userId, project } } : {}),
+        ...(project ? arduino ? { arduino: { userId, project } } : { project } : {}),
         gradingMode: exercise.gradingMode, inputPromptPolicy: exercise.inputPromptPolicy, lastAnswer };
     }
     // Only collect references from content that this student may already read.

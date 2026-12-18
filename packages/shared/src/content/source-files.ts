@@ -42,15 +42,17 @@ export const sourceFileLimits = {
   pathSegments: 4,
 } as const;
 
-export type CompiledLanguage = "C" | "CPP";
+export type CompiledLanguage = Exclude<ProjectLanguage, "ARDUINO">;
 
 /** Every extension a file may have, per language. Headers are never compiled. */
 const extensionsFor: Record<CompiledLanguage, readonly string[]> = {
   C: [".c", ".h"],
+  JAVA: [".java"],
   CPP: [".cpp", ".cc", ".c", ".h", ".hpp"],
 };
 const compiledExtensionsFor: Record<CompiledLanguage, readonly string[]> = {
   C: [".c"],
+  JAVA: [".java"],
   CPP: [".cpp", ".cc", ".c"],
 };
 
@@ -63,7 +65,7 @@ const segmentPattern = /^[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}$/;
 export type SourcePathError = "path_invalid" | "path_extension";
 
 /** Why a path cannot be a file of this language, or null when it can. */
-export function sourcePathError(path: string, language: ProjectLanguage | "JAVA"): SourcePathError | null {
+export function sourcePathError(path: string, language: ProjectLanguage): SourcePathError | null {
   if (language === "ARDUINO") {
     // The pilot allows a fixed entry point and flat, portable header names.
     if (path === "sketch.ino") return null;
@@ -87,6 +89,7 @@ export function sourcePathError(path: string, language: ProjectLanguage | "JAVA"
 export function isCompiledSource(path: string, language: ProjectLanguage): boolean {
   const lower = path.toLowerCase();
   if (language === "ARDUINO") return path === "sketch.ino";
+  if (language === "JAVA") return path.endsWith(".java");
   return compiledExtensionsFor[language].some((extension) => lower.endsWith(extension));
 }
 
@@ -195,6 +198,11 @@ function projectStructureIssues(project: Omit<ExerciseProject, "version"> & { ve
 /** Every reason a project cannot belong to an exercise of this language. */
 export function exerciseProjectIssues(project: ExerciseProject, language: ProjectLanguage): string[] {
   const issues = projectStructureIssues(project);
+  if (language === "JAVA") {
+    if (!project.sources.includes("Main.java")) issues.push("Include Main.java in the compiled sources");
+    if (project.files.some(file => project.files.some(other => other.path.startsWith(file.path + "/"))))
+      issues.push("A Java file cannot also be a directory");
+  }
   if (language === "ARDUINO") {
     const main = project.files[0];
     if (project.arduinoProfile !== "avr-v1") issues.push("Unknown Arduino profile");

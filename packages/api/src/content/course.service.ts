@@ -2554,7 +2554,7 @@ function assertLanguageGrading(input: ExerciseWriteInput, language: ExerciseLang
     throw new AppException(
       "EXERCISE_VALIDATION_FAILED",
       HttpStatus.BAD_REQUEST,
-      "grading: C and C++ problems use weighted grading and keep input prompts.",
+      "grading: Compiled problems use weighted grading and keep input prompts.",
     );
 }
 

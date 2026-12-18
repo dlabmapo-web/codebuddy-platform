@@ -1,5 +1,7 @@
 'use client';
 
+import { monacoLanguageFor, sourceFileName } from '@/lib/workspace/exercise-language';
+
 import {
   decodeFileBundle,
   encodeFileBundle,
@@ -89,7 +91,7 @@ export function MultiFileEditor({
 }) {
   const { t } = useLayoutTranslation('common');
   const editable = Boolean(onChange) && !readOnly;
-  const initialFiles = React.useMemo(() => decodeFileBundle(code) ?? [{ path: 'main.c', content: code }], []); // eslint-disable-line react-hooks/exhaustive-deps
+  const initialFiles = React.useMemo(() => decodeFileBundle(code) ?? [{ path: sourceFileName(language), content: code }], []); // eslint-disable-line react-hooks/exhaustive-deps
   const [paths, setPaths] = React.useState<string[]>(() => initialFiles.map((file) => file.path));
   const authorFiles = React.useMemo(() => new Map((project?.files ?? []).map((file) => [file.path, file])), [project]);
   const fixedTabs = language === 'ARDUINO' && project?.fileTree === 'DISABLED';
@@ -130,7 +132,7 @@ export function MultiFileEditor({
     onChangeRef.current = onChange;
   });
 
-  const monacoLanguage = language === 'C' ? 'c' : 'cpp';
+  const monacoLanguage = monacoLanguageFor(language);
   const uriFor = (path: string) => monacoRef.current!.Uri.parse(`inmemory://cove-files/${scope}/${path}`);
 
   /** The editor's files as a bundle, in list order. */
@@ -476,7 +478,7 @@ export function MultiFileEditor({
                 ) : null}
                 <li className={`group relative flex items-center ${folderOf(path) ? 'pl-3' : ''} ${path === active ? 'bg-white/10 text-white' : 'hover:bg-white/5'}`}>
                   {naming?.from === path ? (
-                    <NameInput naming={naming} setNaming={setNaming} commit={commitName} error={nameError(naming.value.trim(), path)} />
+                    <NameInput language={language} naming={naming} setNaming={setNaming} commit={commitName} error={nameError(naming.value.trim(), path)} />
                   ) : (
                     <button type="button" onClick={() => { onManualSelect?.(); open(path); }} className="flex min-w-0 flex-1 items-center gap-1.5 px-2 py-1 text-left" title={showsNotCompiled(path) ? t('source_files.not_compiled_hint') : path}>
                       <FileIcon path={path} />
@@ -500,7 +502,7 @@ export function MultiFileEditor({
                 </React.Fragment>
               ))}
               {naming?.from === null ? (
-                <li className="flex"><NameInput naming={naming} setNaming={setNaming} commit={commitName} error={naming.value.trim() ? nameError(naming.value.trim(), null) : null} /></li>
+                <li className="flex"><NameInput language={language} naming={naming} setNaming={setNaming} commit={commitName} error={naming.value.trim() ? nameError(naming.value.trim(), null) : null} /></li>
               ) : null}
             </ul>
           </nav>
@@ -566,11 +568,13 @@ export function MultiFileEditor({
 }
 
 function NameInput({
+  language,
   naming,
   setNaming,
   commit,
   error,
 }: {
+  language: ProjectLanguage;
   naming: { from: string | null; value: string };
   setNaming: (value: { from: string | null; value: string } | null) => void;
   commit: () => void;
@@ -583,7 +587,7 @@ function NameInput({
         spellCheck={false}
         aria-invalid={Boolean(error)}
         value={naming.value}
-        placeholder="helper.c"
+        placeholder={language === 'JAVA' ? 'Helper.java' : 'helper.c'}
         onChange={(event) => setNaming({ ...naming, value: event.target.value })}
         onKeyDown={(event) => {
           if (event.key === 'Enter') commit();

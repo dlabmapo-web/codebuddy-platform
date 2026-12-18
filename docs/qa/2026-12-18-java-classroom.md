@@ -1,8 +1,20 @@
 # Java acceptance and classroom capacity
 
-18 December 2026 · Local runtime and queue tests · Classroom and end-to-end score tests pending
+18 December 2026 · Local runtime, queue and editor tests · Classroom and end-to-end score tests pending
 
 [Design](../superpowers/specs/2026-12-18-java-design.md) · [Implementation order](../superpowers/plans/2026-12-18-java-implementation.md)
+
+## Phase 3 course authoring and multi-file editing
+
+[Course selection](assets/java-phase-3-course.png) · [Authoring](assets/java-phase-3-author.png) · [Student workspace](assets/java-phase-3-workspace.png) · [Teacher workspace](assets/java-phase-3-teacher.png)
+
+The local run passed 2,167 shared tests, 317 translation tests, 79 targeted web tests, 103 API tests and two browser scenarios. Both API and web TypeScript checks passed. The exam test verified that only visible Java files reached the student.
+
+Playwright used separate student and teacher sessions against the local app and disposable PostgreSQL and Redis. The instructor selected Java, opened the starter and switched to a Main.java and Calculator.java project. The student opened a read-only Main.java, edited Calculator.java, added a file and renamed it to Helper.java. The test checked the persisted draft, reloaded the page, then verified a second edit appeared live in the teacher’s editor. Notes.java was excluded from compilation.
+
+Both a fresh installation and an upgrade from the pre-Java schema applied all 105 migrations. Prisma query events showed 23 statements for exercise creation with either 2 or 10 files. The previous commit also used 23. The previous course language change and rename counts were 16 and 15. The regression assertions now reflect those measured baselines. Catalog and preview each used four statements across both fixture sizes. Adoption used 53 for each size.
+
+The browser screenshots show authoring and collaboration. The example result of 42 is supplied with the exercise. Java Run and Test are scheduled for Phase 4. Submission, scoring and end-to-end timing remain pending.
 
 ## Phase 2 local service and queue results
 

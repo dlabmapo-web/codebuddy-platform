@@ -44,3 +44,9 @@ describe("parseGccDiagnostics", () => {
     expect(parseGccDiagnostics(text)).toEqual([]);
   });
 });
+
+it("maps Java compiler locations to the correct source tab", () => {
+  expect(parseGccDiagnostics("Calculator.java:6:9: error: cannot find symbol")).toEqual([
+    { file: "Calculator.java", line: 6, column: 9, severity: "error", message: "cannot find symbol" },
+  ]);
+});

@@ -235,6 +235,7 @@ enum ExerciseLanguage {
   C
   /// Compiled by the native GCC runtime with -O2 -std=gnu++17.
   CPP
+  JAVA
 }
 
 enum TestCaseVisibility {
@@ -292,6 +293,7 @@ enum CourseLanguage {
   ARDUINO
   PYTHON
   C_CPP
+  JAVA
   WEB
 }
 

@@ -27,7 +27,7 @@ import { StarterCodeEditor } from './starter-code-editor';
 import { ProjectEditor } from './project-editor';
 import { isCompiledLanguage, isProjectLanguage, starterBundleFor, type CompiledLanguage, type ExerciseProject } from '@cove/shared';
 import { projectTemplate } from '@/lib/workspace/file-bundle';
-import { compiledStarterTemplates } from '@/lib/workspace/exercise-language';
+import { compiledStarterTemplates, sourceFileName } from '@/lib/workspace/exercise-language';
 import { SolutionCodeEditor } from './solution-code-editor';
 
 export function ExerciseWorkspace({
@@ -128,13 +128,13 @@ export function ExerciseWorkspace({
             multiple={Boolean(draft.sourceProject)}
             onChange={(multiple) => {
               if (multiple) {
-                const project = projectFromStarter(draft.starterCode, draft.language as 'C' | 'CPP');
+                const project = projectFromStarter(draft.starterCode, draft.language as CompiledLanguage);
                 update('sourceProject', project);
                 update('starterCode', starterBundleFor(project));
               } else {
-                if (!window.confirm(tf('to_single_confirm'))) return;
+                if (!window.confirm(tf(draft.language === 'JAVA' ? 'java_to_single' : 'to_single_confirm'))) return;
                 const project = draft.sourceProject!;
-                const main = project.files.find((file) => file.path === project.sources[0]) ?? project.files[0];
+                const main = project.files.find((file) => file.path === (draft.language === 'JAVA' ? 'Main.java' : project.sources[0])) ?? project.files[0];
                 update('sourceProject', null);
                 update('starterCode', main?.content ?? '');
               }
@@ -203,7 +203,7 @@ export function ExerciseWorkspace({
  */
 function projectFromStarter(starterCode: string, language: CompiledLanguage): ExerciseProject {
   if (!starterCode.trim() || starterCode === compiledStarterTemplates[language]) return projectTemplate(language);
-  const path = language === 'C' ? 'main.c' : 'main.cpp';
+  const path = sourceFileName(language);
   return {
     version: 1,
     files: [{ path, content: starterCode, readOnly: false, hidden: false, openByDefault: true }],

@@ -15,18 +15,20 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenu
 export const courseLanguageNames: Record<CourseLanguage, string> = {
   PYTHON: 'Python',
   C_CPP: 'C / C++',
+  JAVA: 'Java',
   WEB: 'Web',
   ARDUINO: 'Arduino',
 };
 
 const courseTone: Record<CourseLanguage, string> = {
   PYTHON: 'bg-lang-python-soft text-lang-python',
+  JAVA: 'bg-orange-500/10 text-orange-700 dark:text-orange-300',
   C_CPP: 'bg-lang-cpp-soft text-lang-cpp',
   WEB: 'bg-lang-web-soft text-lang-web',
   ARDUINO: 'bg-teal-500/10 text-teal-700 dark:text-teal-300',
 };
 /** A course's languages, as marks: Python's, or C's beside C++'s. */
-const courseIcons: Record<CourseLanguage, ExerciseLanguage[]> = { PYTHON: ['PYTHON'], C_CPP: ['C', 'CPP'], WEB: [], ARDUINO: ['ARDUINO'] };
+const courseIcons: Record<CourseLanguage, ExerciseLanguage[]> = { PYTHON: ['PYTHON'], C_CPP: ['C', 'CPP'], JAVA: ['JAVA'], WEB: [], ARDUINO: ['ARDUINO'] };
 
 export type CourseLanguageCopy = {
   label: string;
@@ -138,6 +140,7 @@ const exerciseTone: Record<ExerciseLanguage, string> = {
   PYTHON: 'bg-lang-python-soft text-lang-python',
   C: 'bg-lang-c-soft text-lang-c',
   CPP: 'bg-lang-cpp-soft text-lang-cpp',
+  JAVA: courseTone.JAVA,
   ARDUINO: courseTone.ARDUINO,
 };
 
@@ -193,6 +196,7 @@ export function ProblemLanguageToggle({
 const PythonFacetIcon = ({ className }: { className?: string }) => <LanguageIcon className={className} language="PYTHON" />;
 const CCppFacetIcon = ({ className }: { className?: string }) => <LanguageIcon className={className} language="CPP" />;
 
+const JavaFacetIcon = ({ className }: { className?: string }) => <LanguageIcon className={className} language="JAVA" />;
 const ArduinoFacetIcon = ({ className }: { className?: string }) => <LanguageIcon className={className} language="ARDUINO" />;
 const WebFacetIcon = ({ className }: { className?: string }) => <span className={className} aria-hidden>&lt;/&gt;</span>;
 function WebMarks() { return <span aria-hidden className="inline-flex gap-0.5 font-mono text-[9px] font-bold"><span>HTML</span><span>CSS</span><span>JS</span></span>; }
@@ -201,6 +205,7 @@ function WebMarks() { return <span aria-hidden className="inline-flex gap-0.5 fo
 export const courseLanguageFacetOptions = [
   { label: courseLanguageNames.PYTHON, value: 'PYTHON', icon: PythonFacetIcon },
   { label: courseLanguageNames.C_CPP, value: 'C_CPP', icon: CCppFacetIcon },
+  { label: courseLanguageNames.JAVA, value: 'JAVA', icon: JavaFacetIcon },
   { label: courseLanguageNames.WEB, value: 'WEB', icon: WebFacetIcon },
   ...(process.env.NEXT_PUBLIC_ARDUINO_ENABLED === 'true' ? [{ label: courseLanguageNames.ARDUINO, value: 'ARDUINO', icon: ArduinoFacetIcon }] : []),
 ];

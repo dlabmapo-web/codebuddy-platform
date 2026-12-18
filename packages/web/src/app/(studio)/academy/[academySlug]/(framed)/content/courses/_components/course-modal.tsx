@@ -83,6 +83,7 @@ export function CourseModal({ manager, arduinoAvailable = false }: {
                 locked: grading('language.locked'),
                 options: {
                   PYTHON: { title: grading('language.options.PYTHON.title'), description: grading('language.options.PYTHON.description') },
+                  JAVA: { title: grading('language.options.JAVA.title'), description: grading('language.options.JAVA.description') },
                   C_CPP: { title: grading('language.options.C_CPP.title'), description: grading('language.options.C_CPP.description') },
                   ARDUINO: { title: grading('language.options.ARDUINO.title'), description: grading('language.options.ARDUINO.description') },
                   WEB: { title: grading('language.options.WEB.title'), description: grading('language.options.WEB.description') },

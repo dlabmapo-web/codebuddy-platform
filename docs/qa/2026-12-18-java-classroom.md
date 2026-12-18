@@ -1,0 +1,64 @@
+# Java acceptance and classroom capacity
+
+18 December 2026 · Proposed tests · No end-to-end Java results yet
+
+[Design](../superpowers/specs/2026-12-18-java-design.md) · [Implementation order](../superpowers/plans/2026-12-18-java-implementation.md)
+
+## Baseline and assumptions
+
+The Seoul Lightsail host reported 4 vCPU, 16 GB nominal RAM and about 60 GB free disk on 18 December. The seven-day minimum available RAM was 9.84 GiB. The 95th percentile of five-minute CPU utilization was 13.4% and the peak was 63.2%. These historical measurements predate Java load. Burst capacity was unverified. Begin on equivalent staging hardware before deciding whether to upgrade.
+
+Match the native node's three CPU slots, one reserved official slot, 3,376 MiB total envelope, 512 MiB maximum case memory and 256 MiB artifact cache. Measure the impact of the Java filesystem, compiler and JVM against that same total. Existing case and compile PID caps of 8 and 16 require independent JVM qualification.
+
+An exploratory local ARM64 Docker test used one CPU, 512 MiB and OpenJDK 17.0.17. Each input reader had five builds and twenty runs per configuration. The tuned trial used a single active processor, serial GC, tiered compilation stopped at level 1, 8 MiB initial heap and 128 MiB maximum heap. These measurements exclude NsJail, queues, network, database and browser rendering.
+
+| Input reader | Default median compile | Tuned median compile | Default median run | Tuned median run |
+| --- | ---: | ---: | ---: | ---: |
+| Scanner | 416 ms | 285 ms | 34 ms | 37 ms |
+| BufferedReader | 505 ms | 287 ms | 21.5 ms | 19 ms |
+
+Recheck defaults and tuning on the target architecture, including compute-heavy programs. Choose flags from the complete distribution. Scanner execution was slightly slower in the tuned local trial.
+
+## Required functional evidence
+
+| Scenario | Pass condition |
+| --- | --- |
+| Course lifecycle | Academy and library authors can create, copy, publish and reopen Java. Existing course language restrictions and quizzes remain intact. |
+| Input and output | Scanner and BufferedReader accept separate lines, pasted blocks, negatives, blank lines and UTF-8. A prompt without a newline appears once. EOF and Stop terminate cleanly. |
+| Language level | Both forms of Main compile. Java 8 lambdas work. A newer unsupported API is rejected. Missing Main and missing main method produce actionable feedback. |
+| Cache | Run, changed stdin, Test and Submit on the same node reuse one eligible build. Editing any source or changing the toolchain forces a rebuild. Expired leases fail closed. |
+| Isolation | Fresh case state, no data carried between students, bounded threads, no outbound network, no host secrets, no lingering process, writable mount or live lease after cleanup. |
+| Projects | Exercise helper classes, nested classes, inheritance, read-only files and a teacher driver. Reject edits to protected paths. Confirm hidden source, expected outputs and private inputs stay out of responses. |
+| Errors | Exercise syntax errors, missing symbols, invalid input, division by zero, recursion, infinite loops, memory exhaustion and excessive output. Check line markers and terminal messages. |
+| Weighted grading | Six cases with weights 10, 10, 20, 20, 20, 20. One failed 20-point case yields 80% and 16/20 under proportional scoring. Verify zero and full credit, rounding, soft penalties and comparator variants. |
+| Persistence | Double-click, retry, disconnect, refresh and delayed events preserve one accepted submission and correct final score. Run, Test and staff practice leave learner progress unchanged. |
+| Recovery | Withdraw Java readiness, restart during a job, change exercise revision and regrade. No infrastructure failure becomes a learner zero. Python and GCC remain available. |
+| Other surfaces | Verify exams, live teacher view, saved drafts, review, solutions, progress and localized messages. Run existing Python, C, C++, Arduino and Web regression suites. |
+
+Use disposable PostgreSQL and Redis with synthetic users and no shared Supabase connections. Verify query counts against the v2 baseline for every changed read path. Record the counts and fixture sizes. Do not log source, private tests or student identities.
+
+## Performance protocol
+
+1. Use an isolated staging node and run the same browser workload on v2 and the candidate. Record image digests, host architecture, quotas, browser, network location and CPU burst balance where available.
+2. Time from the browser click to visible output or the committed score. Capture queue wait, cache hit, compile, jail launch, JVM execution, comparison, persistence and stream delivery separately.
+3. Measure 1, 5, 10 and 20 simple cases with unique source per learner. Repeat with unchanged source after Run on the same node. Verify the actual cache state. Include cold starts after worker restart.
+4. For each group of 1, 10, 20, 30 and 50 simultaneous students, test staggered Run and Test traffic, synchronized Submit, and mixed Python, C, C++ and Java traffic. Collect at least 100 actions per key scenario across repeated rounds.
+5. Sustain a representative classroom session for 45 minutes. Track queue depth, oldest job, CPU throttling, burst capacity, memory peaks, PID counts, cache evictions, timeouts and cleanup. Stop on isolation failure, OOM affecting other services or runaway queue growth.
+
+### Proposed pilot targets
+
+Apply these p95 targets to short addition programs under light load. Report cold and cached results separately. They are goals to validate, not promises about arbitrary code or simultaneous classes.
+
+| Browser action | Target |
+| --- | ---: |
+| First Run or visible compilation diagnostic | ≤ 1 s |
+| Repeat Run with cached build | ≤ 300 ms |
+| One cached sample test | ≤ 500 ms |
+| Five-case Submit | ≤ 1 s |
+| Ten-case Submit | ≤ 1.5 s |
+
+For classroom bursts, report p50, p95, maximum and time until the last student sees a score. Start with a proposed 30-student pilot gate of p95 ≤ 15 seconds for ten simple cases and no lost results. Investigate any repeatable regression above 10% in existing language p95 at matched load. Do not widen rollout with unresolved grading mismatches, leaked data or unexplained judge faults.
+
+| Build and scenario | Students | Cases | Cache hit % | p50 | p95 | Last result | Peak memory | Faults | Decision |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| Pending staging run | | | | | | | | | |

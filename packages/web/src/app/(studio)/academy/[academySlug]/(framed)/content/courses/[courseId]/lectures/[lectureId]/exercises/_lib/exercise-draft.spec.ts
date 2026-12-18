@@ -376,11 +376,21 @@ describe('withLanguage', () => {
 });
 
 describe('a new problem', () => {
-  const context = (language: 'PYTHON' | 'C_CPP' | 'ARDUINO') => ({
+  const context = (language: 'PYTHON' | 'C_CPP' | 'ARDUINO' | 'JAVA') => ({
     course: { id: '10000000-0000-4000-8000-000000000001', title: 'Course', language, aiTeacherEnabled: false },
     module: { id: '20000000-0000-4000-8000-000000000001', title: 'Module' },
     lecture: { id: '30000000-0000-4000-8000-000000000001', title: 'Lecture' },
     material: null,
+  });
+
+  it('opens new Java exercises on Main.java and compiles learner files', () => {
+    const fresh = contextToDraft(context('JAVA'));
+    expect(fresh.sourceProject).toMatchObject({
+      files: [{ path: 'Main.java', content: expect.stringContaining('class Main'), openByDefault: true, readOnly: false, hidden: false }],
+      sources: ['Main.java'], includeLearnerSources: true, fileTree: 'CLOSED',
+    });
+    expect(fresh.starterCode).toBe(starterBundleFor(fresh.sourceProject!));
+    expect(draftToPayload(fresh).sourceProject).toEqual(fresh.sourceProject);
   });
 
   it('starts a blank Arduino sketch with teacher review and no test cases', () => {

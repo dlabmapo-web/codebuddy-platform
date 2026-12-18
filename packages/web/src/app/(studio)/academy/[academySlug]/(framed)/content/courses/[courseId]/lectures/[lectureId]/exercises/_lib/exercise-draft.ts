@@ -109,7 +109,7 @@ export function contextToDraft(
   if (!exercise) {
     // A new problem is written in its course's language, from that
     // language's template and grading defaults.
-    return withLanguage({
+    const fresh = withLanguage({
       submissionPolicy: 'AUTOMATIC',
       referencePdfMaterialId: null,
       title: '',
@@ -129,6 +129,17 @@ export function contextToDraft(
       grading: legacyGradingProfile,
       hints: [],
     }, defaultExerciseLanguage(context.course.language ?? 'PYTHON'));
+    if (fresh.language !== 'JAVA') return fresh;
+
+    // Open Main.java immediately, with the explorer available for helper classes.
+    const project: ExerciseProject = {
+      version: 1,
+      files: [{ path: 'Main.java', content: fresh.starterCode, readOnly: false, hidden: false, openByDefault: true }],
+      sources: ['Main.java'],
+      includeLearnerSources: true,
+      fileTree: 'CLOSED',
+    };
+    return { ...fresh, sourceProject: project, starterCode: starterBundleFor(project) };
   }
 
   return {

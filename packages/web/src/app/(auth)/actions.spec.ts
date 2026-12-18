@@ -300,6 +300,15 @@ describe('loginAction failure reporting', () => {
     });
   });
 
+  it.each([undefined, 'unexpected_failure'])('does not blame credentials for provider failure %s', async (code) => {
+    mocks.signInWithPassword.mockResolvedValue({
+      data: { session: null }, error: { code },
+    });
+    await expect(loginAction({}, formData(withCaptcha))).resolves.toEqual({
+      message: 'error.sign_in_failed',
+    });
+  });
+
   it('keeps legacy email sign-in failures generic', async () => {
     mocks.signInWithPassword.mockResolvedValue({
       data: { session: null }, error: { code: 'invalid_credentials' },

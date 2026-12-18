@@ -149,7 +149,11 @@ export async function loginAction(
           : 'error.password_incorrect'),
       };
     }
-    return { message: t(signInErrorKey(error.code)) };
+    const key = signInErrorKey(error.code);
+    if (key === 'error.sign_in_failed' && process.env.NODE_ENV === 'development') {
+      console.warn('[auth] Sign-in provider failure', error.code ?? 'no_code', error.status);
+    }
+    return { message: t(key) };
   }
 
   if (!data.session) {
@@ -173,6 +177,7 @@ function signInErrorKey(
   | 'error.account_suspended'
   | 'error.captcha_failed'
   | 'error.credentials_rejected'
+  | 'error.sign_in_failed'
   | 'error.email_not_confirmed'
   | 'error.too_many_attempts' {
   switch (code) {
@@ -185,8 +190,10 @@ function signInErrorKey(
       return 'error.account_suspended';
     case 'email_not_confirmed':
       return 'error.email_not_confirmed';
-    default:
+    case 'invalid_credentials':
       return 'error.credentials_rejected';
+    default:
+      return 'error.sign_in_failed';
   }
 }
 

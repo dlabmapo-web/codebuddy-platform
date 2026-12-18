@@ -130,9 +130,11 @@ export async function bootstrapNativeWorker(configuration: Record<string, unknow
     const expected = manifest.descriptor.comparator;
     if (comparator.version !== `pyodide-${expected.version}` || Object.keys(actual).some(key => actual[key as keyof typeof actual] !== expected[key as keyof typeof expected]))
       throw new Error("Native comparator artifacts differ from certified descriptor");
+    let nextCompletionProbe = 0;
     const ready = async () => {
       if (pulseBusy || stopped) return;
       pulseBusy = true;
+      nextCompletionProbe = performance.now() + 250;
       try {
         await Promise.all(families.map(async family => {
           try {
@@ -162,7 +164,9 @@ export async function bootstrapNativeWorker(configuration: Record<string, unknow
             throw error;
           }
           const result = await action(grading.withEngine(measuredNativeClient(client, telemetry)), client);
-          await ready();
+          // Coalesce full-fleet probes and Redis heartbeats during a burst.
+          // The pre-claim check above and periodic pulse remain unconditional.
+          if (performance.now() >= nextCompletionProbe) await ready();
           return result;
         } finally { await client.dispose(); }
       }, frozen.engine);

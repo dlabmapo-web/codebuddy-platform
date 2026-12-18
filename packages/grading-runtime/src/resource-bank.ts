@@ -8,7 +8,7 @@ type State = "active" | "draining" | "quarantined";
 /** Non-queueing admission: queue wait belongs to the trusted job worker. */
 export class ResourceBank {
   readonly resources: Readonly<NativeNodeResources>;
-  private allocations = new Map<symbol, { memory: number; state: State }>();
+  private allocations = new Map<symbol, { memory: number; state: State; lane: Lane }>();
   private unhealthy = false;
   private standby = 0;
   private standbyMemoryMb = 0;
@@ -92,20 +92,29 @@ export class ResourceBank {
       throw new NativeInfrastructureError("Memory exceeds certified capacity");
     const memory = memoryLimitMb + r.caseOverheadMb + r.scratchMb;
     const used = this.snapshot();
-    const slots =
-      r.cpuSlots - (lane === "background" ? r.officialReservedSlots : 0);
-    const available =
-      r.envelopeMemoryMb -
-      r.serviceOverheadMb -
-      (lane === "background" ? r.officialReservedMemoryMb : 0);
+    // An official job already using its reserve must not consume it twice.
+    // Apply both the node limit and a separate cap on background allocations.
+    const available = r.envelopeMemoryMb - r.serviceOverheadMb;
+    let backgroundSlots = 0;
+    let backgroundMemory = this.standbyMemoryMb;
+    if (lane === "background") {
+      for (const allocation of this.allocations.values()) {
+        if (allocation.lane !== "background") continue;
+        if (allocation.state !== "draining") backgroundSlots++;
+        backgroundMemory += allocation.memory;
+      }
+    }
     if (
       !this.ready ||
-      this.busySlots >= slots ||
-      used.memoryMb + memory > available
+      this.busySlots >= r.cpuSlots ||
+      used.memoryMb + memory > available ||
+      (lane === "background" &&
+        (backgroundSlots >= r.cpuSlots - r.officialReservedSlots ||
+          backgroundMemory + memory > available - r.officialReservedMemoryMb))
     )
       throw new NativeInfrastructureError("Native capacity unavailable");
     const key = Symbol();
-    this.allocations.set(key, { memory, state: "active" });
+    this.allocations.set(key, { memory, state: "active", lane });
     let complete = false;
     return {
       draining: () => {

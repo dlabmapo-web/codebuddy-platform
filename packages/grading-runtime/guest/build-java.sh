@@ -18,6 +18,10 @@ for role in compile run; do
   if [ "$role" = compile ]; then
     cp "$(dirname "$(readlink -f /usr/bin/java)")/../lib/ct.sym" "$root/jdk/lib/"
   fi
+  # jlink omits the default class archive. Build it from this role's JDK
+  # before sealing its digest. Only platform classes are shared across JVMs.
+  "$root/jdk/bin/java" -XX:ActiveProcessorCount=1 -XX:+UseSerialGC -Xshare:dump
+  "$root/jdk/bin/java" -XX:ActiveProcessorCount=1 -XX:+UseSerialGC -Xshare:on -version
   gcc -DJAVA_GATE -static -O2 -Wall -Wextra -Werror -o "$root/opt/cove/exec-gate" exec-gate.c
   python3 tree_digest.py "$root" > "java/$role.digest"
 done

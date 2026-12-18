@@ -4,6 +4,88 @@
 
 [Design](../superpowers/specs/2026-12-18-java-design.md) · [Implementation order](../superpowers/plans/2026-12-18-java-implementation.md)
 
+## Saturday classroom qualification
+
+**Keep the current deployment unchanged.** The final three-slot local grader met the 15-second p95 target for all four classes of 30. All four classes of 50 took longer. Plan for groups of up to 30 or split 50 into two groups of 25 with the second group submitting after the first clears. The 25-person split is an operational suggestion. This run tested 30 and 50.
+
+[Class-by-class results](assets/java-classroom-load.png) · [Teacher exam screen](assets/java-classroom-exam.png)
+
+### Sustained local workload
+
+On 18 December, eight classes of 30 and 50 alternated over 45 minutes. Each of 320 synthetic students submitted a distinct source and repeated it with a new request ID. The programs differed by a source comment and used Scanner to increment an integer. Each submission ran ten cases. Another process staggered one Run and one Test per student across the session, about one request every 4.2 seconds. This models two submissions per student and does not establish all-day capacity or simultaneous Run by the whole class.
+
+| Class size | New code p95 | Repeat p95 | Slowest score | Correct scores |
+| ---: | ---: | ---: | ---: | ---: |
+| 30 | 9.47–11.20 s | 5.99–7.89 s | 11.30 s | 240/240 |
+| 50 | 15.20–19.79 s | 10.05–11.19 s | 20.79 s | 400/400 |
+
+Ranges cover four class p95s each. The client timed Submit through the result stream and final API read, excluding browser rendering. PostgreSQL independently confirmed 640 passed submissions across 320 learners, 6,400 cases and scores of 100 throughout. All 320 Runs and 320 Tests produced expected output. Worst class p95 was 886 ms for Run and 775 ms for Test. No API error or listener warning appeared. The grader cgroup peak through the end of the session was 782 MiB with zero OOM events. About 6.9% of CPU quota periods saw throttling.
+
+A separate timed assessment used a 50-minute exam with a single ten-case exercise. One smoke attempt preceded the 50 concurrent students shown alongside it in the teacher view. The 45-minute fixture recorded 51 distinct completed submissions worth 100 each. The teacher API showed 42/50 at 15.74 s and 50/50 at 30.80 s. The longest database interval from submission creation to grading was 17.47 s. Refresh samples only bound visibility. The screenshot comes from the earlier equivalent exam on the same fixture design. These checks used real exam routes locally with synthetic students. Live AWS exams remain unverified.
+
+### What changed
+
+- Build and verify separate platform class archives for the compiler and runner before sealing each JDK. Learner code still runs in fresh JVMs. The two-slot probe with archives measured 16.61 s p95 for 30 new submissions versus 18.55 s previously. Separate runs cannot isolate the archive's effect.
+- An initial overlapping test timed out one of 50 Runs while all official grades passed. Replace 25 ms admission retries with release-driven ordering. The oldest eligible job starts first. Count background use separately so an active official job can occupy its reserve without consuming the same capacity twice. Total CPU and memory, background limits, draining memory and the official reserve remain enforced.
+- A cold compact run with two prewarmed comparator threads exceeded the 896 MiB service budget and withdrew readiness. The local compact profile now warms one comparator. The failed run is excluded from timing comparisons. Production settings are unchanged.
+- ARM64 Docker image `0be29915195b` used three slots, one reserved for official jobs, 2,880 MiB total, 512 MiB cases and a 256 MiB artifact store. This leaves no spare Python standby budget. Three fresh two-slot launcher containers passed the Java qualification suite, including multi-file execution, diagnostics, interactive input, timeout recovery, isolation, cleanup and unaffected GCC and Python readiness. These launches used the candidate image with only the qualification entry script replaced.
+- 76 grading-runtime tests and 24 native integration tests passed, including the disposable PostgreSQL and Redis checks. Recovery still issued four SQL reads across all three runtime families. The scheduler adds no database reads.
+
+### Cold starts and v2 comparison
+
+One comparator alone did not resolve cold starts. A later restart retained about 375 MiB of inactive file cache and briefly exceeded the service budget. One repeat burst took 63 seconds at p95 before that run was stopped. The container now sets the service cgroup's memory.high to seven eighths of the service budget to encourage earlier cache reclamation. The 784 MiB threshold in compact mode leaves 112 MiB before the readiness cutoff. This is a soft threshold. The existing memory.current guard, hard envelope and learner limits remain in effect.
+
+Three fresh compact starts completed after the change. A separate 640 MiB file read in the disposable service cgroup triggered reclamation, with no OOM events. All 62 Java grades arrived. [The six-minute stress run](assets/java-classroom-dense.png) passed all 640 grades and 640 practice calls, but one 30-student class reached 17.56 s p95. These tests preceded the final heartbeat change.
+
+The first three completed comparisons on that build showed a median repeat p95 of 1.013 s versus 0.842 s on v2. A completed job triggered a readiness sweep for every runtime and multiple Redis writes. During bursts, completions now trigger at most one sweep every 250 ms. Each pre-claim health check, failure withdrawal and the independent five-second heartbeat remain in place.
+
+The control used unchanged v2 application and worker code from `9e1cca87` with only the local harness adapted for the matching roster and non-Java exercises. One control startup failed readiness and another control run ended with 18 HTTP 500 responses on Submit. The cause of those HTTP errors was not confirmed. Timings below include only the three complete runs per build. Each fresh playground received one Python warm-up pair, then four bursts of 30 students with two cases each, split evenly across Python, C and C++. Each burst repeated unchanged source with a new submission ID. Both builds returned 720/720 correct scores excluding warm-ups. These aggregate timings cannot rule out regressions for an individual language.
+
+| Median of 12 class p95 values | v2 control | Final candidate |
+| --- | ---: | ---: |
+| New code | 2.096 s | 1.939 s |
+| Repeated code | 0.842 s | 0.823 s |
+
+The final image `f46d0563ed4a` started three times successfully. After the legacy workload, the first individual ten-case Java scores took 924, 790 and 826 ms. Repeats took 525, 524 and 529 ms. The final exam check showed all 50 expected scores at the first teacher refresh, 15.47 seconds after submission began. These timing samples do not prove cold reliability on AWS.
+
+### Final stress test
+
+[Final class timings](assets/java-classroom-final.png)
+
+On the final build, the same eight classes started across six minutes with practice requests spaced about 0.56 seconds apart. The last grade arrived after 389.84 seconds. All 640 grades and 640 practice operations passed. PostgreSQL recorded 642 successful ordinary submissions including the two individual probes, plus 50 successful exams. No grader errors or OOM events were recorded. The worst class p95 for Run was 2.09 s and for Test was 1.35 s.
+
+| Students | New p95 range | Repeat p95 range | Last score |
+| ---: | ---: | ---: | ---: |
+| 30 | 10.15–12.90 s | 6.11–7.97 s | 12.90 s |
+| 50 | 15.95–19.17 s | 10.69–12.67 s | 19.33 s |
+
+The earlier 45-minute session tested the same scheduler before the cache and heartbeat changes. Repeat the longer test on the final deployment hardware before rollout.
+
+### Reproduce locally
+
+Build the image, start a clean playground, then run the other commands from a second terminal at the repository root. The exam peers can only take the exam once per fixture. Start the two day clients together. For the shorter run set both minute values to 6. Keep the session within the synthetic login lifetime.
+
+```bash
+bash deploy/native/build-image.sh cove-native-node:java-pulse
+COVE_CLASSROOM_DAY=1 COVE_CLASSROOM_PROFILE=compact COVE_CPP_NATIVE_IMAGE=cove-native-node:java-pulse \
+  bash packages/api/scripts/test-c-cpp-local.sh --playground
+
+# Second terminal
+node packages/api/scripts/java-classroom.mjs --legacy 1 30 30 30 30
+node packages/api/scripts/java-exam.mjs 1
+node packages/api/scripts/java-exam.mjs 50
+node packages/api/scripts/java-classroom.mjs --day --minutes=45 & grades=$!
+node packages/api/scripts/java-classroom.mjs --day --practice --minutes=45 & practice=$!
+wait "$grades" && wait "$practice"
+bash packages/api/scripts/test-c-cpp-local.sh --stop
+```
+
+### AWS decision
+
+The only available server hosts live Cove. Read-only inspection showed four vCPUs, 15,783 MiB RAM and about 60 GiB free disk (81% used). Seven days of existing five-minute CPU measurements showed 13.3% p95 and 63.2% peak. Available RAM stayed at or above 9.84 GiB. These averages can hide short spikes. Historical grader queue, CPU, memory, OOM and CPU credit data were unavailable. No AWS workload, deployment or configuration change was performed.
+
+Before a classroom rollout, repeat the workload on an isolated matching AWS host with the production three-slot, 3,376 MiB profile, database latency and comparator settings. Verify readiness through cold starts, concurrent exam submissions, queue drain, existing languages, resource limits and a full teaching-day workload. Verify the deployed worker and API agree on the Java runtime before opening a pilot. Keep Java off for the full Saturday schedule until the pilot passes. Avoid resizing solely from daily enrollment.
+
 ## Phase 6 classroom and project checks
 
 **Pilot on hold.** Local functional checks passed. The 30-student, ten-case target is 15 seconds at p95 for new submissions. The first burst exceeded it. Do not enable the Java pilot based on local timings.

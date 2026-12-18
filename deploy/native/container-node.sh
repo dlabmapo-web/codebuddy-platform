@@ -33,6 +33,16 @@ echo '+cpu +memory +pids' > "$root/cgroup.subtree_control"
 
 install -d -m 700 "$state"
 "$node" "$artifact/tools/manifest.mjs" "$artifact" "$root" "$state/config.json" > /dev/null
+# Reading the sealed toolchains can charge hundreds of MiB of file cache
+# to this leaf. Start reclaim before the worker crosses the readiness budget.
+# The envelope and the launcher's full memory.current check stay unchanged.
+service_high="$("$node" -e '
+const { manifest } = JSON.parse(require("node:fs").readFileSync(process.argv[1]));
+const mb = manifest.resources.serviceOverheadMb;
+if (!Number.isSafeInteger(mb) || mb < 1) process.exit(1);
+console.log(mb * 1024 * 1024 * 7 / 8);
+' "$state/config.json")"
+echo "$service_high" > "$root/service/memory.high"
 export LD_LIBRARY_PATH="$artifact/launcher-lib"
 
 if [ "$mode" = qualify ]; then

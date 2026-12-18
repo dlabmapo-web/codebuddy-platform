@@ -40,7 +40,7 @@ for (const [role, user] of Object.entries(identities)) {
   const membership = await db.academyMembership.create({ data: { academyId: ids.academy, userId: user.id, role: role.toUpperCase(), status: 'ACTIVE', joinedAt: new Date() } });
   ids[role + 'Membership'] = membership.id;
 }
-await db.academyFeatureFlag.createMany({ data: [{ academyId: ids.academy, feature: 'TEACHER_LIVE_MONITORING', isEnabled: true }, { academyId: ids.academy, feature: 'STUDENT_POINTS', isEnabled: true }] });
+await db.academyFeatureFlag.createMany({ data: [{ academyId: ids.academy, feature: 'TEACHER_LIVE_MONITORING', isEnabled: true }, { academyId: ids.academy, feature: 'STUDENT_POINTS', isEnabled: true }, { academyId: ids.academy, feature: 'EXAMS', isEnabled: true }] });
 // Two C/C++ courses: one holding the C problem, one the C++ ones. A C/C++
 // course may mix both; each problem below chooses C or C++.
 for (const [course, module, lecture, title] of [
@@ -136,7 +136,7 @@ await db.material.create({ data: { id: ids.JAVA_IO, lectureId: ids.lectureJava, 
   } },
 } });
 // Dedicated learners keep concurrent attempts independent of the browser tests.
-const peers = Array.from({ length: 50 }, (_, i) => ({
+const peers = Array.from({ length: process.env.COVE_CLASSROOM_DAY === "1" ? 320 : 50 }, (_, i) => ({
   id: randomUUID(), authId: randomUUID(), membership: randomUUID(), name: 'peer' + i,
 }));
 await db.user.createMany({ data: peers.map(p => ({ id: p.id, authUserId: p.authId, username: p.name + ids.academy.slice(0, 8), displayName: p.name, email: p.name + '@fixture.invalid', status: 'ACTIVE' })) });
@@ -170,6 +170,19 @@ const javaExercises = [
     } },
 }));
 await db.lecture.update({ where: { id: ids.lectureJava }, data: { materials: { create: javaExercises } } });
+// A separate timed assessment with the same ten cases as the practice load.
+const examTemplate = javaExercises.find(exercise => exercise.id === ids.JAVA_LOAD);
+if (!examTemplate) throw new Error('Missing ten-case Java exercise');
+ids.javaExam = randomUUID();
+ids.javaExamItem = randomUUID();
+await db.lecture.create({ data: {
+  id: ids.javaExam, courseModuleId: ids.moduleJava, externalKey: randomUUID(),
+  title: 'Java classroom exam', kind: 'TEST', position: 2, isVisible: true,
+  test: { create: { timeLimitMinutes: 50, showScoreOnFinish: true, points: { [ids.javaExamItem]: 10000 } } },
+  materials: { create: { ...examTemplate, id: ids.javaExamItem, position: 1,
+    programmingExercise: { create: { ...examTemplate.programmingExercise.create, externalKey: randomUUID() } },
+  } },
+} });
 await db.$disconnect();
 const provider = nextAuthFixture(studio);
 const auth = Object.fromEntries(Object.entries(identities).map(([role, user]) => [role, provider.storageState(user, providerOrigin)]));

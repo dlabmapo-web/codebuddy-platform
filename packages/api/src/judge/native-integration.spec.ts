@@ -159,6 +159,29 @@ describe("native node bounds", () => {
     await expect(gate.run(1024, "official", async () => undefined, "native-java")).rejects.toThrow("capacity");
     await expect(gate.run(NaN, "official", async () => undefined)).rejects.toThrow("capacity");
   });
+  it("gives a waiting Run the next free slot ahead of newer submissions", async () => {
+    const gate = new NativeJobGate(fixture.resources);
+    let release!: () => void;
+    const held = new Promise<void>(resolve => { release = resolve; });
+    const order: string[] = [];
+    const first = gate.run(512, "official", () => held);
+    const second = gate.run(512, "official", async () => {});
+    const run = gate.run(512, "background", async () => { order.push("run"); }, "native-java");
+    const later = gate.run(512, "official", async () => { order.push("submit"); });
+    await second;
+    release();
+    await Promise.all([first, run, later]);
+    expect(order).toEqual(["run", "submit"]);
+  });
+  it("rejects waiting jobs on shutdown and lets active jobs finish", async () => {
+    const gate = new NativeJobGate(fixture.resources);
+    const active = gate.run(512, "background", async () => 1);
+    const waiting = gate.run(512, "background", async () => 2);
+    gate.stop();
+    await expect(waiting).rejects.toThrow("draining");
+    await expect(active).resolves.toBe(1);
+    await expect(gate.run(512, "official", async () => 3)).rejects.toThrow("draining");
+  });
   it("does not consume background work when a node cannot support the maximum classroom class", () => {
     expect(nativeBackgroundCapable(fixture.resources)).toBe(true);
     expect(nativeBackgroundCapable({ ...fixture.resources, officialReservedSlots: 2 })).toBe(false);

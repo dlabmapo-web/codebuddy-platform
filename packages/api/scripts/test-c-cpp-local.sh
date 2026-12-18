@@ -17,6 +17,16 @@ if [[ "${1:-}" == --stop ]]; then
   exit 0
 fi
 if [[ "${1:-}" == --playground ]]; then cpp_mode=playground; shift; fi
+# Keep the fixture's resource manifest in sync with Docker's actual limits.
+# The compact profile preserves the 512 MiB case limit and OS headroom on
+# a 4 GiB Docker VM. It leaves no spare budget for standby Python jails.
+comparators=2
+case "${COVE_CLASSROOM_PROFILE:-default}" in
+  default) slots=2; memory=2560; overhead=1024 ;;
+  compact) slots=3; memory=2880; overhead=896; comparators=1 ;;
+  production-size) slots=3; memory=3376; overhead=1024 ;;
+  *) echo 'Unknown local classroom profile' >&2; exit 2 ;;
+esac
 cpp_image="${COVE_CPP_NATIVE_IMAGE:-cove-native-node:cpp-local-verification}"
 cpp_endpoint="$(docker context inspect --format '{{.Endpoints.docker.Host}}')"
 case "$cpp_endpoint" in unix:///*) ;; *) echo 'Local Docker required' >&2; exit 2;; esac
@@ -63,7 +73,9 @@ cpp_redis_port="$(docker port "$cpp_redis" 6379/tcp | sed 's/.*://')"
 docker run -d --name "$cpp_native" --label "cove.native.qualification=$cpp_owner" --network "$cpp_owner" \
   --cgroupns=private --read-only --security-opt no-new-privileges:true --security-opt apparmor=unconfined --security-opt seccomp=unconfined \
   --cap-drop ALL --cap-add SYS_ADMIN --cap-add SYS_PTRACE --cap-add SETUID --cap-add SETGID --cap-add SYS_RESOURCE --cap-add DAC_OVERRIDE --cap-add CHOWN --cap-add SETPCAP \
-  --cpus 2 --memory 2560m --memory-swap 2560m --pids-limit 256 \
+  -e "NATIVE_COMPARATOR_POOL_SIZE=$comparators" \
+  -e "NATIVE_NODE_RESOURCES={\"cpuSlots\":$slots,\"envelopeMemoryMb\":$memory,\"serviceOverheadMb\":$overhead}" \
+  --cpus "$slots" --memory "${memory}m" --memory-swap "${memory}m" --pids-limit 256 \
   --tmpfs /run/cove-native:rw,nosuid,nodev,noexec,size=64m,mode=0700 --tmpfs /tmp:rw,nosuid,nodev,noexec,size=64m \
   --tmpfs /var/lib/cove-native/artifacts:rw,nosuid,nodev,exec,size=256m,mode=0700 \
   --tmpfs /var/lib/cove-native/staging:rw,nosuid,nodev,noexec,size=192m,mode=0700 \

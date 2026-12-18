@@ -45,6 +45,19 @@ test("manifest refuses overcommitted host memory and has explicit no-eligibility
     }),
   );
 });
+test("official work can arrive first without double-counting the reserve", () => {
+  const bank = new ResourceBank(manifest.resources);
+  const official = bank.acquire(512, "official");
+  const run = bank.acquire(512, "background");
+  assert.throws(() => bank.acquire(16, "official"));
+  official.cleaned();
+  assert.throws(() => bank.acquire(16, "background"));
+  run.draining();
+  assert.throws(() => bank.acquire(512, "background"));
+  bank.acquire(512, "official").cleaned();
+  run.cleaned();
+  bank.acquire(512, "background").cleaned();
+});
 test("bank reserves official slots, counts draining memory, and quarantines uncertainty", () => {
   const bank = new ResourceBank(manifest.resources),
     a = bank.acquire(512, "background");

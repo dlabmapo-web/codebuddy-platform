@@ -30,7 +30,7 @@ const db = new PrismaService(new ConfigService({ DATABASE_URL: database.href }))
 const ownership = await db.$queryRawUnsafe('SELECT fixture_id FROM native_qualification_fixture');
 if (ownership.length !== 1 || ownership[0].fixture_id !== process.env.COVE_NATIVE_FIXTURE_ID)
   throw Error('Disposable database ownership mismatch');
-const ids = Object.fromEntries(['organization', 'academy', 'manager', 'teacher', 'student', 'course', 'module', 'lecture', 'courseCpp', 'moduleCpp', 'lectureCpp', 'courseJava', 'moduleJava', 'lectureJava', 'JAVA', 'JAVA_IO', 'class', 'C', 'CPP', 'CPP10', 'MULTI'].map(k => [k, randomUUID()]));
+const ids = Object.fromEntries(['organization', 'academy', 'manager', 'teacher', 'student', 'course', 'module', 'lecture', 'courseCpp', 'moduleCpp', 'lectureCpp', 'coursePy', 'modulePy', 'lecturePy', 'PYTHON', 'courseJava', 'moduleJava', 'lectureJava', 'JAVA', 'JAVA_IO', 'JAVA_DRIVER', 'JAVA_LOAD', 'class', 'C', 'CPP', 'CPP10', 'MULTI'].map(k => [k, randomUUID()]));
 const identities = Object.fromEntries(['manager', 'teacher', 'student'].map(role => [role, { id: ids[role], authId: randomUUID() }]));
 const slug = 'cpp-local-' + ids.academy.slice(0, 8);
 await db.organization.create({ data: { id: ids.organization, name: 'Disposable C/C++ acceptance', slug } });
@@ -45,22 +45,24 @@ await db.academyFeatureFlag.createMany({ data: [{ academyId: ids.academy, featur
 // course may mix both; each problem below chooses C or C++.
 for (const [course, module, lecture, title] of [
   [ids.course, ids.module, ids.lecture, playground ? 'C Practice' : 'C browser acceptance'],
+  [ids.coursePy, ids.modulePy, ids.lecturePy, 'Python Fundamentals'],
   [ids.courseJava, ids.moduleJava, ids.lectureJava, 'Java Fundamentals'],
   [ids.courseCpp, ids.moduleCpp, ids.lectureCpp, playground ? 'C++ Practice' : 'C++ browser acceptance'],
 ]) {
-  await db.course.create({ data: { id: course, academyId: ids.academy, createdByUserId: ids.manager, title, language: course === ids.courseJava ? 'JAVA' : 'C_CPP', isVisible: true } });
+  await db.course.create({ data: { id: course, academyId: ids.academy, createdByUserId: ids.manager, title, language: course === ids.courseJava ? 'JAVA' : course === ids.coursePy ? 'PYTHON' : 'C_CPP', isVisible: true } });
   await db.courseModule.create({ data: { id: module, courseId: course, externalKey: randomUUID(), title: 'Native languages', position: 1, isVisible: true } });
   await db.lecture.create({ data: { id: lecture, courseModuleId: module, externalKey: randomUUID(), title: 'Addition', position: 1, isVisible: true } });
 }
 await db.class.create({ data: { id: ids.class, academyId: ids.academy, createdByUserId: ids.manager, teacherMembershipId: ids.teacherMembership, name: 'Local C/C++ class' } });
-await db.classCourse.createMany({ data: [ids.course, ids.courseCpp, ids.courseJava].map(courseId => ({ classId: ids.class, courseId, assignedByUserId: ids.manager })) });
+await db.classCourse.createMany({ data: [ids.course, ids.courseCpp, ids.courseJava, ids.coursePy].map(courseId => ({ classId: ids.class, courseId, assignedByUserId: ids.manager })) });
 await db.classEnrollment.create({ data: { classId: ids.class, membershipId: ids.studentMembership, enrolledByUserId: ids.manager } });
 const sources = {
+  PYTHON: 'a,b = map(int, input().split())\nprint(a+b)\n',
   C: '#include <stdio.h>\nint main(void) { int a, b; if (scanf("%d %d", &a, &b) != 2) return 1; printf("%d\\n", a+b); return 0; }\n',
   CPP: '#include <bits/stdc++.h>\nusing namespace std;\nint main() { int a,b; if (!(cin >> a >> b)) return 1; cout << a+b << "\\n"; return 0; }\n',
 };
-for (const [index, [key, language, count]] of [['C', 'C', 2], ['CPP', 'CPP', 2], ['CPP10', 'CPP', 10]].entries()) {
-  await db.material.create({ data: { id: ids[key], lectureId: language === 'C' ? ids.lecture : ids.lectureCpp, title: key + ' addition', type: 'PROGRAMMING_EXERCISE', position: index + 1, isVisible: true,
+for (const [index, [key, language, count]] of [['C', 'C', 2], ['CPP', 'CPP', 2], ['CPP10', 'CPP', 10], ['PYTHON', 'PYTHON', 2]].entries()) {
+  await db.material.create({ data: { id: ids[key], lectureId: language === 'C' ? ids.lecture : language === 'PYTHON' ? ids.lecturePy : ids.lectureCpp, title: key + ' addition', type: 'PROGRAMMING_EXERCISE', position: index + 1, isVisible: true,
     programmingExercise: { create: { externalKey: randomUUID(), language, difficulty: 'EASY', description: '<p>Read two integers and print their sum.</p>', starterCode: sources[language], solutionCode: sources[language],
       timeLimitMs: 1000, memoryLimitMb: 512, gradingMode: 'ELICE_STDIO', gradingSemanticVersion: 'elice-v1', continuationPolicy: 'CONTINUE_WITHIN_BUDGET', exitStatusPolicy: 'FAIL_ON_RUNTIME_ERROR', totalTimeLimitMs: 60000, comparatorTimeLimitMs: 100,
       materialMaximumHundredths: 10000, materialScorePolicy: 'PROPORTIONAL', solutions: { create: { position: 1, code: sources[language] } },
@@ -133,6 +135,41 @@ await db.material.create({ data: { id: ids.JAVA_IO, lectureId: ids.lectureJava, 
     testCases: { create: [{ position: 1, input: '10\n32\n', expectedOutput: 'Enter numbers: Sum = 42', visibility: 'SAMPLE', weight: 1 }] },
   } },
 } });
+// Dedicated learners keep concurrent attempts independent of the browser tests.
+const peers = Array.from({ length: 50 }, (_, i) => ({
+  id: randomUUID(), authId: randomUUID(), membership: randomUUID(), name: 'peer' + i,
+}));
+await db.user.createMany({ data: peers.map(p => ({ id: p.id, authUserId: p.authId, username: p.name + ids.academy.slice(0, 8), displayName: p.name, email: p.name + '@fixture.invalid', status: 'ACTIVE' })) });
+await db.academyMembership.createMany({ data: peers.map(p => ({ id: p.membership, academyId: ids.academy, userId: p.id, role: 'STUDENT', status: 'ACTIVE', joinedAt: new Date() })) });
+await db.classEnrollment.createMany({ data: peers.map(p => ({ classId: ids.class, membershipId: p.membership, enrolledByUserId: ids.manager })) });
+for (const peer of peers) identities[peer.name] = peer;
+const driverFiles = [
+  { ...javaFiles[0], content: '// private_driver_marker\n' + javaFiles[0].content, hidden: true, openByDefault: false, readOnly: false },
+  javaFiles[1],
+];
+const driverCode = bundle(driverFiles.filter(file => !file.hidden));
+const driverProject = { ...javaProject, files: driverFiles, includeLearnerSources: true };
+const simpleJava = 'public class Main { public static void main(String[] args) { System.out.println(new java.util.Scanner(System.in).nextInt() + 1); } }';
+const javaExercises = [
+  [ids.JAVA_DRIVER, 3, 'Build an addition helper', driverCode, driverProject, [['19 23', '42'], ['12 8', '20']]],
+  ...[10, 1, 5, 20].map((count, index) => {
+    const key = count === 10 ? 'JAVA_LOAD' : 'JAVA_LOAD_' + count;
+    ids[key] ??= randomUUID();
+    return [ids[key], index + 4, 'Increment an integer (' + count + ' cases)', simpleJava, undefined,
+      Array.from({ length: count }, (_, i) => [String(i), String(i + 1)])];
+  }),
+].map(([id, position, title, code, sourceProject, cases]) => ({
+    id, title, type: 'PROGRAMMING_EXERCISE', position, isVisible: true,
+    programmingExercise: { create: { externalKey: randomUUID(), language: 'JAVA', difficulty: 'EASY',
+      description: position === 3 ? '<p>Implement Calculator.add using a helper file. The teacher supplies the driver.</p>' : '<p>Print the next integer.</p>',
+      starterCode: code, sourceProject, solutionCode: code, solutions: { create: { position: 1, code } },
+      timeLimitMs: 1000, memoryLimitMb: 512, gradingMode: 'ELICE_STDIO', gradingSemanticVersion: 'elice-v1',
+      continuationPolicy: 'CONTINUE_WITHIN_BUDGET', exitStatusPolicy: 'FAIL_ON_RUNTIME_ERROR', totalTimeLimitMs: 60000, comparatorTimeLimitMs: 100,
+      materialMaximumHundredths: 10000, materialScorePolicy: 'PROPORTIONAL',
+      testCases: { create: cases.map(([input, expectedOutput], i) => ({ position: i + 1, input: input + '\n', expectedOutput, visibility: i ? 'HIDDEN' : 'SAMPLE', weight: 1 })) },
+    } },
+}));
+await db.lecture.update({ where: { id: ids.lectureJava }, data: { materials: { create: javaExercises } } });
 await db.$disconnect();
 const provider = nextAuthFixture(studio);
 const auth = Object.fromEntries(Object.entries(identities).map(([role, user]) => [role, provider.storageState(user, providerOrigin)]));

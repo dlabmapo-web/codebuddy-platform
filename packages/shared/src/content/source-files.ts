@@ -4,7 +4,7 @@ import { z } from "zod";
 import { gradingDataLimits } from "../grading-limits.js";
 
 /**
- * Multi-file C, C++ and Arduino exercises.
+ * Multi-file C, C++, Java and Arduino exercises.
  *
  * Design: docs/superpowers/specs/2026-11-19-c-cpp-multi-file-design.md.
  *
@@ -363,6 +363,15 @@ export function composeProject(
     if (hasReservedLine(file.content)) return { ok: false, reason: "reserved_line", path: file.path };
   if (files.reduce((sum, file) => sum + file.content.length, 0) > sourceFileLimits.chars)
     return { ok: false, reason: "too_large" };
+  if (language === "JAVA") {
+    const keys = new Set(files.map(file => file.path.toLowerCase()));
+    for (const { path } of ownFiles) {
+      const parts = path.toLowerCase().split("/");
+      if (parts.some((_, i) => i > 0 && keys.has(parts.slice(0, i).join("/"))) ||
+          files.some(file => file.path.toLowerCase().startsWith(path.toLowerCase() + "/")))
+        return { ok: false, reason: "path_duplicate", path };
+    }
+  }
   const sources = [
     ...project.sources,
     ...(project.includeLearnerSources
@@ -387,6 +396,23 @@ export function composeProject(
  */
 export function redactHiddenDiagnostics(text: string, hiddenPaths: readonly string[]): string {
   if (hiddenPaths.length === 0 || text === "") return text;
+  // javac can include identifiers from the driver in multiline diagnostics.
+  // Keep locations in editable files while suppressing whole hidden messages.
+  if (hiddenPaths.some(path => path.endsWith(".java"))) {
+    const hidden = new Set(hiddenPaths);
+    let suppress = false;
+    const lines: string[] = [];
+    for (const line of text.split("\n")) {
+      const location = /^(.+?\.java):-?\d+:-?\d+:/.exec(line);
+      if (location) {
+        suppress = hidden.has(location[1]!.replace(/^\.\//, "")) ||
+          hiddenPaths.some(path => location[1]!.endsWith("/" + path));
+        if (suppress) lines.push("Hidden driver: check the required class and method signatures.");
+      }
+      if (!suppress) lines.push(line);
+    }
+    return lines.join("\n");
+  }
   const located = /^(?:In file included from |\s+from )?([^\s:][^:]*):\d+(?::\d+)?[:,]/;
   const excerpt = /^\s*\d*\s*\|/;
   const hidden = new Set(hiddenPaths);

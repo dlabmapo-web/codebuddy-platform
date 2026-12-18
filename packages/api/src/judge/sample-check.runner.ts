@@ -138,6 +138,7 @@ export class SampleCheckRunner {
     const deadlineAt = dispatchedAt + Math.ceil(snapshot.totalTimeLimitMs * timeScaleOf(this.engine)) + GRADING_OVERHEAD_MS;
     // Compile once before running the case.
     let build: { artifact: string; lease: string } | undefined;
+    let hiddenJava: string[] = [];
     let warnings: string | null = null;
     if (compiled) {
       let built;
@@ -145,6 +146,7 @@ export class SampleCheckRunner {
       // bundle that cannot be composed is reported like any compile error.
       const input = compileInputFor(snapshot.language!, snapshot.code, legacy ? null : snapshot.policy,
         snapshot.run ? terminalStreams : undefined);
+      if (input.ok && snapshot.language === "JAVA") hiddenJava = input.hiddenPaths;
       try {
         built = input.ok
           ? redactCompileResult(await this.engine.compile!({
@@ -227,7 +229,9 @@ export class SampleCheckRunner {
 
       const { run, comparison, outcome } = evaluation;
       const stdout = cap(run.stdout);
-      const stderr = cap(run.stderr);
+      const stderr = cap(hiddenJava.length ? run.stderr.split("\n").filter(line =>
+        !hiddenJava.some(path => line.includes("(" + path.split("/").pop() + ":")),
+      ).join("\n") : run.stderr);
       const result: StoredSampleResult = {
         // Skipped never happens to a single case run on its own.
         outcome: outcome as StoredSampleResult["outcome"],

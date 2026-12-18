@@ -58,6 +58,7 @@ function CourseTypeMark({ language }: { language: CourseLanguage }) {
  * whose page has its own namespace.
  */
 export function CourseLanguageField({
+  javaAvailable = process.env.NODE_ENV !== 'production',
   arduinoAvailable = process.env.NEXT_PUBLIC_ARDUINO_ENABLED === 'true',
   copy,
   locked = false,
@@ -66,6 +67,7 @@ export function CourseLanguageField({
 }: {
   copy: CourseLanguageCopy;
   arduinoAvailable?: boolean;
+  javaAvailable?: boolean;
   locked?: boolean;
   onChange: (language: CourseLanguage) => void;
   value: CourseLanguage;
@@ -100,7 +102,7 @@ export function CourseLanguageField({
             onValueChange={(next) => onChange(next as CourseLanguage)}
             value={value}
           >
-            {courseLanguages.filter((item) => item !== 'ARDUINO' || arduinoAvailable || value === item).map((language) => (
+            {courseLanguages.filter((item) => value === item || ((item !== 'ARDUINO' || arduinoAvailable) && (item !== 'JAVA' || javaAvailable))).map((language) => (
               <DropdownMenuRadioItem
                 className="items-start gap-3 rounded-lg px-2 py-2.5 focus:bg-brand-soft data-[state=checked]:bg-brand-soft"
                 key={language}

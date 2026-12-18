@@ -1,4 +1,4 @@
-import { requireArduinoAuthoring } from "../content/arduino-authoring.js";
+import { requireLanguageAuthoring } from "../content/language-authoring.js";
 import { validateMaterial } from "./validate.js";
 import { randomUUID } from "node:crypto";
 import { HttpStatus } from "@nestjs/common";
@@ -220,7 +220,7 @@ export async function writeRelease(
     summary: ReleaseSummary;
   },
 ): Promise<string> {
-  requireArduinoAuthoring(input.tree.academyId, input.tree.language);
+  requireLanguageAuthoring(input.tree.academyId, input.tree.language);
   const releaseId = randomUUID();
   const entries: Array<{ hash: string; value: CanonicalValue }> = [];
   for (const node of input.tree.nodes) {

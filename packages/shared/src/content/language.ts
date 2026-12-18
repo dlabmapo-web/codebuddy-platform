@@ -56,3 +56,9 @@ export const compiledStarterTemplates = {
   JAVA: 'public class Main {\n    public static void main(String[] args) {\n        \n    }\n}\n',
   CPP: '#include <iostream>\nusing namespace std;\n\nint main() {\n\n    return 0;\n}\n',
 } as const;
+
+/** Both servers evaluate the pilot list locally. Never send the list to clients. */
+export function javaAuthoringAllowed(academyId: string, list: string | undefined, environment: string | undefined) {
+  if (list === undefined) return environment === "development" || environment === "test";
+  return !!academyId && list.split(",").some(id => id.trim() === academyId);
+}

@@ -67,7 +67,23 @@ describe("SubmissionController.stream", () => {
     await expect(
       controller.stream(submissionId, academyId, "Bearer access-token"),
     ).rejects.toThrow("SUBMISSION_NOT_FOUND");
-    expect(events.listenerCount("progress")).toBe(0);
+    expect(events.listenerCount(`progress:${submissionId}`)).toBe(0);
+  });
+
+  it("keeps concurrent students on separate job listeners and detaches each on close", async () => {
+    const { controller, events } = createController();
+    const streams = await Promise.all(Array.from({ length: 30 }, (_, i) =>
+      controller.stream(submissionId + i, academyId, "Bearer access-token")));
+    const subscriptions = streams.map(stream => stream.subscribe());
+    try {
+      for (const name of ["progress", "completed", "failed"]) {
+        expect(events.listenerCount(name)).toBe(0);
+        expect(events.listenerCount(`${name}:${submissionId}0`)).toBe(1);
+      }
+    } finally {
+      subscriptions.forEach(s => s.unsubscribe());
+    }
+    expect(events.eventNames()).toEqual([]);
   });
 
   it("strips every non-contract field from progress events", async () => {
@@ -80,7 +96,7 @@ describe("SubmissionController.stream", () => {
     const received: Array<{ type: string; data: string }> = [];
     const subscription = stream.subscribe((event) => received.push(event));
 
-    events.emit("progress", {
+    events.emit(`progress:${submissionId}`, {
       jobId: submissionId,
       data: {
         submissionId,

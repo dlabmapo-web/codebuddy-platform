@@ -1,8 +1,82 @@
 # Java acceptance and classroom capacity
 
-18 December 2026 · Local runtime, queue, editor and official grading tests · Classroom load testing pending
+18 December 2026 · Local runtime, queue, editor and official grading tests · Local burst tests complete · Staging qualification pending
 
 [Design](../superpowers/specs/2026-12-18-java-design.md) · [Implementation order](../superpowers/plans/2026-12-18-java-implementation.md)
+
+## Phase 6 classroom and project checks
+
+**Pilot on hold.** Local functional checks passed. The 30-student, ten-case target is 15 seconds at p95 for new submissions. The first burst exceeded it. Do not enable the Java pilot based on local timings.
+
+[Uploaded helper and full score](assets/java-phase-6-helper.png) · [Excluded helper](assets/java-phase-6-excluded.png) · [Explorer disabled](assets/java-phase-6-tabs.png) · [Teacher review](assets/java-phase-6-revision.png)
+
+The browser uploaded a working Java helper alongside a case-insensitive duplicate and an invalid C++ file. Only the valid Java files were added. Deleting a temporary file and resetting Calculator.java preserved the helper. The student reopened the draft and scored 100/100 using the hidden Main.java. Turning off learner sources then produced a missing-symbol diagnostic. Re-enabling them passed the sample. After those grading revisions the earlier attempt was still available in student history and teacher review.
+
+The tests caught an upload before Monaco was ready and a duplicate in the same upload batch. File operations now wait for editor initialization and compare against the current file list. Disabled explorers keep every visible tab accessible. The hidden driver test verified redacted compiler messages. Keep secrets and expected answers outside the JVM. A hidden helper is part of the student's classpath.
+
+### Measurements
+
+Local ARM64 Docker, two CPU slots with one reserved for official work, 2,560 MiB node limit, 256 MiB artifact store, OpenJDK 17 with Java 8 source compatibility, disposable PostgreSQL 16 and Redis 8. Playwright 1.62.1 used Chromium. The worker image for the rebuilt grader was `sha256:13bf43ab02f096bdf95dff886b74702d507bb1c42e9cf49d3892794be61ed67b`. One cold start failed the readiness check. Restarting the same image succeeded without changing limits.
+
+Browser timings for a three-case multi-file exercise were 1,781 ms from Submit to full score and 630 ms on the first repeat. Scanner Run took 1,425 ms to reach input. The public sample took 246 ms after Run. These are individual observations.
+
+For the burst test each synthetic student sent a distinct ten-case Java program, awaited the result stream and fetched the persisted verdict. Each group then resubmitted its own unchanged sources with new request IDs. Times include queueing, compilation when needed, execution, persistence, streaming and the final API read. They exclude browser rendering. Repetition does not establish a verified cache hit. The script checks every returned score against 100.
+
+| Students | Source | Scores | p50 | p95 | Last score |
+| ---: | --- | ---: | ---: | ---: | ---: |
+| 1 | unique | 1/1 | 1,249 ms | 1,249 ms | 1,249 ms |
+| 1 | repeat | 1/1 | 731 ms | 731 ms | 731 ms |
+| 10 | unique | 10/10 | 4,143 ms | 6,390 ms | 6,390 ms |
+| 10 | repeat | 10/10 | 2,796 ms | 4,327 ms | 4,327 ms |
+| 20 | unique | 20/20 | 6,141 ms | 11,630 ms | 11,631 ms |
+| 20 | repeat | 20/20 | 4,251 ms | 7,863 ms | 7,866 ms |
+| 30 | unique | 30/30 | 9,047 ms | 19,552 ms | 19,552 ms |
+| 30 | repeat | 30/30 | 8,358 ms | 14,348 ms | 14,353 ms |
+| 50 | unique | 50/50 | 15,050 ms | 28,614 ms | 29,616 ms |
+| 50 | repeat | 50/50 | 9,870 ms | 19,267 ms | 20,224 ms |
+
+The table records the first isolated 222 submissions on the phase 5 worker (4860fc60ebd6) before changing event dispatch. The rebuilt phase 6 worker also returned all 222 scores, with the 30-student new-source p95 at 21.28 s. Other case-count probes overlapped the second series, so it is unsuitable as a matched performance comparison.
+
+A classroom burst initially triggered listener warnings because every tab subscribed to queue-wide messages. The API now subscribes to job-specific progress and completion events. This changes event routing without adding SQL statements or polling.
+
+[Classroom timing chart](assets/java-phase-6-classroom.png)
+
+After the event change, all 60 scores arrived in a fresh 30-student test with no listener warnings. New submissions took 10,707 ms at p50, 18,548 ms at p95 and 18,549 ms for the last score. Repeat submissions took 6,121 ms at p50, 11,796 ms at p95 and 11,800 ms for the last score. The new-source p95 exceeded the target by 3.55 seconds. The timings do not isolate the effect of the event change.
+
+The final browser check showed full credit at 979 ms for new code and 438 ms on repeat. A mixed API burst across Java (ten cases), Python, C and C++ (two cases each) returned all 20 expected scores from ten learners across two rounds. The p95 was 3,337 ms for new code and 1,600 ms on repeat.
+
+| Cases for one student | New source | Repeated source |
+| ---: | ---: | ---: |
+| 1 | 1,120 ms | 194 ms |
+| 5 | 1,042 ms | 693 ms |
+| 10 | 1,334 ms | 947 ms |
+| 20 | 2,029 ms | 1,751 ms |
+
+The selected suites covered 81 shared tests, 51 API unit tests, 19 database integration tests, 20 web tests, 27 deployment tests and ten browser scenarios. The three browser scenarios covering multi-file C++, Java grading and the hidden Java driver passed again after the event change. The rollback guard used one SQL statement on the disposable fixture, returning seven C/C++ rows and sixteen Java rows across courses, exercises and submissions. No application read queries were added.
+
+### Reproduce on an isolated development machine
+
+Build and start the disposable stack in one terminal. The test server generates 50 synthetic learners and a separate exercise for each case count.
+
+```sh
+bash deploy/native/build-image.sh cove-native-node:phase6
+COVE_CPP_NATIVE_IMAGE=cove-native-node:phase6 DOTENV_CONFIG_PATH=/dev/null DIRECT_URL=postgresql://localhost:1/build bash packages/api/scripts/test-c-cpp-local.sh --playground
+```
+
+After the local fixture reports ready, run each measurement separately from the repository root. Use a fresh fixture for browser acceptance. The load script exits on any missed score or HTTP error.
+
+```sh
+node packages/api/scripts/java-classroom.mjs 1 10 20 30 50
+node packages/api/scripts/java-classroom.mjs --cases=1 1
+node packages/api/scripts/java-classroom.mjs --cases=5 1
+node packages/api/scripts/java-classroom.mjs --cases=20 1
+node packages/api/scripts/java-classroom.mjs --mixed 10
+bash packages/api/scripts/test-c-cpp-local.sh --stop
+```
+
+### Remaining release checks
+
+The local burst is a capacity smoke test. The staged comparison with unchanged v2, 100 actions per scenario, real cache-hit and resource telemetry, staggered Run and Test traffic, 45-minute soak, restart during grading, live exam and target-host checks remain open. Keep the pilot paused pending those checks and the latency target. See the [pilot and rollback procedure](../../deploy/native/README.md#java-pilot-and-rollback).
 
 ## Phase 5 Java Submit and scoring
 

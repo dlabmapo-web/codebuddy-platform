@@ -1,6 +1,6 @@
 # Implement Java courses, execution and grading in Cove
 
-18 December 2026 · Phases 1–5 passed locally · Branch `feat/java-exercises` · Base `origin/feat/cove-studio-v2` at `9e1cca87`
+18 December 2026 · Phases 1–5 passed locally · Phase 6 local checks complete, pilot on hold · Branch `feat/java-exercises` · Base `origin/feat/cove-studio-v2` at `9e1cca87`
 
 [Design and Elice observations](../specs/2026-12-18-java-design.md) · [Acceptance and capacity tests](../../qa/2026-12-18-java-classroom.md) · [Native node operations](../../../deploy/native/README.md)
 
@@ -55,9 +55,10 @@ Keep all implementation commits on the Java branch. The original prototype remai
 
 ## 6. Finish multi-file coursework and release
 
-- [ ] Support project authoring, file switching, read-only helpers, teacher-owned Main.java, student-created sources when allowed and hidden harnesses. Cover restored drafts and historical project revisions.
-- [ ] Build disposable Java fixtures following `packages/api/scripts/test-c-cpp-local.sh`. Add Java equivalents of `compiled-grading.spec.ts` and `compiled-exercises.integration.spec.ts`, browser tests and mixed-language regression tests.
+- [x] Support project authoring, file switching, read-only helpers, teacher-owned Main.java, student-created sources when allowed and hidden harnesses. Cover restored drafts and historical project revisions.
+- [x] Build disposable Java fixtures following `packages/api/scripts/test-c-cpp-local.sh`. Add Java equivalents of `compiled-grading.spec.ts` and `compiled-exercises.integration.spec.ts`, browser tests and mixed-language regression tests.
 - [ ] Complete the [classroom matrix](../../qa/2026-12-18-java-classroom.md). Record cold and cached distributions, capacity, failures, test versions and remaining risks. Compare with unchanged v2.
-- [ ] Update deployment language-floor checks before writing Java rows. Deploy compatible readers and disabled runtime support first. Enable one pilot academy, verify student and staff flows, then expand gradually.
-- [ ] Document rollback and operations. Disable new Java authoring and execution independently, drain accepted work, retain compatible readers and preserve course data and grades. Never roll back to a binary unable to read persisted Java enums.
-- [ ] Stop temporary servers and verify port 4000 is clear after local checks. Leave production unchanged until release is separately authorized.
+- [x] Update deployment language-floor checks and add an independent academy authoring list.
+- [ ] Deploy compatible readers and disabled runtime support first. Enable one pilot academy, verify student and staff flows, then expand gradually.
+- [x] Document rollback and operations. Disable new Java authoring and execution independently, drain accepted work, retain compatible readers and preserve course data and grades. Never roll back to a binary unable to read persisted Java enums.
+- [x] Stop temporary servers and verify port 4000 is clear after local checks. Leave production unchanged until release is separately authorized.

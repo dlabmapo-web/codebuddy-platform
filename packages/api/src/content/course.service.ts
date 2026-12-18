@@ -1,4 +1,4 @@
-import { requireArduinoAuthoring } from "./arduino-authoring.js";
+import { requireLanguageAuthoring } from "./language-authoring.js";
 import { courseCounts, emptyCourseCounts } from "./course-counts.js";
 import { materialTypes, type CourseContentCounts, type CourseTrashCursor, type DeleteImpact, type DeleteImpactInput, type MaterialType } from "@cove/shared";
 import { defaultExerciseLanguage, defaultExerciseTimeLimitMs, exerciseLanguagesFor, inferSubmissionPolicy, isCompiledLanguage, isProjectLanguage, type CourseLanguage, type ExerciseLanguage, type SubmissionPolicy } from "@cove/shared";
@@ -308,7 +308,7 @@ export class CourseService {
     );
     const title = input.title.trim();
     const language = input.language ?? "PYTHON";
-    requireArduinoAuthoring(input.academyId, language);
+    requireLanguageAuthoring(input.academyId, language);
     await this.assertTitleAvailable(input.academyId, title);
     const course = await this.prisma.$transaction(async (tx) => {
       if (actor.via === "platform" && await lockLibraryTitles(tx, input.academyId)) {
@@ -360,7 +360,7 @@ export class CourseService {
       input.academyId,
     );
     const current = await this.requireCourse(input.academyId, input.courseId);
-    requireArduinoAuthoring(input.academyId, input.language ?? current.language);
+    requireLanguageAuthoring(input.academyId, input.language ?? current.language);
     const language =
       input.language !== undefined && input.language !== current.language
         ? input.language
@@ -436,7 +436,7 @@ export class CourseService {
     );
     const current = await this.requireCourse(input.academyId, input.courseId);
     if (input.isVisible) {
-      requireArduinoAuthoring(input.academyId, current.language);
+      requireLanguageAuthoring(input.academyId, current.language);
       await this.assertTitleAvailable(
         input.academyId,
         current.title,
@@ -1406,7 +1406,7 @@ export class CourseService {
       this.requireCourse(input.academyId, input.courseId),
       this.requireLecture(input.courseId, input.lectureId),
     ]);
-    requireArduinoAuthoring(input.academyId, course.language);
+    requireLanguageAuthoring(input.academyId, course.language);
     if (input.referencePdfMaterialId) await this.requireCurriculumManager(identity, input.academyId);
     assertGradingSupported(input, CREATED_EXERCISE_TIME_LIMIT_MS);
     input = await this.withCopiedImages(input);
@@ -1417,7 +1417,7 @@ export class CourseService {
       const courseLanguage = await lockCourse(tx, input.courseId);
       if (courseLanguage === "WEB") throw new AppException("CONTENT_VALIDATION_FAILED", 400, "Problems are not part of web courses.");
       const language = input.quiz ? "PYTHON" : exerciseLanguageIn(courseLanguage, input.language);
-      requireArduinoAuthoring(input.academyId, courseLanguage);
+      requireLanguageAuthoring(input.academyId, courseLanguage);
       assertLanguageGrading(input, language, lecture.kind);
       // Created as the author set it, visible by default; a visible problem
       // needs a visible reference PDF, exactly as when it is edited.
@@ -1517,7 +1517,7 @@ export class CourseService {
     const language = input.quiz || input.language === undefined
       ? exercise.language
       : exerciseLanguageIn(current.lecture.courseModule.course.language, input.language);
-    requireArduinoAuthoring(input.academyId, current.lecture.courseModule.course.language);
+    requireLanguageAuthoring(input.academyId, current.lecture.courseModule.course.language);
     assertLanguageGrading({...input, submissionPolicy}, language, current.lecture.kind);
     const storedProject = storedExerciseProject(exercise.sourceProject);
     const nextProject = input.sourceProject === undefined ? storedProject : input.sourceProject;

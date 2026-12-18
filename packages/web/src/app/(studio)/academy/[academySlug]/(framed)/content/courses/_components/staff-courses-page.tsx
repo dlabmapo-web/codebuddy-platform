@@ -1,4 +1,5 @@
 import { requireAcademyRoute } from '@/lib/academy-route';
+import { javaAuthoringAllowed } from '@cove/shared';
 import { canOfferArduino } from '@/lib/arduino/authoring';
 import { StudioPage } from '@/app/(studio)/academy/[academySlug]/(framed)/_components/studio-page';
 import { PageTranslationsProvider } from '@/i18n';
@@ -76,6 +77,7 @@ export async function StaffCoursesPage({
         <CoursesManager
           academyId={academyId}
           arduinoAvailable={canOfferArduino(academyId)}
+          javaAvailable={javaAuthoringAllowed(academyId, process.env.JAVA_AUTHORING_ACADEMIES, process.env.NODE_ENV)}
           aiTeacherAvailable={aiTeacherAvailable}
           canEdit={canEdit}
           initialCourses={courses}

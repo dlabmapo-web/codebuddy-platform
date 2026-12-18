@@ -1,3 +1,4 @@
+import { requireLanguageAuthoring } from "../language-authoring.js";
 import { privateSolutions, replaceExerciseSolutions, solutionOrder } from "../exercise-solutions.js";
 import { fingerprint, resolveItemKeys } from "../item-keys.js";
 import { HttpStatus, Injectable, Logger } from "@nestjs/common";
@@ -451,6 +452,7 @@ export class ContentImportService {
         if (!current) {
           throw new AppException("COURSE_NOT_FOUND", HttpStatus.NOT_FOUND);
         }
+        if (current.language === "JAVA") requireLanguageAuthoring(input.academyId, current.language);
         if (current.language === "ARDUINO") throw new AppException("CONTENT_VALIDATION_FAILED", 400, "Workbook import cannot preserve Arduino sketch files.");
         if (current.language === "WEB") throw new AppException("CONTENT_VALIDATION_FAILED", 400, "Problems are not part of web courses.");
         if (current.contentRevision !== session.capturedContentRevision) {
@@ -1208,6 +1210,7 @@ export class ContentImportService {
     if (!course) {
       throw new AppException("COURSE_NOT_FOUND", HttpStatus.NOT_FOUND);
     }
+    if (course.language === "JAVA") requireLanguageAuthoring(academyId, course.language);
     if (course.language === "ARDUINO") throw new AppException("CONTENT_VALIDATION_FAILED", 400, "Workbook import cannot preserve Arduino sketch files.");
     if (course.language === "WEB") throw new AppException("CONTENT_VALIDATION_FAILED", 400, "Problems are not part of web courses.");
     return course;

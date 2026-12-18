@@ -6,6 +6,7 @@ import {
   decodeFileBundle,
   encodeFileBundle,
   isCompiledSource,
+  hasReservedLine,
   parseGccDiagnostics,
   sourceExtensionsFor,
   sourcePathError,
@@ -94,7 +95,7 @@ export function MultiFileEditor({
   const initialFiles = React.useMemo(() => decodeFileBundle(code) ?? [{ path: sourceFileName(language), content: code }], []); // eslint-disable-line react-hooks/exhaustive-deps
   const [paths, setPaths] = React.useState<string[]>(() => initialFiles.map((file) => file.path));
   const authorFiles = React.useMemo(() => new Map((project?.files ?? []).map((file) => [file.path, file])), [project]);
-  const fixedTabs = language === 'ARDUINO' && project?.fileTree === 'DISABLED';
+  const fixedTabs = project?.fileTree === 'DISABLED';
   const opening = React.useMemo(() => {
     if (fixedTabs) return paths;
     const preferred = project
@@ -112,6 +113,7 @@ export function MultiFileEditor({
   const [naming, setNaming] = React.useState<{ from: string | null; value: string } | null>(null);
   const [confirm, setConfirm] = React.useState<{ kind: 'delete' | 'reset'; path: string } | null>(null);
 
+  const [modelsReady, setModelsReady] = React.useState(false);
   const monacoRef = React.useRef<Monaco | null>(null);
   const editorRef = React.useRef<MonacoCodeEditor | null>(null);
   const models = React.useRef(new Map<string, TextModel>());
@@ -220,6 +222,7 @@ export function MultiFileEditor({
     setPaths(pathsRef.current);
     const first = models.current.get(active) ?? models.current.values().next().value;
     if (first) editor.setModel(first);
+    setModelsReady(true);
     onMount?.(editor, host);
   };
 
@@ -227,6 +230,7 @@ export function MultiFileEditor({
   React.useEffect(() => () => {
     for (const model of models.current.values()) model.dispose();
     models.current.clear();
+    monacoRef.current = null;
   }, []);
 
   // A new value from outside (reset, restore, a reviewed attempt) when no
@@ -299,7 +303,7 @@ export function MultiFileEditor({
     return project ? project.includeLearnerSources && isCompiledSource(path, language) : isCompiledSource(path, language);
   };
   const showsNotCompiled = (path: string) => Boolean(project) && isCompiledSource(path, language) && !compiled(path);
-  const canManageFiles = language !== 'ARDUINO' && editable && Boolean(project) && treeMode !== 'DISABLED';
+  const canManageFiles = modelsReady && language !== 'ARDUINO' && editable && Boolean(project) && treeMode !== 'DISABLED';
 
   const open = React.useCallback((path: string) => {
     setTabs((current) => (current.includes(path) ? current : [...current, path]));
@@ -346,7 +350,7 @@ export function MultiFileEditor({
     const error = sourcePathError(name, language);
     if (error) return t('source_files.error_invalid', { extensions: sourceExtensionsFor(language).join(' ') });
     const key = name.toLowerCase();
-    if (paths.some((path) => path !== from && path.toLowerCase() === key)) return t('source_files.error_duplicate');
+    if (pathsRef.current.some((path) => path !== from && path.toLowerCase() === key)) return t('source_files.error_duplicate');
     return null;
   };
   const commitName = () => {
@@ -399,8 +403,11 @@ export function MultiFileEditor({
     let added = 0;
     for (const file of files) {
       const name = file.name;
-      if (nameError(name, null) || pathsRef.current.includes(name) || file.size > 100_000) { skipped.push(name); continue; }
-      createModel(name, (await file.text()).replace(/\r\n?/g, '\n'));
+      if (file.size > 100_000 || nameError(name, null)) { skipped.push(name); continue; }
+      const content = (await file.text()).replace(/\r\n?/g, '\n');
+      if (!monacoRef.current) return;
+      if (nameError(name, null) || hasReservedLine(content)) { skipped.push(name); continue; }
+      createModel(name, content);
       pathsRef.current = [...pathsRef.current, name];
       added += 1;
     }
@@ -411,7 +418,7 @@ export function MultiFileEditor({
     }
     setUploadNote(skipped.length ? t('source_files.upload_skipped', { names: skipped.join(', ') }) : null);
   };
-  const canReset = editable && Boolean(starterCode) && Boolean(activeAuthor) && !activeAuthor?.readOnly;
+  const canReset = modelsReady && editable && Boolean(starterCode) && Boolean(activeAuthor) && !activeAuthor?.readOnly;
 
   return (
     <div className="flex min-h-0 flex-1 flex-col bg-editor-bg text-[12px] text-white/80">

@@ -20,6 +20,7 @@ export type ExerciseDifficulty = z.infer<typeof exerciseDifficultySchema>;
 export {
   compiledStarterTemplates,
   courseLanguages,
+  javaAuthoringAllowed,
   courseLanguageSchema,
   defaultExerciseLanguage,
   exerciseLanguages,

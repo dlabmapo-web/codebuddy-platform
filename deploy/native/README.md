@@ -26,6 +26,18 @@ the matching image so pending jobs can resume on the same descriptor. Never
 route an accepted submission to a different runtime version. See the
 [local Java checks](../../docs/qa/2026-12-18-java-classroom.md).
 
+### Java pilot and rollback
+
+Keep Java disabled until the target node and academy pass the [classroom checks](../../docs/qa/2026-12-18-java-classroom.md). The authoring list and runtime eligibility are independent.
+
+1. Apply the additive migrations and deploy Java-compatible readers across API, Studio, workers and import processes. Keep `JAVA_AUTHORING_ACADEMIES` empty in API and Studio and omit Java from native eligibility. Verify existing Python and C/C++ exercises and the rollback guard before creating a Java course.
+2. For an authorized pilot, set `JAVA_AUTHORING_ACADEMIES` to the same comma-separated academy IDs on both servers. Start with one academy. Include its library academy separately if needed. Production requires explicit IDs. Development and tests enable authoring when the variable is absent. An explicit empty list disables writes. Restart the affected services. Keep the course private until its runtime is ready.
+3. Certify the exact worker image and publish a new manifest with a separate `JAVA` eligibility entry scoped by organization and academy. Keep the existing language entries. Verify readiness for both queue lanes, Run, Test, Submit, staff practice, regrading and teacher review. Check that a second academy cannot author or execute Java. Expand only after measuring real queue delay and grading accuracy.
+4. To pause, remove the academy from the authoring list and withdraw its Java eligibility for new jobs. Keep matching workers, descriptors and artifacts available for pending jobs. Retain any required repair certification until repairs finish. Confirm both queues have drained, including delayed and retry jobs. Check the recorded scores and progress before retiring workers.
+5. Preserve all Java data. Run `deploy/scripts/check-language-floor.sh` against the target deployment env while the current API is still running. The check includes empty Java courses and submissions detached from exercises. Also run the project guard. If the target cannot read the stored data, roll forward with a compatible image. Never clear rows or bypass a failed count to force rollback.
+
+### Launcher packaging
+
 `package-launcher.py` sets `$ORIGIN/launcher-lib` RUNPATH on the exported NsJail
 binary before measuring it. Bundled non-glibc dependencies are hashed in the
 rootfs package manifest, checked by packaging startup and bound by the runtime

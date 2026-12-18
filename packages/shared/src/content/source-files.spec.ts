@@ -220,5 +220,13 @@ it("composes only the chosen Java files and restores protected teacher files", (
   expect(composeProject(java, code, "JAVA")).toMatchObject({ ok: true, sources: java.sources, files: expect.arrayContaining([{ path: "Main.java", content: "class Main {}" }]) });
   expect(composeProject({ ...java, includeLearnerSources: true }, code, "JAVA")).toMatchObject({ ok: true, sources: [...java.sources, "Extra.java"] });
   expect(composeProject(java, encodeFileBundle([{ path: "Hidden.java", content: "" }]), "JAVA")).toMatchObject({ ok: false, reason: "path_reserved" });
+  expect(composeProject(java, encodeFileBundle([{ path: "Main.java/X.java", content: "" }]), "JAVA")).toMatchObject({ ok: false, reason: "path_duplicate" });
   expect(sourcePathError("Bad.JAVA", "JAVA")).toBe("path_extension");
+});
+
+it("removes hidden Java identifiers and continuation lines while keeping learner diagnostics", () => {
+  const diagnostic = "Main.java:3:12: error: privateDriver\n  symbol: privateName\nCalculator.java:2:5: error: missing semicolon\n";
+  const safe = redactHiddenDiagnostics(diagnostic, ["Main.java"]);
+  expect(safe).not.toMatch(/private|Main.java/);
+  expect(safe).toContain("Calculator.java:2:5: error: missing semicolon");
 });

@@ -12,6 +12,7 @@ import {
   isTerminalStatus,
   submissionProgressEventSchema,
 } from "@cove/shared";
+import type { QueueEventsListener } from "bullmq";
 import { Observable, ReplaySubject } from "rxjs";
 
 import { AppException } from "../common/app-exception.js";
@@ -19,6 +20,12 @@ import { PrismaService } from "../database/prisma.service.js";
 import { JudgeQueue } from "../judge/judge.queue.js";
 import { SupabaseAuthService } from "../auth/supabase-auth.service.js";
 import { SubmissionService } from "./submission.service.js";
+
+// BullMQ publishes both queue-wide and job-specific events. Subscribe only
+// to this job so a classroom burst does not fan each case out to every tab.
+type SubmissionEvents = QueueEventsListener & {
+  [K in "progress" | "completed" | "failed" as `${K}:${string}`]: QueueEventsListener[K];
+};
 
 type StreamEvent = { type: string; data: string };
 
@@ -91,9 +98,9 @@ export class SubmissionController {
       closed = true;
       timers.forEach(clearInterval);
       timers.forEach(clearTimeout);
-      events?.off("progress", onProgress);
-      events?.off("completed", onCompleted);
-      events?.off("failed", onFailed);
+      events?.off<SubmissionEvents>(`progress:${submissionId}`, onProgress);
+      events?.off<SubmissionEvents>(`completed:${submissionId}`, onCompleted);
+      events?.off<SubmissionEvents>(`failed:${submissionId}`, onFailed);
       subject.complete();
     };
 
@@ -149,9 +156,9 @@ export class SubmissionController {
       void emitResult();
     };
 
-    events?.on("progress", onProgress);
-    events?.on("completed", onCompleted);
-    events?.on("failed", onFailed);
+    events?.on<SubmissionEvents>(`progress:${submissionId}`, onProgress);
+    events?.on<SubmissionEvents>(`completed:${submissionId}`, onCompleted);
+    events?.on<SubmissionEvents>(`failed:${submissionId}`, onFailed);
 
     // A warm worker can start before the browser subscribes. Replay its latest
     // public phase or case once, including on an EventSource reconnect.

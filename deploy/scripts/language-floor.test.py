@@ -31,9 +31,9 @@ args = sys.argv[1:]
 with open(os.environ['EVENTS'], 'a') as f: f.write(json.dumps(args) + '\\n')
 if 'exec' in args:
     if os.environ.get('EXEC_FAIL') == '1': sys.exit(2)
-    print(os.environ['ROWS'])
+    print(os.environ['ROWS'] + ':' + os.environ.get('JAVA_ROWS', '0'))
 elif args[0] == 'run':
-    sys.exit(0 if os.environ['HAS_CPP'] == '1' else 1)
+    key = 'HAS_JAVA' if any('JAVA:' in arg for arg in args) else 'HAS_CPP'\n    sys.exit(0 if os.environ.get(key) == '1' else 1)
 '''); docker.chmod(0o700)
 
     def tearDown(self): self.tmp.cleanup()
@@ -71,6 +71,18 @@ elif args[0] == 'run':
         run = next(e for e in self.events() if e[0] == 'run')
         # CPP alone is an exercise language; the floor is the client that knows C_CPP courses.
         self.assertIn("C_CPP: 'C_CPP'", run)
+
+    def test_java_reader_required_even_when_cpp_is_supported(self):
+        result = self.floor(ROWS='2', JAVA_ROWS='1', HAS_CPP='1')
+        self.assertEqual(result.returncode, 1)
+        self.assertIn('Refusing rollback: 1 Java', result.stderr)
+        sql = next(e[-1] for e in self.events() if 'exec' in e)
+        self.assertEqual(sql.count(r"\x27JAVA\x27"), 3)
+        self.assertEqual(self.floor(JAVA_ROWS='1', HAS_JAVA='1').returncode, 0)
+        self.assertEqual(self.floor(ROWS='2', JAVA_ROWS='1', HAS_JAVA='1').returncode, 1)
+
+    def test_malformed_counts_refuse(self):
+        self.assertEqual(self.floor(JAVA_ROWS='unknown').returncode, 1)
 
     def test_an_unreadable_count_refuses_unless_the_operator_checked(self):
         refused = self.floor(EXEC_FAIL='1')

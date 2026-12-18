@@ -791,3 +791,80 @@ test('Java official single-file score and independent staff practice', async ({ 
     await ctx.close();
   }
 });
+
+test('Java hidden driver, uploaded sources, revision changes and restored attempts', async ({ browser }) => {
+  test.setTimeout(210_000);
+  const f = fixture(), id = f.ids.JAVA_DRIVER;
+  const ctx = await browser.newContext({ storageState: f.auth.student, viewport: { width: 1600, height: 1020 } });
+  const page = await ctx.newPage();
+  const route = routes.academyLearnExercise(f.slug, id, { classId: f.ids.class });
+  const files = page.getByRole('navigation', { name: 'Files' });
+  const terminal = page.locator('#workspace-terminal-panel');
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  const driver = (await db.query('SELECT source_project FROM programming_exercises WHERE material_id=$1', [id])).rows[0].source_project;
+  const revise = async (project: any) => {
+    await db.query('UPDATE programming_exercises SET source_project=$1, grading_revision=grading_revision+1 WHERE material_id=$2', [project, id]);
+  };
+  try {
+    await page.goto(route);
+    await expect(files).toContainText('Calculator.java');
+    await expect(files).not.toContainText('Main.java');
+    expect(await page.content()).not.toContain('private_driver_marker');
+    const upload = (name: string, text: string) => ({ name, mimeType: 'text/plain', buffer: Buffer.from(text) });
+    const helper = 'class Helper { static int sum(int a, int b) { return a + b; } }';
+    await files.locator('input[type=file]').setInputFiles([
+      upload('Helper.java', helper), upload('helper.java', 'bad'), upload('bad.cpp', 'bad'), upload('Temp.java', '// temporary'),
+    ]);
+    await expect(files.getByRole('alert')).toContainText('helper.java, bad.cpp');
+    await expect(files.getByRole('button', { name: 'helper.java', exact: true })).toHaveCount(0);
+    await button('Temp.java ⋮').click();
+    await page.getByRole('menuitem', { name: 'Delete' }).click();
+    await page.getByRole('alertdialog').getByRole('button').last().click();
+    await expect(files).not.toContainText('Temp.java');
+    await page.getByRole('tab', { name: 'Calculator.java' }).click();
+    await setFile(page, 'Calculator.java', 'class Calculator {}');
+    await button('Test run').click();
+    await expect(terminal).toContainText('Hidden driver:');
+    await expect(terminal).not.toContainText('Main.java');
+    await button('Reset file').click();
+    await page.getByRole('alertdialog').getByRole('button').last().click();
+    await expect(page.locator('.view-lines').filter({ hasText: /return\s+a/ }).first()).toBeVisible();
+    await setFile(page, 'Calculator.java', 'public class Calculator {\n    public static int add(int a, int b) {\n        return Helper.sum(a, b);\n    }\n}');
+    await expect.poll(async () => (await db.query('SELECT code FROM exercise_drafts WHERE material_id=$1', [id])).rows[0]?.code).toContain('Helper.sum');
+    await page.reload();
+    await expect(files).toContainText('Helper.java');
+    await button('Submit').click();
+    await expect(page.getByTestId('result-score')).toContainText('100 / 100');
+    const success = await latest(id);
+    await page.getByRole('button', { name: 'Helper.java', exact: true }).click();
+    await expect(page.locator('.view-lines').filter({ hasText: /return\s+a/ }).first()).toBeVisible();
+    await page.screenshot({ path: test.info().outputPath('java-helper.png') });
+    await revise({ ...driver, includeLearnerSources: false, fileTree: 'CLOSED' });
+    await page.reload();
+    await button('Show files').click();
+    await expect(files.getByRole('button', { name: 'Helper.java Not compiled' })).toBeVisible();
+    await button('Test run').click();
+    await expect(terminal).toContainText('cannot find symbol');
+    await page.screenshot({ path: test.info().outputPath('java-excluded.png') });
+    await revise({ ...driver, fileTree: 'DISABLED' });
+    await page.reload();
+    await expect(page.getByRole('tab', { name: 'Helper.java' })).toBeVisible();
+    await expect(button('Close Helper.java')).toHaveCount(0);
+    await button('Test run').click();
+    await expect(terminal).toContainText('Sample 1 passed.');
+    await page.screenshot({ path: test.info().outputPath('java-tabs.png') });
+    await page.goto(routes.academyLearnExercise(f.slug, id, { classId: f.ids.class, submission: success.id }));
+    await expect(page.getByTestId('result-score')).toContainText('100 / 100');
+    expect(await page.content()).not.toContain('private_driver_marker');
+    const staff = await browser.newContext({ storageState: f.auth.teacher, viewport: { width: 1600, height: 1080 } });
+    const teacher = await staff.newPage();
+    await teacher.goto(routes.academyTeachSubmission(f.slug, f.ids.class, f.ids.studentMembership, success.id));
+    await teacher.getByRole('tab', { name: 'Helper.java' }).click();
+    await expect(teacher.locator('.view-lines').filter({ hasText: /return\s+a/ }).first()).toBeVisible();
+    await teacher.screenshot({ path: test.info().outputPath('java-revision.png') });
+    await staff.close();
+  } finally {
+    await ctx.close();
+    await revise(driver);
+  }
+});

@@ -4,6 +4,18 @@
 set -eu
 cd /opt/cove
 mkdir java
+training=$(mktemp -d)
+trap 'rm -rf "$training"' EXIT
+# Only this fixed build-time example is compiled or run for CDS training.
+# Keep it outside both sealed roots and off the archive dump's classpath.
+cat > "$training/Main.java" <<'JAVA'
+public class Main {
+    public static void main(String[] args) {
+        java.util.Scanner input = new java.util.Scanner(System.in);
+        System.out.println(input.nextInt() + 1);
+    }
+}
+JAVA
 for role in compile run; do
   root=java/$role
   cp -a gcc-run-root "$root"
@@ -17,11 +29,25 @@ for role in compile run; do
   jlink --add-modules "$modules" --no-header-files --no-man-pages --strip-debug --output "$root/jdk"
   if [ "$role" = compile ]; then
     cp "$(dirname "$(readlink -f /usr/bin/java)")/../lib/ct.sym" "$root/jdk/lib/"
+    "$root/jdk/bin/javac" -J-Xshare:off -J-XX:DumpLoadedClassList="$training/compile.loaded" \
+      --release 8 -proc:none -encoding UTF-8 -classpath "$training" -d "$training" "$training/Main.java"
+  else
+    echo 41 | "$root/jdk/bin/java" -Xshare:off -XX:DumpLoadedClassList="$training/run.loaded" \
+      -cp "$training" Main > "$training/result"
+    test "$(cat "$training/result")" = 42
   fi
-  # jlink omits the default class archive. Build it from this role's JDK
-  # before sealing its digest. Only platform classes are shared across JVMs.
-  "$root/jdk/bin/java" -XX:ActiveProcessorCount=1 -XX:+UseSerialGC -Xshare:dump
-  "$root/jdk/bin/java" -XX:ActiveProcessorCount=1 -XX:+UseSerialGC -Xshare:on -version
+  # Extend the JDK defaults with platform classes used by this role. Exclude
+  # application classes, generated proxies and class-list metadata.
+  grep -E '^(java|javax|jdk|sun|com/sun)/[A-Za-z0-9_$/]+$' "$training/$role.loaded" > "$training/extra"
+  "$root/jdk/bin/java" -XX:ActiveProcessorCount=1 -XX:+UseSerialGC \
+    -XX:ExtraSharedClassListFile="$training/extra" -Xshare:dump
+  "$root/jdk/bin/java" -XX:ActiveProcessorCount=1 -XX:+UseSerialGC \
+    -Xshare:on -XX:+PrintSharedArchiveAndExit > "$training/archive"
+  if [ "$role" = compile ]; then
+    grep -Fq 'com.sun.tools.javac.main.JavaCompiler' "$training/archive"
+  else
+    grep -Fq 'java.util.Scanner' "$training/archive"
+  fi
   gcc -DJAVA_GATE -static -O2 -Wall -Wextra -Werror -o "$root/opt/cove/exec-gate" exec-gate.c
   python3 tree_digest.py "$root" > "java/$role.digest"
 done

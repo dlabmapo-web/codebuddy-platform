@@ -4,7 +4,34 @@
 
 [Design](../superpowers/specs/2026-12-18-java-design.md) · [Implementation order](../superpowers/plans/2026-12-18-java-implementation.md)
 
-## Saturday classroom qualification
+## Java startup optimization on the existing CPU budget
+
+[Before and after timings](assets/java-trained-archive.png)
+
+The guest build now profiles a fixed Scanner example with the compiler and runtime separately. Each archive adds only JDK classes to the defaults. The build checks the example output and verifies that the respective archives contain JavaCompiler and Scanner. No learner code enters the archives. Compilation, multi-file handling, Java 8 compatibility, fresh JVMs, case isolation and scoring rules are unchanged. The sealed Java runtime digest changes, so use a matching new manifest and worker for new work. Keep the previous worker available for pending submissions bound to the old digest.
+
+### Matched submission measurements
+
+The old image `f46d0563ed4a` and updated image `d0ea90e23cdd` each ran in a separate clean compact playground on the same local ARM64 Docker host with three CPU slots and 2,880 MiB. Run `node packages/api/scripts/java-classroom.mjs 1 1 1 1 1 30 50 30 50 30 50` for each image. Both returned 490/490 correct grades with ten cases each. Times include API submission, grading, streaming and the final result read. The table shows the median of five single trials or the median p95 of three class bursts. The old image ran first. Host load can vary and small differences may be noise.
+
+| Students | New before | New after | Repeat before | Repeat after |
+| ---: | ---: | ---: | ---: | ---: |
+| 1 | 898 ms | 837 ms | 591 ms | 580 ms |
+| 30 | 9.273 s | 8.559 s | 6.603 s | 5.812 s |
+| 50 | 14.511 s | 13.774 s | 9.533 s | 9.636 s |
+
+### Updated image with classroom traffic
+
+Using the six-minute schedule below on a fresh fixture, 320 learners received 640 correct grades across 6,400 cases. All 320 Run and 320 Test operations passed. The last score arrived at 389 seconds from the first wave. No grader errors or OOM events were recorded. The database confirmed 642 passed Java submissions including the two individual probes. All 50 separate exam submissions earned full credit and were visible at the first teacher refresh after 15.53 seconds.
+
+| Students | New p95 for each burst | Repeat p95 for each burst |
+| ---: | --- | --- |
+| 30 | 10.74, 9.42, 10.36, 10.73 s | 7.18, 6.00, 10.61, 8.03 s |
+| 50 | 15.54, 14.76, 18.37, 15.25 s | 10.33, 10.22, 12.55, 11.93 s |
+
+The new guest passed 13 service qualification checks, including multi-file compilation, diagnostics, cache leases, interactive input, timeout recovery and isolation. A mixed Java, Python, C and C++ run returned all 60 expected scores. This update has no new database reads. The 45-minute run below predates this guest. No AWS changes or live load tests were performed. Keep the initial group at 30 or fewer pending production-equivalent testing.
+
+## Saturday classroom qualification before the archive update
 
 **Keep the current deployment unchanged.** The final three-slot local grader met the 15-second p95 target for all four classes of 30. All four classes of 50 took longer. Plan for groups of up to 30 or split 50 into two groups of 25 with the second group submitting after the first clears. The 25-person split is an operational suggestion. This run tested 30 and 50.
 

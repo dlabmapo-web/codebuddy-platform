@@ -21,3 +21,14 @@ it.each([['\tint i', 11], ['int 한글', 5 + 3], ['int i', 0], ['int i', 120]])(
 it('does not jump into a different file for plain source', () => {
   expect(compiledLesson('CPP', 'int a', "calc.h:1:6: error: expected ';' at end of input", false)).toBeNull();
 });
+
+it('focuses the first Java statement outside a method in a single-file draft', () => {
+  const source = [...Array(15).fill(''), '    }', '        if (c > max) {', '            max = c;', '        }'].join('\n');
+  const lesson = compiledLesson('JAVA', source, [
+    'Main.java:17:9: error: illegal start of type',
+    'Main.java:17:14: error: <identifier> expected',
+  ].join('\n'), false);
+  expect(lesson).toMatchObject({ file: 'Main.java', category: 'statementPlacement', focus: { caretColumn: 8 } });
+  expect(lesson?.focus.lines.some(line => line.text.includes('if (c > max)'))).toBe(true);
+  expect(lesson?.example).toContain('\n    if (n > 0)');
+});

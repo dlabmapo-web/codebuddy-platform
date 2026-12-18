@@ -23,5 +23,20 @@
     "title": "Mã chưa hoàn chỉnh",
     "what": "Tệp đã kết thúc khi trình biên dịch vẫn đang đọc một câu lệnh hoặc khối lệnh.",
     "next": "Kiểm tra từ dòng cuối trở lên. Tìm câu lệnh chưa hoàn chỉnh hoặc dấu ngoặc tròn, ngoặc nhọn chưa đóng."
+  },
+  "statementPlacement": {
+    "title": "Kiểm tra dấu ngoặc nhọn phía trên dòng này",
+    "what": "Java cần một khai báo ở đây. Một dấu } thừa có thể kết thúc phương thức quá sớm và khiến câu lệnh if hoặc lệnh in nằm bên ngoài.",
+    "next": "Ghép từng dấu { với dấu } tương ứng. Kiểm tra xem câu lệnh có nằm trong đúng phương thức hoặc khối lệnh không."
+  },
+  "identifier": {
+    "title": "Kiểm tra tên trong khai báo",
+    "what": "Java cần một tên ở đây, chẳng hạn như tên biến hoặc phương thức.",
+    "next": "Kiểm tra xem bạn có bỏ sót tên hoặc dùng từ khóa làm tên không. Nếu đây là câu lệnh, hãy kiểm tra các dấu ngoặc nhọn phía trên."
+  },
+  "classBoundary": {
+    "title": "Kiểm tra vị trí kết thúc lớp",
+    "what": "Java gặp mã ở nơi cần khai báo lớp hoặc kiểu dữ liệu khác.",
+    "next": "Kiểm tra xem có dấu } thừa hoặc đoạn mã nằm ngoài lớp không."
   }
 }

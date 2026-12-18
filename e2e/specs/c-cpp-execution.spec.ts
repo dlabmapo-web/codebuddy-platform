@@ -943,3 +943,40 @@ test('Korean Java syntax lesson in a helper file', async ({ browser }) => {
     await context.close();
   }
 });
+
+test('Java syntax lesson for an early method brace and cascading errors in staff practice', async ({ browser }) => {
+  const f = fixture();
+  const context = await browser.newContext({ storageState: f.auth.manager, viewport: { width: 1600, height: 1100 } });
+  try {
+    const page = await context.newPage();
+    await page.goto(routes.academyLearnExercise(f.slug, f.ids.JAVA));
+    await page.getByRole('tab', { name: 'Calculator.java' }).click();
+    await expandTerminal(page);
+    const broken = [
+      'public class Calculator {',
+      '    public static int add(int a, int b) {',
+      ...Array(12).fill(''),
+      '        int max = a;',
+      '    }',
+      '        if (b > max) {',
+      '            max = b;',
+      '        }',
+      '',
+      '        System.out.println(max);',
+      '    }',
+      '}',
+    ].join('\n');
+    await setFile(page, 'Calculator.java', broken);
+    await page.getByRole('button', { name: 'Run', exact: true }).click();
+    const coach = page.getByTestId('error-coach');
+    await expect(coach).toHaveCount(1);
+    await expect(coach).toContainText('Check the braces above this line');
+    await expect(coach).toContainText('if (b > max)');
+    await expect(page.locator('#workspace-terminal-panel')).toContainText('Calculator.java:17:9: error: illegal start of type');
+    await coach.getByRole('button').press('Enter');
+    await expect.poll(() => page.evaluate(() => (window as any).monaco.editor.getEditors().find((e: any) => e.hasTextFocus())?.getPosition()?.lineNumber)).toBe(17);
+    await coach.screenshot({ path: test.info().outputPath('java-early-brace.png') });
+  } finally {
+    await context.close();
+  }
+});

@@ -32,3 +32,19 @@ describe("compiled syntax lessons", () => {
     expect(compiledSyntaxIssue("JAVA", text)).toBeNull();
   });
 });
+
+it("explains the first Java error before cascading name and class errors", () => {
+  const output = [
+    "Main.java:17:9: error: illegal start of type",
+    "Main.java:17:14: error: <identifier> expected",
+    "Main.java:17:20: error: <identifier> expected",
+    "Main.java:21:27: error: <identifier> expected",
+    "Main.java:21:29: error: <identifier> expected",
+    "Main.java:23:1: error: class, interface, or enum expected",
+  ];
+  expect(compiledSyntaxIssue("JAVA", output.join("\n"))).toMatchObject({
+    category: "statementPlacement", file: "Main.java", line: 17, column: 9,
+  });
+  expect(compiledSyntaxIssue("JAVA", output[1]!)?.category).toBe("identifier");
+  expect(compiledSyntaxIssue("JAVA", output[5]!)?.category).toBe("classBoundary");
+});

@@ -23,5 +23,20 @@
     "title": "The program ends too soon",
     "what": "The compiler reached the end of the file while it was still reading a statement or block.",
     "next": "Work backward from the last line. Check for unfinished statements and unmatched parentheses or braces."
+  },
+  "statementPlacement": {
+    "title": "Check the braces above this line",
+    "what": "Java expected a declaration here. An extra } can end a method early and leave an if or a print statement outside it.",
+    "next": "Match each { with its closing }. Check that the statement is inside the intended method or block."
+  },
+  "identifier": {
+    "title": "Check the name in the declaration",
+    "what": "Java expected a name here, such as a variable or method name.",
+    "next": "Check for a missing name or a reserved word. If this is a statement, check the braces above it."
+  },
+  "classBoundary": {
+    "title": "Check where the class ends",
+    "what": "Java found code where it expected a class or another type declaration.",
+    "next": "Check for an extra } or code accidentally placed after the class."
   }
 }

@@ -17,6 +17,10 @@ function javaLesson(message: string) {
     case "')' expected": return "parenthesis";
     case "unclosed string literal": return "string";
     case "reached end of file while parsing": return "unfinished";
+    case "illegal start of type": return "statementPlacement";
+    case "<identifier> expected": return "identifier";
+    case "class, interface, or enum expected":
+    case "class, interface, enum, or record expected": return "classBoundary";
     default: return null;
   }
 }

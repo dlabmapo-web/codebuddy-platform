@@ -40,3 +40,9 @@ The final isolated browser run passed all seven scenarios in 50.1 seconds. Stude
 ### Screenshots
 
 [Java](assets/compiled-syntax-java.png) · [Korean Java](assets/compiled-syntax-java-ko.png) · [C](assets/compiled-syntax-c.png) · [C++](assets/compiled-syntax-cpp.png) · [Successful Java retry](assets/compiled-syntax-retry.png)
+
+### Java follow-up
+
+The original classifier missed `illegal start of type`. Added guidance for statement placement, missing identifiers and unexpected code outside a class. The shared regression test replays all six messages from Main.java and selects line 17, column 9. The [staff practice browser test](assets/compiled-syntax-java-early-brace.png) uses an editable Calculator.java with an early closing brace and verifies a single explanation and keyboard navigation to line 17. The precise source of the original error was unavailable.
+
+Follow-up checks passed with 27 shared tests, 287 locale checks, 62 web tests, 19 integration checks and one targeted browser test.

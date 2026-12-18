@@ -17,6 +17,9 @@ export function compiledLesson(language: CompiledLanguage, code: string, diagnos
   const focus = buildErrorFocus(source, line, exact ? column : null);
   if (!focus) return null;
   const examples = {
+    statementPlacement: 'void show(int n) {\n    if (n > 0) {\n        System.out.println(n);\n    }\n}',
+    identifier: 'int count = 3;',
+    classBoundary: 'class Example {\n    int count = 3;\n}',
     semicolon: 'int count = 3;',
     parenthesis: 'if (count > 0) {\n    count--;\n}',
     string: language === 'JAVA' ? 'String name = "Cove";' : 'char name[] = "Cove";',

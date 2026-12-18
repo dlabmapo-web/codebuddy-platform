@@ -1,0 +1,46 @@
+name: Java AMD64 verification
+on:
+  push:
+    branches: [feat/java-exercises]
+    paths: ['.github/workflows/java-amd64-check.yml']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify host and Docker architecture
+        run: |
+          uname -smr
+          test "$(uname -sm)" = "Linux x86_64"
+          test "$(docker info -f '{{.Architecture}}')" = x86_64
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          grep -m1 'model name' /proc/cpuinfo
+      - name: Build the production grader image
+        run: |
+          bash deploy/native/build-image.sh > "$RUNNER_TEMP/build.log" 2>&1 || { tail -80 "$RUNNER_TEMP/build.log"; exit 1; }
+          echo "IMAGE=$(docker image inspect -f '{{.Id}}' cove-native-node:qualification)" >> "$GITHUB_ENV"
+      - name: Verify Java compiler and both sealed JVMs
+        run: |
+          echo "$IMAGE"
+          test "$(docker image inspect -f '{{.Architecture}}' "$IMAGE")" = amd64
+          docker run --rm --network none --read-only --entrypoint /bin/sh "$IMAGE" -ec '
+            for role in compile run; do
+              jdk=/opt/cove/java/$role/jdk
+              "$jdk/bin/java" -version
+              "$jdk/bin/java" -XshowSettings:properties -version 2>&1 | grep -F "os.arch = amd64"
+              "$jdk/bin/java" -version 2>&1 | grep -F "17.0.17+10-Debian-1deb12u1"
+            done
+            /opt/cove/java/compile/jdk/bin/javac -version 2>&1 | grep -Fx "javac 17.0.17"
+          '
+      - name: Qualify Java 8 compatibility and native isolation
+        run: |
+          set -eo pipefail
+          bash deploy/native/qualify-local-container.sh "$IMAGE" | tee "$RUNNER_TEMP/check.log"
+          grep -F 'target Java 8' "$RUNNER_TEMP/check.log"
+          grep -F 'PASS  No remaining case cgroups, staging files or artifacts' "$RUNNER_TEMP/check.log"
+          test "$(grep -c '^PASS  ' "$RUNNER_TEMP/check.log")" -ge 13

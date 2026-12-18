@@ -34,6 +34,7 @@
     "test:arduino:local": "bash packages/api/scripts/test-arduino-local.sh",
     "dev:c-cpp": "bash packages/api/scripts/test-c-cpp-local.sh --playground",
     "dev:c-cpp:stop": "bash packages/api/scripts/test-c-cpp-local.sh --stop",
+    "dev:java": "node packages/api/scripts/start-development-c-cpp.mjs --runtime-only",
     "dev:c-cpp:regular": "node packages/api/scripts/start-development-c-cpp.mjs",
     "dev:c-cpp:regular:stop": "node packages/api/scripts/start-development-c-cpp.mjs --stop",
     "native:build": "bash deploy/native/build-image.sh",

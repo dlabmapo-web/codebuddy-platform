@@ -12,6 +12,7 @@ import { useTranslation } from 'react-i18next';
 
 import type { PythonExecutionError } from '@/lib/pyodide/pythonError';
 
+import type { compiledLesson } from '../_lib/compiled-lesson';
 import type { Translate } from '../_lib/python-error-lines';
 
 /**
@@ -65,9 +66,37 @@ export function ErrorCoachPanel({
         next: null,
       };
 
+  return <LessonPanel lesson={lesson} focus={focus} line={error.line} t={t} onFocusLine={onFocusLine} />;
+}
+
+export function CompiledCoachPanel({ issue, onReveal }: {
+  issue: NonNullable<ReturnType<typeof compiledLesson>>;
+  onReveal: (file: string, line: number, column: number) => void;
+}) {
+  const { t } = useTranslation('compiled-errors');
+  const { t: common } = useTranslation('python-errors');
+  const { category, focus, example, file } = issue;
+  return <LessonPanel
+    lesson={{
+      title: t(`${category}.title`), what: t(`${category}.what`), next: t(`${category}.next`),
+      example, why: null, detail: null,
+    }}
+    focus={focus} line={focus.lineNo} file={file} t={common as Translate}
+    onFocusLine={(line, column) => onReveal(file, line, column)}
+  />;
+}
+
+function LessonPanel({ lesson, focus, line, file, t, onFocusLine }: {
+  lesson: { title: string; what: string; why: string | null; detail: string | null; example: string | null; next: string | null };
+  focus: ErrorFocus | null;
+  line: number | null;
+  file?: string;
+  t: Translate;
+  onFocusLine?: (line: number, column: number) => void;
+}) {
   const where = whereText({
     detail: lesson.detail,
-    line: error.line,
+    line,
     column: focus?.caretColumn === undefined ? null : focus.caretColumn,
     t,
   });
@@ -80,6 +109,7 @@ export function ErrorCoachPanel({
       <header className="flex flex-wrap items-baseline gap-x-3 gap-y-1.5">
         {focus ? (
           <LocationChip
+            file={file}
             column={focus.caretColumn === null ? null : focus.caretColumn + 1}
             line={focus.lineNo}
             onClick={
@@ -196,11 +226,13 @@ function CodeExcerpt({ focus, label }: { focus: ErrorFocus; label: string }) {
 
 /** The reported position. Pressing it puts the editor caret there. */
 function LocationChip({
+  file,
   line,
   column,
   onClick,
   t,
 }: {
+  file?: string;
   line: number;
   column: number | null;
   onClick?: () => void;
@@ -211,7 +243,7 @@ function LocationChip({
       ? t('coach.location_line_only', { line })
       : t('coach.location', { line, column });
   const chip =
-    'shrink-0 rounded border border-[#e8a33d]/40 bg-[#e8a33d]/[0.13] px-2 py-0.5 font-mono text-[12px] font-semibold text-[#e8a33d]';
+    'max-w-full break-all rounded border border-[#e8a33d]/40 bg-[#e8a33d]/[0.13] px-2 py-0.5 font-mono text-[12px] font-semibold text-[#e8a33d]';
 
   if (!onClick) return <span className={chip}>{text}</span>;
 
@@ -222,7 +254,7 @@ function LocationChip({
       title={t('coach.goto')}
       type="button"
     >
-      {text}
+      {file ? file + ' · ' : ''}{text}
     </button>
   );
 }

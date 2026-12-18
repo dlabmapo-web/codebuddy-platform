@@ -1,0 +1,27 @@
+{
+  "semicolon": {
+    "title": "Kiểm tra dấu chấm phẩy",
+    "what": "Trình biên dịch cần dấu chấm phẩy để kết thúc câu lệnh hoặc khai báo.",
+    "next": "Kiểm tra dòng được đánh dấu và cuối câu lệnh trước đó. Thêm dấu ; nếu còn thiếu."
+  },
+  "parenthesis": {
+    "title": "Kiểm tra dấu ngoặc tròn",
+    "what": "Trình biên dịch cần dấu ) để tiếp tục.",
+    "next": "Kiểm tra xem mỗi dấu ( đã có dấu ) tương ứng chưa, nhất là trong điều kiện hoặc lời gọi hàm gần dòng được đánh dấu."
+  },
+  "string": {
+    "title": "Đóng chuỗi ký tự",
+    "what": "Dòng đã kết thúc khi trình biên dịch vẫn đang đọc chuỗi trong dấu nháy kép.",
+    "next": "Đóng dấu nháy kép trước khi xuống dòng. Nếu muốn viết dấu nháy kép bên trong chuỗi, hãy thêm dấu gạch chéo ngược ngay trước nó."
+  },
+  "brace": {
+    "title": "Kiểm tra dấu ngoặc nhọn",
+    "what": "Trình biên dịch đã đọc hết tệp nhưng vẫn cần dấu }.",
+    "next": "Bắt đầu từ khối lệnh vừa sửa. Kiểm tra xem mỗi dấu { đã có dấu } tương ứng chưa."
+  },
+  "unfinished": {
+    "title": "Mã chưa hoàn chỉnh",
+    "what": "Tệp đã kết thúc khi trình biên dịch vẫn đang đọc một câu lệnh hoặc khối lệnh.",
+    "next": "Kiểm tra từ dòng cuối trở lên. Tìm câu lệnh chưa hoàn chỉnh hoặc dấu ngoặc tròn, ngoặc nhọn chưa đóng."
+  }
+}

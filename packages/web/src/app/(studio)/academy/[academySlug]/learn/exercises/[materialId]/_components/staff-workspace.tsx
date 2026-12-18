@@ -1,4 +1,5 @@
 'use client';
+import { useCompileFeedback } from '../_hooks/use-compile-feedback';
 import { ClassroomWorkspaceActions, useClassroom, useClassroomNavigationGuard } from '@/components/classroom/classroom-context';
 import { MonitoringProblemEditLink } from '@/components/monitoring/problem-edit-link';
 import { STATEMENT_PANE } from '@/lib/workspace/statement-canvas';
@@ -79,8 +80,6 @@ export function StaffWorkspace({ academyId, bootstrap, userId }: {
     axis: 'horizontal', initial: classroom ? STATEMENT_PANE.initialPercent : exercise.hasReferencePdf ? 45 : 40,
     min: classroom ? STATEMENT_PANE.minPercent : 25, max: classroom ? STATEMENT_PANE.maxPercent : 65,
   });
-  /** GCC's messages from the latest C/C++ Run or Test, for a multi-file editor's marks. */
-  const [compileDiagnostics, setCompileDiagnostics] = React.useState<string | null>(null);
   const draft = useDraftAutosave({
     academyId, materialId: exercise.materialId, classId: 'staff-practice',
     // Separate IndexedDB identity from the same person's student buffer.
@@ -89,6 +88,7 @@ export function StaffWorkspace({ academyId, bootstrap, userId }: {
   });
   const submission = usePracticeSubmission(academyId, exercise.materialId, preview, exercise.gradingRevision, access?.canSubmit, userId, exercise.project?.fingerprint);
   // The editor's code now, to label a server result that belongs to earlier code.
+  const { begin: beginCompile, clear: clearCompile, feedback: compileFeedback } = useCompileFeedback(exercise.materialId, draft.code);
   const latestCode = React.useRef(draft.code);
   React.useEffect(() => { latestCode.current = draft.code; }, [draft.code]);
   const busy = runner.running || submission.submitting || testing || navigating || sampleRunner.serverCheck.active || runner.serverInputWaiting;
@@ -137,6 +137,7 @@ export function StaffWorkspace({ academyId, bootstrap, userId }: {
     if (exercise.language === 'ARDUINO') return;
     const sample = exercise.sampleTestCases[index];
     if (!sample) return;
+    const finishCompile = compiled ? beginCompile() : null;
     setTab('terminal'); setSample(index);
     try {
       const result = await sampleRunner.runSample(draft.code, sample, index, {
@@ -144,7 +145,7 @@ export function StaffWorkspace({ academyId, bootstrap, userId }: {
         gradingMode: exercise.gradingMode, inputPromptPolicy: exercise.inputPromptPolicy,
         server: serverTarget,
       });
-      if (exercise.project) setCompileDiagnostics(result?.compileDiagnostics ?? null);
+      finishCompile?.(result);
       return result;
     } finally { setSample(null); }
   }
@@ -154,19 +155,22 @@ export function StaffWorkspace({ academyId, bootstrap, userId }: {
     try {
       for (let i = 0; i < exercise.sampleTestCases.length && runningBatch.current; i++) {
         const result = await runSample(i);
+        if (result?.compileFailed) {
+          setSamples([result]);
+          break;
+        }
         if (result) setSamples((current) => [...current, result]);
       }
     } finally { setTesting(false); runningBatch.current = false; }
   }
   /** C/C++ Run on the server, as Python's behaves: input is typed when the program waits. */
   async function runCompiled(target: NonNullable<typeof serverTarget>) {
-    setCompileDiagnostics(null);
+    const finishCompile = beginCompile();
     const result = await sampleRunner.runInteractive(draft.code,
       runCommandFor(exercise.language, exercise.project ? { project: exercise.project, code: draft.code } : null), target);
-    // A multi-file editor marks GCC's messages in the files they name.
-    if (exercise.project) setCompileDiagnostics(result?.compileDiagnostics ?? null);
+    finishCompile(result);
   }
-  function submit() { draft.flushNow(); setTab('result'); void submission.submit(draft.code); }
+  function submit() { clearCompile(); draft.flushNow(); setTab('result'); void submission.submit(draft.code); }
   React.useEffect(() => () => { runningBatch.current = false; }, []);
   return <div ref={rootRef} className="relative flex h-dvh flex-col overflow-hidden bg-canvas text-ink">
     <ClassroomWorkspaceActions exercise={workspace}>
@@ -229,13 +233,13 @@ export function StaffWorkspace({ academyId, bootstrap, userId }: {
             } : undefined}
             project={exercise.project ?? null} starterCode={exercise.starterCode} compileDiagnostics={compiled && tab === 'result'
               ? submission.submittedCode === draft.code ? submission.result?.compileDiagnostics ?? null : null
-              : compileDiagnostics}
+              : compileFeedback?.diagnostics ?? null} compileFailed={compileFeedback?.failed}
             sampleTestCases={exercise.sampleTestCases} activeSample={activeSample} testingSamples={testing} sampleResults={samples} sampleRunFailed={false}
             onReset={() => {
               // Confirmed in the editor pane's dialog. The output always clears;
               // the code goes back to the starter when it changed.
               runningBatch.current = false;
-              runner.clear(); submission.reset(); setSamples([]); setTab('terminal');
+              clearCompile(); runner.clear(); submission.reset(); setSamples([]); setTab('terminal');
               if (draft.code !== exercise.starterCode) draft.resetTo(exercise.starterCode);
             }}
             onSubmit={submit} practiceOnly={isPdfRunOnly(exercise)} canSubmit={Boolean(access?.canSubmit) && !isPdfRunOnly(exercise) && exercise.submissionAvailability !== "INVALID_GRADING"} onRun={() => { setTab('terminal'); setSamples([]); if (serverTarget) void runCompiled(serverTarget); else if (exercise.language === 'PYTHON') void runner.run(draft.code); }}

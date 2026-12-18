@@ -1,4 +1,5 @@
 'use client';
+import { useCompileFeedback } from '../_hooks/use-compile-feedback';
 import { isPdfRunOnly } from '@/components/pdf/pdf-practice-mode';
 import { trackSharedSketch } from '@/lib/arduino/sketch';
 import { GradingNotice } from '@/components/pdf/grading-notice';
@@ -28,7 +29,7 @@ import { useStudentMonitoring } from '@/lib/monitoring/use-student-monitoring';
 import { navigatorRow } from '@/lib/workspace/navigator-geometry';
 import { useNavigatorPanel } from '@/lib/workspace/use-navigator-panel';
 import { markErrorLine } from '@/lib/workspace/error-line-decoration';
-import { markCompileDiagnostics, runCommandFor } from '@/lib/workspace/exercise-language';
+import { runCommandFor } from '@/lib/workspace/exercise-language';
 import { createRunId, runSampleSequence } from '@/lib/workspace/sample-run';
 import { examplesAreWrong, readRun, runIsWrong, type AiHelpTarget, type RunReading } from '@/lib/workspace/ai-help-target';
 import { usePythonRunner } from '@/lib/workspace/use-python-runner';
@@ -161,8 +162,6 @@ function ProgrammingWorkspace({
 
   const { exercise } = workspace;
   const compiled = isCompiledLanguage(exercise.language);
-  /** Compiler messages from the latest Run or Test, marked in the editor. */
-  const [compileMarks, setCompileMarks] = React.useState<{ materialId: string; diagnostics: string | null } | null>(null);
   // A transition inside the workspace leaves the reviewed attempt behind: it
   // described the problem the student entered on, not the one they moved to.
   const selected =
@@ -286,6 +285,7 @@ function ProgrammingWorkspace({
    * The editor's code now. A server check snapshots the code at the click,
    * and a result that comes back after the student kept typing says so.
    */
+  const { begin: beginCompile, clear: clearCompile, feedback: compileFeedback } = useCompileFeedback(exercise.materialId, draft.code);
   const latestCodeRef = React.useRef(draft.code);
   React.useEffect(() => {
     latestCodeRef.current = draft.code;
@@ -310,7 +310,7 @@ function ProgrammingWorkspace({
       // One id for both halves of the report: the presence summary and the
       // mirrored terminal describe the same execution, so a teacher cannot see
       // a transcript from one run beside a verdict from another.
-      if (compiled) setCompileMarks(null);
+      const finishCompile = compiled ? beginCompile() : null;
       const result = await runSample(draft.code, sample, index, {
         clientRunId,
         sampleCount: exercise.sampleTestCases.length,
@@ -330,7 +330,7 @@ function ProgrammingWorkspace({
       });
       const { outcome, verdict, report } = result;
       setActiveSample(null);
-      if (compiled) setCompileMarks({ materialId: exercise.materialId, diagnostics: result.compileDiagnostics ?? null });
+      finishCompile?.(result);
       // A server check that ended without judging the program — stopped,
       // timed out, unavailable — reports as cancelled, never as a wrong answer.
       if (report && (report.lifecycle === 'CANCELLED' || !outcome)) {
@@ -384,6 +384,7 @@ function ProgrammingWorkspace({
       exercise.sampleTestCases,
       exercise.serverSampleChecks,
       compiled,
+      beginCompile,
       monitoring,
       runSample,
     ],
@@ -441,7 +442,7 @@ function ProgrammingWorkspace({
       // Compiled and run on the server, as Python's Run behaves: it starts at
       // once, and when the program waits for input the terminal takes it
       // (Enter). The terminal narrates the run, and teachers mirror it.
-      setCompileMarks(null);
+      const finishCompile = beginCompile();
       const result = await runInteractive(
         draft.code,
         runCommandFor(exercise.language, exercise.project ? { project: exercise.project, code: draft.code } : null),
@@ -454,7 +455,7 @@ function ProgrammingWorkspace({
         },
         { clientRunId },
       );
-      setCompileMarks({ materialId: exercise.materialId, diagnostics: result.compileDiagnostics ?? null });
+      finishCompile(result);
       monitoring.publishRun({
         clientRunId,
         lifecycle: result.report?.lifecycle ?? 'CANCELLED',
@@ -515,7 +516,7 @@ function ProgrammingWorkspace({
             .join('')
         : outcome.stdout,
     });
-  }, [academyId, classId, clearAiHelp, compiled, draft.code, exercise.aiAssistant, exercise.gradingMode, exercise.gradingRevision, exercise.inputPromptPolicy, exercise.language, exercise.materialId, exercise.project, exercise.sampleTestCases, formatError, monitoring, runInteractive, runner]);
+  }, [academyId, classId, clearAiHelp, beginCompile, compiled, draft.code, exercise.aiAssistant, exercise.gradingMode, exercise.gradingRevision, exercise.inputPromptPolicy, exercise.language, exercise.materialId, exercise.project, exercise.sampleTestCases, formatError, monitoring, runInteractive, runner]);
 
   /**
    * The mark lives exactly as long as the error does: a new run clears
@@ -523,13 +524,7 @@ function ProgrammingWorkspace({
    */
   const marks = compiled && outputTab === 'result'
     ? submission.submittedCode === draft.code ? submission.result?.compileDiagnostics ?? null : null
-    : compileMarks?.materialId === exercise.materialId ? compileMarks.diagnostics : null;
-  React.useEffect(() => {
-    const editor = editorRef.current;
-    // A multi-file editor marks each file itself, from the same messages.
-    if (!editor || !editorReady || exercise.project) return;
-    return markCompileDiagnostics(editor, marks);
-  }, [editorReady, marks, exercise.project]);
+    : compileFeedback?.diagnostics ?? null;
 
   const runnerError = runner.lastError;
   React.useEffect(() => {
@@ -586,9 +581,10 @@ function ProgrammingWorkspace({
     // The submitted code is the draft, so it is persisted before grading
     // starts rather than relying on the idle timer having fired.
     draft.flushNow();
+    clearCompile();
     setOutputTab('result');
     void submission.submit(draft.code);
-  }, [draft, submission]);
+  }, [clearCompile, draft, submission]);
 
   /**
    * A watching teacher hears about a submission twice: when it is accepted,
@@ -642,6 +638,7 @@ function ProgrammingWorkspace({
         monitoring.retire();
         serverCheck.abandon();
         runner.stop();
+        clearCompile();
         runner.clear();
         submission.reset();
         setActiveSample(null);
@@ -654,7 +651,7 @@ function ProgrammingWorkspace({
     return () => {
       beforeTransitionRef.current = null;
     };
-  }, [busy, draft, monitoring, runner, serverCheck, submission]);
+  }, [busy, clearCompile, draft, monitoring, runner, serverCheck, submission]);
 
   const handleNavigate = navigation.navigate;
 
@@ -856,6 +853,7 @@ function ProgrammingWorkspace({
                 const starter = toSharedDocumentText(exercise.starterCode);
                 setSampleResults([]);
                 setSampleRunFailed(false);
+                clearCompile();
                 runner.clear();
                 submission.reset();
                 setOutputTab('terminal');
@@ -891,6 +889,7 @@ function ProgrammingWorkspace({
               project={exercise.project ?? null}
               starterCode={exercise.starterCode}
               compileDiagnostics={marks}
+              compileFailed={compileFeedback?.failed}
               onFocusLine={handleFocusLine}
               onRun={() => void handleRun()}
               onRunSample={(index) => void handleRunSample(index).then((result) => settleExamples([result ?? undefined]))}

@@ -56,6 +56,7 @@ import type platformUsers from '@cove/i18n/locales/en/platform-users.json';
 import type platformSupport from '@cove/i18n/locales/en/platform-support.json';
 import type points from '@cove/i18n/locales/en/points.json';
 import type profile from '@cove/i18n/locales/en/profile.json';
+import type compiledErrors from '@cove/i18n/locales/en/compiled-errors.json';
 import type pythonErrors from '@cove/i18n/locales/en/python-errors.json';
 import type session from '@cove/i18n/locales/en/session.json';
 import type readingProgress from '@cove/i18n/locales/en/reading-progress.json';
@@ -131,6 +132,7 @@ declare module 'i18next' {
       points: typeof points;
       profile: typeof profile;
       'python-errors': typeof pythonErrors;
+      'compiled-errors': typeof compiledErrors;
       session: typeof session;
       teach: typeof teach;
       "reading-progress": typeof readingProgress;

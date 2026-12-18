@@ -61,6 +61,7 @@ export type SampleRun = {
   serverDetails?: SampleCheckLine[];
   /** C/C++: GCC's messages, to mark the lines they name in the editor. */
   compileDiagnostics?: string | null;
+  compileFailed?: boolean;
   report?: { lifecycle: Exclude<TerminalLifecycle, 'STARTED'>; passedCount: number };
 };
 
@@ -350,6 +351,7 @@ export function useSampleRunner(runner: PythonRunnerState) {
               : { stdout: narration.stdout, stopped: false, failed: narration.failed, error: null },
           verdict: narration.verdict,
           serverDetails: narration.lines,
+          compileFailed: view.status === 'COMPLETED' && view.result?.outcome === 'COMPILE_ERROR',
           compileDiagnostics: narration.compileDiagnostics,
         },
         narration.lifecycle,

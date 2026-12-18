@@ -1,6 +1,6 @@
 # Syntax explanations for Java, C and C++
 
-**Status** · Proposed for later implementation, 18 December 2026
+**Status** · Implemented locally. See [QA results](../../qa/2026-12-18-compiled-syntax.md), 18 December 2026
 
 ## Student experience
 
@@ -43,9 +43,9 @@ Exercise component names above are relative to `packages/web/src/app/(studio)/ac
 
 ### 1. Capture messages and define the first lessons
 
-- [ ] Capture real failures from Cove's local OpenJDK 17 compiler targeting Java 8, GCC and G++. Use small synthetic programs. Save sanitized fixtures with their exact punctuation, quotes, line endings and follow-up notes.
-- [ ] Add a pure classifier alongside the shared diagnostics parser. Accept language and a parsed diagnostic. Return a stable lesson key or no match. Use the actual exercise language for headers. Match explicit compiler wording, never arbitrary text printed by the program.
-- [ ] Start with the following cases. Treat the wording as candidates until confirmed by fixtures.
+- [x] Capture real failures from Cove's local OpenJDK 17 compiler targeting Java 8, GCC and G++. Use small synthetic programs. Save sanitized fixtures with their exact punctuation, quotes, line endings and follow-up notes.
+- [x] Add a pure classifier alongside the shared diagnostics parser. Accept language and a parsed diagnostic. Return a stable lesson key or no match. Use the actual exercise language for headers. Match explicit compiler wording, never arbitrary text printed by the program.
+- [x] Start with the following cases. Treat the wording as candidates until confirmed by fixtures.
 
 | Mistake | Java signal | C or C++ signal | Guidance |
 | --- | --- | --- | --- |
@@ -54,24 +54,24 @@ Exercise component names above are relative to `packages/web/src/app/(studio)/ac
 | Unclosed string | `unclosed string literal` | `missing terminating " character` | Check the closing quote and escaped quotes. |
 | Incomplete block | `reached end of file while parsing` | `expected '}' at end of input` | Check for an unfinished construct. A Java end-of-file message alone cannot establish which delimiter is missing. |
 
-- [ ] Handle straight and typographic compiler quotes. Preserve the original message. Select the first visible primary error in compiler order. Ignore notes and warnings. For an unknown first error keep the ordinary output instead of teaching a later cascade error.
+- [x] Handle straight and typographic compiler quotes. Preserve the original message. Select the first visible primary error in compiler order. Ignore notes and warnings. For an unknown first error keep the ordinary output instead of teaching a later cascade error.
 
 **Exit check** · Fixture tests pass for all three languages, including unknown messages, warning-only output, malformed locations and multiple errors.
 
 ### 2. Reuse the Python presentation
 
-- [ ] Separate the shared lesson layout from Python-specific classification. Pass a localized title, explanation, optional reason, example, next step, source focus and navigation callback. Keep existing Python rendering and tests stable.
-- [ ] Register lesson translations in `packages/i18n/src/locales/{en,ko,vi}/` and load them with the exercise workspace. Use short examples valid in the selected language. Preserve the learner's identifiers and compiler output as plain text.
-- [ ] Show one lesson under the terminal output for Run and Test run, or in the result pane for Submit. Avoid duplicates after rerenders, retries and tab changes. Keep long output scrollable.
+- [x] Separate the shared lesson layout from Python-specific classification. Pass a localized title, explanation, optional reason, example, next step, source focus and navigation callback. Keep existing Python rendering and tests stable.
+- [x] Register lesson translations in `packages/i18n/src/locales/{en,ko,vi}/` and load them with the exercise workspace. Use short examples valid in the selected language. Preserve the learner's identifiers and compiler output as plain text.
+- [x] Show one lesson under the terminal output for Run and Test run, or in the result pane for Submit. Avoid duplicates after rerenders, retries and tab changes. Keep long output scrollable.
 
 **Exit check** · Component tests cover each locale, both workspace roles, raw-output fallback and unchanged Python behavior.
 
 ### 3. Connect file navigation and result state
 
-- [ ] Track the action, material and source snapshot that produced the diagnostics. Clear stale coaching on edits, reset, exercise changes, a newer run or success. Ignore late responses. Never point an older result at changed code.
-- [ ] Resolve locations against the exact visible file paths in that snapshot. For plain text use the language's entry filename. For projects use the decoded bundle, never line numbers in serialized bundle text. Open the correct tab before moving the cursor. Support a collapsed explorer and duplicate basenames in different folders.
-- [ ] Validate line and column bounds. Test tabs and Korean characters because compiler columns can differ from editor columns. If the column is uncertain, highlight only the verified line. If the file is unavailable, omit the excerpt and jump action.
-- [ ] Use only diagnostics already filtered for learners. Preserve hidden-file redaction in `packages/shared/src/content/source-files.ts`. Never display hidden source, internal paths, test inputs, expected answers or staff-only details. Respect read-only files and suppressed results.
+- [x] Track the action, material and source snapshot that produced the diagnostics. Clear stale coaching on edits, reset, exercise changes, a newer run or success. Ignore late responses. Never point an older result at changed code.
+- [x] Resolve locations against the exact visible file paths in that snapshot. For plain text use the language's entry filename. For projects use the decoded bundle, never line numbers in serialized bundle text. Open the correct tab before moving the cursor. Support a collapsed explorer and duplicate basenames in different folders.
+- [x] Validate line and column bounds. Test tabs and Korean characters because compiler columns can differ from editor columns. If the column is uncertain, highlight only the verified line. If the file is unavailable, omit the excerpt and jump action.
+- [x] Use only diagnostics already filtered for learners. Preserve hidden-file redaction in `packages/shared/src/content/source-files.ts`. Never display hidden source, internal paths, test inputs, expected answers or staff-only details. Respect read-only files and suppressed results.
 
 **Exit check** · A keyboard user can jump to an error in a second file without changing code. An unavailable file or stale result cannot redirect the cursor to the wrong file.
 

@@ -20,6 +20,7 @@ import { TestResultList } from './test-result-list';
 export function ResultPanel({
   submission,
   compiled = false,
+  compiledCoach,
   currentCode = null,
   onFocusLine,
   renderHelp,
@@ -27,6 +28,7 @@ export function ResultPanel({
   submission: SubmissionState;
   /** C/C++: shows a compile error and explains runtime errors. */
   compiled?: boolean;
+  compiledCoach?: React.ReactNode;
   /** What the editor holds now: the coach points at a line only while it is still the one submitted. */
   currentCode?: string | null;
   onFocusLine?: (line: number, column: number) => void;
@@ -65,6 +67,7 @@ export function ResultPanel({
     <div className="space-y-4 px-4 py-4 sm:px-5">
       <ResultHero presentation={presentation} phase={submission.phase} />
 
+      {!suppressesResults && !submitting && result?.compileFailed ? compiledCoach : null}
       {pythonError ? (
         <div className="-mx-4 sm:-mx-5">
           <ErrorCoachPanel

@@ -1,0 +1,27 @@
+{
+  "semicolon": {
+    "title": "Check the semicolon",
+    "what": "The compiler expected a semicolon to end a statement or declaration.",
+    "next": "Check this line and the end of the previous statement. Add ; if it is missing."
+  },
+  "parenthesis": {
+    "title": "Check the closing parenthesis",
+    "what": "The compiler expected ) before it could continue.",
+    "next": "Match each opening ( with a closing ). Check the condition or function call near the highlighted line."
+  },
+  "string": {
+    "title": "Close the string",
+    "what": "The compiler reached the end of a line while reading text in double quotes.",
+    "next": "Find the opening double quote. Close it before the line ends and escape any quotes inside the text."
+  },
+  "brace": {
+    "title": "Check the closing brace",
+    "what": "The compiler reached the end of the file while looking for }.",
+    "next": "Match each opening { with a closing }. Start with the last block you edited."
+  },
+  "unfinished": {
+    "title": "The program ends too soon",
+    "what": "The compiler reached the end of the file while it was still reading a statement or block.",
+    "next": "Work backward from the last line. Check for unfinished statements and unmatched parentheses or braces."
+  }
+}

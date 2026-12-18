@@ -63,6 +63,7 @@ export const exerciseNamespaces = [
   "sample-check",
   "monitoring",
   "python-errors",
+  "compiled-errors",
   "learning-help",
   "errors",
 ] as const;

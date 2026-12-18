@@ -868,3 +868,78 @@ test('Java hidden driver, uploaded sources, revision changes and restored attemp
     await revise(driver);
   }
 });
+
+// Make room for the entire lesson in the screenshots, including its last hint.
+async function expandTerminal(page: Page) {
+  const handle = page.getByRole('separator', { name: /Resize terminal|터미널 크기 조절/ });
+  await handle.hover();
+  const box = await handle.boundingBox();
+  if (!box) throw Error('Missing terminal resize handle');
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2, box.y - 300, { steps: 8 });
+  await page.mouse.up();
+}
+
+for (const name of ['C', 'CPP', 'JAVA'] as const) {
+  for (const role of ['student', 'manager'] as const) {
+    test(`syntax lesson in ${name} for ${role} on Run, Test run and Submit`, async ({ browser }) => {
+      const f = fixture();
+      const context = await browser.newContext({ storageState: f.auth[role], viewport: { width: 1600, height: 1100 } });
+      const page = await context.newPage();
+      try {
+        await page.goto(routes.academyLearnExercise(f.slug, f.ids[name], role === 'student' ? { classId: f.ids.class } : undefined));
+        await expandTerminal(page);
+        const java = name === 'JAVA';
+        const file = java ? 'Calculator.java' : name === 'C' ? 'main.c' : 'main.cpp';
+        const edit = (text: string) => java ? setFile(page, file, text) : setCode(page, text);
+        const broken = java ? 'public class Calculator {\n  public static int add(int a, int b) {\n    return a + b\n  }\n}' : 'int main() {\n  int count = 3\n  return count;\n}';
+        const coach = page.getByTestId('error-coach');
+        for (const action of ['Run', 'Test run', 'Submit']) {
+          if (java) await page.getByRole('tab', { name: file }).click();
+          await edit(broken);
+          await page.getByRole('button', { name: action, exact: true }).click();
+          await expect(coach).toHaveCount(1);
+          await expect(coach).toContainText('Check the semicolon');
+          const jump = coach.getByRole('button');
+          await expect(jump).toContainText(file);
+          if (java) await page.getByRole('tab', { name: 'Main.java' }).click();
+          await jump.press('Enter');
+          if (java) await expect(page.getByRole('tab', { name: file })).toHaveAttribute('aria-selected', 'true');
+          await expect.poll(() => page.evaluate(() => (window as any).monaco.editor.getEditors().find((e: any) => e.hasTextFocus())?.getPosition()?.lineNumber)).toBe(3);
+          await coach.screenshot({ path: test.info().outputPath(name + '-' + role + '-' + action + '.png') });
+          await edit(java ? broken.replace('a + b', 'a + b;') : f.sources[name]);
+          await expect(coach).toHaveCount(0);
+        }
+        await page.getByRole('button', { name: 'Test run', exact: true }).click();
+        await expect(page.locator('#workspace-terminal-panel')).toContainText('Sample 1 passed.');
+        await expect(coach).toHaveCount(0);
+        await page.getByRole('button', { name: 'Submit', exact: true }).click();
+        await expect(page.getByTestId('result-score')).toContainText('100 / 100');
+        await expect(coach).toHaveCount(0);
+        await page.screenshot({ path: test.info().outputPath(name + '-' + role + '-retry.png') });
+      } finally {
+        await context.close();
+      }
+    });
+  }
+}
+
+test('Korean Java syntax lesson in a helper file', async ({ browser }) => {
+  const f = fixture();
+  const context = await browser.newContext({ storageState: f.auth.student, locale: 'ko-KR', viewport: { width: 1600, height: 1100 } });
+  try {
+    await context.addCookies([{ name: 'i18next', value: 'ko', url: 'http://127.0.0.1:3317' }]);
+    const page = await context.newPage();
+    await page.goto(routes.academyLearnExercise(f.slug, f.ids.JAVA, { classId: f.ids.class }));
+    await page.getByRole('tab', { name: 'Calculator.java' }).click();
+    await expandTerminal(page);
+    await setFile(page, 'Calculator.java', 'public class Calculator {\n    public static int add(int a, int b) {\n        return a + b\n    }\n}');
+    await page.getByRole('button', { name: '실행', exact: true }).click();
+    const coach = page.getByTestId('error-coach');
+    await expect(coach).toContainText('세미콜론을 확인해 보세요');
+    await expect(coach).toContainText('Calculator.java');
+    await coach.screenshot({ path: test.info().outputPath('java-ko.png') });
+  } finally {
+    await context.close();
+  }
+});

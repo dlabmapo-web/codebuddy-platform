@@ -31,7 +31,9 @@ import { MultiFileEditor } from '@/components/editor/multi-file-editor';
 import type { BundleHost } from '@/lib/monitoring/yjs-bundle';
 
 import { CodeEditor } from './code-editor';
-import { ErrorCoachPanel } from './error-coach-panel';
+import { compiledLesson } from '../_lib/compiled-lesson';
+import { markCompileDiagnostics } from '@/lib/workspace/exercise-language';
+import { CompiledCoachPanel, ErrorCoachPanel } from './error-coach-panel';
 import { ResultPanel } from './result-panel';
 
 const ArduinoConsole = dynamic(() => import('@/components/arduino/arduino-console').then(module => module.ArduinoConsole));
@@ -70,6 +72,7 @@ export function EditorPane({
   project = null,
   starterCode,
   compileDiagnostics = null,
+  compileFailed = false,
   renderHelp,
   aiHelpButton = null,
   aboveOutput = null,
@@ -116,6 +119,7 @@ export function EditorPane({
   starterCode?: string;
   /** GCC's latest messages, which a multi-file editor marks per file. */
   compileDiagnostics?: string | null;
+  compileFailed?: boolean;
   /** A learner's help for a failed attempt; only the student's own workspace passes it. */
   renderHelp?: React.ComponentProps<typeof ResultPanel>['renderHelp'];
   /** The AI help button, last in the toolbar (the campus courses design, §6). */
@@ -135,6 +139,10 @@ export function EditorPane({
   if (resetMaterial && arduino?.materialId !== resetMaterial) setResetMaterial(undefined);
   const [resetCount, setResetCount] = React.useState(0);
   const revealFile = React.useRef<((path: string, line: number, column: number) => void) | null>(null);
+  const [singleEditor, setSingleEditor] = React.useState<Parameters<OnMount>[0] | null>(null);
+  React.useEffect(() => {
+    if (compiled && !project && singleEditor) return markCompileDiagnostics(singleEditor, compileDiagnostics);
+  }, [compiled, project, singleEditor, compileDiagnostics]);
   const [markers, setMarkers] = React.useState<{ code: string; source: string; diagnostics: string } | null>(null);
   const [activePath, setActivePath] = React.useState('');
   const source = arduino ? [arduino.userId, arduino.academyId, arduino.classId, arduino.materialId,
@@ -158,12 +166,29 @@ export function EditorPane({
    * the wrong program, so a run takes it away again.
    */
   const coached = runner.running ? null : runner.lastError;
+  const failed = tab === 'result'
+    ? !submission.submitting && !submission.error && submission.result?.compileFailed && submission.submittedCode === code
+    : compileFailed && !runner.running && !serverCheck?.active && !testingSamples;
+  const issue = React.useMemo(() => failed && compileDiagnostics && isCompiledLanguage(language)
+    ? compiledLesson(language, code, compileDiagnostics, Boolean(project)) : null,
+    [failed, compileDiagnostics, language, code, project]);
+  const compiledCoach = issue ? (
+    <CompiledCoachPanel issue={issue} onReveal={(path, line, column) => {
+      if (project) revealFile.current?.(path, line, column);
+      else if (onFocusLine) onFocusLine(line, column);
+      else if (singleEditor) {
+        singleEditor.revealLineInCenterIfOutsideViewport(line);
+        singleEditor.setPosition({ lineNumber: line, column });
+        singleEditor.focus();
+      }
+    }} />
+  ) : null;
   // A new error: its explanation is what the student needs next, so the output
   // scrolls to it instead of leaving it below the terminal's last line.
   const coachRef = React.useRef<HTMLDivElement>(null);
   React.useEffect(() => {
-    if (coached) revealInRegion(coachRef.current, 'start');
-  }, [coached]);
+    if (coached || issue) revealInRegion(coachRef.current, 'start');
+  }, [coached, issue]);
   // A program that just finished: its last lines stay in view, as the
   // terminal's own scrolling kept them while it ran.
   const terminalEndRef = React.useRef<HTMLDivElement>(null);
@@ -174,8 +199,8 @@ export function EditorPane({
     if (!runner.running) setFinishedRuns((count) => count + 1);
   }
   React.useEffect(() => {
-    if (finishedRuns && !runner.lastError) revealInRegion(terminalEndRef.current);
-  }, [finishedRuns, runner.lastError]);
+    if (finishedRuns && !runner.lastError && !issue) revealInRegion(terminalEndRef.current);
+  }, [finishedRuns, runner.lastError, issue]);
   // Reset asks in Cove's dialog, not the browser's; in a fullscreen workspace
   // the dialog has to render inside it to be seen.
   const [resetDialog, setResetDialog] = React.useState<{ container: HTMLElement | null } | null>(null);
@@ -232,7 +257,10 @@ export function EditorPane({
             onChange={onCodeChange}
             // Monaco's mount passes its namespace second; only a multi-file
             // editor hands over a host, so the single file passes the editor alone.
-            onMount={onEditorMount ? (editor) => onEditorMount(editor) : undefined}
+            onMount={(editor) => {
+              if (compiled) setSingleEditor(editor);
+              onEditorMount?.(editor);
+            }}
           />
         )}
       </div>
@@ -365,8 +393,9 @@ export function EditorPane({
             </div>
             ) : null}
           </>) : (
-            <ResultPanel compiled={compiled} currentCode={code} onFocusLine={onFocusLine} renderHelp={renderHelp} submission={submission} />
+            <ResultPanel compiledCoach={compiledCoach} compiled={compiled} currentCode={code} onFocusLine={onFocusLine} renderHelp={renderHelp} submission={submission} />
           )}
+          {tab !== 'result' && compiledCoach ? <div ref={coachRef}>{compiledCoach}</div> : null}
         </div>
       </div>
       )}

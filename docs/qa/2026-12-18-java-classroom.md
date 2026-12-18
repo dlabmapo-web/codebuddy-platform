@@ -1,8 +1,30 @@
 # Java acceptance and classroom capacity
 
-18 December 2026 · Local runtime, queue and editor tests · Classroom and end-to-end score tests pending
+18 December 2026 · Local runtime, queue, editor and practice tests · Classroom and end-to-end score tests pending
 
 [Design](../superpowers/specs/2026-12-18-java-design.md) · [Implementation order](../superpowers/plans/2026-12-18-java-implementation.md)
+
+## Phase 4 Java Run and Test
+
+[Interactive Run](assets/java-phase-4-run.png) · [Public Test](assets/java-phase-4-test.png) · [Multiline input and EOF](assets/java-phase-4-eof.png) · [Compile error](assets/java-phase-4-error.png) · [Runtime exception](assets/java-phase-4-exception.png)
+
+The local browser used the Cove API, Redis, disposable PostgreSQL and the Linux ARM64 native worker. Java eligibility was limited to Run and public sample checks in this fixture. The first worker startup failed its launcher readiness check. A clean restart of the same image succeeded. The cause remains unconfirmed.
+
+| Browser observation | First run | Repeat during other tests |
+| --- | ---: | ---: |
+| Run click to input field | 880 ms | 918 ms |
+| Input field visible through automated entry and result | 337 ms | 902 ms |
+| Test click to passing verdict with unchanged code | 232 ms | 863 ms |
+
+These are individual local measurements. They include browser automation time and do not predict AWS capacity or official Submit latency.
+
+- The student ran Main.java and Calculator.java with Scanner. Input 14 28 printed 42. Invalid code in excluded Notes.java did not affect the run. The public case used input 19 23, matched 42 and later reported a deliberate mismatch.
+- Removing a semicolon opened Calculator.java at line 3, column 21. A thrown exception showed the Java stack location. Fixing the code and rerunning passed. The progress record remained unchanged and no submission was created.
+- The single-file BufferedReader exercise showed a prompt without a newline, accepted three pasted lines and printed 42 after Ctrl+D. Interactive input uses the same replay model as C/C++. Each step repeats execution with all input so far.
+- Staff practice recovered a dropped status read without duplicating the job, stopped at an input prompt and ran a new check. This covers a transient connection loss while the page stays open.
+- The combined run passed 116 API tests, 71 web tests, 317 translation tests and five browser scenarios, including C terminal input and C++ multi-file Run, Test and Submit. The API suite included Python sample checks and hidden-case access tests.
+
+The version 7 Java policy records the validated project, runtime, comparator and limits for practice. Official Java grading, points and submission latency remain for Phase 5.
 
 ## Phase 3 course authoring and multi-file editing
 
@@ -14,7 +36,7 @@ Playwright used separate student and teacher sessions against the local app and 
 
 Both a fresh installation and an upgrade from the pre-Java schema applied all 105 migrations. Prisma query events showed 23 statements for exercise creation with either 2 or 10 files. The previous commit also used 23. The previous course language change and rename counts were 16 and 15. The regression assertions now reflect those measured baselines. Catalog and preview each used four statements across both fixture sizes. Adoption used 53 for each size.
 
-The browser screenshots show authoring and collaboration. The example result of 42 is supplied with the exercise. Java Run and Test are scheduled for Phase 4. Submission, scoring and end-to-end timing remain pending.
+The browser screenshots show authoring and collaboration. The example result of 42 is supplied with the exercise. Phase 4 covers Java Run and Test. Submission, scoring and end-to-end timing remain pending.
 
 ## Phase 2 local service and queue results
 

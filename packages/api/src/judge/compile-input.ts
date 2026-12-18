@@ -1,7 +1,7 @@
 import { composeProject, redactHiddenDiagnostics, type ComposeFailure } from "@cove/shared";
 
 import type { CompileRequest, CompileResult } from "./execution-engine.js";
-import { isGccPolicy, type GradingPolicySnapshot } from "./grading-profile.js";
+import type { GradingPolicySnapshot } from "./grading-profile.js";
 
 /**
  * Appended to a Run's sources: stdin and stdout line-buffered, as a terminal
@@ -26,23 +26,25 @@ const failureText: Record<ComposeFailure, string> = {
 };
 
 /**
- * What GCC is given for one attempt, from the learner's code and the frozen
+ * What the compiler is given for one attempt, from the learner's code and the frozen
  * policy.
  *
- * A single-file exercise (policy version 5) compiles `code` as `main.c` or
- * `main.cpp`, exactly as before. A multi-file one (version 6) composes the
- * project with the learner's bundle (`composeProject`); a bundle that cannot
- * be composed is the learner's compile error, explained, never a judge fault.
+ * GCC uses versions 5 and 6. Java version 7 carries an optional project.
+ * Single-file requests use the language's default entry file. For projects,
+ * compose the learner's bundle with the frozen files and source list.
  */
 export function compileInputFor(
-  language: "C" | "CPP",
+  language: "C" | "CPP" | "JAVA",
   code: string,
   policy: GradingPolicySnapshot | null | undefined,
   runPrelude?: RunPrelude,
 ): CompileInput {
-  if (!isGccPolicy(policy) || policy.version === 5)
+  // Java uses exactly the same source bytes for interactive and batch work.
+  if (language === "JAVA") runPrelude = undefined;
+  const project = policy?.version === 6 || policy?.version === 7 ? policy.project : undefined;
+  if (!project)
     return { ok: true, request: { language, code: runPrelude ? `${code}${runPrelude}` : code }, hiddenPaths: [] };
-  const composed = composeProject(policy.project, code, language);
+  const composed = composeProject(project, code, language);
   if (!composed.ok) {
     const message = failureText[composed.reason];
     return {

@@ -69,7 +69,7 @@ docker run -d --name "$cpp_native" --label "cove.native.qualification=$cpp_owner
   --tmpfs /var/lib/cove-native/staging:rw,nosuid,nodev,noexec,size=192m,mode=0700 \
   --mount "type=bind,src=$cpp_work/shared,dst=/run/cove-native-shared" \
   -e "DATABASE_URL=postgresql://postgres:native-fixture@$cpp_pg:5432/cove_native_test" -e "REDIS_URL=redis://$cpp_redis:6379/0" \
-  -e 'NATIVE_ELIGIBILITY=[{"contexts":["live","preview"],"kinds":["official","staff-practice","sample","regrade","run"],"maxCaseTimeLimitMs":60000,"languages":["PYTHON","C","CPP"]}]' \
+  -e 'NATIVE_ELIGIBILITY=[{"contexts":["live","preview"],"kinds":["official","staff-practice","sample","regrade","run"],"maxCaseTimeLimitMs":60000,"languages":["PYTHON","C","CPP"]},{"contexts":["live","preview"],"kinds":["run","sample"],"maxCaseTimeLimitMs":60000,"languages":["JAVA"]}]' \
   --entrypoint /bin/sh "$cpp_image" /opt/cove/tools/container-node.sh serve >/dev/null
 for cpp_try in {1..120}; do
   [[ "$(docker inspect -f '{{.State.Running}}' "$cpp_native")" == true ]] || { docker logs "$cpp_native"; exit 1; }

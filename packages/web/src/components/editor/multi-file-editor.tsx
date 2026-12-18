@@ -75,7 +75,7 @@ export function MultiFileEditor({
   readOnly?: boolean;
   /** A collaboration binding owns the files; `code` follows rather than leads. */
   documentManaged?: boolean;
-  /** GCC's messages from the latest compile, marked in the file they name. */
+  /** Compiler messages from the latest compile, marked in the file they name. */
   diagnostics?: string | null;
   /** The starting bundle, for resetting one file. */
   starterCode?: string;
@@ -262,7 +262,7 @@ export function MultiFileEditor({
     editorRef.current?.updateOptions({ readOnly: activeReadOnly });
   }, [activeReadOnly, active]);
 
-  // GCC's messages, for the file on screen; the tab of any other file says it has some.
+  // Compiler messages, for the file on screen; the tab of any other file says it has some.
   const marks = React.useMemo(
     () => (diagnostics ? parseGccDiagnostics(diagnostics).filter((item) => item.severity !== 'note') : []),
     [diagnostics],
@@ -318,6 +318,11 @@ export function MultiFileEditor({
     setLocation({ path, line, column });
   }, [open]);
   React.useEffect(() => { onRevealReady?.(reveal); }, [onRevealReady, reveal]);
+  React.useEffect(() => {
+    if (language !== 'JAVA' || !editable) return;
+    const first = marks.find(item => item.severity === 'error' && pathsRef.current.includes(item.file));
+    if (first) reveal(first.file, first.line, first.column);
+  }, [language, editable, marks, reveal]);
   React.useEffect(() => {
     const editor = editorRef.current;
     if (!location || location.path !== active || !editor || editor.getModel() !== models.current.get(active)) return;

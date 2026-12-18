@@ -20,7 +20,7 @@
     "sample_check_earlier_code": "테스트 {{number}} 실행 당시 코드의 결과입니다.",
     "sample_check_refresh": "문제가 변경되었습니다. 새로고침하세요.",
     "stopping": "중지하는 중…",
-    "compile_error": "컴파일되지 않았습니다. 위에 GCC가 알려 준 줄을 고치세요. 편집기에도 표시되어 있습니다.",
+    "compile_error": "컴파일에 실패했습니다. 편집기에 표시된 줄을 확인하세요.",
     "run_finished": "프로그램이 끝났습니다.",
     "run_runtime_error": "프로그램이 오류로 끝났습니다.",
     "run_time_limit": "프로그램이 이 문제의 시간 제한보다 오래 실행되어 중지되었습니다.",

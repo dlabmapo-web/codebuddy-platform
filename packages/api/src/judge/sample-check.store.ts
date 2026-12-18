@@ -28,10 +28,10 @@ export const SAMPLE_TERMINAL_TTL_MS = 15 * 60_000;
  */
 export type SampleSnapshot = {
   executionRuntimeSnapshot?: NativeAnyRuntimeDescriptor;
-  /** C/C++: compiled on the GCC runtime first. Absent is Python. */
-  language?: "C" | "CPP";
+  /** Compiled language and its native runtime. Absent is Python. */
+  language?: "C" | "CPP" | "JAVA";
   /**
-   * A C/C++ Run: `testCase` carries the student's own input and nothing is
+   * A compiled Run: `testCase` carries the student's own input and nothing is
    * compared. The program's own outcome is the result.
    */
   run?: boolean;
@@ -57,11 +57,11 @@ export type StoredSampleResult = {
   stdoutTruncated: boolean;
   stderr: string;
   stderrTruncated: boolean;
-  /** C/C++ only. Absent on records written before compiled languages. */
+  /** Compiled languages only. Absent on records written before compiled languages. */
   exitCode?: number | null;
   exitSignal?: string | null;
   compileDiagnostics?: string | null;
-  /** A C/C++ Run ended while its program waited for more input. */
+  /** A compiled Run ended while its program waited for more input. */
   awaitingInput?: boolean;
 };
 

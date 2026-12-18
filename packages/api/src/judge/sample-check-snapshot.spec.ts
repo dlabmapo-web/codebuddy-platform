@@ -1,3 +1,6 @@
+import { java } from "../../../grading-runtime/test/fixtures.js";
+import { compileInputFor } from "./compile-input.js";
+import { encodeFileBundle } from "@cove/shared";
 import { describe, expect, it } from "vitest";
 import { legacyCaseGrading, type NativeGccDescriptor } from "@cove/shared";
 import { runExerciseFor, runSnapshotFor, sampleInputPromptPolicy, sampleSnapshotFor } from "./sample-check-snapshot.js";
@@ -57,5 +60,42 @@ describe('manual compiled Run', () => {
   });
   it('keeps refusing invalid automatic profiles',()=>{
     expect(runSnapshotFor({...exercise,language:'C',testCases:[]},'','','0.27.5',gcc)).toBeNull();
+  });
+});
+
+describe("Java Run and Test", () => {
+  const source = { ...runExerciseFor({ ...exercise, submissionPolicy: "MANUAL_REVIEW", language: "JAVA" }, "6"),
+    submissionPolicy: "AUTOMATIC" as const, testCases: exercise.testCases };
+  it("requires a Java runtime, freezes the public case and refuses cross-runtime replays", () => {
+    expect(sampleSnapshotFor(source, sample, "code", "", gcc)).toBeNull();
+    expect(runSnapshotFor(source, "", "code", "", gcc)).toBeNull();
+    expect(sampleSnapshotFor(source, source.testCases[1]!, "code", "", java)).toBeNull();
+    const check = sampleSnapshotFor(source, sample, "class Main {}", "", java)!;
+    expect(check).toMatchObject({ language: "JAVA", policy: { version: 7, runtime: java }, testCase: { input: "6" } });
+    expect(JSON.stringify(check)).not.toContain("PRIVATE_");
+    expect(sampleInputPromptPolicy({ ...check, executionRuntimeSnapshot: gcc })).toBeNull();
+    expect(sampleInputPromptPolicy({ ...check, language: "CPP" })).toBeNull();
+    expect(compileInputFor("JAVA", check.code, "policy" in check ? check.policy : null, "C prelude")).toMatchObject({
+      request: { language: "JAVA", code: "class Main {}" },
+    });
+  });
+
+  it("builds identical sources, restores locked files and excludes unselected Java from the compiler list", () => {
+    const files = ["Main.java", "Adder.java", "Other.java", "Private.java"].map((path, i) => ({
+      path, content: "original " + i, readOnly: !i, openByDefault: !i, hidden: i === 3,
+    }));
+    const project = { version: 1, files, sources: ["Main.java", "Adder.java", "Private.java"], fileTree: "OPEN", includeLearnerSources: false };
+    const task = { ...source, sourceProject: project };
+    const code = encodeFileBundle(files.slice(0, 3).map(file => ({ ...file, content: "learner" })));
+    const run = runSnapshotFor(task, "input", code, "", java, true)!;
+    const check = sampleSnapshotFor(task, sample, code, "", java)!;
+    expect(run).toMatchObject({ endOfInput: true, testCase: { input: "input" } });
+    if (!("policy" in run && "policy" in check)) throw Error("Missing policy");
+    const input = compileInputFor("JAVA", code, run.policy, "C prelude");
+    expect(input).toEqual(compileInputFor("JAVA", code, check.policy));
+    expect(input).toMatchObject({ ok: true, hiddenPaths: ["Private.java"], request: {
+      files: [{ content: "original 0" }, { content: "learner" }, { content: "learner" }, { content: "original 3" }],
+      sources: project.sources,
+    } });
   });
 });

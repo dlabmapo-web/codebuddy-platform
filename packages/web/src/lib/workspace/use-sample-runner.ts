@@ -44,7 +44,7 @@ type ServerCheckHandle = {
 };
 
 export type SampleRun = {
-  /** A C/C++ Run whose program waits for more input; its transcript stays open. */
+  /** A compiled Run whose program waits for more input; its transcript stays open. */
   awaitingInput?: boolean;
   /** The server check that ended waiting, which the next input step continues. */
   checkId?: string;
@@ -144,7 +144,7 @@ export function useSampleRunner(runner: PythonRunnerState) {
   const runServer = React.useCallback(
     async (
       code: string,
-      /** A public sample's check, or a C/C++ Run on the student's own input. */
+      /** A public sample's check, or a compiled Run on the student's own input. */
       check:
         | { kind: 'sample'; sample: LearnSampleTestCase; index: number }
         | {
@@ -259,6 +259,8 @@ export function useSampleRunner(runner: PythonRunnerState) {
       // was no id to cancel. Now there is one, so the press takes effect.
       if (current.stopRequested) void requestCancel(current);
 
+      if (abort.signal.aborted) return abandoned();
+      let reconnects = 0;
       let announcedRunning = false;
       while (isSampleCheckActive(view.status)) {
         if (view.status === 'RUNNING' && !announcedRunning && !quiet) {
@@ -274,8 +276,14 @@ export function useSampleRunner(runner: PythonRunnerState) {
             { academyId: target.academyId, checkId: view.checkId, waitWhile: seen },
             { signal: abort.signal },
           );
+          reconnects = 0;
         } catch (error) {
           if (abort.signal.aborted) return abandoned();
+          // Resume a dropped read by check ID. Never replay admission or stdin.
+          if (error instanceof TypeError && reconnects < 2) {
+            if (!(await wait(500 * ++reconnects, abort.signal))) return abandoned();
+            continue;
+          }
           runner.appendLine(`${errorText(error)}\n`, 'err');
           return finish({ outcome: null, verdict: { kind: 'unchecked' } }, 'CANCELLED', 0);
         }
@@ -293,7 +301,7 @@ export function useSampleRunner(runner: PythonRunnerState) {
       const printed = continues?.printed.length ?? 0;
       if (narration.awaitingInput) {
         // The program waits for input: its output so far, and the transcript
-        // stays open for the next line. GCC's warnings come first, once.
+        // stays open for the next line. Compiler warnings come first, once.
         if (!continues && narration.compileDiagnostics) runner.appendLine(narration.compileDiagnostics, 'info');
         const fresh = narration.stdout?.slice(printed);
         if (fresh) runner.appendLine(fresh, 'out');
@@ -317,7 +325,7 @@ export function useSampleRunner(runner: PythonRunnerState) {
             if (fresh) runner.appendLine(fresh, 'out');
             continue;
           }
-          // GCC's warnings were shown when the Run began.
+          // Compiler warnings were shown when the Run began.
           if (continues && line.kind === 'info' && line.text === narration.compileDiagnostics) continue;
           runner.appendLine(line.text, line.kind);
         } else if ('rule' in line) {
@@ -501,7 +509,7 @@ export function useSampleRunner(runner: PythonRunnerState) {
   React.useEffect(() => () => releaseRef.current(), []);
 
   /**
-   * A C/C++ Run: the code and the student's input go to the server, which
+   * A compiled Run: the code and the student's input go to the server, which
    * compiles and runs them; the terminal narrates it like a sample check.
    */
   const runOnServer = React.useCallback(
@@ -516,7 +524,7 @@ export function useSampleRunner(runner: PythonRunnerState) {
   );
 
   /**
-   * A C/C++ Run that behaves like Python's: it starts at once, and whenever
+   * A compiled Run that behaves like Python's: it starts at once, and whenever
    * the program waits for input the terminal takes the next line. Each Enter
    * (or a pasted block) runs the compiled program again with every line so
    * far, and the terminal adds only what it printed after the last input;

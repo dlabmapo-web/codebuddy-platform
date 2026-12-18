@@ -103,10 +103,11 @@ export class SampleCheckRunner {
     let descriptor;
     try { descriptor = frozenNativeDescriptor(snapshot.executionRuntimeSnapshot); }
     catch { await this.end(record, ["RUNNING"], "UNAVAILABLE", { failure: "RUNTIME_VERSION_MISMATCH" }); return; }
-    // C/C++ run only compiled, on the GCC runtime they were admitted to.
+    // Reject mismatched runtime families before executing any code.
     const compiled = snapshot.language !== undefined;
     if ((descriptor && nativeRuntimeVersion(descriptor) !== this.engine.version) || (!descriptor && this.engine.version.startsWith("native-")) ||
-        compiled !== (descriptor?.engine === "native-gcc") || (compiled && !this.engine.compile)) {
+        (compiled ? descriptor?.engine !== (snapshot.language === "JAVA" ? "native-java" : "native-gcc")
+          : descriptor?.engine === "native-gcc" || descriptor?.engine === "native-java") || (compiled && !this.engine.compile)) {
       await this.end(record, ["RUNNING"], "UNAVAILABLE", { failure: "RUNTIME_VERSION_MISMATCH" }); return;
     }
     const legacy = snapshot.gradingMode === "LEGACY_STDIO";
@@ -135,7 +136,7 @@ export class SampleCheckRunner {
 
     // The same wall-clock budget Submit gives this case on a scaled engine.
     const deadlineAt = dispatchedAt + Math.ceil(snapshot.totalTimeLimitMs * timeScaleOf(this.engine)) + GRADING_OVERHEAD_MS;
-    // C/C++: compiled once, exactly as Submit compiles, before the case runs.
+    // Compile once before running the case.
     let build: { artifact: string; lease: string } | undefined;
     let warnings: string | null = null;
     if (compiled) {

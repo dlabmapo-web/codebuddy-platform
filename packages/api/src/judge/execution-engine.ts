@@ -39,7 +39,7 @@ export type ExecutionResult = {
 };
 
 export type CompileRequest = {
-  language: "C" | "CPP";
+  language: "C" | "CPP" | "JAVA";
   /** A single-file program. Exactly one of `code` and `files`. */
   code?: string;
   /** A multi-file project, composed by `compileInputFor`. */

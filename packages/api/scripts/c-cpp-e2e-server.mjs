@@ -30,7 +30,7 @@ const db = new PrismaService(new ConfigService({ DATABASE_URL: database.href }))
 const ownership = await db.$queryRawUnsafe('SELECT fixture_id FROM native_qualification_fixture');
 if (ownership.length !== 1 || ownership[0].fixture_id !== process.env.COVE_NATIVE_FIXTURE_ID)
   throw Error('Disposable database ownership mismatch');
-const ids = Object.fromEntries(['organization', 'academy', 'manager', 'teacher', 'student', 'course', 'module', 'lecture', 'courseCpp', 'moduleCpp', 'lectureCpp', 'courseJava', 'moduleJava', 'lectureJava', 'JAVA', 'class', 'C', 'CPP', 'CPP10', 'MULTI'].map(k => [k, randomUUID()]));
+const ids = Object.fromEntries(['organization', 'academy', 'manager', 'teacher', 'student', 'course', 'module', 'lecture', 'courseCpp', 'moduleCpp', 'lectureCpp', 'courseJava', 'moduleJava', 'lectureJava', 'JAVA', 'JAVA_IO', 'class', 'C', 'CPP', 'CPP10', 'MULTI'].map(k => [k, randomUUID()]));
 const identities = Object.fromEntries(['manager', 'teacher', 'student'].map(role => [role, { id: ids[role], authId: randomUUID() }]));
 const slug = 'cpp-local-' + ids.academy.slice(0, 8);
 await db.organization.create({ data: { id: ids.organization, name: 'Disposable C/C++ acceptance', slug } });
@@ -104,6 +104,29 @@ await db.material.create({ data: { id: ids.JAVA, lectureId: ids.lectureJava, tit
     timeLimitMs: 1000, memoryLimitMb: 512, gradingMode: 'ELICE_STDIO', gradingSemanticVersion: 'elice-v1', continuationPolicy: 'CONTINUE_WITHIN_BUDGET', exitStatusPolicy: 'FAIL_ON_RUNTIME_ERROR', totalTimeLimitMs: 60000, comparatorTimeLimitMs: 100,
     materialMaximumHundredths: 10000, materialScorePolicy: 'PROPORTIONAL', solutions: { create: { position: 1, code: bundle(javaFiles) } },
     testCases: { create: [{ position: 1, input: '19 23\n', expectedOutput: '42', visibility: 'SAMPLE', weight: 1 }] },
+  } },
+} });
+const javaReader = `import java.io.*;
+
+public class Main {
+    public static void main(String[] args) throws IOException {
+        BufferedReader input = new BufferedReader(new InputStreamReader(System.in));
+        System.out.print("Enter numbers: ");
+        int sum = 0;
+        String line;
+        while ((line = input.readLine()) != null) sum += Integer.parseInt(line);
+        System.out.println("Sum = " + sum);
+    }
+}
+`;
+await db.material.create({ data: { id: ids.JAVA_IO, lectureId: ids.lectureJava, title: 'Read until EOF', type: 'PROGRAMMING_EXERCISE', position: 2, isVisible: true,
+  programmingExercise: { create: { externalKey: randomUUID(), language: 'JAVA', difficulty: 'EASY',
+    description: '<p>Read one integer per line until the input ends. Print the sum.</p>',
+    starterCode: javaReader, solutionCode: javaReader, solutions: { create: { position: 1, code: javaReader } },
+    timeLimitMs: 2000, memoryLimitMb: 256, gradingMode: 'ELICE_STDIO', gradingSemanticVersion: 'elice-v1',
+    continuationPolicy: 'CONTINUE_WITHIN_BUDGET', exitStatusPolicy: 'FAIL_ON_RUNTIME_ERROR', totalTimeLimitMs: 60000, comparatorTimeLimitMs: 100,
+    materialMaximumHundredths: 10000, materialScorePolicy: 'PROPORTIONAL',
+    testCases: { create: [{ position: 1, input: '10\n32\n', expectedOutput: 'Enter numbers: Sum = 42', visibility: 'SAMPLE', weight: 1 }] },
   } },
 } });
 await db.$disconnect();

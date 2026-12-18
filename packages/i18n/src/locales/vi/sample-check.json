@@ -20,7 +20,7 @@
     "sample_check_earlier_code": "Kết quả này là cho mã của bạn như nó là khi bạn nhấn Test {{number}}.",
     "sample_check_refresh": "Vấn đề này đã thay đổi sau khi kiểm tra.Xem lại trang để xem mẫu hiện tại của nó.",
     "stopping": "Ngừng…",
-    "compile_error": "Cài đặt các dòng GCC tên trên; chúng được đánh dấu trong biên tập.",
+    "compile_error": "Không thể biên dịch chương trình. Hãy kiểm tra các dòng được đánh dấu trong trình soạn thảo.",
     "run_finished": "Chương trình đã kết thúc.",
     "run_runtime_error": "Chương trình kết thúc với một lỗi.",
     "run_time_limit": "Chương trình kéo dài hơn thời hạn của vấn đề này và đã bị ngừng lại.",

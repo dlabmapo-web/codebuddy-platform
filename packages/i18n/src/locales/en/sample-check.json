@@ -20,7 +20,7 @@
     "sample_check_earlier_code": "This result is for your code as it was when you pressed Test {{number}}.",
     "sample_check_refresh": "This problem changed after the check. Refresh the page to see its current samples.",
     "stopping": "Stopping…",
-    "compile_error": "The program did not compile. Fix the lines GCC names above; they are marked in the editor.",
+    "compile_error": "The program did not compile. Check the highlighted lines in the editor.",
     "run_finished": "The program finished.",
     "run_runtime_error": "The program ended with an error.",
     "run_time_limit": "The program ran longer than this problem's time limit and was stopped.",

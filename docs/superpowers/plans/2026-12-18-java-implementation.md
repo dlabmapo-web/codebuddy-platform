@@ -1,6 +1,6 @@
 # Implement Java courses, execution and grading in Cove
 
-18 December 2026 · Phases 1–3 passed locally · Branch `feat/java-exercises` · Base `origin/feat/cove-studio-v2` at `9e1cca87`
+18 December 2026 · Phases 1–4 passed locally · Branch `feat/java-exercises` · Base `origin/feat/cove-studio-v2` at `9e1cca87`
 
 [Design and Elice observations](../specs/2026-12-18-java-design.md) · [Acceptance and capacity tests](../../qa/2026-12-18-java-classroom.md) · [Native node operations](../../../deploy/native/README.md)
 
@@ -40,16 +40,16 @@ Keep all implementation commits on the Java branch. The original prototype remai
 
 ## 4. Connect Run and Test
 
-- [ ] Extend `compile-input.ts`, `execution-engine.ts`, sample snapshots, store and runner. Keep Java source identical for Run, Test and Submit. Never append the C terminal prelude.
-- [ ] Compose Java projects server-side with `composeProject`. Compile only the explicit source list with an empty source search path and a clean output directory to prevent implicit javac discovery or stale classes. Use the same builder for Submit. Map diagnostic paths to visible tabs and reveal line and column.
-- [ ] Integrate `packages/web/src/lib/workspace/use-sample-runner.ts` and the existing terminal. Support Scanner, BufferedReader, prompts without newlines, multiline paste, EOF, cancellation, rerun and reconnect. Stop stale replies from overwriting newer output.
-- [ ] Parse compiler file, line, column and severity into editor markers. Show useful runtime exceptions. Keep the student's draft intact.
-- [ ] Run the chosen public test using the same compiler, runtime and comparator as Submit. Confirm no graded attempt or progress change.
+- [x] Extend `compile-input.ts`, `execution-engine.ts`, sample snapshots, store and runner. Keep Java source identical for Run and Test in the shared compiler input builder. Never append the C terminal prelude.
+- [x] Compose Java projects server-side with `composeProject`. Compile only the explicit source list with an empty source search path and a clean output directory to prevent implicit javac discovery or stale classes. Keep the builder available for Phase 5 Submit. Map diagnostic paths to visible tabs and reveal line and column.
+- [x] Integrate `packages/web/src/lib/workspace/use-sample-runner.ts` and the existing terminal. Support Scanner, BufferedReader, prompts without newlines, multiline paste, EOF, cancellation, rerun and reconnect. Stop stale replies from overwriting newer output.
+- [x] Parse compiler file, line, column and severity into editor markers. Show useful runtime exceptions. Keep the student's draft intact.
+- [x] Run the chosen public test with the native Java compiler, runtime and shared comparator. Confirm no graded attempt or progress change.
 
 ## 5. Connect official grading and live feedback
 
-- [ ] Add a discriminated Java snapshot to `grading-profile.ts`. Freeze language, project, compiler and runtime identity, case budgets and comparison policy. Reject incompatible snapshots safely.
-- [ ] Extend `grading.service.ts` to build or lease once, run isolated cases sequentially within existing budgets, then release in a finally block. Keep compile time outside individual case limits and bound total job time.
+- [ ] Use the version 7 Java snapshot from `grading-profile.ts` for official submissions and verify parity with public Test. Freeze language, project, compiler and runtime identity, case budgets and comparison policy. Reject incompatible snapshots safely.
+- [ ] Use the same Java compiler input builder as Run and Test. Extend `grading.service.ts` to build or lease once, run isolated cases sequentially within existing budgets, then release in a finally block. Keep compile time outside individual case limits and bound total job time.
 - [ ] Reuse existing submission transactions, score conversion, progress, rewards and regrading. Verify retries are idempotent. Keep hidden test data out of student responses.
 - [ ] Reuse submission streams and existing fallback recovery. Display queued, compiling, running and final states without adding periodic polling. Cover staff practice, review, student history, exams and live monitoring.
 

@@ -1,6 +1,7 @@
 import {
   nativeAnyRuntimeDescriptorSchema,
   nativeGccDescriptorSchema,
+  nativeJavaDescriptorSchema,
   nativeRuntimeDescriptorSchema,
   exerciseProjectIssues,
   exerciseProjectSchema,
@@ -151,7 +152,17 @@ const gccProjectPolicySchema = gccPolicyShape
     if (exerciseProjectIssues(policy.project, policy.language).length > 0)
       ctx.addIssue({ code: "custom", message: "Project not valid for its language" });
   });
-export const gradingPolicySnapshotSchema = z.union([historicalPolicySchema, nativePolicySchema, gccPolicySchema, gccProjectPolicySchema]);
+// Run and Test freeze the compiler, comparator and optional source project together.
+const javaPolicySchema = gccPolicyShape.extend({
+  version: z.literal(7), language: z.literal("JAVA"), runtime: nativeJavaDescriptorSchema,
+  project: exerciseProjectSchema.optional(),
+}).superRefine((policy, ctx) => {
+  if (policy.comparator.engineVersion !== policy.runtime.comparator.version)
+    ctx.addIssue({ code: "custom", message: "Inconsistent Java comparator" });
+  if (policy.project && exerciseProjectIssues(policy.project, "JAVA").length)
+    ctx.addIssue({ code: "custom", message: "Invalid Java project" });
+});
+export const gradingPolicySnapshotSchema = z.union([historicalPolicySchema, nativePolicySchema, gccPolicySchema, gccProjectPolicySchema, javaPolicySchema]);
 
 /** The GCC policies: single-file (5) and multi-file (6). */
 export function isGccPolicy(policy: GradingPolicySnapshot | null | undefined): policy is Extract<GradingPolicySnapshot, { version: 5 | 6 }> {
@@ -199,7 +210,13 @@ export function gradingSnapshotFor(
     : null;
 
   const language = exercise.language ?? "PYTHON";
-  if (policy && runtime.descriptor?.engine === "native-gcc") {
+  if (policy && runtime.descriptor?.engine === "native-java") {
+    policy = javaPolicySchema.parse({ ...policy, version: 7, language,
+      inputPromptPolicy: exercise.inputPromptPolicy ?? "INCLUDE", runtime: runtime.descriptor,
+      comparator: { ...policy.comparator, engineVersion: runtime.descriptor.comparator.version },
+      project: exercise.sourceProject ?? undefined,
+    });
+  } else if (policy && runtime.descriptor?.engine === "native-gcc") {
     if (language === "PYTHON") throw new Error("A Python exercise cannot be snapshotted for GCC");
     const gcc = { ...policy, language,
       inputPromptPolicy: "INCLUDE" as const, runtime: runtime.descriptor,
@@ -212,7 +229,7 @@ export function gradingSnapshotFor(
     inputPromptPolicy: exercise.inputPromptPolicy ?? "INCLUDE", runtime: runtime.descriptor,
     comparator: { ...policy.comparator, engineVersion: runtime.descriptor.comparator.version },
   });
-  if (language !== "PYTHON" && !isGccPolicy(policy))
+  if (language !== "PYTHON" && policy?.version !== 7 && !isGccPolicy(policy))
     throw new Error("C and C++ submissions need weighted grading on the GCC runtime");
   return {
     submission: {
@@ -369,7 +386,7 @@ export function runtimeMismatch(
   policy: GradingPolicySnapshot,
   running: { engine: string | null; comparator: string | null },
 ): string | null {
-  const recordedEngine = policy.version === 4 || isGccPolicy(policy)
+  const recordedEngine = policy.version === 4 || policy.version === 7 || isGccPolicy(policy)
     ? nativeRuntimeVersion(policy.runtime)
     : `pyodide-${policy.runtime.engineVersion}`;
   const recordedComparator = `pyodide-${policy.comparator.engineVersion}`;

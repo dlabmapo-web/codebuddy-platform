@@ -42,10 +42,10 @@ export function sampleSnapshotFor(
 ): SampleSnapshot | null {
   const profile = resolveGradingProfile(exercise, exercise.testCases);
   if (profile.kind === "unsupported" || testCase.visibility !== "SAMPLE") return null;
-  if (exercise.language === "JAVA" || exercise.language === "ARDUINO") return null;
+  if (exercise.language === "ARDUINO") return null;
   const language = exercise.language && exercise.language !== "PYTHON" ? exercise.language : undefined;
-  // C and C++ run only on the GCC runtime, with weighted grading.
-  if (language && (profile.kind !== "elice" || descriptor?.engine !== "native-gcc")) return null;
+  // Each compiled language requires its matching native runtime.
+  if (language && (profile.kind !== "elice" || descriptor?.engine !== (language === "JAVA" ? "native-java" : "native-gcc"))) return null;
   if (profile.kind === "legacy") {
     return {
       inputPromptPolicy: profile.inputPromptPolicy,
@@ -106,7 +106,7 @@ export function runExerciseFor(exercise: ExerciseGradingSource, stdin: string): 
 }
 
 /**
- * A C/C++ Run: the student's code on their own input, frozen like a sample
+ * A compiled Run: the student's code on their own input, frozen like a sample
  * check with that input as its one case. Nothing is compared; the case limit
  * and memory are the exercise's, as Submit's would be.
  */
@@ -119,9 +119,10 @@ export function runSnapshotFor(
   endOfInput = false,
 ): SampleSnapshot | null {
   exercise = runExerciseFor(exercise, stdin);
-  if (exercise.language === "JAVA" || exercise.language === "ARDUINO") return null;
+  if (exercise.language === "ARDUINO") return null;
   const language = exercise.language;
-  if (language !== "C" && language !== "CPP" || descriptor.engine !== "native-gcc") return null;
+  if (!language || language === "PYTHON" ||
+      descriptor.engine !== (language === "JAVA" ? "native-java" : "native-gcc")) return null;
   const profile = resolveGradingProfile(exercise, exercise.testCases);
   if (profile.kind !== "elice") return null;
   const input = {
@@ -169,6 +170,10 @@ export function sampleInputPromptPolicy(snapshot: SampleSnapshot): InputPromptPo
     const policy = gradingPolicySnapshotSchema.safeParse("policy" in snapshot ? snapshot.policy : undefined);
     if (!policy.success || policy.data.semanticVersion !== recorded ||
         (policy.data.inputPromptPolicy ?? "INCLUDE") !== parsed.data) return null;
+  }
+  if (snapshot.language === "JAVA" || ("policy" in snapshot && snapshot.policy?.version === 7)) {
+    if (snapshot.language !== "JAVA" || !("policy" in snapshot) || snapshot.policy.version !== 7 ||
+        snapshot.executionRuntimeSnapshot?.engine !== "native-java") return null;
   }
   return parsed.data;
 }

@@ -85,6 +85,14 @@ export function markCompileDiagnostics(editor: MonacoCodeEditor, diagnostics: st
   if (!diagnostics) return clear;
   const lineCount = editor.getModel()?.getLineCount() ?? 1;
   const marks = parseGccDiagnostics(diagnostics).filter((item) => item.severity !== 'note');
+  const first = marks.find(item => item.severity === 'error' && item.file === 'Main.java');
+  if (first) {
+    const position = editor.getModel()?.validatePosition({ lineNumber: first.line, column: first.column });
+    if (position) {
+      editor.setPosition(position);
+      editor.revealPositionInCenterIfOutsideViewport(position);
+    }
+  }
   decorations = editor.deltaDecorations(
     decorations,
     marks.map((item) => {

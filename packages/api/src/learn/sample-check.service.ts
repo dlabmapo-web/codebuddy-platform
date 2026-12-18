@@ -209,7 +209,7 @@ export class SampleCheckService {
     const descriptor = await this.native().select({
       academyId: input.academyId, materialId: material.id, gradingRevision: exercise.gradingRevision, context: "live", kind: "run",
     }, runExerciseFor(exercise, input.stdin));
-    if (descriptor?.engine !== "native-gcc") throw unavailable();
+    if (!descriptor) throw unavailable();
     const snapshot = runSnapshotFor(
       exercise, input.stdin, input.code,
       this.config.get("PYODIDE_VERSION", { infer: true }), descriptor, input.endOfInput,
@@ -259,7 +259,7 @@ export class SampleCheckService {
       academyId: input.academyId, materialId: material.id, gradingRevision: exercise.gradingRevision,
       context: input.preview ? "preview" : "live", kind: run ? "run" : "sample",
     }, run ? runExerciseFor(exercise, input.stdin) : exercise);
-    if (descriptor?.engine !== "native-gcc") throw unavailable();
+    if (!descriptor) throw unavailable();
     const pyodide = this.config.get("PYODIDE_VERSION", { infer: true });
     const snapshot = run
       ? runSnapshotFor(exercise, input.stdin, input.code, pyodide, descriptor, input.endOfInput)

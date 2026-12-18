@@ -1,19 +1,21 @@
 # Implement Java courses, execution and grading in Cove
 
-18 December 2026 · Planning only · Branch `feat/java-exercises` · Base `origin/feat/cove-studio-v2` at `9e1cca87`
+18 December 2026 · Phase 1 passed locally on Linux ARM64 · Branch `feat/java-exercises` · Base `origin/feat/cove-studio-v2` at `9e1cca87`
 
 [Design and Elice observations](../specs/2026-12-18-java-design.md) · [Acceptance and capacity tests](../../qa/2026-12-18-java-classroom.md) · [Native node operations](../../../deploy/native/README.md)
 
-Keep all implementation commits on the Java branch. The unfinished prototype is saved separately in a local Git stash. It failed sandbox policy validation. Do not apply it wholesale or treat any checklist item as complete on that basis.
+Keep all implementation commits on the Java branch. The original prototype remains stashed. See the [Phase 1 test report](../../qa/2026-12-18-java-classroom.md) for measured results and limits.
 
 ## 1. Prove compilation and execution on Linux first
 
-- [ ] Build separate measured compiler and runtime roots in `packages/grading-runtime/guest`. Pin OpenJDK and record hashes for tools, libraries, flags, policies and the execution gate. Verify the compiler can target Java 8 in the final root.
-- [ ] Validate both target architectures. The existing `check-policy.c` expects amd64 first and arm64 second. The prototype passed them in reverse and reported an undefined syscall. Verify on real Linux after fixing policy generation.
-- [ ] Add dedicated Java compile and run configurations in `src/policy.ts` and `src/launcher.ts` under grading-runtime. Apply the same PID budget to the outer and inner cgroups. Permit only the JVM operations required by the fixtures. Keep the original native policies unchanged.
-- [ ] Stage sources through existing validated paths. Reject traversal, symlinks, duplicate paths, oversized archives and invalid compiler output. Store class archives separately from native executable artifacts in `src/artifact-store.ts`. Resolve the format from a trusted live lease.
-- [ ] Add a Linux qualification suite beside `deploy/native/gcc-qualification.mjs`. Compile an addition program, run two different inputs against one artifact, verify cache hits, fail compilation deliberately, cancel a run and confirm cleanup.
-- [ ] Measure compilation, JVM startup, peak memory, PID usage and interactive input before choosing defaults. Block course activation until the isolated trial passes.
+- [x] Build separate measured compiler and runtime roots in `packages/grading-runtime/guest`. Pin OpenJDK and record hashes for tools, libraries, flags, policies and the execution gate. Verify the compiler can target Java 8 in the final root.
+- [x] Compile both target architectures’ sandbox policies. The existing `check-policy.c` expects amd64 first and arm64 second. The prototype passed them in reverse and reported an undefined syscall. Verified on Linux ARM64 after fixing policy generation.
+- [x] Add dedicated Java compile and run configurations in `src/policy.ts` and `src/launcher.ts` under grading-runtime. Apply the same PID budget to the outer and inner cgroups. Permit only the JVM operations required by the fixtures. Keep the original native policies unchanged.
+- [x] Stage sources through existing validated paths. Reject traversal, symlinks, duplicate paths, oversized archives and invalid compiler output. Store class archives separately from native executable artifacts in `src/artifact-store.ts`. Resolve the format from a trusted live lease.
+- [x] Add a Linux qualification suite beside `deploy/native/gcc-qualification.mjs`. Compile an addition program, run two different inputs against one artifact, verify cache hits, fail compilation deliberately, cancel a run and confirm cleanup.
+- [x] Measure compilation, JVM startup, peak memory, PID usage and interactive input before choosing defaults. Block course activation until the isolated trial passes.
+
+- [ ] Before release, run the same qualification on native Linux AMD64 and confirm the deployed JDK patch level. The local run only compiled the AMD64 policy.
 
 ## 2. Register Java safely across the native stack
 

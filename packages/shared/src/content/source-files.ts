@@ -63,7 +63,7 @@ const segmentPattern = /^[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}$/;
 export type SourcePathError = "path_invalid" | "path_extension";
 
 /** Why a path cannot be a file of this language, or null when it can. */
-export function sourcePathError(path: string, language: ProjectLanguage): SourcePathError | null {
+export function sourcePathError(path: string, language: ProjectLanguage | "JAVA"): SourcePathError | null {
   if (language === "ARDUINO") {
     // The pilot allows a fixed entry point and flat, portable header names.
     if (path === "sketch.ino") return null;
@@ -77,6 +77,7 @@ export function sourcePathError(path: string, language: ProjectLanguage): Source
     segments.some((segment) => !segmentPattern.test(segment))
   )
     return "path_invalid";
+  if (language === "JAVA") return path.endsWith(".java") ? null : "path_extension";
   const lower = path.toLowerCase();
   return extensionsFor[language].some((extension) => lower.endsWith(extension))
     ? null

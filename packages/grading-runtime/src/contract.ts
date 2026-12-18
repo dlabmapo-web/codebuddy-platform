@@ -70,7 +70,7 @@ export type NativeBinaryRequest = z.infer<typeof binaryRequestSchema> & {
  * `-`, climb out with `..`, or name anything but a C/C++ source or header of
  * the language.
  */
-export const compileRequestSchema = z
+const compileShape = z
   .object({
     language: z.enum(["C", "CPP"]),
     code: z.string().min(1).max(gradingDataLimits.codeChars).optional(),
@@ -82,31 +82,39 @@ export const compileRequestSchema = z
     sources: z.array(z.string()).min(1).max(sourceFileLimits.files).optional(),
     leaseMs: z.number().int().min(1000).max(MAX_LEASE_MS),
   })
-  .strict()
-  .superRefine((request, ctx) => {
-    const issue = (message: string) => ctx.addIssue({ code: "custom", message });
-    if ((request.code === undefined) === (request.files === undefined))
-      return issue("Exactly one of code and files");
-    if ((request.files === undefined) !== (request.sources === undefined))
-      return issue("Files and sources go together");
-    if (!request.files || !request.sources) return;
-    const paths = new Set<string>();
-    const keys = new Set<string>();
-    let total = 0;
-    for (const file of request.files) {
-      if (sourcePathError(file.path, request.language)) return issue(`Invalid path ${file.path}`);
-      if (keys.has(file.path.toLowerCase())) return issue(`Duplicate path ${file.path}`);
-      paths.add(file.path);
-      keys.add(file.path.toLowerCase());
-      total += file.content.length;
-    }
-    // A Run appends a few lines to each source; the cap leaves room for them.
-    if (total > sourceFileLimits.chars + 4096) issue("Files too large");
-    if (new Set(request.sources).size !== request.sources.length) issue("Duplicate source");
-    for (const source of request.sources)
-      if (!paths.has(source) || !isCompiledSource(source, request.language))
-        issue(`Invalid source ${source}`);
-  });
+  .strict();
+
+function validateSources(request: Omit<z.infer<typeof compileShape>, "language"> & { language: "C" | "CPP" | "JAVA" }, ctx: z.RefinementCtx) {
+  const issue = (message: string) => ctx.addIssue({ code: "custom", message });
+  if ((request.code === undefined) === (request.files === undefined))
+    return issue("Exactly one of code and files");
+  if ((request.files === undefined) !== (request.sources === undefined))
+    return issue("Files and sources go together");
+  if (!request.files || !request.sources) return;
+  const paths = new Set<string>();
+  const keys = new Set<string>();
+  let total = 0;
+  for (const file of request.files) {
+    if (sourcePathError(file.path, request.language)) return issue(`Invalid path ${file.path}`);
+    if (keys.has(file.path.toLowerCase())) return issue(`Duplicate path ${file.path}`);
+    if (request.language === "JAVA" && [...paths].some(path =>
+      path.startsWith(file.path + "/") || file.path.startsWith(path + "/")))
+      return issue("Path is both file and directory");
+    paths.add(file.path);
+    keys.add(file.path.toLowerCase());
+    total += file.content.length;
+  }
+  // A Run appends a few lines to each source; the cap leaves room for them.
+  if (total > sourceFileLimits.chars + (request.language === "JAVA" ? 0 : 4096)) issue("Files too large");
+  if (new Set(request.sources).size !== request.sources.length) issue("Duplicate source");
+  for (const source of request.sources)
+    if (!paths.has(source) || (request.language !== "JAVA" && !isCompiledSource(source, request.language)))
+      issue(`Invalid source ${source}`);
+}
+export const compileRequestSchema = compileShape.superRefine(validateSources);
+// Local qualification only. No Java admission on the GCC wire protocol.
+export const javaCompileRequestSchema = compileShape.extend({ language: z.literal("JAVA") }).superRefine(validateSources);
+export type JavaCompileRequest = z.infer<typeof javaCompileRequestSchema>;
 export type NativeCompileRequest = z.infer<typeof compileRequestSchema> & {
   signal?: AbortSignal;
 };

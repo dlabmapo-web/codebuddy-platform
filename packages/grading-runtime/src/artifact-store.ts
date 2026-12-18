@@ -19,6 +19,7 @@ type Entry = {
   key: string;
   /** Content digest of the binary, or null for a compile error. */
   artifact: string | null;
+  format: "elf" | "jar";
   diagnosticsFile: string;
   diagnosticsBytes: number;
   leases: Set<string>;
@@ -94,10 +95,14 @@ export class ArtifactStore {
   }
   /** The binary a live lease holds, or undefined for an unknown or expired one. */
   resolve(artifact: string, lease: string): string | undefined {
+    return this.resolveArtifact(artifact, lease)?.path;
+  }
+  /** Resolve format and path atomically from the same live lease. */
+  resolveArtifact(artifact: string, lease: string) {
     this.expire();
     const held = this.leases.get(lease);
     if (!held || held.entry.artifact !== artifact) return undefined;
-    return this.binaryPath(artifact);
+    return { path: this.binaryPath(artifact), format: held.entry.format };
   }
   release(lease: string) {
     const held = this.leases.get(lease);
@@ -162,7 +167,7 @@ export class ArtifactStore {
   insert(
     key: string,
     reservation: { release(): void },
-    result: { binary?: { path: string; bytes: Buffer }; diagnostics: string },
+    result: { binary?: { path: string; bytes: Buffer; format?: "elf" | "jar" }; diagnostics: string },
   ): string | null {
     try {
       const diagnostics = Buffer.from(result.diagnostics, "utf8");
@@ -182,8 +187,9 @@ export class ArtifactStore {
         else {
           const destination = this.binaryPath(artifact);
           const partial = `${destination}.${randomUUID()}.partial`;
-          writeFileSync(partial, result.binary.bytes, { mode: 0o555, flag: "wx" });
-          chmodSync(partial, 0o555);
+          const mode = result.binary.format === "jar" ? 0o444 : 0o555;
+          writeFileSync(partial, result.binary.bytes, { mode, flag: "wx" });
+          chmodSync(partial, mode);
           renameSync(partial, destination);
           this.binaries.set(artifact, { bytes: result.binary.bytes.length, users: 1 });
           this.usedBytes += result.binary.bytes.length;
@@ -195,6 +201,7 @@ export class ArtifactStore {
       this.entries.set(key, {
         key,
         artifact,
+        format: result.binary?.format ?? "elf",
         diagnosticsFile,
         diagnosticsBytes: diagnostics.length,
         leases: new Set(),

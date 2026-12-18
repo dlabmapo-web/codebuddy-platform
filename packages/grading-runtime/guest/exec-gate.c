@@ -152,7 +152,7 @@ static int stdin_held(unsigned long long bytes, int *held) {
   BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, (nr), 0, 1),     \
   BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_KILL_PROCESS)
 
-/* Stacks on the jail filter: no processes, threads or filter changes. */
+/* No new processes. Only the Java build permits pthread creation. */
 static void program_filter(void) {
   struct sock_filter filter[] = {
     BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, arch)),
@@ -166,11 +166,24 @@ static void program_filter(void) {
     DENY(__NR_fork),
     DENY(__NR_vfork),
 #endif
+#ifdef JAVA_GATE
+    /* Only the JVM's pthread_create flags, never a fork or new namespace. */
+    BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, __NR_clone, 0, 4),
+    BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, args[0])),
+    BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, 0x3d0f00, 1, 0),
+    BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_KILL_PROCESS),
+    BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW),
+    BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, __NR_clone3, 0, 1),
+    BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ERRNO | ENOSYS),
+#else
     DENY(__NR_clone),
     DENY(__NR_clone3),
+#endif
     DENY(__NR_memfd_create),
     DENY(__NR_seccomp),
+#ifndef JAVA_GATE
     DENY(__NR_prctl),
+#endif
     BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW),
   };
   struct sock_fprog program = {
@@ -188,9 +201,9 @@ static void exec_compiler(char **argv, int input) {
   _exit(126);
 }
 
-static void run_program(const char *program, int input) {
+static void run_program(char **argv, int input) {
   if (prctl(PR_SET_DUMPABLE, 0, 0, 0, 0) != 0) fail();
-  /* Fork-style flags only: the jail filter admits no other clone. */
+  /* The trusted gate creates one child before applying the second filter. */
   long child = syscall(SYS_clone, SIGCHLD, 0, 0, 0, 0);
   if (child < 0) fail();
   if (child == 0) {
@@ -199,8 +212,12 @@ static void run_program(const char *program, int input) {
     /* NsJail already set it; the filter must never depend on that. */
     if (prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) != 0) _exit(126);
     program_filter();
+#ifdef JAVA_GATE
+    execve(argv[0], argv, environ);
+#else
     char *const arguments[] = {"./main", NULL};
-    execve(program, arguments, environ);
+    execve(argv[0], arguments, environ);
+#endif
     _exit(126);
   }
   /* The gate keeps only FD 3: the program alone owns stdin/stdout/stderr. */
@@ -228,7 +245,11 @@ static void run_program(const char *program, int input) {
 }
 
 int main(int argc, char **argv) {
+#ifdef JAVA_GATE
+  int run = argc >= 3 && strcmp(argv[1], "run") == 0;
+#else
   int run = argc == 3 && strcmp(argv[1], "run") == 0;
+#endif
   int exec = argc >= 3 && strcmp(argv[1], "exec") == 0;
   if (!run && !exec) fail();
   put(CONTROL, "R", 1);
@@ -246,7 +267,7 @@ int main(int argc, char **argv) {
   char go;
   if (read(CONTROL, &go, 1) != 1 || go != 'G') fail();
   if (exec) exec_compiler(argv + 2, input);
-  run_program(argv[2], input);
+  run_program(argv + 2, input);
   (void)held;
   return 125;
 }

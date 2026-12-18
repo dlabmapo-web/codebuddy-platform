@@ -100,7 +100,16 @@ export const GCC_COMPILE_ARGV = Object.freeze({
     "-fdiagnostics-color=never", "-fmax-errors=20",
   ]),
 });
-export const GCC_SOURCE_NAME = Object.freeze({ C: "main.c", CPP: "main.cpp" });
+export const JAVA_PIDS = 32;
+const jvmArgs = Object.freeze([
+  "/jdk/bin/java", "-XX:ActiveProcessorCount=1", "-XX:+UseSerialGC",
+  "-XX:TieredStopAtLevel=1", "-XX:-UsePerfData", "-XX:-UseContainerSupport",
+  "-Dfile.encoding=UTF-8", "-Duser.home=/tmp", "-Xms8m",
+]);
+export const JAVA_COMPILER = Object.freeze([...jvmArgs, "-Xmx192m", "-cp", "/opt/cove", "Compile"]);
+export const javaRunArgs = (memoryMb: number) =>
+  [...jvmArgs, `-Xmx${Math.floor(memoryMb / 2)}m`, "-cp", "/box/main", "Main"];
+export const GCC_SOURCE_NAME = Object.freeze({ JAVA: "Main.java", C: "main.c", CPP: "main.cpp" });
 /**
  * The compiler argv for a compile: the descriptor's own argv for a single
  * file, or the same argv with `main.c` / `main.cpp` replaced by a project's
@@ -124,7 +133,7 @@ export const GCC_COMPILE_LIMITS = Object.freeze({
   nofile: 64,
 });
 type GccJailPaths = { root: string; policy: string; cgroup: string; log: string };
-const sharedJailOptions = (paths: GccJailPaths) => {
+const sharedJailOptions = (paths: GccJailPaths, java: boolean) => {
   const q = JSON.stringify;
   return `mode: ONCE
 hostname: "learner"
@@ -159,7 +168,7 @@ cgroup_cpu_ms_per_sec: 1000
 rlimit_as_type: INF
 rlimit_core: 0
 rlimit_nproc_type: HARD
-`;
+${java ? 'envar: "LD_LIBRARY_PATH=/jdk/lib:/jdk/lib/server"\n' : ""}`;
 };
 /**
  * The compile jail: the toolchain root read-only, the launcher's source as a
@@ -170,27 +179,29 @@ rlimit_nproc_type: HARD
 export function compileJailConfig(
   paths: GccJailPaths & { source: string; output: string },
   resources: NativeNodeResources,
-  language: "C" | "CPP",
+  language: "C" | "CPP" | "JAVA",
   startupTimeoutMs = 10000,
   cleanupTimeoutMs = 5000,
   sources?: readonly string[],
 ): string {
   const q = JSON.stringify;
   const l = GCC_COMPILE_LIMITS;
-  return `name: "cove-native-gcc-compile-v1"
+  const java = language === "JAVA";
+  const args = java ? [...JAVA_COMPILER, ...(sources ?? ["Main.java"])] : gccCompileArgvFor(language, sources);
+  return `name: "cove-native-${java ? "java" : "gcc"}-compile-v1"
 cwd: "/src"
-${sharedJailOptions(paths)}mount { src: ${q(paths.source)} dst: "/src" is_dir: true is_bind: true rw: false nosuid: true nodev: true noexec: true }
+${sharedJailOptions(paths, java)}mount { src: ${q(paths.source)} dst: "/src" is_dir: true is_bind: true rw: false nosuid: true nodev: true noexec: true }
 mount { src: ${q(paths.output)} dst: "/out" is_dir: true is_bind: true rw: true nosuid: true nodev: true noexec: true }
 mount { dst: "/tmp" is_dir: true fstype: "tmpfs" options: "size=${l.scratchMb * 1024 * 1024},mode=1777" rw: true nosuid: true nodev: true noexec: true }
 cgroup_mem_max: ${resources.maxCaseMemoryMb * 1024 * 1024}
-cgroup_pids_max: ${resources.maxCompilePids}
+cgroup_pids_max: ${java ? JAVA_PIDS : resources.maxCompilePids}
 rlimit_cpu: ${cpuRlimitSeconds(l.cpuMs)}
 rlimit_fsize: ${l.binaryMb}
 rlimit_nofile: ${l.nofile}
 rlimit_stack: 8
 rlimit_stack_type: VALUE
 time_limit: ${Math.ceil((startupTimeoutMs + l.wallMs + cleanupTimeoutMs) / 1000)}
-exec_bin { path: "/opt/cove/exec-gate" arg: "exec" ${gccCompileArgvFor(language, sources).map((arg) => `arg: ${q(arg)}`).join(" ")} }
+exec_bin { path: "/opt/cove/exec-gate" arg: "exec" ${args.map((arg) => `arg: ${q(arg)}`).join(" ")} }
 `;
 }
 /**
@@ -206,20 +217,22 @@ export function binaryJailConfig(
   caseTimeLimitMs: number,
   startupTimeoutMs = 10000,
   cleanupTimeoutMs = 5000,
+  java = false,
 ): string {
   const q = JSON.stringify;
-  return `name: "cove-native-gcc-run-v1"
+  const args = java ? javaRunArgs(memoryLimitMb) : ["/box/main"];
+  return `name: "cove-native-${java ? "java" : "gcc"}-run-v1"
 cwd: "/tmp"
-${sharedJailOptions(paths)}mount { src: ${q(paths.artifact)} dst: "/box/main" is_dir: false is_bind: true rw: false nosuid: true nodev: true }
+${sharedJailOptions(paths, java)}mount { src: ${q(paths.artifact)} dst: "/box/main" is_dir: false is_bind: true rw: false nosuid: true nodev: true${java ? " noexec: true" : ""} }
 mount { dst: "/tmp" is_dir: true fstype: "tmpfs" options: "size=${resources.scratchMb * 1024 * 1024},mode=1777" rw: true nosuid: true nodev: true noexec: true }
 cgroup_mem_max: ${resources.maxCaseMemoryMb * 1024 * 1024}
-cgroup_pids_max: ${resources.maxCasePids}
+cgroup_pids_max: ${java ? JAVA_PIDS : resources.maxCasePids}
 rlimit_cpu: ${cpuRlimitSeconds(caseTimeLimitMs)}
 rlimit_fsize: ${resources.scratchMb}
 rlimit_nofile: 32
 rlimit_stack: ${memoryLimitMb}
 rlimit_stack_type: VALUE
 time_limit: ${Math.ceil((startupTimeoutMs + caseTimeLimitMs + cleanupTimeoutMs) / 1000)}
-exec_bin { path: "/opt/cove/exec-gate" arg: "run" arg: "/box/main" }
+exec_bin { path: "/opt/cove/exec-gate" arg: "run" ${args.map((arg) => `arg: ${q(arg)}`).join(" ")} }
 `;
 }

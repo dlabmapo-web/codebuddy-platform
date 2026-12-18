@@ -128,3 +128,21 @@ test("compile errors are cached as bounded diagnostics files within the entry bo
     assert.equal(f.store.committedBytes, readdirSync(f.root).reduce((t, n) => t + statSync(join(f.root, n)).size, 0));
   } finally { f.done(); }
 });
+
+test("an archive lease resolves only a read-only JAR and expires with its format", () => {
+  const f = fixture(2);
+  try {
+    const jar = f.store.insert("java", f.store.reserve(), {
+      binary: { path: "", bytes: Buffer.from("PK"), format: "jar" }, diagnostics: "",
+    })!;
+    const lease = f.store.lease("java", 1000);
+    const held = f.store.resolveArtifact(jar, lease)!;
+    assert.equal(held.format, "jar");
+    assert.equal(statSync(held.path).mode & 0o777, 0o444);
+    assert.equal(f.store.resolveArtifact(f.compile("native"), lease), undefined);
+    f.tick(1000);
+    assert.equal(f.store.resolveArtifact(jar, lease), undefined);
+  } finally {
+    f.done();
+  }
+});

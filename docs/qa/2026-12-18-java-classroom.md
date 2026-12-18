@@ -4,6 +4,34 @@
 
 [Design](../superpowers/specs/2026-12-18-java-design.md) · [Implementation order](../superpowers/plans/2026-12-18-java-implementation.md)
 
+## Phase 1 local runtime results
+
+[Local test output screenshot](assets/java-phase-1-local.png)
+
+OpenJDK 17.0.17 targeted Java 8 in separate compiler and execution roots on Linux ARM64. Both ARM64 and AMD64 policies compiled. Only ARM64 ran on a real kernel. Java admission is disabled. This trial calls the backend directly using the existing native node's verified artifact store. Phase 2 must establish independent Java readiness, versioning and queue admission.
+
+| Final local trial | Time | Cgroup peak memory | Maximum sampled tasks |
+| --- | ---: | ---: | ---: |
+| Compile Main.java | 316 ms | 39.1 MiB | 13 |
+| First Scanner case | 46 ms | 14.5 MiB | 14 |
+
+The case time starts at the execution gate and includes JVM startup. These single samples exclude API calls, queue wait and score delivery. The local cap was 32 tasks per Java jail. Task counts were sampled every 5 ms. Interactive checks detected a blocked read and replayed accumulated input in a fresh JVM.
+
+The trial passed two inputs on one build, cache reuse and lease expiry by release, a two-file build, an excluded helper, Java 8 API rejection, diagnostics, Korean text, held stdin, exceptions, timeout, cancellation, isolation smoke checks and cleanup. Python, C and C++ readiness probes passed. All 74 grading-runtime and 2,164 shared tests passed.
+
+### Reproduce on a local Docker host
+
+Use the guest and native node images built by `deploy/native/build-image.sh`. The local trial used the pre-existing `cove-native-guest:qualification` and `cove-native-node:multi-file` tags with the current runtime compiled into a disposable qualification image. For a fresh build use the default qualification tags.
+
+```bash
+bash deploy/native/build-image.sh
+bash deploy/native/qualify-java-local.sh
+pnpm --filter @cove/grading-runtime test
+pnpm --filter @cove/shared test
+```
+
+The script runs an offline, disposable container with the native qualification controls. The build may download dependencies. Never deploy the trial image. It replaces the normal qualification entry script with the Java suite.
+
 ## Baseline and assumptions
 
 The Seoul Lightsail host reported 4 vCPU, 16 GB nominal RAM and about 60 GB free disk on 18 December. The seven-day minimum available RAM was 9.84 GiB. The 95th percentile of five-minute CPU utilization was 13.4% and the peak was 63.2%. These historical measurements predate Java load. Burst capacity was unverified. Begin on equivalent staging hardware before deciding whether to upgrade.

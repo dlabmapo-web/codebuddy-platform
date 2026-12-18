@@ -29,6 +29,8 @@ import { gradingDataLimits } from "@cove/shared/grading-limits";
 import {
   binaryRequestSchema,
   compileRequestSchema,
+  javaCompileRequestSchema,
+  type JavaCompileRequest,
   requestSchema,
   COMPILE_DIAGNOSTICS_LIMIT,
   NativeInfrastructureError,
@@ -47,6 +49,9 @@ import {
   compileJailConfig,
   cpuRlimitSeconds,
   GCC_COMPILE_ARGV,
+  JAVA_COMPILER,
+  JAVA_PIDS,
+  javaRunArgs,
   GCC_COMPILE_LIMITS,
   GCC_SOURCE_NAME,
   jailConfig,
@@ -173,6 +178,18 @@ export class NsJailBackend implements NativeBackend {
   private serviceLeaf?: string;
   private store?: ArtifactStore;
   private gccReady = false;
+  private java?: { root: string; identity: string };
+
+  /** Explicit local qualification hook. No guest path comes from the wire. */
+  async prepareJava(root: string, digest: string) {
+    if (!this.gccReady || !this.store || resolve(root) !== root || (await rootfsDigest(root)) !== digest)
+      throw new NativeInfrastructureError("Java roots or store unavailable");
+    const identity = createHash("sha256")
+      .update(JSON.stringify([digest, JAVA_COMPILER, javaRunArgs(256), JAVA_PIDS, this.manifest.descriptor.nsjailBinaryDigest]))
+      .digest("hex");
+    this.java = { root, identity };
+    return identity;
+  }
   /** Why the GCC runtime is not ready, for operators; never a learner value. */
   gccFailure?: string;
   constructor(options: NsJailOptions) {
@@ -577,8 +594,7 @@ export class NsJailBackend implements NativeBackend {
    * case's limit, with no standby wait in its backstop.
    */
   private async startJail(profile: JailProfile, signal?: AbortSignal): Promise<Jail> {
-    const o = this.options,
-      r = this.manifest.resources;
+    const o = this.options;
     const jail: Jail = {
       cgroup: join(o.cgroupRoot, `case-${randomUUID()}`),
       created: false,
@@ -605,7 +621,7 @@ export class NsJailBackend implements NativeBackend {
       );
       writeControl(join(jail.cgroup, "memory.swap.max"), "0");
       writeControl(join(jail.cgroup, "memory.oom.group"), "1");
-      writeControl(join(jail.cgroup, "pids.max"), String(r.maxCasePids));
+      writeControl(join(jail.cgroup, "pids.max"), String(profile.pidsMax));
       writeControl(join(jail.cgroup, "cpu.max"), "100000 100000");
       // A waiting standby yields CPU to running cases; claim restores the default.
       if (profile.standby) writeControl(join(jail.cgroup, "cpu.weight"), "1");
@@ -990,22 +1006,28 @@ export class NsJailBackend implements NativeBackend {
       g = this.options.gcc!;
     if (request.memoryLimitMb > r.maxCaseMemoryMb)
       throw new NativeInfrastructureError("Memory exceeds native certificate");
-    const artifact = this.store?.resolve(request.artifact, request.lease);
-    if (!artifact) throw new ArtifactLeaseError("Artifact lease is not live");
+    const held = this.store?.resolveArtifact(request.artifact, request.lease);
+    if (!held) throw new ArtifactLeaseError("Artifact lease is not live");
+    const artifact = held.path;
+    const java = held.format === "jar";
     const o = this.options;
     const profile: JailProfile = {
       standby: false,
-      pidsMax: r.maxCasePids,
+      pidsMax: java ? JAVA_PIDS : r.maxCasePids,
       scratchBytes: r.scratchMb * MiB,
-      mounts: [{ dst: "/box/main", has: ["ro", "nosuid", "nodev"], lacks: ["noexec"] }],
+      mounts: java
+        ? [{ dst: "/box/main", has: ["ro", "nosuid", "nodev", "noexec"], lacks: [] }]
+        : [{ dst: "/box/main", has: ["ro", "nosuid", "nodev"], lacks: ["noexec"] }],
       config: (cgroup, log) =>
         binaryJailConfig(
-          { root: g.runRootPath, policy: g.runPolicyPath, cgroup, log, artifact },
+          java ? { root: join(this.java!.root, "run"), policy: join(this.java!.root, "java.policy"), cgroup, log, artifact }
+            : { root: g.runRootPath, policy: g.runPolicyPath, cgroup, log, artifact },
           r,
           request.memoryLimitMb,
           request.timeLimitMs,
           o.startupTimeoutMs ?? 10000,
           o.cleanupTimeoutMs ?? 5000,
+          java,
         ),
     };
     return this.runCase(
@@ -1049,9 +1071,9 @@ export class NsJailBackend implements NativeBackend {
    * the compiled sources in compile order, under its own tag so the two kinds
    * can never collide.
    */
-  private compileKey(request: { language: "C" | "CPP"; code?: string; files?: { path: string; content: string }[]; sources?: string[] }) {
+  private compileKey(request: { language: "C" | "CPP" | "JAVA"; code?: string; files?: { path: string; content: string }[]; sources?: string[] }) {
     const hash = createHash("sha256")
-      .update(nativeRuntimeIdentity(this.manifest.gcc!))
+      .update(request.language === "JAVA" ? this.java!.identity : nativeRuntimeIdentity(this.manifest.gcc!))
       .update("\0")
       .update(request.language)
       .update("\0");
@@ -1073,13 +1095,17 @@ export class NsJailBackend implements NativeBackend {
     const { signal: ignored, ...data } = raw;
     const request = compileRequestSchema.parse(data);
     const key = this.compileKey(request);
+    return this.cachedBuild(key, request.leaseMs);
+  }
+  private cachedBuild(key: string, leaseMs: number): NativeCompileResult | undefined {
+    if (!this.store) return undefined;
     const cached = this.store.lookup(key);
     if (!cached) return undefined;
     return cached.artifact
       ? {
           status: "COMPILED",
           artifact: cached.artifact,
-          lease: this.store.lease(key, request.leaseMs),
+          lease: this.store.lease(key, leaseMs),
           diagnostics: cached.diagnostics,
           compileMs: 0,
           cached: true,
@@ -1103,14 +1129,31 @@ export class NsJailBackend implements NativeBackend {
     if (!this.gccReady && !this.probing)
       throw new NativeInfrastructureError("GCC runtime is not ready");
     const { signal: ignored, ...data } = raw;
-    const request = compileRequestSchema.parse(data),
-      r = this.manifest.resources,
+    return this.compileValidated(compileRequestSchema.parse(data), signal, draining);
+  }
+  async compileJava(raw: JavaCompileRequest, signal: AbortSignal, draining: () => void) {
+    if (!this.java || !this.store) throw new NativeInfrastructureError("Java unavailable");
+    const request = javaCompileRequestSchema.parse(raw);
+    return this.cachedBuild(this.compileKey(request), request.leaseMs)
+      ?? this.compileValidated(request, signal, draining);
+  }
+  private async compileValidated(
+    request: NativeCompileRequest | JavaCompileRequest, signal: AbortSignal, draining: () => void,
+  ): Promise<NativeCompileResult> {
+    const java = request.language === "JAVA";
+    const r = this.manifest.resources,
       g = this.options.gcc!,
       store = this.store!;
     const key = this.compileKey(request);
     // Room for this compile's binary is promised before the compiler runs.
     const reservation = store.reserve();
-    const staging = mkdtempSync(join(g.stagingPath, "compile-"));
+    let staging: string;
+    try {
+      staging = mkdtempSync(join(g.stagingPath, "compile-"));
+    } catch (error) {
+      reservation.release();
+      throw error;
+    }
     const source = join(staging, "src"),
       output = join(staging, "out");
     let outcome: NativeCompileResult | undefined;
@@ -1123,7 +1166,7 @@ export class NsJailBackend implements NativeBackend {
           const target = join(source, file.path);
           // Paths passed `compileRequestSchema`: no `..`, no absolute paths.
           mkdirSync(dirname(target), { recursive: true, mode: 0o755 });
-          writeFileSync(target, file.content, { mode: 0o444 });
+          writeFileSync(target, file.content, { mode: 0o444, flag: "wx" });
         }
       } else writeFileSync(join(source, GCC_SOURCE_NAME[request.language]), request.code!, { mode: 0o444 });
       mkdirSync(output, { mode: 0o700 });
@@ -1132,7 +1175,7 @@ export class NsJailBackend implements NativeBackend {
         started = performance.now();
       const profile: JailProfile = {
         standby: false,
-        pidsMax: r.maxCompilePids,
+        pidsMax: java ? JAVA_PIDS : r.maxCompilePids,
         scratchBytes: GCC_COMPILE_LIMITS.scratchMb * MiB,
         mounts: [
           { dst: "/src", has: ["ro", "nosuid", "nodev", "noexec"], lacks: [] },
@@ -1140,7 +1183,8 @@ export class NsJailBackend implements NativeBackend {
         ],
         config: (cgroup, log) =>
           compileJailConfig(
-            { root: g.rootPath, policy: g.compilePolicyPath, cgroup, log, source, output },
+            java ? { root: join(this.java!.root, "compile"), policy: join(this.java!.root, "java.policy"), cgroup, log, source, output }
+              : { root: g.rootPath, policy: g.compilePolicyPath, cgroup, log, source, output },
             r,
             request.language,
             o.startupTimeoutMs ?? 10000,
@@ -1172,14 +1216,16 @@ export class NsJailBackend implements NativeBackend {
               compileMs,
               cached: false,
             };
-          } else if (exit.signal || exit.code === null || exit.code >= 125) {
+          } else if (exit.signal || exit.code === null || exit.code >= 125 ||
+                     (java && exit.code !== 0 && exit.code !== 2)) {
+            // Only Compile.java exit 2 identifies learner diagnostics.
             // GCC exits 1 for errors and 4 for an internal compiler error. 125 and
             // 126 are the gate's own faults, above 128 a killed driver (a missing
             // syscall in the policy): ours, never the learner's compile error.
             throw new NativeInfrastructureError("Compiler exited abnormally", { cause: { code: exit.code, signal: exit.signal, diagnostics } });
           } else if (exit.code === 0) {
-            const binary = readStagedBinary(join(output, "main"));
-            const artifact = store.insert(key, reservation, { binary: { path: join(output, "main"), bytes: binary }, diagnostics })!;
+            const binary = readStagedBinary(join(output, "main"), java);
+            const artifact = store.insert(key, reservation, { binary: { path: join(output, "main"), bytes: binary, format: java ? "jar" : "elf" }, diagnostics })!;
             outcome = { status: "COMPILED", artifact, lease: store.lease(key, request.leaseMs), diagnostics, compileMs, cached: false };
           } else {
             store.insert(key, reservation, { diagnostics });
@@ -1434,8 +1480,8 @@ export function blockedReadFd(line: string, architecture: string = arch()): numb
 }
 /**
  * Whether an interactive Run's program is parked in a read of its held stdin.
- * The program is the gate's one child (its filter refuses fork, clone and so
- * threads), and every byte of its input is in the pipe before GO, so such a
+ * The gate has one child, possibly with JVM threads. Every input byte
+ * is in the pipe before GO, so such a
  * read cannot return: the program is waiting for input. Undefined when the
  * kernel will not say (`/proc/<pid>/syscall` needs SYS_PTRACE over the jail),
  * so the caller's CPU rule decides and a Run never fails over this check.
@@ -1449,9 +1495,11 @@ function heldReadBlocked(jail: Jail): boolean | undefined {
     // Before the gate forks it, or once it has ended.
     if (pids.length !== 1) return false;
     const proc = `/proc/${pids[0]}`;
-    const fd = blockedReadFd(readFileSync(`${proc}/syscall`, "utf8"));
-    if (fd === null) return false;
-    return fd === 0 || readlinkSync(`${proc}/fd/${fd}`) === readlinkSync(`${proc}/fd/0`);
+    // HotSpot executes main on a separate thread from the launcher.
+    return readdirSync(`${proc}/task`).some(tid => {
+      const fd = blockedReadFd(readFileSync(`${proc}/task/${tid}/syscall`, "utf8"));
+      return fd !== null && (fd === 0 || readlinkSync(`${proc}/fd/${fd}`) === readlinkSync(`${proc}/fd/0`));
+    });
   } catch (error) {
     // Gone between the reads: NsJail removes its group as the jail ends, a
     // moment before the launcher sees the exit; or the program closed stdin.
@@ -1474,12 +1522,12 @@ function boundedDiagnostics(text: string): string {
 }
 /**
  * The compiler's output, read without following a name the learner could
- * have chosen: a regular ELF file within the binary bound, or nothing.
+ * have chosen: a bounded regular ELF or Java archive file.
  */
-function readStagedBinary(path: string): Buffer {
+function readStagedBinary(path: string, java: boolean): Buffer {
   let fd: number | undefined;
   try {
-    fd = openSync(path, fsConstants.O_RDONLY | fsConstants.O_NOFOLLOW);
+    fd = openSync(path, fsConstants.O_RDONLY | fsConstants.O_NOFOLLOW | fsConstants.O_NONBLOCK);
     const st = fstatSync(fd);
     if (!st.isFile() || st.size < 4 || st.size > MAX_ARTIFACT_BYTES)
       throw new NativeInfrastructureError("Compiler output is not a bounded regular file");
@@ -1490,7 +1538,11 @@ function readStagedBinary(path: string): Buffer {
       if (read <= 0) throw new NativeInfrastructureError("Compiler output changed while reading");
       offset += read;
     }
-    if (bytes.readUInt32BE(0) !== 0x7f454c46)
+    if (java) {
+      if (bytes.length < 22 || bytes.readUInt32BE(0) !== 0x504b0304 ||
+          bytes.readUInt32BE(bytes.length - 22) !== 0x504b0506)
+        throw new NativeInfrastructureError("Compiler output is not a class archive");
+    } else if (bytes.readUInt32BE(0) !== 0x7f454c46)
       throw new NativeInfrastructureError("Compiler output is not an ELF executable");
     return bytes;
   } catch (cause) {

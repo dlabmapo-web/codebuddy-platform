@@ -15,7 +15,8 @@ Keep all implementation commits on the Java branch. The original prototype remai
 - [x] Add a Linux qualification suite beside `deploy/native/gcc-qualification.mjs`. Compile an addition program, run two different inputs against one artifact, verify cache hits, fail compilation deliberately, cancel a run and confirm cleanup.
 - [x] Measure compilation, JVM startup, peak memory, PID usage and interactive input before choosing defaults. Block course activation until the isolated trial passes.
 
-- [ ] Before release, run the same qualification on native Linux AMD64 and confirm the deployed JDK patch level. The local run only compiled the AMD64 policy.
+- [x] Qualify the release candidate on native Linux AMD64. [GitHub Actions run 50237401206](https://github.com/dlabmapo-web/codebuddy-platform/actions/runs/50237401206) passed with OpenJDK 17.0.17+10-Debian-1deb12u1 and Java 8 compatibility.
+- [ ] At rollout, confirm the JDK patch level and image identity on the deployed AWS grader.
 
 ## 2. Register Java safely across the native stack
 

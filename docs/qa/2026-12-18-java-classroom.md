@@ -4,6 +4,12 @@
 
 [Design](../superpowers/specs/2026-12-18-java-design.md) · [Implementation order](../superpowers/plans/2026-12-18-java-implementation.md)
 
+## Native Linux AMD64 qualification
+
+[GitHub Actions run 50237401206](https://github.com/dlabmapo-web/codebuddy-platform/actions/runs/50237401206) passed on 18 December 2026 at commit `b444cc0c` on an AMD EPYC 9V74 runner with Linux `7.0.0-1020-azure`. The Docker daemon reported x86_64 and the candidate image reported amd64. Image ID was `sha256:4842ca8f57deaf40dde45d04a7fa6e709b268afc2a943f0859e9f1533b992be7`.
+
+Both sealed JVMs reported `17.0.17+10-Debian-1deb12u1` and amd64. The compiler reported `javac 17.0.17`. All 13 Java checks passed, including the Java 8 API restriction, multi-file builds, interactive UTF-8 input, cache leases, timeout recovery, isolation and cleanup. The local ARM64 candidate also passed these checks. The CI job measured functional behavior only. AWS image identity, deployed patch level and classroom performance still require separate verification.
+
 ## Java startup optimization on the existing CPU budget
 
 [Before and after timings](assets/java-trained-archive.png)

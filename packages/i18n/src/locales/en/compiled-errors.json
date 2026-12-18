@@ -7,7 +7,7 @@
   "parenthesis": {
     "title": "Check the closing parenthesis",
     "what": "The compiler expected ) before it could continue.",
-    "next": "Match each opening ( with a closing ). Check the condition or function call near the highlighted line."
+    "next": "Match each opening ( with a closing ). Check the condition or function call near the highlighted line. Also check for a missing comma between arguments."
   },
   "string": {
     "title": "Close the string",
@@ -38,5 +38,80 @@
     "title": "Check where the class ends",
     "what": "Java found code where it expected a class or another type declaration.",
     "next": "Check for an extra } or code accidentally placed after the class."
+  },
+  "expression": {
+    "title": "Check the expression",
+    "what": "The compiler needed a value or calculation here.",
+    "next": "Look for an empty condition, a missing value after an operator or an extra closing parenthesis."
+  },
+  "statement": {
+    "title": "Check the statement",
+    "what": "The compiler could not read a complete instruction here.",
+    "next": "Check the body after the condition. If you calculated a value, try assigning it to a variable."
+  },
+  "openParenthesis": {
+    "title": "Check the opening parenthesis",
+    "what": "The compiler expected ( here.",
+    "next": "Put parentheses around the condition or argument list."
+  },
+  "bracket": {
+    "title": "Check the square brackets",
+    "what": "The compiler expected a closing ].",
+    "next": "Find the matching [ and check where the index or array size ends."
+  },
+  "unmatchedElse": {
+    "title": "Find the matching if",
+    "what": "This else has no matching if.",
+    "next": "Check the braces and remove any extra statement or semicolon between the if block and else."
+  },
+  "character": {
+    "title": "Check the single quotes",
+    "what": "A character needs a value enclosed in single quotes.",
+    "next": "Use one character or escape sequence between the quotes. Use double quotes for text."
+  },
+  "comment": {
+    "title": "Close the block comment",
+    "what": "A comment starting with /* needs a closing */.",
+    "next": "Find the opening /* and add */ where the comment should end."
+  },
+  "escape": {
+    "title": "Check the backslash",
+    "what": "The backslash starts an escape sequence the compiler does not recognize.",
+    "next": "Check the character after the backslash. Use two backslashes to write one literal backslash."
+  },
+  "colon": {
+    "title": "Check the colon",
+    "what": "The compiler expected a colon here.",
+    "next": "Check the end of a case label or the separator between the two choices in a conditional expression."
+  },
+  "switchLabel": {
+    "title": "Check the switch block",
+    "what": "A case or default label must belong to a switch.",
+    "next": "Check that the switch block starts before the label and closes after it."
+  },
+  "doWhile": {
+    "title": "Finish the do loop",
+    "what": "A do block needs a while condition after it.",
+    "next": "Check for while, a condition in parentheses and a final semicolon."
+  },
+  "tryBlock": {
+    "title": "Check the try block",
+    "what": "The compiler could not match the parts of the exception handler.",
+    "next": "Check that the braces match and that catch follows the intended try block."
+  },
+  "symbol": {
+    "title": "Check the highlighted character",
+    "what": "The compiler cannot read this character here.",
+    "next": "Look for a pasted symbol or a typographic quote. Retype the intended punctuation using your keyboard."
+  },
+  "extraBrace": {
+    "title": "Check for an extra closing brace",
+    "what": "The compiler found } where it expected a declaration.",
+    "next": "Match this brace to its opening brace. Check whether the block already ended earlier."
+  },
+  "syntax": {
+    "title": "Check the syntax near this line",
+    "what": "The compiler stopped parsing here. The mistake may start on the previous line.",
+    "next": "Read the first compiler message. Check the nearby punctuation, paired brackets and spelling, then run again."
   }
 }

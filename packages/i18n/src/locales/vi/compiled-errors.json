@@ -7,7 +7,7 @@
   "parenthesis": {
     "title": "Kiểm tra dấu ngoặc tròn",
     "what": "Trình biên dịch cần dấu ) để tiếp tục.",
-    "next": "Kiểm tra xem mỗi dấu ( đã có dấu ) tương ứng chưa, nhất là trong điều kiện hoặc lời gọi hàm gần dòng được đánh dấu."
+    "next": "Kiểm tra xem mỗi dấu ( đã có dấu ) tương ứng chưa, nhất là trong điều kiện hoặc lời gọi hàm gần dòng được đánh dấu. Kiểm tra cả dấu phẩy giữa các đối số."
   },
   "string": {
     "title": "Đóng chuỗi ký tự",
@@ -38,5 +38,80 @@
     "title": "Kiểm tra vị trí kết thúc lớp",
     "what": "Java gặp mã ở nơi cần khai báo lớp hoặc kiểu dữ liệu khác.",
     "next": "Kiểm tra xem có dấu } thừa hoặc đoạn mã nằm ngoài lớp không."
+  },
+  "expression": {
+    "title": "Kiểm tra biểu thức",
+    "what": "Trình biên dịch cần một giá trị hoặc phép tính ở đây.",
+    "next": "Kiểm tra điều kiện trống, giá trị bị thiếu sau toán tử hoặc dấu ngoặc đóng thừa."
+  },
+  "statement": {
+    "title": "Kiểm tra câu lệnh",
+    "what": "Trình biên dịch chưa đọc được một câu lệnh hoàn chỉnh.",
+    "next": "Kiểm tra phần thân sau điều kiện. Nếu vừa tính một giá trị, hãy thử gán nó cho một biến."
+  },
+  "openParenthesis": {
+    "title": "Kiểm tra dấu ngoặc mở",
+    "what": "Trình biên dịch cần dấu ( ở đây.",
+    "next": "Đặt điều kiện hoặc danh sách đối số trong cặp ngoặc tròn."
+  },
+  "bracket": {
+    "title": "Kiểm tra ngoặc vuông",
+    "what": "Trình biên dịch cần dấu ] để đóng ngoặc.",
+    "next": "Tìm dấu [ tương ứng và kiểm tra cuối chỉ số hoặc kích thước mảng."
+  },
+  "unmatchedElse": {
+    "title": "Tìm if tương ứng",
+    "what": "Nhánh else này không có if tương ứng.",
+    "next": "Kiểm tra ngoặc nhọn và bỏ câu lệnh hoặc dấu chấm phẩy thừa giữa khối if và else."
+  },
+  "character": {
+    "title": "Kiểm tra dấu nháy đơn",
+    "what": "Một ký tự cần được đặt trong cặp nháy đơn.",
+    "next": "Đặt một ký tự hoặc một chuỗi thoát giữa hai dấu nháy đơn. Dùng nháy kép cho chuỗi văn bản."
+  },
+  "comment": {
+    "title": "Đóng chú thích khối",
+    "what": "Chú thích bắt đầu bằng /* cần kết thúc bằng */.",
+    "next": "Tìm /* và thêm */ tại vị trí kết thúc chú thích."
+  },
+  "escape": {
+    "title": "Kiểm tra dấu gạch chéo ngược",
+    "what": "Trình biên dịch không nhận ra chuỗi thoát này.",
+    "next": "Kiểm tra ký tự sau dấu gạch chéo ngược. Gõ hai dấu liên tiếp để biểu diễn một dấu."
+  },
+  "colon": {
+    "title": "Kiểm tra dấu hai chấm",
+    "what": "Trình biên dịch cần dấu hai chấm ở đây.",
+    "next": "Kiểm tra sau nhãn case hoặc giữa hai lựa chọn trong biểu thức điều kiện."
+  },
+  "switchLabel": {
+    "title": "Kiểm tra khối switch",
+    "what": "Nhãn case hoặc default phải nằm trong switch.",
+    "next": "Kiểm tra xem cặp ngoặc nhọn của switch có bao quanh nhãn không."
+  },
+  "doWhile": {
+    "title": "Hoàn thành vòng lặp do",
+    "what": "Khối do cần có điều kiện while ở phía sau.",
+    "next": "Kiểm tra từ khóa while, điều kiện trong ngoặc tròn và dấu chấm phẩy cuối câu."
+  },
+  "tryBlock": {
+    "title": "Kiểm tra khối try",
+    "what": "Trình biên dịch không ghép được các phần xử lý ngoại lệ.",
+    "next": "Kiểm tra các cặp ngoặc nhọn và vị trí của catch ngay sau khối try tương ứng."
+  },
+  "symbol": {
+    "title": "Kiểm tra ký tự được đánh dấu",
+    "what": "Trình biên dịch không đọc được ký tự này tại đây.",
+    "next": "Tìm ký hiệu đã dán hoặc dấu nháy cong. Thử gõ lại dấu câu bằng bàn phím."
+  },
+  "extraBrace": {
+    "title": "Kiểm tra ngoặc nhọn đóng thừa",
+    "what": "Trình biên dịch gặp } ở nơi cần một khai báo.",
+    "next": "Tìm dấu ngoặc mở tương ứng. Kiểm tra xem khối đã kết thúc ở phía trên chưa."
+  },
+  "syntax": {
+    "title": "Kiểm tra cú pháp gần dòng này",
+    "what": "Trình biên dịch không thể phân tích tiếp tại đây. Lỗi có thể bắt đầu ở dòng trước.",
+    "next": "Đọc thông báo lỗi đầu tiên. Kiểm tra dấu câu, các cặp ngoặc và chính tả rồi chạy lại."
   }
 }

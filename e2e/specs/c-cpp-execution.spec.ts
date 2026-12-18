@@ -894,6 +894,18 @@ for (const name of ['C', 'CPP', 'JAVA'] as const) {
         const edit = (text: string) => java ? setFile(page, file, text) : setCode(page, text);
         const broken = java ? 'public class Calculator {\n  public static int add(int a, int b) {\n    return a + b\n  }\n}' : 'int main() {\n  int count = 3\n  return count;\n}';
         const coach = page.getByTestId('error-coach');
+        if (role === 'student') {
+          const [source, heading] = {
+            JAVA: [broken.replace('return a + b', 'return a + ;'), 'Check the expression'],
+            C: [broken.replace('int count = 3', 'else {}'), 'Find the matching if'],
+            CPP: [broken.replace('int count = 3', 'int count[3;'), 'Check the square brackets'],
+          }[name] as [string, string];
+          if (java) await page.getByRole('tab', { name: file }).click();
+          await edit(source);
+          await page.getByRole('button', { name: 'Run', exact: true }).click();
+          await expect(coach).toContainText(heading);
+          await coach.screenshot({ path: test.info().outputPath(name + '-additional.png') });
+        }
         for (const action of ['Run', 'Test run', 'Submit']) {
           if (java) await page.getByRole('tab', { name: file }).click();
           await edit(broken);

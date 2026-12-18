@@ -32,3 +32,13 @@ it('focuses the first Java statement outside a method in a single-file draft', (
   expect(lesson?.focus.lines.some(line => line.text.includes('if (c > max)'))).toBe(true);
   expect(lesson?.example).toContain('\n    if (n > 0)');
 });
+
+it('keeps a usable location without inventing an example for unfamiliar parser errors', () => {
+  const lesson = compiledLesson('JAVA', 'class Main', "Main.java:1:11: error: '{' expected", false);
+  expect(lesson).toMatchObject({ category: 'syntax', example: null, focus: { lineNo: 1 } });
+});
+
+it('displays an escape sequence literally in the example', () => {
+  const lesson = compiledLesson('JAVA', "char x = '\\q';", 'Main.java:1:12: error: illegal escape character', false);
+  expect(lesson?.example).toBe("char newline = '\\n';");
+});

@@ -46,3 +46,11 @@ The final isolated browser run passed all seven scenarios in 50.1 seconds. Stude
 The original classifier missed `illegal start of type`. Added guidance for statement placement, missing identifiers and unexpected code outside a class. The shared regression test replays all six messages from Main.java and selects line 17, column 9. The [staff practice browser test](assets/compiled-syntax-java-early-brace.png) uses an editable Calculator.java with an early closing brace and verifies a single explanation and keyboard navigation to line 17. The precise source of the original error was unavailable.
 
 Follow-up checks passed with 27 shared tests, 287 locale checks, 62 web tests, 19 integration checks and one targeted browser test.
+
+### Expanded syntax coverage
+
+Added 15 categories across English, Korean and Vietnamese, including general guidance for recognizable parser errors without a precise fix. In the [80 compiler samples](2026-12-18-compiler-samples.md), 76 received specific guidance, one received general syntax guidance and three undeclared names retained the original diagnostics. Unrecognized messages and errors without a visible location can still appear without a lesson.
+
+The shared build and web type check passed. The focused test run passed 255 shared, 310 localization, 64 web, 19 integration and 8 browser tests. The browser suite checked the new student examples below, the original student and manager workflows, 100/100 retries, Korean Java and the cascading Java errors from the previous report.
+
+[Java incomplete expression](assets/compiled-syntax-java-additional.png) · [C unmatched else](assets/compiled-syntax-c-additional.png) · [C++ missing bracket](assets/compiled-syntax-cpp-additional.png)

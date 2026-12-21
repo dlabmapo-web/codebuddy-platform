@@ -153,6 +153,7 @@ services:
       NODE_ENV: production
       NODE_OPTIONS: --max-old-space-size=1024
       PORT: 4000
+      ARDUINO_STORE: /run/cove-arduino
       TURTLE_TRIAL_ENABLED: ${TURTLE_TRIAL_ENABLED:-false}
       TURTLE_TRIAL_BROWSER_ENABLED: ${TURTLE_TRIAL_BROWSER_ENABLED:-false}
       TURTLE_TRIAL_BROWSER_ADMISSION_ENABLED: ${TURTLE_TRIAL_BROWSER_ADMISSION_ENABLED:-false}
@@ -177,6 +178,7 @@ services:
         condition: service_healthy
     volumes:
       - native_manifest:/run/cove-native-shared:ro
+      - ./state/arduino/firmware:/run/cove-arduino:ro
     tmpfs:
       # Two concurrent uploads may each hold a 95 MB file while validating,
       # and a PowerPoint upload also its converted PDF.
@@ -190,6 +192,54 @@ services:
     mem_limit: 1536m
     cpus: 1.25
     pids_limit: 512
+
+  # Only this supervisor can start compilers, on the dedicated rootless daemon.
+  # Keep the socket directory mounted across daemon restarts.
+  arduino-worker:
+    <<: *application
+    profiles: [arduino]
+    image: ${API_IMAGE:?set API_IMAGE in deployment.env}
+    command: ["node", "dist/src/arduino/worker.js"]
+    user: "1001:1001"
+    cap_drop: [ALL]
+    env_file:
+      - ./secrets/arduino.env
+    environment:
+      NODE_ENV: production
+      DOCKER_HOST: unix:///run/arduino-engine/docker.sock
+      ARDUINO_STORE: /run/cove-arduino
+      ARDUINO_SLOTS: "2"
+      ARDUINO_STANDBY: "1"
+    networks: [backend, egress]
+    depends_on:
+      redis:
+        condition: service_healthy
+    volumes:
+      - /usr/bin/docker:/usr/bin/docker:ro
+      - ./state/arduino/socket:/run/arduino-engine:ro
+      - ./state/arduino/firmware:/run/cove-arduino
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m,uid=1001,gid=1001
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - |
+          require('node:child_process').execFileSync('docker', ['image', 'inspect', process.env.ARDUINO_IMAGE], {timeout: 4000});
+          const r = new (require('ioredis').Redis)(process.env.REDIS_URL, {maxRetriesPerRequest: 1});
+          import('./dist/src/arduino/runtime.js').then(async m => {
+            if (await r.ttl(m.queueName + '-online') < 1) process.exitCode = 1;
+            await r.quit();
+          });
+      interval: 30s
+      timeout: 8s
+      retries: 3
+      start_period: 30s
+    stop_grace_period: 45s
+    mem_limit: 512m
+    cpus: 0.5
+    pids_limit: 160
 
   # PPT/PPTX → PDF, once per upload (QA-002). LibreOffice starts only when a
   # deck arrives (idle: about 14 MB); the API sends one deck at a time and

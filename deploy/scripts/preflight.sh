@@ -24,6 +24,12 @@ fi
 if feature_enabled GUI_ENABLED; then
   required_files+=("$deploy_root/secrets/gui.env")
 fi
+if arduino_enabled; then
+  required_files+=("$deploy_root/secrets/arduino.env")
+  [[ -S "$deploy_root/state/arduino/socket/docker.sock" ]] || fail "Start the rootless Arduino daemon first"
+  [[ "$(stat -c '%u:%a' "$deploy_root/state/arduino/firmware")" == "1001:700" ]] ||
+    fail "Arduino storage must be private to worker UID 1001"
+fi
 
 for required in "${required_files[@]}"; do
   require_file "$required"

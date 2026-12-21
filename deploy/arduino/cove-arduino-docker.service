@@ -1,0 +1,27 @@
+[Unit]
+Description=Rootless Docker for disposable Arduino compilers
+After=network.target
+
+[Service]
+Type=notify
+NotifyAccess=all
+Environment=PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+Environment=DOCKERD_ROOTLESS_ROOTLESSKIT_NET=slirp4netns
+Environment=DOCKERD_ROOTLESS_ROOTLESSKIT_STATE_DIR=%t/cove-arduino/rootlesskit
+RuntimeDirectory=cove-arduino
+RuntimeDirectoryMode=0700
+ExecStart=/usr/bin/dockerd-rootless.sh \
+  --data-root=%h/.local/share/cove-arduino/docker \
+  --exec-root=%t/cove-arduino/exec --pidfile=%t/cove-arduino/docker.pid \
+  --host=unix:///opt/cove/state/arduino/socket/docker.sock \
+  --bridge=none --iptables=false --ip6tables=false \
+  --exec-opt=native.cgroupdriver=systemd --cgroup-parent=cove-arduino.slice
+Restart=on-failure
+RestartSec=5
+TimeoutStartSec=120
+Delegate=yes
+Slice=cove-arduino.slice
+KillMode=mixed
+
+[Install]
+WantedBy=default.target

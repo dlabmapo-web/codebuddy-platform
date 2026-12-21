@@ -30,6 +30,9 @@ args=sys.argv[1:]
 with open(os.environ['EVENTS'],'a') as f: f.write(json.dumps(args)+'\\n')
 if args[0]=='inspect': print('sha256:'+'c'*64)
 elif 'ps' in args: print('d'*64)
+elif 'exec' in args and 'node' in args:
+ if any('row.cpp' in arg and 'row.java' in arg for arg in args): print('0:0')
+ elif any('source_project' in arg for arg in args): print('0')
 elif 'run' in args:
  for i, arg in enumerate(args):
   if arg=='-f' and pathlib.Path(args[i+1]).name.startswith('browser-drain.'):

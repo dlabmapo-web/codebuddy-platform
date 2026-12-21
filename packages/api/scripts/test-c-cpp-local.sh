@@ -70,6 +70,13 @@ docker run -d --name "$cpp_redis" --label "cove.native.qualification=$cpp_owner"
 bash deploy/native/prepare-fixture-db.sh "$cpp_pg_id" "$cpp_owner" > "$cpp_evidence/migrations.log" 2>&1
 cpp_pg_port="$(docker port "$cpp_pg" 5432/tcp | sed 's/.*://')"
 cpp_redis_port="$(docker port "$cpp_redis" 6379/tcp | sed 's/.*://')"
+eligibility_args=(-e 'NATIVE_ELIGIBILITY=[{"contexts":["live","preview"],"kinds":["official","staff-practice","sample","regrade","run"],"maxCaseTimeLimitMs":60000,"languages":["PYTHON","C","CPP"]},{"contexts":["live","preview"],"kinds":["run","sample","official","staff-practice","regrade"],"maxCaseTimeLimitMs":60000,"languages":["JAVA"]}]')
+if [[ "${COVE_JAVA_PILOT_TEST:-0}" == 1 ]]; then
+  pilot_org="$(node -p 'crypto.randomUUID()')"
+  pilot_academy="$(node -p 'crypto.randomUUID()')"
+  eligibility_args=(-e 'NATIVE_ELIGIBILITY=[{"contexts":["live","preview"],"kinds":["official","staff-practice","sample","regrade","run"],"maxCaseTimeLimitMs":60000,"languages":["PYTHON","C","CPP"]}]'
+    -e "JAVA_PILOT_ORGANIZATION_ID=$pilot_org" -e "JAVA_PILOT_ACADEMY_ID=$pilot_academy")
+fi
 docker run -d --name "$cpp_native" --label "cove.native.qualification=$cpp_owner" --network "$cpp_owner" \
   --cgroupns=private --read-only --security-opt no-new-privileges:true --security-opt apparmor=unconfined --security-opt seccomp=unconfined \
   --cap-drop ALL --cap-add SYS_ADMIN --cap-add SYS_PTRACE --cap-add SETUID --cap-add SETGID --cap-add SYS_RESOURCE --cap-add DAC_OVERRIDE --cap-add CHOWN --cap-add SETPCAP \
@@ -81,7 +88,7 @@ docker run -d --name "$cpp_native" --label "cove.native.qualification=$cpp_owner
   --tmpfs /var/lib/cove-native/staging:rw,nosuid,nodev,noexec,size=192m,mode=0700 \
   --mount "type=bind,src=$cpp_work/shared,dst=/run/cove-native-shared" \
   -e "DATABASE_URL=postgresql://postgres:native-fixture@$cpp_pg:5432/cove_native_test" -e "REDIS_URL=redis://$cpp_redis:6379/0" \
-  -e 'NATIVE_ELIGIBILITY=[{"contexts":["live","preview"],"kinds":["official","staff-practice","sample","regrade","run"],"maxCaseTimeLimitMs":60000,"languages":["PYTHON","C","CPP"]},{"contexts":["live","preview"],"kinds":["run","sample","official","staff-practice","regrade"],"maxCaseTimeLimitMs":60000,"languages":["JAVA"]}]' \
+  "${eligibility_args[@]}" \
   --entrypoint /bin/sh "$cpp_image" /opt/cove/tools/container-node.sh serve >/dev/null
 for cpp_try in {1..120}; do
   [[ "$(docker inspect -f '{{.State.Running}}' "$cpp_native")" == true ]] || { docker logs "$cpp_native"; exit 1; }
@@ -94,6 +101,10 @@ docker exec "$cpp_native" /opt/cove/node -e "fetch('http://127.0.0.1:4102/ready'
 export COVE_CPP_FIXTURE_DIR="$cpp_work" COVE_NATIVE_FIXTURE_ID="$cpp_owner" DOTENV_CONFIG_PATH=/dev/null
 export DATABASE_URL="postgresql://postgres:native-fixture@127.0.0.1:$cpp_pg_port/cove_native_test"
 export DIRECT_URL="$DATABASE_URL" REDIS_URL="redis://127.0.0.1:$cpp_redis_port/0"
+if [[ "${COVE_JAVA_PILOT_TEST:-0}" == 1 ]]; then
+  export COVE_CPP_PILOT_ORGANIZATION="$pilot_org" COVE_CPP_PILOT_ACADEMY="$pilot_academy"
+  export JAVA_AUTHORING_ACADEMIES="$pilot_academy"
+fi
 if [[ "$cpp_mode" == playground ]]; then
   printf '%s\n' "$$" > "$cpp_pid_file"
   node packages/api/scripts/c-cpp-playground.mjs & cpp_playground_pid=$!
@@ -101,6 +112,6 @@ if [[ "$cpp_mode" == playground ]]; then
   exit 0
 fi
 # Only explicit isolated specs: several legacy specs still discover dev dotenv.
-COVE_INTEGRATION_DATABASE_URL="$DATABASE_URL" COVE_INTEGRATION_REDIS_URL="$REDIS_URL" \
+env -u JAVA_AUTHORING_ACADEMIES COVE_INTEGRATION_DATABASE_URL="$DATABASE_URL" COVE_INTEGRATION_REDIS_URL="$REDIS_URL" \
   pnpm --filter @cove/api exec vitest run src/judge/compiled-exercises.integration.spec.ts
 pnpm exec playwright test --config e2e/c-cpp.playwright.config.ts "$@"

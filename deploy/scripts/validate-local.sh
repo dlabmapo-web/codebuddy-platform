@@ -146,7 +146,12 @@ assert "exec" in artifacts and "noexec" not in artifacts and {"nosuid", "nodev",
 assert f"size={sizing.get('artifactStoreMb', 256)}m" in artifacts
 assert {"noexec", "nosuid", "nodev", "mode=0700", f"size={sizing['cpuSlots'] * 64}m"} <= set(staging)
 assert sizing.get("artifactStoreMb", 256) < sizing["serviceOverheadMb"]
+assert not node["environment"]["JAVA_PILOT_ORGANIZATION_ID"]
+assert not node["environment"]["JAVA_PILOT_ACADEMY_ID"]
+assert not api["environment"]["JAVA_AUTHORING_ACADEMIES"]
+assert not services["studio"]["environment"]["JAVA_AUTHORING_ACADEMIES"]
 scope = json.loads(node["environment"]["NATIVE_ELIGIBILITY"])
+assert all("JAVA" not in entry.get("languages", []) for entry in scope)
 assert scope and all("materialId" not in entry for entry in scope)
 # Every academy offers Python, C and C++; a course picks its language.
 assert any(set(entry.get("languages", ["PYTHON"])) == {"PYTHON", "C", "CPP"} and "run" in entry["kinds"]

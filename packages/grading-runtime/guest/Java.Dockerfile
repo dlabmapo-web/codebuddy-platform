@@ -14,6 +14,6 @@ COPY runtime /tmp/java-runtime
 COPY source-files.js /tmp/source-files.js
 RUN cp -R /tmp/java-runtime/. worker/node_modules/@cove/grading-runtime/dist/ \
  && cp /tmp/source-files.js worker/node_modules/@cove/shared/dist/content/source-files.js
-COPY manifest.mjs deployment-contract.mjs /opt/cove/tools/
+COPY manifest.mjs java-pilot.mjs deployment-contract.mjs /opt/cove/tools/
 COPY native-grading.js worker/node_modules/@cove/shared/dist/native-grading.js
 COPY java-qualification.mjs /opt/cove/tools/kernel-qualification.mjs

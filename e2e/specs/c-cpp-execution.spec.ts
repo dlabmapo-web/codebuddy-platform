@@ -518,8 +518,9 @@ test('Java course selection, starter and project authoring', async ({ browser })
   await expect.poll(async () => (await db.query("SELECT language FROM courses WHERE academy_id=$1 AND title='Java Programming'", [f.ids.academy])).rows[0]?.language).toBe('JAVA');
   await page.goto(`${routes.academyCourse(f.slug, f.ids.courseJava)}/lectures/${f.ids.lectureJava}/exercises/new`);
   await expect.poll(() => language(page)).toBe('java');
-  const multi = page.getByText('Several files', { exact: true });
-  await multi.click();
+  await expect(page.getByRole('radio', { name: 'Several files' })).toBeChecked();
+  await expect(page.getByText(/javac --release 8.*Main.java .*java Main/)).toBeVisible();
+  await page.getByRole('button', { name: 'Main.java + Calculator.java', exact: true }).click();
   await expect(page.getByText(/javac --release 8.*Main.java Calculator.java.*java Main/)).toBeVisible();
   await page.getByText('Choose the Java files', { exact: false }).evaluate(el => window.scrollBy(0, el.getBoundingClientRect().top - 145));
   await expect(page.locator('.view-lines').filter({ hasText: 'Calculator.add' }).first()).toBeVisible();

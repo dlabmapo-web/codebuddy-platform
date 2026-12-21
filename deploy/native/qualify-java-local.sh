@@ -13,7 +13,7 @@ pnpm --filter @cove/shared --filter @cove/grading-runtime build
 context="$(mktemp -d "${TMPDIR:-/tmp}/cove-java.XXXXXXXX")"
 trap 'rm -rf -- "$context"' EXIT
 cp packages/grading-runtime/guest/{Compile.java,exec-gate.c,build-java.sh,Java.Dockerfile} "$context"
-cp packages/shared/dist/native-grading.js deploy/native/{manifest,deployment-contract}.mjs "$context"
+cp packages/shared/dist/native-grading.js deploy/native/{manifest,java-pilot,deployment-contract}.mjs "$context"
 cp packages/shared/dist/content/source-files.js deploy/native/java-qualification.mjs "$context"
 cp -R packages/grading-runtime/dist "$context/runtime"
 docker --host "$endpoint" build --progress=plain --iidfile "$context/image" \

@@ -31,6 +31,15 @@ const ownership = await db.$queryRawUnsafe('SELECT fixture_id FROM native_qualif
 if (ownership.length !== 1 || ownership[0].fixture_id !== process.env.COVE_NATIVE_FIXTURE_ID)
   throw Error('Disposable database ownership mismatch');
 const ids = Object.fromEntries(['organization', 'academy', 'manager', 'teacher', 'student', 'course', 'module', 'lecture', 'courseCpp', 'moduleCpp', 'lectureCpp', 'coursePy', 'modulePy', 'lecturePy', 'PYTHON', 'courseJava', 'moduleJava', 'lectureJava', 'JAVA', 'JAVA_IO', 'JAVA_DRIVER', 'JAVA_LOAD', 'class', 'C', 'CPP', 'CPP10', 'MULTI'].map(k => [k, randomUUID()]));
+// The isolated pilot binds these IDs before starting the native worker.
+if (process.env.COVE_CPP_PILOT_ACADEMY) {
+  ids.organization = process.env.COVE_CPP_PILOT_ORGANIZATION;
+  ids.academy = process.env.COVE_CPP_PILOT_ACADEMY;
+  const grants = manifest.eligibility.filter(entry => entry.languages?.includes('JAVA'));
+  if (!manifest.java || grants.length !== 1 || grants[0].organizationId !== ids.organization ||
+      grants[0].academyId !== ids.academy || process.env.JAVA_AUTHORING_ACADEMIES !== ids.academy)
+    throw Error('Unexpected Java pilot eligibility');
+}
 const identities = Object.fromEntries(['manager', 'teacher', 'student'].map(role => [role, { id: ids[role], authId: randomUUID() }]));
 const slug = 'cpp-local-' + ids.academy.slice(0, 8);
 await db.organization.create({ data: { id: ids.organization, name: 'Disposable C/C++ acceptance', slug } });

@@ -201,6 +201,26 @@ describe("Java admission and recovery", () => {
   const project = { ...exercise, language: "JAVA" as const };
   const scope = { contexts: ["live"], kinds: ["official", "run", "sample"], languages: ["JAVA", "PYTHON"], maxCaseTimeLimitMs: 5000 };
   const release = { ...fixture, schemaVersion: 2, gcc, java, eligibility: [scope] };
+  it("restricts Java to the pilot while keeping the existing languages available", async () => {
+    const file = join(directory, "java-pilot.json");
+    const other = "20000000-0000-4000-8000-000000000001";
+    const base = { ...scope, languages: ["PYTHON", "C", "CPP"] };
+    const pilot = { ...scope, languages: ["JAVA"], organizationId: id, academyId: id };
+    await writeFile(file, JSON.stringify({ ...release, eligibility: [base, pilot] }));
+    const live = admission({ NATIVE_GRADING_MANIFEST: file }).admission;
+    const outside = { ...context, academyId: other };
+    for (const kind of ["official", "run", "sample"] as const) {
+      expect(await live.select({ ...context, kind }, project)).toEqual(java);
+      await expect(live.select({ ...outside, kind }, project)).rejects.toThrow("Java grading is unavailable");
+    }
+    for (const language of ["PYTHON", "C", "CPP"] as const) {
+      expect(await live.select(outside, { ...exercise, language })).toEqual(language === "PYTHON" ? fixture.descriptor : gcc);
+    }
+    const wrongOrg = join(directory, "wrong-organization.json");
+    await writeFile(wrongOrg, JSON.stringify({ ...release, eligibility: [{ ...pilot, organizationId: other }] }));
+    await expect(admission({ NATIVE_GRADING_MANIFEST: wrongOrg }).admission.select(context, project))
+      .rejects.toThrow("Java grading is unavailable");
+  });
   it("requires explicit eligibility and matching node identity", async () => {
     await expect(admission().admission.select(context, project)).rejects.toThrow("Java grading is unavailable");
     for (const invalid of [{ java: undefined }, { gcc: undefined }, { java: { ...java, architecture: "amd64" } },

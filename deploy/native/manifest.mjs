@@ -1,3 +1,4 @@
+import { pilotEligibility } from './java-pilot.mjs';
 import { validateLauncherLibraries } from './validate-artifacts.mjs';
 import { readFile, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
@@ -15,7 +16,7 @@ const { nativeReleaseManifestSchema } = await import(pathToFileURL(artifact + '/
 // Qualification sizing by default. A production node passes its own envelope and
 // admission scope; physical memory is always measured, never configured.
 const resources = { envelopeMemoryMb: 2560, serviceOverheadMb: 1024, caseOverheadMb: 128, cpuSlots: 2, officialReservedSlots: 1, officialReservedMemoryMb: 656, maxCaseMemoryMb: 512, maxCasePids: 8, scratchMb: 16, ...JSON.parse(process.env.NATIVE_NODE_RESOURCES || '{}'), physicalMemoryMb: Math.floor(totalmem() / 1048576) };
-const eligibility = JSON.parse(process.env.NATIVE_ELIGIBILITY || '[]');
+const eligibility = pilotEligibility(JSON.parse(process.env.NATIVE_ELIGIBILITY || '[]'), process.env);
 const rootfsPath = artifact + '/rootfs', nsjailPath = artifact + '/nsjail', policyPath = artifact + '/python.policy';
 const descriptor = { schemaVersion: 1, engine: 'native-cpython', pythonVersion: '3.12.12', architecture: arch() === 'arm64' ? 'arm64' : 'amd64', rootfsDigest: await rootfsDigest(rootfsPath), packageManifestDigest: await fileDigest(rootfsPath + '/opt/cove/packages.json'), nsjailRevision: 'd8415bc8eea43cdd413daba25af63127019a1189', nsjailBinaryDigest: await fileDigest(nsjailPath), sandboxPolicyVersion: 'nsjail-cpython-v1', sandboxPolicyDigest: await fileDigest(policyPath), guestBootstrapDigest: await fileDigest(rootfsPath + '/opt/cove/bootstrap.py'), comparator: await actualComparatorIdentity() };
 // native-gcc rides on the same node when its trees are in the artifact. Its

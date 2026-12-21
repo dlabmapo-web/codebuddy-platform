@@ -26,6 +26,12 @@ the matching image so pending jobs can resume on the same descriptor. Never
 route an accepted submission to a different runtime version. See the
 [local Java checks](../../docs/qa/2026-12-18-java-classroom.md).
 
+### Java across academies
+
+Set the GitHub Actions variable `JAVA_ALL_ACADEMIES_ENABLED` to `true` for a reviewed production release. The API, Studio and native grader use the same server-side flag. It enables Java for existing and future academies under their normal course permissions. It does not publish courses or grant memberships. The manifest should have exactly one Java grant without organization or academy filters. Verify both queue lanes and test two academies.
+
+Set the variable to `false` and release again to restore the saved pilot configuration. Before narrowing access, drain pending submissions and check active Java courses outside the pilot. Never roll back to a reader that cannot interpret existing Java data.
+
 ### Java pilot and rollback
 
 Keep Java disabled until the target node and academy pass the [classroom checks](../../docs/qa/2026-12-18-java-classroom.md). The authoring list and runtime eligibility are independent.

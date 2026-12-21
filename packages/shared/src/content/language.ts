@@ -58,7 +58,8 @@ export const compiledStarterTemplates = {
 } as const;
 
 /** Both servers evaluate the pilot list locally. Never send the list to clients. */
-export function javaAuthoringAllowed(academyId: string, list: string | undefined, environment: string | undefined) {
+export function javaAuthoringAllowed(academyId: string, list: string | undefined, environment: string | undefined, allAcademies?: string) {
+  if (allAcademies === "true") return !!academyId;
   if (list === undefined) return environment === "development" || environment === "test";
   return !!academyId && list.split(",").some(id => id.trim() === academyId);
 }

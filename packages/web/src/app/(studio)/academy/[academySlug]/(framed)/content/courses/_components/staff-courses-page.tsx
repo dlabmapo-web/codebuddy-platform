@@ -77,7 +77,7 @@ export async function StaffCoursesPage({
         <CoursesManager
           academyId={academyId}
           arduinoAvailable={canOfferArduino(academyId)}
-          javaAvailable={javaAuthoringAllowed(academyId, process.env.JAVA_AUTHORING_ACADEMIES, process.env.NODE_ENV)}
+          javaAvailable={javaAuthoringAllowed(academyId, process.env.JAVA_AUTHORING_ACADEMIES, process.env.NODE_ENV, process.env.JAVA_ALL_ACADEMIES_ENABLED)}
           aiTeacherAvailable={aiTeacherAvailable}
           canEdit={canEdit}
           initialCourses={courses}

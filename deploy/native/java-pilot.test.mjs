@@ -22,3 +22,16 @@ test('a pilot adds exactly one scoped Java entry for all exercise actions', () =
     kinds: ['official', 'staff-practice', 'sample', 'regrade', 'run'],
   }]);
 });
+
+test('only explicit global enablement replaces the pilot across all academies', () => {
+  for (const config of [{}, pair]) {
+    const enabled = pilotEligibility(base, { ...config, JAVA_ALL_ACADEMIES_ENABLED: 'true' });
+    assert.deepEqual(enabled, [...base, {
+      languages: ['JAVA'], contexts: ['live', 'preview'], maxCaseTimeLimitMs: 60000,
+      kinds: ['official', 'staff-practice', 'sample', 'regrade', 'run'],
+    }]);
+    for (const flag of ['false', '', '*', 'TRUE']) {
+      assert.deepEqual(pilotEligibility(base, { ...config, JAVA_ALL_ACADEMIES_ENABLED: flag }), pilotEligibility(base, config));
+    }
+  }
+});

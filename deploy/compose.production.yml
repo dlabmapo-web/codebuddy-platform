@@ -108,6 +108,7 @@ services:
     env_file:
       - ./secrets/studio.env
     environment:
+      JAVA_ALL_ACADEMIES_ENABLED: "${JAVA_ALL_ACADEMIES_ENABLED:-false}"
       JAVA_AUTHORING_ACADEMIES: "${JAVA_AUTHORING_ACADEMIES:-}"
       NODE_ENV: production
       # Outlast Caddy's two-minute upstream keep-alive so it never reuses a
@@ -149,6 +150,7 @@ services:
     environment:
       <<: [*learning-flags, *dlab-origin]
       YOUTUBE_VIDEO_LESSONS_ENABLED: ${YOUTUBE_VIDEO_LESSONS_ENABLED:-false}
+      JAVA_ALL_ACADEMIES_ENABLED: "${JAVA_ALL_ACADEMIES_ENABLED:-false}"
       JAVA_AUTHORING_ACADEMIES: "${JAVA_AUTHORING_ACADEMIES:-}"
       NODE_ENV: production
       NODE_OPTIONS: --max-old-space-size=1024
@@ -488,6 +490,7 @@ services:
       # Removing C and CPP here turns them off everywhere at the next deploy
       # (docs/operations/c-cpp-exercises.md).
       # Both UUIDs are required to append one scoped Java runtime entry.
+      JAVA_ALL_ACADEMIES_ENABLED: "${JAVA_ALL_ACADEMIES_ENABLED:-false}"
       JAVA_PILOT_ORGANIZATION_ID: "${JAVA_PILOT_ORGANIZATION_ID:-}"
       JAVA_PILOT_ACADEMY_ID: "${JAVA_PILOT_ACADEMY_ID:-}"
       NATIVE_ELIGIBILITY: '[{"contexts":["live","preview"],"kinds":["official","staff-practice","sample","regrade","run"],"maxCaseTimeLimitMs":60000,"languages":["PYTHON","C","CPP"]}]'

@@ -97,6 +97,23 @@ class LearningRolloutTests(unittest.TestCase):
         self.assertIn("DLAB_OS_BASE_URL=https://os.dlabcampus.com/v1", candidate)
         self.assertEqual(self.manifest.read_text(), previous)
 
+    def test_java_rollout_preserves_pilot_and_changes_only_candidate(self):
+        deploy = self.root / "scripts" / "deploy.sh"
+        deploy.write_text('#!/usr/bin/env bash\ncp "$1" "$COVE_DEPLOY_ROOT/candidate.env"\n')
+        deploy.chmod(0o700)
+        with self.manifest.open("a") as output:
+            output.write("JAVA_AUTHORING_ACADEMIES=pilot\nJAVA_ALL_ACADEMIES_ENABLED=false\n")
+        previous = self.manifest.read_text()
+        args = ["ghcr.io/acme", "sha-" + SHA, "true", "true", "true", "true", "false", "", "false", "false"]
+        for flag in ["true", "false"]:
+            self.run_script("set-v2-release.sh", *args, flag)
+            candidate = (self.root / "candidate.env").read_text()
+            self.assertEqual(candidate.count("JAVA_ALL_ACADEMIES_ENABLED="), 1)
+            self.assertIn(f"JAVA_ALL_ACADEMIES_ENABLED={flag}\n", candidate)
+            self.assertIn("JAVA_AUTHORING_ACADEMIES=pilot\n", candidate)
+        self.assertNotEqual(self.run_script("set-v2-release.sh", *args, "*", check=False).returncode, 0)
+        self.assertEqual(self.manifest.read_text(), previous)
+
     def test_invalid_flag_does_not_deploy_or_replace_active_manifest(self):
         previous = self.manifest.read_text()
         result = self.run_script("set-v2-release.sh", "ghcr.io/acme", "sha-" + SHA, "not-a-boolean", check=False)

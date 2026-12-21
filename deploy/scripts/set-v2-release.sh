@@ -12,6 +12,7 @@ trial="${7:-false}"
 browser_config="${8:-}"
 library_sync="${9:-false}"
 youtube="${10:-false}"
+java_all="${11:-false}"
 [[ "$namespace" =~ ^ghcr\.io/[a-z0-9_.-]+$ ]] || fail "invalid GHCR namespace"
 assert_safe_tag "$tag"
 require_file "$deployment_env"
@@ -22,7 +23,7 @@ candidate="$(mktemp "$deploy_root/state/v2-release.XXXXXX")"
 cp "$deployment_env" "$candidate"
 chmod 600 "$candidate"
 
-python3 - "$candidate" "$namespace" "$tag" "$gui" "$short_answer" "$choice" "$video" "$trial" "$browser_config" "$script_dir" "$library_sync" "$youtube" <<'PY'
+python3 - "$candidate" "$namespace" "$tag" "$gui" "$short_answer" "$choice" "$video" "$trial" "$browser_config" "$script_dir" "$library_sync" "$youtube" "$java_all" <<'PY'
 import pathlib
 import sys
 
@@ -47,6 +48,9 @@ updates["LIBRARY_SYNC_ENABLED"] = sys.argv[11]
 if sys.argv[12] not in ("true", "false"):
     raise SystemExit("YOUTUBE_VIDEO_LESSONS_ENABLED must be true or false")
 updates["YOUTUBE_VIDEO_LESSONS_ENABLED"] = sys.argv[12]
+if sys.argv[13] not in ("true", "false"):
+    raise SystemExit("JAVA_ALL_ACADEMIES_ENABLED must be true or false")
+updates["JAVA_ALL_ACADEMIES_ENABLED"] = sys.argv[13]
 for key, value in zip(
     ("GUI_ENABLED", "SHORT_ANSWER_ENABLED", "MULTIPLE_CHOICE_ENABLED", "VIDEO_LESSONS_ENABLED", "TURTLE_TRIAL_ENABLED"),
     sys.argv[4:9],

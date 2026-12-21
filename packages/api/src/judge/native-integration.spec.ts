@@ -201,6 +201,16 @@ describe("Java admission and recovery", () => {
   const project = { ...exercise, language: "JAVA" as const };
   const scope = { contexts: ["live"], kinds: ["official", "run", "sample"], languages: ["JAVA", "PYTHON"], maxCaseTimeLimitMs: 5000 };
   const release = { ...fixture, schemaVersion: 2, gcc, java, eligibility: [scope] };
+  it("admits Java in multiple academies with an explicit global scope", async () => {
+    const file = join(directory, "java-global.json");
+    await writeFile(file, JSON.stringify(release));
+    const live = admission({ NATIVE_GRADING_MANIFEST: file }).admission;
+    for (const academyId of [id, "20000000-0000-4000-8000-000000000001"]) {
+      for (const kind of ["official", "run", "sample"] as const) {
+        expect(await live.select({ ...context, academyId, kind }, project)).toEqual(java);
+      }
+    }
+  });
   it("restricts Java to the pilot while keeping the existing languages available", async () => {
     const file = join(directory, "java-pilot.json");
     const other = "20000000-0000-4000-8000-000000000001";

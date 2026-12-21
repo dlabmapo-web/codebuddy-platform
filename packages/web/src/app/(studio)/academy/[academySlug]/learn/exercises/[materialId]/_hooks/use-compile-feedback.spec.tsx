@@ -31,6 +31,10 @@ it('discards late compiler responses after edits, retries, navigation and reset'
     start();
     React.act(() => finish(error));
     expect(state.feedback?.failed).toBe(true);
+    render('a', 'changed');
+    render('a', 'old');
+    expect(state.feedback).toBeNull();
+    start();
     React.act(() => state.clear());
     React.act(() => finish(error));
     expect(state.feedback).toBeNull();

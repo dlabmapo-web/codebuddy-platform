@@ -7,14 +7,15 @@ export function useCompileFeedback(materialId: string, code: string) {
   const [feedback, setFeedback] = React.useState<{
     materialId: string; code: string; diagnostics: string; failed: boolean;
   } | null>(null);
+  const invalidate = React.useCallback(() => { generation.current++; }, []);
   const clear = React.useCallback(() => {
-    generation.current++;
+    invalidate();
     setFeedback(null);
-  }, []);
-  React.useEffect(() => {
-    clear();
-    return () => { generation.current++; };
-  }, [materialId, code, clear]);
+  }, [invalidate]);
+  React.useLayoutEffect(() => invalidate, [materialId, code, invalidate]);
+  if (feedback && (feedback.materialId !== materialId || feedback.code !== code)) {
+    setFeedback(null);
+  }
   const begin = React.useCallback(() => {
     clear();
     const id = generation.current;

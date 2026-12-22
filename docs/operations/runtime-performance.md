@@ -6,9 +6,6 @@ warm enablement are unchanged. Local tests do not establish classroom capacity.
 
 ## Grading diagnostics
 
-For the December 2026 Python timing analysis and proposed experiments, see
-the [grading speed plan](grading-speed-plan.md).
-
 The sandbox retains network isolation and protocol v3 execution messages. Its
 private health reply optionally carries version-1 diagnostics: bounded pool
 counts, stage histograms and direct cgroup measurements. Old clients ignore this

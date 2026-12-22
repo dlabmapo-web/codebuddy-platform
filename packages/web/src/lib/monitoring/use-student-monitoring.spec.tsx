@@ -101,6 +101,56 @@ it.each([true, false])('reports readiness only after the authorized snapshot bin
   } finally { await act(() => root.unmount()); host.remove(); serverDoc.destroy(); }
 });
 
+it('warns only for the discarded live draft and keeps the student buffer available', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  const model = new MonacoModelDouble('student work');
+  const noListener = () => ({ dispose() {} });
+  const editor = { getModel: () => model, onDidChangeCursorSelection: noListener, onDidChangeModelContent: noListener };
+  const terminal = {} as Parameters<typeof useStudentMonitoring>[0]['terminal'];
+  const server = new Y.Doc();
+  const receive = (event: string, payload: unknown) => {
+    for (const handler of setup.handlers.get(event) ?? []) handler(payload);
+  };
+  setup.socket.emit.mockImplementation((event, _data, reply) => {
+    if (event === monitoringClientEvents.studentBindingFetch) reply(null, { ok: true, data: {
+      classId: setup.classId, studentMembershipId: setup.academyId, materialId: setup.materialId,
+      draftId: setup.draftId, indicator: 'HELPING', startedAt: new Date().toISOString(),
+    } });
+    if (event === monitoringClientEvents.documentSync) receive(monitoringServerEvents.documentSynced, {
+      draftId: setup.draftId, update: Y.encodeStateAsUpdate(server), stateVector: Y.encodeStateVector(server),
+    });
+  });
+  function Harness() {
+    const { phase, editRejected, registerEditor } = useStudentMonitoring({
+      classId: setup.classId, courseId: setup.academyId, materialId: setup.materialId,
+      ready: true, teacherLabel: 'Teacher', terminal,
+    });
+    useEffect(() => registerEditor(editor as never), [registerEditor]);
+    return <span>{editRejected ? 'warning' : phase}</span>;
+  }
+  const host = document.createElement('div');
+  const root = createRoot(host);
+  const failure = { draftId: setup.draftId, persisted: false, snapshotVersion: '0' };
+  try {
+    await act(() => root.render(<Harness />));
+    await act(() => {
+      receive(monitoringServerEvents.documentPersisted, failure);
+      receive(monitoringServerEvents.documentPersisted, { ...failure, draftId: 'old', discarded: true });
+    });
+    expect(host.textContent).toBe('bound');
+    await act(() => receive(monitoringServerEvents.documentPersisted, { ...failure, discarded: true }));
+    await act(() => receive(monitoringServerEvents.documentSynced, {
+      draftId: setup.draftId, update: Y.encodeStateAsUpdate(server), stateVector: Y.encodeStateVector(server),
+    }));
+    expect(host.textContent).toBe('warning');
+    expect(setup.report).toHaveBeenCalledWith({ type: 'recovery_failed' });
+    expect(model.getValue()).toBe('student work');
+  } finally {
+    await act(() => root.unmount());
+    server.destroy();
+  }
+});
+
 it('recovers an idle student whose first document sync requests time out', async () => {
   vi.useFakeTimers();
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);

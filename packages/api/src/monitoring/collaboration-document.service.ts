@@ -115,6 +115,7 @@ export type FlushListener = (event: {
   persisted: boolean;
   snapshotVersion: bigint;
   codeHash?: string;
+  discarded?: true;
 }) => void;
 
 /**
@@ -164,7 +165,12 @@ export class CollaborationDocumentService implements OnModuleInit, OnModuleDestr
       owns: (draftId) => this.documents.has(draftId),
       readCode: (draftId) => this.readCode(draftId),
       persist: async (draftId) => {
-        const result = await this.flush(draftId);
+        let result = await this.flush(draftId);
+        // An HTTP save can join a write that started before its own edit.
+        // Give the newer text one write of its own before answering.
+        if (result.persisted && this.hasUnsavedWork(draftId)) {
+          result = await this.flush(draftId);
+        }
         return result.persisted && !this.hasUnsavedWork(draftId) ? result.snapshot ?? null : null;
       },
       forget: (draftId) => this.forget(draftId),
@@ -229,15 +235,8 @@ export class CollaborationDocumentService implements OnModuleInit, OnModuleDestr
     void this.publish(draftId, update);
   }
 
-  private announce(
-    draftId: string,
-    persisted: boolean,
-    snapshotVersion: bigint,
-    codeHash?: string,
-  ): void {
-    for (const listener of this.flushListeners) {
-      listener({ draftId, persisted, snapshotVersion, codeHash });
-    }
+  private announce(event: Parameters<FlushListener>[0]): void {
+    for (const listener of this.flushListeners) listener(event);
   }
 
   /**
@@ -267,14 +266,15 @@ export class CollaborationDocumentService implements OnModuleInit, OnModuleDestr
     const inFlight = this.loading.get(draftId);
     if (inFlight) return inFlight;
 
-    const started = this.loadUncached(draftId).finally(() => {
-      this.loading.delete(draftId);
+    const isCurrent = (): boolean => this.loading.get(draftId) === started;
+    const started = this.loadUncached(draftId, isCurrent).finally(() => {
+      if (isCurrent()) this.loading.delete(draftId);
     });
     this.loading.set(draftId, started);
     return started;
   }
 
-  private async loadUncached(draftId: string): Promise<CachedDocument> {
+  private async loadUncached(draftId: string, isCurrent: () => boolean): Promise<CachedDocument> {
     const [document, [draft]] = await Promise.all([
       this.prisma.exerciseCollaborationDocument.findUnique({
         where: { draftId },
@@ -291,9 +291,11 @@ export class CollaborationDocumentService implements OnModuleInit, OnModuleDestr
         WHERE d.id = ${draftId}::uuid`,
     ]);
 
-    // A caller that started after this one may have finished while it waited.
-    const raced = this.documents.get(draftId);
-    if (raced) return raced;
+    // A watch can outlive a discard. Never seed an empty editor for a deleted
+    // draft, or install the result of a read that raced with the discard.
+    if (!draft || !isCurrent()) throw new AppException("MONITORING_STUDENT_UNAVAILABLE", 404);
+    await this.evictIdle();
+    if (!isCurrent()) throw new AppException("MONITORING_STUDENT_UNAVAILABLE", 404);
 
     const doc = new Y.Doc();
     /**
@@ -311,7 +313,7 @@ export class CollaborationDocumentService implements OnModuleInit, OnModuleDestr
     // flush hashed. Normalization happens after the decision, not before it,
     // or every document written before the LF rule would look superseded and
     // its history would be thrown away.
-    const stored = draft?.code ?? "";
+    const stored = draft.code;
     const superseded =
       document !== null && document.codeHash !== hashOf(stored);
     if (document && !superseded) {
@@ -336,9 +338,8 @@ export class CollaborationDocumentService implements OnModuleInit, OnModuleDestr
       }
     }
 
-    await this.evictIdle();
     const cached: CachedDocument = {
-      sketch: draft?.arduino ? {
+      sketch: draft.arduino ? {
         materialId: draft.materialId, standard: draft.standard,
         fingerprint: arduinoFingerprint(draft.project), project: storedExerciseProject(draft.project)!,
       } : undefined,
@@ -406,6 +407,7 @@ export class CollaborationDocumentService implements OnModuleInit, OnModuleDestr
    */
   async sync(draftId: string, stateVector: Uint8Array): Promise<DocumentSync> {
     const cached = await this.loadCached(draftId);
+    if (this.documents.get(draftId) !== cached) throw new AppException("MONITORING_STUDENT_UNAVAILABLE", 404);
     const doc = cached.doc;
     return {
       persistedCodeHash: cached.persistedCodeHash,
@@ -434,6 +436,7 @@ export class CollaborationDocumentService implements OnModuleInit, OnModuleDestr
         AND e.language = 'ARDUINO' AND e.source_project = ${JSON.stringify(project)}::jsonb`;
       if (!published.length) throw new AppException("CONTENT_EDIT_CONFLICT", 409);
     }
+    if (this.documents.get(draftId) !== cached) throw new AppException("MONITORING_STUDENT_UNAVAILABLE", 404);
     this.applyCachedUpdate(draftId, update);
     await this.publish(draftId, update);
   }
@@ -470,17 +473,34 @@ export class CollaborationDocumentService implements OnModuleInit, OnModuleDestr
     try {
       let persisted = await this.writeSnapshot(draftId, cached, cached.snapshotVersion);
       if (!persisted) {
+        // A zero-row write can mean a lost version race or a deleted draft.
+        // The history is optional, so only a missing parent ends retries.
+        const [latest] = await this.prisma.$queryRaw<Array<{
+          snapshotVersion: bigint | null;
+          yjsState: Uint8Array | null;
+        }>>`
+          SELECT c.snapshot_version AS "snapshotVersion", c.yjs_state AS "yjsState"
+          FROM exercise_drafts d
+          LEFT JOIN exercise_collaboration_documents c ON c.draft_id = d.id
+          WHERE d.id = ${draftId}::uuid`;
+        if (this.documents.get(draftId) !== cached) return { persisted: false, snapshotVersion: 0n };
+        if (!latest) {
+          this.logger.warn(`stopped collaboration for deleted draft ${draftId}`);
+          this.forget(draftId);
+          return { persisted: false, snapshotVersion: cached.snapshotVersion ?? 0n };
+        }
+        if (latest.snapshotVersion === null || latest.yjsState === null) {
+          throw new Error("collaboration history unavailable for existing draft");
+        }
         // Another replica advanced the version. Merge its committed state, then
         // serialize again so edits received during the read are included too.
-        const latest = await this.prisma.exerciseCollaborationDocument.findUniqueOrThrow({
-          where: { draftId }, select: { snapshotVersion: true, yjsState: true },
-        });
         validateMerge(cached, new Uint8Array(latest.yjsState));
         Y.applyUpdate(cached.doc, new Uint8Array(latest.yjsState), "remote");
         this.normalizeCached(draftId, cached);
         persisted = await this.writeSnapshot(draftId, cached, latest.snapshotVersion);
         if (!persisted) throw new Error("collaboration snapshot version changed again");
       }
+      if (this.documents.get(draftId) !== cached) return { persisted: false, snapshotVersion: 0n };
       cached.snapshotVersion = persisted.snapshotVersion;
       if (persisted.writtenRevision > cached.persistedRevision) {
         cached.persistedRevision = persisted.writtenRevision;
@@ -489,7 +509,7 @@ export class CollaborationDocumentService implements OnModuleInit, OnModuleDestr
       cached.persistedCodeHash = persisted.codeHash;
       // The hash identifies exactly the text made durable, including deletions.
       // Clients compare it with their current text before showing Saved.
-      this.announce(draftId, true, persisted.snapshotVersion, persisted.codeHash);
+      this.announce({ draftId, persisted: true, snapshotVersion: persisted.snapshotVersion, codeHash: persisted.codeHash });
       // Anything that arrived while the write was in flight is still unsaved,
       // and anything that did not means the timer a repair scheduled during
       // the transaction has nothing left to do.
@@ -497,17 +517,18 @@ export class CollaborationDocumentService implements OnModuleInit, OnModuleDestr
       else this.cancelFlush(cached);
       return { persisted: true, snapshotVersion: persisted.snapshotVersion, snapshot: persisted.snapshot };
     } catch (error) {
+      if (this.documents.get(draftId) !== cached) return { persisted: false, snapshotVersion: 0n };
       // The document stays in memory and dirty: a still-connected client can
       // resupply it, and the next flush retries. Losing the draft is the one
       // outcome that is never acceptable here.
       this.logger.error(
         `collaboration flush failed: ${
           error instanceof Error ? error.name + ("code" in error ? " " + String(error.code) : "") : "unknown error"
-        }`,
+        } draft=${draftId}`,
       );
       // Said out loud, so the editor keeps showing unsaved work rather than
       // implying a save that did not happen.
-      this.announce(draftId, false, cached.snapshotVersion ?? 0n);
+      this.announce({ draftId, persisted: false, snapshotVersion: cached.snapshotVersion ?? 0n });
       cached.flushFailures = Math.min(cached.flushFailures + 1, 6);
       this.cancelFlush(cached);
       this.scheduleFlush(draftId, cached);
@@ -573,6 +594,7 @@ export class CollaborationDocumentService implements OnModuleInit, OnModuleDestr
       if (!isDirty(cached)) break;
       if (!(await this.flush(draftId)).persisted) break;
     }
+    if (this.documents.get(draftId) !== cached) return;
     if (isDirty(cached)) {
       this.logger.error(
         `kept unsaved collaboration document ${draftId} after a failed release`,
@@ -688,11 +710,13 @@ export class CollaborationDocumentService implements OnModuleInit, OnModuleDestr
    * missing draft and report that as unsaved work.
    */
   private forget(draftId: string): void {
+    this.loading.delete(draftId);
     const cached = this.documents.get(draftId);
     if (!cached) return;
     this.cancelFlush(cached);
     cached.doc.destroy();
     this.documents.delete(draftId);
+    this.announce({ draftId, persisted: false, snapshotVersion: cached.snapshotVersion ?? 0n, discarded: true });
   }
 
   private async publish(draftId: string, update: Uint8Array): Promise<void> {

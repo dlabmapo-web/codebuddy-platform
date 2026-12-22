@@ -350,11 +350,12 @@ export class MonitoringGateway
     this.documents.onFlush((event) => {
       const room = this.draftRooms.get(event.draftId);
       if (!room) return;
-      if (!event.persisted) this.metrics.increment("document.flush.failed");
+      if (!event.persisted && !event.discarded) this.metrics.increment("document.flush.failed");
       server.to(room).emit(monitoringServerEvents.documentPersisted, {
         draftId: event.draftId,
         snapshotVersion: event.snapshotVersion.toString(),
         persisted: event.persisted,
+        discarded: event.discarded,
         codeHash: event.codeHash,
       });
     });

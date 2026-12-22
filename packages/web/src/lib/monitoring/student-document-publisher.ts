@@ -50,7 +50,7 @@ export function createStudentDocumentPublisher(socket: Socket, isCurrent: (draft
         }
         if (!ack.ok) {
           reset();
-          if (projectFingerprint) onRejected?.();
+          onRejected?.();
           return;
         }
         delay = 300;

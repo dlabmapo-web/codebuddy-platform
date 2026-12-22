@@ -96,11 +96,15 @@ function StudentSession({ academyId, materialId, userId, student, context, start
     <StudentEditorToolbar>
       <p className="flex items-center gap-2 text-xs text-sub">{synchronized && live.helping ? <Pencil aria-hidden className="size-3.5 text-brand" /> : <LockKeyhole aria-hidden className="size-3.5" />}{t(synchronized && live.helping ? 'tutoring_editing' : 'tutoring_readonly')}</p>
     </StudentEditorToolbar>
-    {live.pendingRecovery ? <div role="status" className="flex shrink-0 gap-3 border-b border-warning/30 bg-warning/10 px-4 py-2 text-xs"><span>{tm('workspace.pending_blocked')}</span><button type="button" onClick={live.follow}>{t('dialog_retry')}</button><button type="button" onClick={() => {
+    {live.pendingRecovery ? <div role="status" className="flex shrink-0 gap-3 border-b border-warning/30 bg-warning/10 px-4 py-2 text-xs"><span>{tm('workspace.pending_blocked')}</span>
+      {live.pendingRecovery === 'discarded' ? <button type="button" onClick={() => {
+        if (window.confirm(tm('workspace.pending_discard_confirm'))) live.discardPendingEdits();
+      }}>{tm('workspace.pending_discard')}</button> : <button type="button" onClick={live.follow}>{t('dialog_retry')}</button>}
+      <button type="button" onClick={() => {
       const url = URL.createObjectURL(new Blob([live.text.toString()], { type: 'text/plain' }));
       const link = document.createElement('a'); link.href = url; link.download = `unsynced-teacher-code.${sourceFileName(language).split('.')[1]}`; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
     }}>{t('download')}</button></div> : null}
-    {!synchronized ? <p role="status" className="shrink-0 border-b border-border px-4 py-2 text-xs text-sub">{t('tutoring_saved_snapshot')} <button type="button" onClick={live.follow} className="font-bold text-brand">{t('dialog_retry')}</button></p> : null}
+    {!synchronized && !live.pendingRecovery ? <p role="status" className="shrink-0 border-b border-border px-4 py-2 text-xs text-sub">{t('tutoring_saved_snapshot')} <button type="button" onClick={live.follow} className="font-bold text-brand">{t('dialog_retry')}</button></p> : null}
     <div className="flex min-h-32 flex-1 flex-col bg-editor-bg" {...surfaceProps('editor')}>
       {synchronized ? <LiveEditor pointerIdentity={live.session ? { draftId: live.session.draftId, material: live.session.materialId } : undefined} fontSize={13} language={language} readOnly={!live.canEditCode} text={live.text} multiFile={isFileBundle(starterCode)} /> : isFileBundle(savedCode) && projectLanguage ? <MultiFileEditor key={savedCode} code={savedCode} fontSize={13} language={language as 'C' | 'CPP' | 'JAVA' | 'ARDUINO'} /> : <MonacoEditor beforeMount={registerPaircodeTheme} language={monacoLanguageFor(language)} theme="paircode-dark" height="100%" value={savedCode} options={{ ariaLabel: t('tutoring_saved_code'), automaticLayout: true, readOnly: true, fontFamily: EDITOR_FONT_FAMILY, fontSize: 13, minimap: { enabled: false }, scrollBeyondLastLine: false }} />}
     </div>

@@ -40,9 +40,15 @@ function createService(options?: {
   };
 
   const db = {
-    $queryRaw: vi.fn(async (sql: TemplateStringsArray, materialId: string) => sql[0]!.includes('SELECT d.code')
-      ? [{ code: state.draftCode, arduino: Boolean(options?.project), standard: true, project: options?.project, materialId }]
-      : [{ id: materialId }]),
+    $queryRaw: vi.fn(async (sql: TemplateStringsArray, materialId: string) => {
+      if (sql[0]!.includes("SELECT c.snapshot_version")) {
+        return [state.document ?? { snapshotVersion: null, yjsState: null }];
+      }
+      if (sql[0]!.includes("SELECT d.code")) {
+        return [{ code: state.draftCode, arduino: Boolean(options?.project), standard: true, project: options?.project, materialId }];
+      }
+      return [{ id: materialId }];
+    }),
     $queryRawUnsafe: vi.fn(async (_sql, _draftId, yjsState: Buffer, expected: bigint | null, codeHash: string, code: string) => {
       if (options?.concurrentWrite) {
         state.document = options.concurrentWrite();
@@ -58,9 +64,9 @@ function createService(options?: {
     }),
     exerciseCollaborationDocument: {
       findUnique: vi.fn(async () => state.document),
-      findUniqueOrThrow: vi.fn(async () => state.document),
     },
     exerciseDraft: {
+      deleteMany: vi.fn(async () => ({ count: 1 })),
       updateManyAndReturn: vi.fn(async ({ data }: { data: { code: string; updatedAt: Date } }) => {
         state.draftCode = data.code;
         state.updatedAt = data.updatedAt;
@@ -472,6 +478,46 @@ describe("line endings", () => {
 });
 
 describe("load and flush lifecycle", () => {
+  it("rejects a late edit when a discard overtakes its cold load", async () => {
+    const { service, drafts, prisma } = createService();
+    const held = gate();
+    prisma.exerciseCollaborationDocument.findUnique.mockImplementationOnce(async () => {
+      await held.hold();
+      return null;
+    });
+    const edit = service.applyUpdate(draftId, Y.encodeStateAsUpdate(clientDoc("late")));
+    await held.entered;
+    await drafts.discard({ userId: "u", materialId: "m" });
+    held.open();
+    await expect(edit).rejects.toMatchObject({ code: "MONITORING_STUDENT_UNAVAILABLE" });
+    expect(service.hasUnsavedWork(draftId)).toBe(false);
+    expect(prisma.$queryRawUnsafe).not.toHaveBeenCalled();
+  });
+
+  it("keeps pending edits when discarding the draft fails", async () => {
+    const { service, drafts, state, prisma } = createService();
+    await service.applyUpdate(draftId, Y.encodeStateAsUpdate(clientDoc("keep me")));
+    prisma.exerciseDraft.deleteMany.mockRejectedValueOnce(new Error("offline"));
+    await expect(drafts.discard({ userId: "u", materialId: "m" })).rejects.toThrow("offline");
+    expect(service.hasUnsavedWork(draftId)).toBe(true);
+    expect((await service.flush(draftId)).persisted).toBe(true);
+    expect(state.draftCode).toBe("keep me");
+  });
+
+  it("never acknowledges an in-flight write after its draft was discarded", async () => {
+    const held = gate();
+    const { service, drafts } = createService({ holdWrite: held.hold });
+    const events = vi.fn();
+    service.onFlush(events);
+    await service.applyUpdate(draftId, Y.encodeStateAsUpdate(clientDoc("late")));
+    const writing = service.flush(draftId);
+    await held.entered;
+    await drafts.discard({ userId: "u", materialId: "m" });
+    held.open();
+    expect((await writing).persisted).toBe(false);
+    expect(events).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ persisted: false, discarded: true }));
+  });
+
   it("builds one document however many callers ask at once", async () => {
     const { service } = createService({ draftCode: "shared\n" });
     const [first, second, third] = await Promise.all([
@@ -625,6 +671,25 @@ describe("watch authority handoff", () => {
 });
 
 describe("flush outage and concurrency recovery", () => {
+  it("stops the retry timer only when the draft itself is gone", async () => {
+    vi.useFakeTimers();
+    const { service, prisma, state } = createService(storedFor("old"));
+    try {
+      await service.applyUpdate(draftId, Y.encodeStateAsUpdate(clientDoc("edit")));
+      state.document = null;
+      expect((await service.flush(draftId)).persisted).toBe(false);
+      expect(service.hasUnsavedWork(draftId)).toBe(true);
+      prisma.$queryRaw.mockResolvedValueOnce([]);
+      await vi.advanceTimersByTimeAsync(120_000);
+      expect(prisma.$queryRawUnsafe).toHaveBeenCalledTimes(2);
+      expect(service.hasUnsavedWork(draftId)).toBe(false);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      await service.onModuleDestroy();
+      vi.useRealTimers();
+    }
+  });
+
   it("retries without another edit, backs off, and stops once durable", async () => {
     vi.useFakeTimers();
     const options = { failWrite: true };
@@ -706,7 +771,7 @@ describe("flush outage and concurrency recovery", () => {
     await service.onModuleDestroy();
   });
 
-  it("does not return an older coalesced snapshot as an HTTP conflict", async () => {
+  it("saves the matching HTTP edit when it joins an older write", async () => {
     const held = gate();
     const { service, drafts, state } = createService({ holdWrite: held.hold });
     await service.applyUpdate(draftId, Y.encodeStateAsUpdate(clientDoc("old")));
@@ -720,11 +785,10 @@ describe("flush outage and concurrency recovery", () => {
       userId: "u", materialId: "m", sourceMaterialId: "m", courseId: "c",
       code: "old-new", baseUpdatedAt: null,
     });
-    const result = expect(save).rejects.toThrow("could not be persisted");
     held.open();
     await flushing;
-    await result;
-    await service.flush(draftId);
+    expect(await save).toEqual({ outcome: "SAVED", updatedAt: state.updatedAt });
+    expect(service.hasUnsavedWork(draftId)).toBe(false);
     expect(state.draftCode).toBe("old-new");
     client.destroy();
     await service.onModuleDestroy();

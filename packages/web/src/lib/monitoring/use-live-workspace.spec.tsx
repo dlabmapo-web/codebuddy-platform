@@ -145,6 +145,36 @@ it('ignores a document-sync acknowledgement after the workspace unmounts', async
   expect(current.canEditCode).toBe(false);
 });
 
+it.each([false, true])('retains teacher work after a draft is deleted (edit acknowledged: %s)', async acknowledged => {
+  grant = true;
+  await render(available);
+  await act(() => syncReply!());
+  await act(() => current.text.insert(current.text.length, '\n# teacher edit'));
+  const edit = setup.socket.emit.mock.calls.find(([event]) => event === monitoringClientEvents.documentUpdate)!;
+  if (acknowledged) await act(() => edit[2]({ ok: true, eventId: edit[1].eventId, data: { applied: true } }));
+  const dispatch = (event: string, payload?: unknown) => act(() => {
+    for (const handler of setup.handlers.get(event) ?? []) handler(payload);
+  });
+  const failure = { draftId, persisted: false, snapshotVersion: '1' };
+  await dispatch(monitoringServerEvents.documentPersisted, failure);
+  await dispatch(monitoringServerEvents.documentPersisted, { ...failure, draftId: 'old', discarded: true });
+  expect(current.canEditCode).toBe(true);
+  await dispatch(monitoringServerEvents.documentPersisted, { ...failure, discarded: true });
+  await dispatch('disconnect');
+  await dispatch('connect');
+  await act(() => current.follow());
+  expect(starts()).toBe(1);
+  expect(current.pendingRecovery).toBe('discarded');
+  expect(current.canEditCode).toBe(false);
+  expect(await current.prepareStudentSwitch()).toBe(false);
+  expect(current.text.toString()).toContain('# teacher edit');
+  await act(() => current.discardPendingEdits());
+  expect(starts()).toBe(2);
+  await act(() => syncReply!());
+  expect(current.canEditCode).toBe(true);
+  expect(current.text.toString()).toBe('print(42)');
+});
+
 it('preserves unacknowledged edits instead of starting availability recovery over a blocked buffer', async () => {
   grant = true; await render(); await act(() => syncReply!());
   await act(() => current.text.insert(current.text.length, '\n# unsent teacher edit'));

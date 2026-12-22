@@ -55,6 +55,27 @@ it.skipIf(!databaseUrl)('saves a live draft in one statement and merges competin
     expect(stored.getText('code').toString()).toBe(saved.code);
     stored.destroy();
 
+    // A student can discard a draft on a different replica while a watch
+    // still has a pending edit. No successful handoff or later retry is valid.
+    first.beginWatch(id, 'old-visit');
+    peer.getText('code').insert(0, 'late');
+    await first.applyUpdate(id, Y.encodeStateAsUpdate(peer));
+    await client.exerciseDraft.delete({ where: { id } });
+    const acknowledgements: Array<{ persisted: boolean; discarded?: true }> = [];
+    first.onFlush(event => acknowledgements.push(event));
+    statements = 0;
+    expect(await first.endWatch(id, 'old-visit')).toBeNull();
+    expect(acknowledgements).toMatchObject([{ draftId: id, persisted: false, discarded: true }]);
+    expect(first.hasUnsavedWork(id)).toBe(false);
+    expect(statements).toBe(3);
+    statements = 0;
+    expect((await first.flush(id)).persisted).toBe(false);
+    expect(statements).toBe(0);
+    await expect(first.applyUpdate(id, Y.encodeStateAsUpdate(peer)))
+      .rejects.toMatchObject({ code: 'MONITORING_STUDENT_UNAVAILABLE' });
+    expect(statements).toBe(2);
+    expect(await client.exerciseDraft.count({ where: { id } })).toBe(0);
+
     const project = arduinoProject('void setup() {}\nvoid loop() {}');
     const code = starterBundleFor(project);
     const sketch = randomUUID();

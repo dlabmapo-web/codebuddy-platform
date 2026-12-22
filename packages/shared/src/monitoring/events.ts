@@ -500,6 +500,8 @@ export const documentPersistedEventSchema = z.object({
   /** A BigInt on the server, so it crosses the wire as a string. */
   snapshotVersion: z.string(),
   persisted: z.boolean(),
+  /** The draft was removed. Editors must retain their local text for recovery. */
+  discarded: z.literal(true).optional(),
 });
 
 export const feedbackCreatedEventSchema = z.object({

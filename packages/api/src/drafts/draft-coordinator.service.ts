@@ -260,10 +260,12 @@ export class DraftCoordinator {
       select: { id: true },
     });
     if (!existing) return false;
-    this.authority?.forget(existing.id);
     const { count } = await this.prisma.exerciseDraft.deleteMany({
       where: { id: existing.id },
     });
+    // A failed delete must leave the live editor and its pending edits intact.
+    // A zero count means another request already removed this same draft.
+    this.authority?.forget(existing.id);
     return count > 0;
   }
 }

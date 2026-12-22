@@ -7,6 +7,7 @@ import {
   monitoringClientEvents,
   monitoringServerEvents,
   watchStartedEventSchema,
+  type DocumentPersistedEvent,
   type StudentIndicatorState,
   type WatchEndedEvent,
   type WatchStartedEvent,
@@ -205,6 +206,7 @@ export function useStudentMonitoring({
   const bindingRef = React.useRef<YjsMonacoBinding | null>(null);
   /** Whether this session's authoritative snapshot has arrived. */
   const [rejectedDraft, setRejectedDraft] = React.useState<string | null>(null);
+  const discardedDraftRef = React.useRef<string | null>(null);
   const syncedRef = React.useRef(false);
   const cancelSyncRef = React.useRef<() => void>(() => {});
   const publisherRef = React.useRef<ReturnType<typeof createStudentDocumentPublisher> | null>(null);
@@ -381,17 +383,26 @@ export function useStudentMonitoring({
   React.useEffect(() => {
     if (!socket) return;
 
+    const rejectDraft = () => {
+      // Keep the editor intact so the student can recover local work.
+      syncedRef.current = false;
+      setRejectedDraft(sessionRef.current.draftId);
+      report({ type: 'recovery_failed' });
+      publish({ ...sessionRef.current, phase: 'syncing' });
+    };
     const publisher = createStudentDocumentPublisher(socket, draftId =>
       sessionRef.current.draftId === draftId && sessionRef.current.phase !== 'retired' && syncedRef.current,
-      projectFingerprint, () => {
-        // Keep the editor intact so the student can recover local work.
-        syncedRef.current = false;
-        setRejectedDraft(sessionRef.current.draftId);
-        report({ type: 'recovery_failed' });
-        publish({ ...sessionRef.current, phase: 'syncing' });
-      });
+      projectFingerprint, rejectDraft);
     publisherRef.current = publisher;
+    const onPersisted = (event: DocumentPersistedEvent) => {
+      if (!event.discarded || event.draftId !== sessionRef.current.draftId) return;
+      discardedDraftRef.current = event.draftId;
+      cancelSyncRef.current();
+      publisher.reset();
+      rejectDraft();
+    };
     const onWatchStarted = (event: WatchStartedEvent, resync = false) => {
+      if (event.draftId === discardedDraftRef.current) return;
       const current = sessionRef.current;
       const revision = sourceRevisionRef.current;
       if (revision === null || (event.sourceRevision !== undefined && event.sourceRevision !== revision)) return;
@@ -466,8 +477,12 @@ export function useStudentMonitoring({
         }, monitoringAck(done)),
         onRetry: () => {},
         onResult: ack => {
-          if (!ack?.ok || syncedRef.current || revision !== sourceRevisionRef.current ||
-              current.generation !== sessionRef.current.generation) return;
+          if (syncedRef.current || revision !== sourceRevisionRef.current ||
+              current.generation !== sessionRef.current.generation || event.draftId !== sessionRef.current.draftId) return;
+          if (!ack?.ok) {
+            if (ack?.code === 'MONITORING_STUDENT_UNAVAILABLE' || ack?.code === 'MONITORING_ACCESS_DENIED') rejectDraft();
+            return;
+          }
           const result = documentSyncResultSchema.safeParse(ack.data);
           if (result.success) onSynced(result.data);
         },
@@ -555,12 +570,13 @@ export function useStudentMonitoring({
       stateVector: Uint8Array | ArrayBuffer;
     }) => {
       const current = sessionRef.current;
-      if (event.draftId !== current.draftId || current.phase === 'retired') return;
+      if (event.draftId !== current.draftId || event.draftId === discardedDraftRef.current || current.phase === 'retired') return;
       cancelSyncRef.current();
       Y.applyUpdate(docRef.current, toBytes(event.update), 'server');
       // Idempotent: Yjs updates converge, and binding is guarded on its own,
       // so a duplicated synchronization costs nothing and changes nothing.
       syncedRef.current = true;
+      setRejectedDraft(null);
       bindIfReady();
       const missing = Y.encodeStateAsUpdate(
         docRef.current,
@@ -573,7 +589,7 @@ export function useStudentMonitoring({
 
     const onUpdated = (event: { draftId: string; update: Uint8Array }) => {
       // An update for another draft belongs to another problem's document.
-      if (event.draftId !== sessionRef.current.draftId) return;
+      if (event.draftId !== sessionRef.current.draftId || event.draftId === discardedDraftRef.current) return;
       Y.applyUpdate(docRef.current, toBytes(event.update), 'remote');
     };
 
@@ -589,6 +605,7 @@ export function useStudentMonitoring({
     };
     socket.on(monitoringServerEvents.documentSynced, syncBroadcast);
     socket.on(monitoringServerEvents.documentUpdated, onUpdated);
+    socket.on(monitoringServerEvents.documentPersisted, onPersisted);
     let active = true;
     let retry: ReturnType<typeof setTimeout> | undefined;
     let bindingRequest = 0;
@@ -650,6 +667,7 @@ export function useStudentMonitoring({
       socket.off(monitoringServerEvents.studentIndicator, onIndicator);
       socket.off(monitoringServerEvents.documentSynced, syncBroadcast);
       socket.off(monitoringServerEvents.documentUpdated, onUpdated);
+      socket.off(monitoringServerEvents.documentPersisted, onPersisted);
     };
   }, [academyId, classId, materialId, projectFingerprint, report, bindIfReady, publish, socket]);
 

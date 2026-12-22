@@ -61,18 +61,20 @@ it('sends a typing burst in order with one outstanding acknowledgement and no ti
   } finally { h.publisher.reset(); h.learner.destroy(); h.teacher.destroy(); }
 });
 
-it('keeps the local sketch and reports a rejected project without replaying queued edits', async () => {
+it.each([
+  ['a'.repeat(64), 'CONTENT_EDIT_CONFLICT'],
+  [undefined, 'MONITORING_ACCESS_DENIED'],
+] as const)('reports a rejected edit without replaying queued changes (%s, %s)', async (fingerprint, code) => {
   vi.useFakeTimers();
   const socket = { connected: true, timeout: vi.fn(), emit: vi.fn() };
   socket.timeout.mockReturnValue(socket);
   const rejected = vi.fn();
-  const fingerprint = 'a'.repeat(64);
   const publisher = createStudentDocumentPublisher(socket as unknown as Socket, () => true, fingerprint, rejected);
   publisher.publish('draft', new Uint8Array([1]));
   publisher.publish('draft', new Uint8Array([2]));
   const [, packet, ack] = socket.emit.mock.calls[0]!;
   expect(packet.projectFingerprint).toBe(fingerprint);
-  ack(null, { ok: false, code: 'CONTENT_EDIT_CONFLICT' });
+  ack(null, { ok: false, code });
   await vi.advanceTimersByTimeAsync(5000);
   expect(rejected).toHaveBeenCalledOnce();
   expect(socket.emit).toHaveBeenCalledOnce();

@@ -516,12 +516,14 @@ export function LiveWorkspace({
             link.href = url; link.download = 'unsynced-teacher-code.py'; link.click();
             setTimeout(() => URL.revokeObjectURL(url), 1_000);
           }}>{t('workspace.pending_download')}</button>
-          {live.pendingRecovery === 'blocked' ? <>
+          {live.pendingRecovery === 'blocked' ? (
             <button type="button" className="rounded-md border border-border px-2 py-1" onClick={live.follow}>{t('workspace.retry_connection')}</button>
+          ) : null}
+          {live.pendingRecovery !== 'recovering' ? (
             <button type="button" className="rounded-md border border-border px-2 py-1" onClick={() => {
               if (window.confirm(t('workspace.pending_discard_confirm'))) live.discardPendingEdits();
             }}>{t('workspace.pending_discard')}</button>
-          </> : null}
+          ) : null}
         </div>
       ) : null}
 

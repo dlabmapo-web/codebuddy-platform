@@ -9,11 +9,12 @@ import { StudentWorkHistoryService } from "../teach/student-work-history.service
 import { createStudentWorkHistoryRouter } from "../teach/student-work-history.router.js";
 import { StaffPracticeService } from "../learn/staff-practice.service.js";
 import { HelpRequestService } from "../monitoring/help-request.service.js";
+import { Logger } from "@nestjs/common";
 import type { NestExpressApplication } from "@nestjs/platform-express";
 import { implement } from "@orpc/server";
 import { RPCHandler } from "@orpc/server/node";
 import type { NextFunction, Request, Response } from "express";
-import { appContract } from "@cove/shared";
+import { appContract, isAppErrorCode } from "@cove/shared";
 
 import { AcademyDiscoveryService } from "../academies/academy-discovery.service.js";
 import { AcademyInvitationService } from "../academies/academy-invitation.service.js";
@@ -220,7 +221,26 @@ export function registerORPCRoutes(app: NestExpressApplication): void {
     examService: app.get(ExamService, { strict: false }),
     examStaffService: app.get(ExamStaffService, { strict: false }),
   });
+  const logger = new Logger("RPC");
   const handler = new RPCHandler(router, {
+    clientInterceptors: [
+      async ({ path, next }) => {
+        try {
+          return await next();
+        } catch (error) {
+          // Only the matched procedure and safe error codes belong in the log.
+          // Request URLs, arguments and exception messages can contain student work.
+          const { status, code } = toORPCError(error);
+          if (status >= 500 || status === 429) {
+            const reason = isAppErrorCode(code) ? code : "UNEXPECTED";
+            const detail = `procedure=${path.join(".")} status=${status} reason=${reason}`;
+            if (status === 429) logger.warn(detail);
+            else logger.error(detail);
+          }
+          throw error;
+        }
+      },
+    ],
     interceptors: [
       async (options) => {
         try {

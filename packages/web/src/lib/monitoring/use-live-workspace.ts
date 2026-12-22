@@ -95,10 +95,14 @@ export function useLiveWorkspace({
   const recoveringRef = React.useRef(false);
   const recoveryHistoryReadyRef = React.useRef(false);
   const recoveryUpdatesRef = React.useRef<Uint8Array[]>([]);
-  const [pendingRecovery, setPendingRecovery] = React.useState<'recovering' | 'blocked' | null>(null);
+  const [pendingRecovery, setPendingRecovery] = React.useState<'recovering' | 'blocked' | 'discarded' | null>(null);
+  // A socket acknowledgement can precede a database write. Keep the local
+  // buffer available for download if the draft disappears in that gap.
+  const localEditsRef = React.useRef<'unsaved' | 'discarded' | null>(null);
   const preservePendingBufferRef = React.useRef(false);
   const [switching, setSwitching] = React.useState(false);
   const prepareStudentSwitch = React.useCallback(async () => {
+    if (localEditsRef.current === 'discarded') return false;
     preservePendingBufferRef.current = true;
     setSwitching(true);
     const ready = await pendingUpdates.settle();
@@ -110,7 +114,7 @@ export function useLiveWorkspace({
   }, []);
   React.useEffect(() => {
     const unload = (event: BeforeUnloadEvent) => {
-      if (!pendingUpdates.pending || !pendingDocumentRef.current) return;
+      if (localEditsRef.current !== 'discarded' && (!pendingUpdates.pending || !pendingDocumentRef.current)) return;
       event.preventDefault();
       event.returnValue = '';
     };
@@ -195,7 +199,10 @@ export function useLiveWorkspace({
   const savedTextRef = React.useRef<SavedTextTracker | null>(null);
   React.useEffect(() => {
     savedTextRef.current = new SavedTextTracker(
-      () => docRef.current.getText('code').toString(), setUnsaved,
+      () => docRef.current.getText('code').toString(), unsaved => {
+        if (!unsaved) localEditsRef.current = null;
+        setUnsaved(unsaved);
+      },
     );
     return () => savedTextRef.current?.cancel();
   }, []);
@@ -287,7 +294,7 @@ export function useLiveWorkspace({
       report({ type: 'degraded' });
     };
     const startWatch = () => {
-      if (accessEnded) return;
+      if (accessEnded || localEditsRef.current === 'discarded') return;
       // Reauthorize the watch without discarding its undelivered operations.
       const retained = pendingUpdates.pending ? pendingDocumentRef.current : null;
       recoveringRef.current = retained !== null;
@@ -367,6 +374,7 @@ export function useLiveWorkspace({
           // problem's code.
           if (!retained && sessionRef.current?.visitId !== ack.data.visitId) {
             savedTextRef.current?.changed();
+            localEditsRef.current = null;
             pendingUpdates.reset();
             pendingDocumentRef.current = null;
             setPendingRecovery(null);
@@ -506,6 +514,7 @@ export function useLiveWorkspace({
     const disconnect = () => {
       cancelWatchRef.current?.();
       setSyncedDraftId(null);
+      if (localEditsRef.current === 'discarded') return;
       if (!pendingUpdates.pending || !pendingDocumentRef.current) return;
       pendingUpdates.pause();
       recoveringRef.current = true;
@@ -594,7 +603,7 @@ export function useLiveWorkspace({
     const onUpdated = (event: DocumentUpdatedEvent) => {
       // Sync contains the complete server delta; do not mix unknown history
       // into the retained buffer before validating that response.
-      if (event.draftId !== sessionRef.current?.draftId) return;
+      if (event.draftId !== sessionRef.current?.draftId || localEditsRef.current === 'discarded') return;
       if (recoveringRef.current && !recoveryHistoryReadyRef.current) {
         recoveryUpdatesRef.current.push(toBytes(event.update));
         return;
@@ -604,10 +613,22 @@ export function useLiveWorkspace({
     };
 
     const onPersisted = (event: DocumentPersistedEvent) => {
-      if (event.draftId !== sessionRef.current?.draftId) return;
+      if (event.draftId !== sessionRef.current?.draftId || localEditsRef.current === 'discarded') return;
       // Cleared by a confirmed write and by nothing else.
       if (event.persisted) void savedTextRef.current?.confirm(event.codeHash);
       else savedTextRef.current?.changed();
+      if (!event.discarded) return;
+      cancelWatchRef.current?.();
+      setSyncedDraftId(null);
+      report({ type: 'recovery_failed' });
+      if (localEditsRef.current || pendingUpdates.pending) {
+        localEditsRef.current = 'discarded';
+        preservePendingBufferRef.current = true;
+        pendingUpdates.pause();
+        setPendingRecovery('discarded');
+      } else {
+        setDenied('MONITORING_STUDENT_UNAVAILABLE');
+      }
     };
 
     socket.on(monitoringServerEvents.documentUpdated, onUpdated);
@@ -616,7 +637,7 @@ export function useLiveWorkspace({
       socket.off(monitoringServerEvents.documentUpdated, onUpdated);
       socket.off(monitoringServerEvents.documentPersisted, onPersisted);
     };
-  }, [completeDocumentSync, socket]);
+  }, [pendingUpdates, report, socket]);
 
   /** Local edits leave as bounded updates, never as a whole document. */
   React.useEffect(() => {
@@ -629,6 +650,8 @@ export function useLiveWorkspace({
       const current = sessionRef.current;
       savedTextRef.current?.changed();
       if (!current || origin === 'remote' || origin === 'server') return;
+      if (localEditsRef.current === 'discarded') return;
+      localEditsRef.current = 'unsaved';
       if (!pendingUpdates.pending && current.mode === 'HELPING' && !recoveringRef.current) {
         pendingDocumentRef.current = { draftId: current.draftId, baseVector: beforeVector };
       }
@@ -788,7 +811,7 @@ export function useLiveWorkspace({
       if (isExpectedWatchReplacement(event, replacingVisitRef.current)) return;
       cancelWatchRef.current?.();
       setEnded(event.reason);
-      if (pendingDocumentRef.current && pendingUpdates.pending) {
+      if (localEditsRef.current !== 'discarded' && pendingDocumentRef.current && pendingUpdates.pending) {
         pendingUpdates.pause();
         setPendingRecovery('blocked');
       }
@@ -960,6 +983,7 @@ export function useLiveWorkspace({
     pendingRecovery,
     discardPendingEdits: () => {
       cancelWatchRef.current?.();
+      localEditsRef.current = null;
       pendingDocumentRef.current = null;
       pendingUpdates.reset();
       recoveringRef.current = false;

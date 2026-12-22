@@ -6,12 +6,12 @@ import { isCompiledLanguage, isProjectLanguage, type ExerciseLanguage, type Lear
 import { useReviewTranslation } from '@/components/programming-review/use-review-translation';
 import { Clock3, RefreshCw } from 'lucide-react';
 import * as React from 'react';
-import { useTranslation } from 'react-i18next';
 
 import { useLayoutTranslation } from '@/i18n';
 import { SubmissionSummary } from '@/components/workspace/submission-summary';
 import { FontSizeControls } from '@/components/workspace/font-size-controls';
 import { ExerciseActions } from '@/components/workspace/exercise-actions';
+import { SampleResults } from '@/components/workspace/sample-results';
 import { RunControls } from '@/components/workspace/run-controls';
 import { TerminalPanel } from '@/components/workspace/terminal-panel';
 import { ResetConfirmDialog } from '@/components/workspace/reset-confirm-dialog';
@@ -151,7 +151,6 @@ export function EditorPane({
     setMarkers({ code: snapshot, source, diagnostics });
   }, [source]);
   const { t } = useLayoutTranslation(['learn', 'common']);
-  const { t: tc } = useTranslation('sample-check');
   const preferences = useEditorPreferences();
   const {
     size: outputHeight,
@@ -341,38 +340,12 @@ export function EditorPane({
         >
           {aboveOutput ? <div className="pt-3">{aboveOutput}</div> : null}
           {tab !== 'result' && (testingSamples || sampleResults.length > 0) ? (
-            <div className="space-y-4 p-3 font-mono text-[12px] text-[#d4d4d4]" aria-live="polite">
-              {sampleResults.map((result, index) => {
-                const comparator = sampleTestCases[index]?.comparator;
-                return (
-                <section key={index} className="space-y-2 border-b border-white/10 pb-3">
-                  <h3 className="font-bold">{t('workspace.sample_n', { number: index + 1 })}</h3>
-                  <dl className="space-y-2">
-                    <dt>{t('workspace.stdin')}</dt><dd><pre className="whitespace-pre-wrap">{sampleTestCases[index]?.input}</pre></dd>
-                    <dt>{comparator && comparator !== 'STDOUT' ? t(`workspace.sample_rule.${comparator}`) : t('workspace.expected')}</dt><dd><pre className="whitespace-pre-wrap">{sampleTestCases[index]?.expectedOutput}</pre></dd>
-                    <dt>{t('workspace.actual')}</dt><dd><pre className="whitespace-pre-wrap">{result.outcome?.stdout}</pre></dd>
-                  </dl>
-                  {result.serverDetails ? result.serverDetails.map((line, lineIndex) => (
-                    'message' in line ? (
-                      <p key={lineIndex} className={line.kind === 'err' ? 'text-red-400' : line.kind === 'meta' ? 'text-green-400' : 'text-amber-300'}>
-                        {line.mark ? `${line.mark} ` : ''}{tc(line.message, { number: index + 1 })}
-                      </p>
-                    ) : 'text' in line && line.kind === 'err' ? (
-                      <pre key={lineIndex} className="whitespace-pre-wrap text-red-400">{line.text}</pre>
-                    ) : null
-                  )) : <p className={result.verdict?.kind === 'match' ? 'text-green-400' : result.verdict?.kind === 'unchecked' || result.verdict?.kind === 'warning' ? 'text-amber-300' : 'text-red-400'}>
-                    {result.verdict?.kind === 'unchecked' ? tc('workspace.sample_checked_on_submit', { number: index + 1 }) : result.verdict?.kind === 'warning' ? tc('workspace.sample_check_warning', { number: index + 1 }) : t(result.verdict?.kind === 'match' ? 'workspace.sample_match' : result.verdict?.kind === 'mismatch' ? 'workspace.sample_mismatch' : 'workspace.sample_skipped', { number: index + 1 })}
-                  </p>}
-                  {result.outcome?.error ? (
-                    <ErrorCoachPanel code={code} error={result.outcome.error} onFocusLine={onFocusLine} />
-                  ) : null}
-                </section>
-                );
-              })}
+            <SampleResults sampleResults={sampleResults} sampleTestCases={sampleTestCases}
+              renderError={error => <ErrorCoachPanel code={code} error={error} onFocusLine={onFocusLine} />}>
               {testingSamples || sampleRunFailed ? (
                 <TerminalPanel awaitingInput={false} lines={runner.lines} onEndInput={runner.endInput} onSubmitInput={runner.submitInput} supported={runner.supported} />
               ) : null}
-            </div>
+            </SampleResults>
           ) : tab !== 'result' ? (<>
             <TerminalPanel
               awaitingInput={runner.awaitingInput}

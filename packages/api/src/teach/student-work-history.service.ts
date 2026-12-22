@@ -1,5 +1,6 @@
 import { readManualProgrammingHistory } from "../learn/manual-assessment-read.js";
 import { programmingAssessment } from "../learn/programming-assessment.js";
+import { automaticLatestSubmission } from "../learn/latest-submission.js";
 import { AppException } from "../common/app-exception.js";
 import { Injectable } from "@nestjs/common";
 import {
@@ -682,12 +683,17 @@ export class StudentWorkHistoryService {
     identity: SupabaseIdentity,
     input: Target & { submissionId: string; kind: "manual" | "programming" },
   ): Promise<HistorySubmission> {
-    const { student, material } = await this.target(identity, input);
+    const { scope, student, material } = await this.target(identity, input);
     if (input.kind === "programming") {
-      const review = await this.reviews.getSubmissionReview(identity, input);
+      const [review, latest] = await Promise.all([
+        this.reviews.getSubmissionReview(identity, input, { scope, student }),
+        this.progress.findLatestHistoryAttempt({
+          classId: input.classId, userId: student.userId, materialId: material.id,
+        }),
+      ]);
       if (review.materialId !== input.materialId)
         throw new AppException("TEACHER_PROGRESS_NOT_FOUND", 404);
-      return { kind: "programming", review };
+      return { kind: "programming", review, latestSubmission: automaticLatestSubmission(latest) };
     }
     if (!material.manualMaterial)
       throw new AppException("TEACHER_PROGRESS_NOT_FOUND", 404);

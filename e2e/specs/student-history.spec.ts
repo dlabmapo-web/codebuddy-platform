@@ -221,6 +221,15 @@ for (const role of ["lab_head", "instructor", "tutor"] as const) {
       await expect(page).toHaveURL(/\/work\//, { timeout: 90000 });
       await expect(page.getByTestId("historical-submission")).toBeVisible();
       await expect.poll(() => editor(page)).toBe('print("HISTORICAL LATEST")');
+      const actions = page.getByTestId("exercise-actions");
+      const summary = actions.getByTestId("latest-submission-summary");
+      await expect(actions.getByRole("button", { name: "Test run", exact: true })).toBeVisible();
+      await expect(actions.getByRole("button", { name: "Submit", exact: true })).toHaveCount(0);
+      await expect(summary).toContainText("Last submit score");
+      await expect(summary).toContainText("100 / 100");
+      await expect(summary).toContainText("Last submit datetime");
+      const latestTime = await summary.locator("time").getAttribute("datetime");
+      expect(latestTime).toBeTruthy();
       await expect(page.getByTestId("problem-statement")).toBeVisible();
       await expect(
         page
@@ -254,11 +263,25 @@ for (const role of ["lab_head", "instructor", "tutor"] as const) {
       await page.screenshot({
         path: info.outputPath("full-screen-latest-submission.png"),
       });
+      if (role === "lab_head") {
+        await page.setViewportSize({ width: 390, height: 844 });
+        const outline = page.getByRole("complementary", { name: "Course", exact: true });
+        if (await outline.isVisible()) await outline.locator("header button").click();
+        await actions.scrollIntoViewIfNeeded();
+        await expect(summary.locator("time")).toBeInViewport();
+        expect(await actions.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+        await actions.screenshot({ path: info.outputPath("narrow-history-toolbar.png") });
+        await page.setViewportSize({ width: 1440, height: 1000 });
+      }
       await page
         .getByRole("button", { name: "View attempts", exact: true })
         .click();
       await page.getByRole("menuitemradio").last().click();
       await expect.poll(() => editor(page)).toBe('print("HISTORICAL FIRST")');
+      await expect(summary.locator("time")).toHaveAttribute("datetime", latestTime!);
+      await actions.getByRole("button", { name: "Test run", exact: true }).click();
+      await expect(page.getByTestId("review-output-pane").getByText("HISTORICAL FIRST", {exact: true})).toBeVisible({ timeout: 90000 });
+      await expect(summary.locator("time")).toHaveAttribute("datetime", latestTime!);
       await expect
         .poll(async () => {
           await editor(page, 'print("PRIVATE REVIEW OUTPUT")');
@@ -888,10 +911,10 @@ test("unsubmitted draft workspaces match normal coding and Turtle layouts", asyn
     .getByRole("button", { name: "Reset private copy", exact: true })
     .click();
   await expect.poll(() => editor(page)).toBe("print(2 + 3)");
-  await page.getByRole("button", { name: "Test 1", exact: true }).click();
-  await expect(
-    page.getByTestId("private-coding-workspace").getByTestId("terminal"),
-  ).toContainText("5", { timeout: 90000 });
+  await expect(page.getByTestId("latest-submission-summary")).toHaveCount(0);
+  await page.getByRole("button", { name: "Test run", exact: true }).click();
+  await expect(page.getByTestId("review-output-pane").getByRole("heading", { name: "Test 1" })).toBeVisible();
+  await expect(page.getByTestId("review-output-pane").locator("dd").last()).toHaveText("5", { timeout: 90000 });
   const preview = await rpc(page, "monitoring/getExercisePreview", {
     academyId: manager.academy.id,
     classId,

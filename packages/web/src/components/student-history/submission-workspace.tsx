@@ -26,6 +26,7 @@ import { formatDateTime } from "@cove/i18n/format";
 import { useLocale, useLayoutTranslation } from "@/i18n";
 import type {
   HistorySubmission,
+  LatestSubmission,
   ManualSession,
   MonitoringExercisePreview,
   ObservedMaterial,
@@ -34,6 +35,12 @@ import { decodeFileBundle, isFileBundle } from "@cove/shared";
 import { orpc } from "@/lib/orpc";
 import { manualApi } from "@/lib/manual-api";
 import { usePythonRunner } from "@/lib/workspace/use-python-runner";
+import { useSampleRunner, type SampleRun } from "@/lib/workspace/use-sample-runner";
+import { runSampleSequence } from "@/lib/workspace/sample-run";
+import { ExerciseActionBar } from "@/components/workspace/exercise-actions";
+import { RunControls } from "@/components/workspace/run-controls";
+import { SampleResults } from "@/components/workspace/sample-results";
+import { SubmissionSummary } from "@/components/workspace/submission-summary";
 import { TerminalPanel } from "@/components/workspace/terminal-panel";
 import { RichTextFrame } from "@/components/studio/rich-text-frame";
 import { ChoiceOptions } from "@/components/manual/choice-options";
@@ -147,6 +154,7 @@ type ReviewData =
   | {
       kind: "programming";
       draft?: "saved" | "starter";
+      latestSubmission?: LatestSubmission | null;
       review: Pick<
         ProgrammingReview,
         "code" | "language" | "problemTitle" | "studentName"
@@ -242,6 +250,10 @@ function ReviewCopyBody({ data, ...props }: PrivateProps & { data: ReviewData })
       data.kind === "programming" ? Object.keys(original)[0] ?? "main.py" : data.entryPoint,
     );
   const runner = usePythonRunner();
+  const { runSample } = useSampleRunner(runner);
+  const [sampleResults, setSampleResults] = React.useState<SampleRun[]>([]);
+  const [testRequest, setTestRequest] = React.useState<number | null>(null);
+  const testing = testRequest !== null;
   const rt = useReviewTranslation();
   const manualAssessment = data.kind === "programming" && !data.draft ? data.review.manualAssessment : undefined;
   const manualReview = Boolean(manualAssessment && props.submissionId);
@@ -326,6 +338,7 @@ function ReviewCopyBody({ data, ...props }: PrivateProps & { data: ReviewData })
     turtle ||
     (coding &&
       ["python", "python3"].includes(data.review.language.toLowerCase()));
+  const samples = reference.data?.exercise.sampleTestCases ?? [];
   const title =
     data.kind === "programming" ? data.review.problemTitle : data.title;
   const student =
@@ -341,6 +354,7 @@ function ReviewCopyBody({ data, ...props }: PrivateProps & { data: ReviewData })
   const stopPython = runner.stop;
   const stop = React.useCallback(() => {
     generation.current++;
+    setTestRequest(null);
     setBusy(false);
     stopPython();
     if (current.current) {
@@ -423,14 +437,55 @@ function ReviewCopyBody({ data, ...props }: PrivateProps & { data: ReviewData })
       clearInterval(timer);
     };
   }, [sessionId, sessionState, props.active, stop]);
-  async function run(stdin?: string) {
+  async function testRun() {
+    if (!props.active || !executable || testing || runner.running || !samples.length) return;
+    const request = ++generation.current;
+    const cancelled = () => generation.current !== request;
     setOutputTab("run");
     setError("");
-    if (!turtle) {
-      void runner.run(
-        files["main.py"] ?? "",
-        stdin === undefined ? undefined : { stdin },
+    setSampleResults([]);
+    setTestRequest(request);
+    try {
+      // Only public examples, using the private browser runner. Never send
+      // historical code to a student's grading or sample-check endpoint.
+      await runSampleSequence(
+        samples.length,
+        (index) => runSample(files["main.py"] ?? "", samples[index]!, index, {
+          sampleCount: samples.length,
+          gradingMode: reference.data?.exercise.gradingMode,
+          inputPromptPolicy: reference.data?.exercise.inputPromptPolicy,
+        }),
+        cancelled,
+        (result) => {
+          if (!cancelled()) setSampleResults((previous) => [...previous, result]);
+        },
       );
+    } catch {
+      if (!cancelled()) setError(t("history.run_error"));
+    } finally {
+      // Stop also settles the pending worker promise when the pane is hidden.
+      // A newer batch can already be running by the time that promise resolves.
+      setTestRequest((currentRequest) => currentRequest === request ? null : currentRequest);
+    }
+  }
+  function resetPrivateCopy() {
+    stop();
+    setFiles(original);
+    setSampleResults([]);
+    setOutputTab("run");
+    setError("");
+    runner.clear();
+  }
+  function confirmReset() {
+    if (!dirty || window.confirm(t("history.discard"))) resetPrivateCopy();
+  }
+  const resetLabel = t(data.draft ? "history.reset_draft" : "history.reset");
+  async function run() {
+    setOutputTab("run");
+    setError("");
+    setSampleResults([]);
+    if (!turtle) {
+      void runner.run(files["main.py"] ?? "");
       return;
     }
     setBusy(true);
@@ -860,7 +915,8 @@ function ReviewCopyBody({ data, ...props }: PrivateProps & { data: ReviewData })
                   ))}
                 {manualReview ? <div className="flex min-w-0 items-center gap-2 text-[11px] text-white/55"><span className="hidden truncate sm:inline">{rt(scratchEditing ? "private_code" : "submitted_code")}</span><button type="button" aria-pressed={scratchEditing} onClick={() => {
                   if (scratchEditing && dirty && !window.confirm(t("history.discard"))) return;
-                  if (scratchEditing) {stop(); setFiles(original); runner.clear();} setScratchEditing(value => !value);
+                  if (scratchEditing) resetPrivateCopy();
+                  setScratchEditing(value => !value);
                 }} className="shrink-0 rounded px-2 py-1 text-white/70 hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-brand">{rt(scratchEditing ? "restore_code" : "try_changes")}</button></div> : null}
                 <div className="ml-auto flex items-center px-3">
                   <FontSizeControls {...preferences} />
@@ -907,89 +963,42 @@ function ReviewCopyBody({ data, ...props }: PrivateProps & { data: ReviewData })
                   {...outputDivider}
                 />
               ) : null}
-              <div
-                className={`${turtle ? manualStyles.controls : ""} flex shrink-0 flex-wrap items-center gap-2 border-y border-white/10 bg-editor-bg px-3 py-2`}
-              >
-                {!turtle ? (
-                  <div className="mr-auto flex min-w-0 self-stretch gap-4" role="tablist" aria-label={t("history.output_panels")} onKeyDown={event => {
-                    if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
-                    event.preventDefault(); const tabs = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
-                    const index = tabs.indexOf(document.activeElement as HTMLButtonElement);
-                    const next = event.key === "Home" ? 0 : event.key === "End" ? tabs.length - 1 : (index + (event.key === "ArrowLeft" ? tabs.length - 1 : 1)) % tabs.length;
-                    tabs[next]?.click(); tabs[next]?.focus();
-                  }}>
-                    {(data.draft ? ["run"] as const : ["run", "result"] as const).map(tab => <button
-                      key={tab} type="button" role="tab" aria-selected={outputTab === tab} tabIndex={outputTab === tab ? 0 : -1}
-                      aria-controls={`${panelId}-output-${tab}`} id={`${panelId}-tab-${tab}`} onClick={() => setOutputTab(tab)}
-                      className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 border-transparent py-1 text-xs font-semibold text-white/50 focus-visible:outline-2 focus-visible:outline-brand aria-selected:border-brand aria-selected:text-white">
-                      {t(tab === "run" ? "history.your_run" : "history.saved_result")}
-                    </button>)}
-                  </div>
-                ) : null}
-                {coding
-                  ? reference.data?.exercise.sampleTestCases?.map((c, i) => (
-                      <button
-                        key={c.position}
-                        type="button"
-                        className="inline-flex h-8 items-center gap-1 rounded-lg bg-white/10 px-2 text-xs font-semibold text-white/80 hover:bg-white/20 disabled:opacity-40"
-                        disabled={
-                          !props.active ||
-                          !executable ||
-                          running ||
-                          !runner.ready
-                        }
-                        onClick={() => void run(c.input)}
-                      >
-                        <Play className="size-3" />
-                        {t("history.sample_test", { number: i + 1 })}
-                      </button>
-                    ))
-                  : null}
-                <button
-                  type="button"
-                  className={historyPrimaryAction}
-                  disabled={
-                    !props.active ||
-                    !executable ||
-                    busy ||
-                    running ||
-                    (!turtle && !runner.ready)
-                  }
-                  onClick={() => void run()}
-                >
-                  <Play className="size-4" />
-                  {busy ? t("history.preparing") : t("history.run")}
-                </button>
-                {running || busy ? (
-                  <button
-                    type="button"
-                    className="inline-flex h-8 items-center gap-1 px-2 text-xs text-white/80"
-                    onClick={stop}
-                  >
-                    <Square className="size-3.5" />
-                    {t("history.stop")}
+              {turtle ? (
+                <div className={`${manualStyles.controls} flex shrink-0 flex-wrap items-center gap-2 border-y border-white/10 bg-editor-bg px-3 py-2`}>
+                  <button type="button" className={historyPrimaryAction}
+                    disabled={!props.active || busy || running} onClick={() => void run()}>
+                    <Play className="size-4" />
+                    {busy ? t("history.preparing") : t("history.run")}
                   </button>
-                ) : null}
-                <button
-                  type="button"
-                  title={t(
-                    data.draft ? "history.reset_draft" : "history.reset",
-                  )}
-                  aria-label={t(
-                    data.draft ? "history.reset_draft" : "history.reset",
-                  )}
-                  className="grid size-8 place-items-center rounded-lg text-white/60 hover:bg-white/10 hover:text-white"
-                  onClick={() => {
-                    if (!dirty || window.confirm(t("history.discard"))) {
-                      stop();
-                      setFiles(original);
-                      runner.clear();
-                    }
-                  }}
-                >
-                  <RotateCcw className="size-3.5" />
-                </button>
-              </div>
+                  {running || busy ? (
+                    <button type="button" className="inline-flex h-8 items-center gap-1 px-2 text-xs text-white/80" onClick={stop}>
+                      <Square className="size-3.5" />
+                      {t("history.stop")}
+                    </button>
+                  ) : null}
+                  <button type="button" title={resetLabel} aria-label={resetLabel}
+                    className="grid size-8 place-items-center rounded-lg text-white/60 hover:bg-white/10 hover:text-white"
+                    onClick={confirmReset}>
+                    <RotateCcw className="size-3.5" />
+                  </button>
+                </div>
+              ) : (
+                <ExerciseActionBar resetLabel={resetLabel} resetDisabled={!props.active || running || testing} onReset={confirmReset}>
+                  <RunControls
+                    activeSample={null}
+                    ready={runner.ready}
+                    disabled={!props.active || !executable}
+                    running={running || testing}
+                    onRun={() => void run()}
+                    onRunAll={() => void testRun()}
+                    onStop={stop}
+                    sampleTestCases={samples}
+                  />
+                  {data.kind === "programming" && !data.draft ? (
+                    <SubmissionSummary latest={data.latestSubmission} dark />
+                  ) : null}
+                </ExerciseActionBar>
+              )}
               {turtle ? (
                 <>
                   <div
@@ -1094,8 +1103,22 @@ function ReviewCopyBody({ data, ...props }: PrivateProps & { data: ReviewData })
                 <div
                   className="flex min-h-32 shrink-0 flex-col"
                   data-testid="review-output-pane"
-                  style={{ height: outputHeight, ...(manualReview ? {maxHeight: "56%"} : {}) }}
+                  style={{ height: outputHeight, maxHeight: "56%" }}
                 >
+                  <div className="flex min-w-0 shrink-0 gap-4 overflow-x-auto border-b border-white/10 px-3 pt-1" role="tablist" aria-label={t("history.output_panels")} onKeyDown={event => {
+                    if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+                    event.preventDefault(); const tabs = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
+                    const index = tabs.indexOf(document.activeElement as HTMLButtonElement);
+                    const next = event.key === "Home" ? 0 : event.key === "End" ? tabs.length - 1 : (index + (event.key === "ArrowLeft" ? tabs.length - 1 : 1)) % tabs.length;
+                    tabs[next]?.click(); tabs[next]?.focus();
+                  }}>
+                    {(data.draft ? ["run"] as const : ["run", "result"] as const).map(tab => <button
+                      key={tab} type="button" role="tab" aria-selected={outputTab === tab} tabIndex={outputTab === tab ? 0 : -1}
+                      aria-controls={`${panelId}-output-${tab}`} id={`${panelId}-tab-${tab}`} onClick={() => setOutputTab(tab)}
+                      className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 border-transparent py-1 text-xs font-semibold text-white/50 focus-visible:outline-2 focus-visible:outline-brand aria-selected:border-brand aria-selected:text-white">
+                      {t(tab === "run" ? "history.your_run" : "history.saved_result")}
+                    </button>)}
+                  </div>
                   <div role="tabpanel" id={`${panelId}-output-${outputTab}`} aria-labelledby={`${panelId}-tab-${outputTab}`}
                     className="flex min-h-0 flex-1 flex-col">
                   <p className="shrink-0 border-b border-white/10 px-3 py-2 font-mono text-[11px] text-white/45">
@@ -1126,6 +1149,13 @@ function ReviewCopyBody({ data, ...props }: PrivateProps & { data: ReviewData })
                             {c.actualOutput}
                           </pre>
                         ))}
+                    </div>
+                  ) : testing || sampleResults.length > 0 ? (
+                    <div className="min-h-0 flex-1 overflow-auto">
+                      <SampleResults sampleResults={sampleResults} sampleTestCases={samples}>
+                        {testing ? <TerminalPanel lines={runner.lines} awaitingInput={false} supported={runner.supported}
+                          onSubmitInput={runner.submitInput} onEndInput={runner.endInput} /> : null}
+                      </SampleResults>
                     </div>
                   ) : (
                     <div className="min-h-0 flex-1">

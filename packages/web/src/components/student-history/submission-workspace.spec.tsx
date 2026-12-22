@@ -23,7 +23,8 @@ vi.mock("@/components/programming-review/grading-drawer", () => ({
     return <button data-testid="grading-action" onClick={() => {dirty.current = true;}}>Edit grade</button>;
   },
 }));
-vi.mock("react-i18next", () => ({
+vi.mock("react-i18next", async (importOriginal) => ({
+  ...await importOriginal<typeof import("react-i18next")>(),
   useTranslation: () => ({ t: (s: string) => s }),
 }));
 vi.mock("@/i18n", () => ({
@@ -77,6 +78,8 @@ vi.mock("@/lib/workspace/use-python-runner", () => ({
   usePythonRunner: () => ({
     run: setup.run,
     stop: setup.stop,
+    appendLine: vi.fn(),
+    settleRun: vi.fn(),
     clear: vi.fn(),
     ready: true,
     running: false,
@@ -113,6 +116,13 @@ it.each([false, true])("preserves saved code, private runs and discard guards (m
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const original: Extract<HistorySubmission, { kind: "programming" }> = {
     kind: "programming",
+    latestSubmission: {
+      submissionId: "newer",
+      createdAt: "2026-12-22T04:33:32Z",
+      status: manual ? "AWAITING_REVIEW" : "GRADED",
+      scoreHundredths: manual ? null : 0,
+      maximumHundredths: 2550,
+    },
     review: {
       submissionId: "attempt",
       materialId: "material",
@@ -147,6 +157,10 @@ it.each([false, true])("preserves saved code, private runs and discard guards (m
     breadcrumb: { course: { title: "Course" }, lecture: { title: "Lecture" } },
     exercise: {
       description: "Full current statement with examples",
+      sampleTestCases: [
+        { position: 1, input: "1 2", expectedOutput: "3" },
+        { position: 2, input: "4 5", expectedOutput: "9" },
+      ],
       hints: [],
       difficulty: "EASY",
     },
@@ -217,11 +231,41 @@ it.each([false, true])("preserves saved code, private runs and discard guards (m
       expect(setup.readOnly).toBe(false);
     }
     await act(() => setup.onChange?.('print("private")'));
-    const run = Array.from(host.querySelectorAll("button")).find(
-      (b) => b.textContent === "history.run",
-    )!;
-    await act(() => run.click());
-    expect(setup.run).toHaveBeenCalledWith('print("private")', undefined);
+    const actions = host.querySelector('[data-testid="exercise-actions"]')!;
+    const summary = actions.querySelector('[data-testid="latest-submission-summary"]')!;
+    expect(summary.querySelector("time")?.dateTime).toBe("2026-12-22T04:33:32Z");
+    expect(summary.textContent).toContain(manual ? "states.AWAITING_REVIEW" : "0 / 25.5");
+    const buttons = Array.from(actions.querySelectorAll("button"));
+    expect(buttons.map((button) => button.textContent)).toEqual([
+      "workspace.reset", "workspace.run_tests", "workspace.run",
+    ]);
+    const action = (label: string) => Array.from(actions.querySelectorAll("button"))
+      .find(button => button.textContent === label)!;
+    setup.run.mockResolvedValueOnce({ stdout: "3", failed: false, stopped: false })
+      .mockResolvedValueOnce({ stdout: "8", failed: false, stopped: false });
+    await act(async () => action("workspace.run_tests").click());
+    expect(setup.run.mock.calls.map(([source, opts]) => [source, opts.stdin])).toEqual([
+      ['print("private")', "1 2"], ['print("private")', "4 5"],
+    ]);
+    const output = host.querySelector('[data-testid="review-output-pane"]')!;
+    expect(output.textContent).toContain("workspace.sample_match");
+    expect(output.textContent).toContain("workspace.sample_mismatch");
+    expect(summary.querySelector("time")?.dateTime).toBe("2026-12-22T04:33:32Z");
+    await act(() => action("workspace.run").click());
+    expect(output.textContent).not.toContain("workspace.sample_match");
+    expect(setup.run).toHaveBeenLastCalledWith('print("private")');
+    // A late worker response after Stop must not start the next example.
+    let finish!: () => void;
+    setup.run.mockClear().mockImplementationOnce(() => new Promise(resolve => {
+      finish = () => resolve({ stdout: "3", failed: false, stopped: false });
+    }));
+    await act(() => action("workspace.run_tests").click());
+    expect(action("workspace.reset").disabled).toBe(true);
+    await act(() => action("workspace.stop").click());
+    await act(async () => finish());
+    expect(setup.run).toHaveBeenCalledOnce();
+    expect(action("workspace.reset").disabled).toBe(false);
+    expect(output.textContent).not.toContain("workspace.sample_match");
     expect(original.review.code).toBe('print("original")');
     vi.stubGlobal("confirm", vi.fn().mockReturnValue(false));
     expect(guard.current?.()).toBe(false);
@@ -310,8 +354,9 @@ it.each(["PROGRAMMING_EXERCISE", "TURTLE_EXERCISE"] as const)(
         source,
       );
       await act(() => setup.onChange?.('print("private draft test")'));
+      expect(host.querySelector('[data-testid="latest-submission-summary"]')).toBeNull();
       const run = [...host.querySelectorAll("button")].find(
-        (b) => b.textContent === "history.run",
+        (b) => b.textContent === (type === "TURTLE_EXERCISE" ? "history.run" : "workspace.run"),
       )!;
       await act(async () => run.click());
       if (type === "TURTLE_EXERCISE") {
@@ -326,10 +371,7 @@ it.each(["PROGRAMMING_EXERCISE", "TURTLE_EXERCISE"] as const)(
           setup.manualRun.mock.calls.at(-1)?.[0].submissionId,
         ).toBeUndefined();
       } else
-        expect(setup.run).toHaveBeenCalledWith(
-          'print("private draft test")',
-          undefined,
-        );
+        expect(setup.run).toHaveBeenCalledWith('print("private draft test")');
       expect(
         type === "PROGRAMMING_EXERCISE"
           ? preview.studentCode
@@ -404,7 +446,7 @@ it.each(["PROGRAMMING_EXERCISE", "TURTLE_EXERCISE"] as const)(
       expect(host.textContent).not.toContain("STARTER");
       expect(
         [...host.querySelectorAll("button")].some(
-          (b) => b.textContent === "history.run",
+          (b) => b.textContent === "history.run" || b.textContent === "workspace.run",
         ),
       ).toBe(false);
       expect(

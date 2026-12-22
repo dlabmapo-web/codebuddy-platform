@@ -606,9 +606,10 @@ export class TeacherProgressService {
   async getSubmissionReview(
     identity: SupabaseIdentity,
     input: GetTeacherSubmissionReviewInput,
+    resolved?: { scope: TeacherClassScope; student: ScopedStudent },
   ): Promise<TeacherSubmissionReview> {
-    const scope = await this.access.requireClassScope(identity, input);
-    const student = this.access.requireStudent(scope, input.membershipId);
+    const scope = resolved?.scope ?? await this.access.requireClassScope(identity, input);
+    const student = resolved?.student ?? this.access.requireStudent(scope, input.membershipId);
 
     // Deliberately not "find the submission, then check it": the read is
     // scoped to this student and to the exercises this class is currently

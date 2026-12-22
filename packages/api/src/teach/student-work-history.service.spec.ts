@@ -73,6 +73,7 @@ function setup() {
     requireStudent: vi.fn().mockReturnValue(member),
   };
   const repository = {
+    findLatestHistoryAttempt: vi.fn().mockResolvedValue(null),
     countedAttemptsByExercise: vi.fn().mockResolvedValue([]),
     progressFor: vi.fn().mockResolvedValue([]),
   };
@@ -132,6 +133,23 @@ describe("student saved-work boundary", () => {
         submissionId: "attempt",
       }),
     ).rejects.toThrow();
+  });
+  it("returns the latest class score independently of the selected programming attempt", async () => {
+    const { service, repository, reviews } = setup();
+    reviews.getSubmissionReview.mockResolvedValue({ materialId: "material", submissionId: "old", score: 100 });
+    const createdAt = new Date("2026-12-22T04:33:32Z");
+    repository.findLatestHistoryAttempt.mockResolvedValue({
+      id: "newest", status: "FAILED", createdAt, score: 0, appliedScoreHundredths: 0, materialMaximumHundredths: 2550,
+    });
+    const result = await service.getSubmission(identity, { ...target, kind: "programming", submissionId: "old" });
+    expect(repository.findLatestHistoryAttempt).toHaveBeenCalledWith({classId: "class", userId: "student", materialId: "material"});
+    expect(reviews.getSubmissionReview).toHaveBeenCalledWith(identity, expect.anything(), {
+      scope: expect.objectContaining({students: [member]}), student: member,
+    });
+    expect(result).toMatchObject({
+      review: { submissionId: "old", score: 100 },
+      latestSubmission: {submissionId: "newest", status: "GRADED", scoreHundredths: 0, maximumHundredths: 2550, createdAt: createdAt.toISOString()},
+    });
   });
   it("paginates beyond the old 30 manual attempts without selecting source", async () => {
     const { service, db } = setup();

@@ -229,6 +229,7 @@ describe.skipIf(!url)('manual programming assessment on disposable PostgreSQL', 
       await measure('student_history',()=>records.listAnswerRecords(identity('student'),{academyId}));
       await measure('teacher_attempts',()=>teacher.listAttempts(identity('teacher'),{academyId,classId,membershipId:people.student!.membership,materialId}));
       await measure('teacher_work_history',()=>history.listAttempts(identity('manager'),{academyId,classId,membershipId:people.student!.membership,materialId}));
+      await measure('teacher_history_submission',()=>history.getSubmission(identity('manager'),{academyId,classId,membershipId:people.student!.membership,materialId,kind:'programming',submissionId:accepted.submissionId}));
       await measure('teacher_problem_students',()=>history.listMaterialStudents(identity('manager'),{academyId,classId,materialId}));
       await measure('teacher_student_materials',()=>history.listStudentMaterials(identity('manager'),{academyId,classId,courseId,page:1,membershipId:people.student!.membership}));
       await measure('latest',()=>learn.getLatestSubmission(identity('student'),{academyId,materialId,classId,mode:'student'}));
@@ -261,7 +262,7 @@ describe.skipIf(!url)('manual programming assessment on disposable PostgreSQL', 
     ])});
     const expanded=await reads(); expect(expanded).toEqual(small);
     expect(small).toEqual({student_result:4,staff_review:6,student_history:12,teacher_attempts:13,
-      teacher_work_history:15,teacher_problem_students:23,teacher_student_materials:22,latest:6,learner_bootstrap:13});
+      teacher_work_history:15,teacher_history_submission:20,teacher_problem_students:23,teacher_student_materials:22,latest:6,learner_bootstrap:13});
     counts.reads={small,expanded};
     // The v2 material metadata shape, measured against the same expanded fixture.
     sqlCount=0;

@@ -13,6 +13,7 @@ import { primaryExerciseAction } from './exercise-actions';
 export function RunControls({
   running,
   ready,
+  disabled = false,
   sampleTestCases,
   activeSample,
   onRun,
@@ -28,10 +29,12 @@ export function RunControls({
    */
   stopping?: boolean;
   ready: boolean;
+  /** A private editor with no compatible runner must not appear to be loading. */
+  disabled?: boolean;
   sampleTestCases: LearnSampleTestCase[];
   activeSample: number | null;
   onRun: () => void;
-  onRunSample: (index: number) => void;
+  onRunSample?: (index: number) => void;
   onRunAll?: () => void;
   onStop: () => void;
 }) {
@@ -65,8 +68,8 @@ export function RunControls({
   return (
     <>
       {onRunAll && sampleTestCases.length > 0 ? (
-        <button type="button" disabled={!ready || sampleTestCases.length === 0} onClick={onRunAll} className="inline-flex shrink-0 items-center rounded-md bg-white/10 px-2 py-1 text-[12px] font-semibold text-white disabled:opacity-40">{t('workspace.run_tests')}</button>
-      ) : sampleTestCases.length > 0 ? (
+        <button type="button" disabled={disabled || !ready} onClick={onRunAll} className="inline-flex shrink-0 items-center rounded-md bg-white/10 px-2 py-1 text-[12px] font-semibold text-white disabled:opacity-40">{t('workspace.run_tests')}</button>
+      ) : onRunSample && sampleTestCases.length > 0 ? (
         <div className="cove-scroll-x flex min-w-0 flex-1 overflow-x-auto py-1">
           {/* `ml-auto`, not the parent's `justify-end`: see `.cove-scroll-x`. */}
           <div className="ml-auto flex items-center gap-1">
@@ -77,7 +80,7 @@ export function RunControls({
                     ? 'bg-brand/25 text-white'
                     : 'bg-white/10 text-[#d4d4d4] hover:bg-white/20 hover:text-white'
                 }`}
-                disabled={!ready}
+                disabled={disabled || !ready}
                 key={index}
                 onClick={() => onRunSample(index)}
                 title={t('workspace.run_sample_n', { number: index + 1 })}
@@ -103,18 +106,18 @@ export function RunControls({
       ) : null}
       <button
         className={primaryExerciseAction}
-        disabled={!ready}
+        disabled={disabled || !ready}
         onClick={onRun}
         type="button"
       >
-        {ready ? (
+        {ready || disabled ? (
           <Play className="size-3" />
         ) : (
           // Pyodide is still downloading. The editor stays usable throughout,
           // so this is the only control that waits on it.
           <LoaderCircle className="size-3 animate-spin" />
         )}
-        {ready ? t('workspace.run') : t('workspace.preparing')}
+        {ready || disabled ? t('workspace.run') : t('workspace.preparing')}
       </button>
     </>
   );

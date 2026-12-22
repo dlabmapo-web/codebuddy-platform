@@ -3,6 +3,7 @@ import { materialTypeSchema } from "./course.js";
 import { sourceFilesSchema } from "./manual.js";
 import { publicChoiceSchema } from "./multiple-choice.js";
 import { teacherSubmissionReviewSchema } from "./teacher-progress.js";
+import { latestSubmissionSchema } from "./latest-submission.js";
 
 const count = z.number().int().nonnegative();
 export const historyScopeSchema = z.object({
@@ -133,6 +134,8 @@ export const historySubmissionSchema = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("programming"),
     review: teacherSubmissionReviewSchema,
+    /** Newest counted attempt for this student, class and exercise, even on older pages. */
+    latestSubmission: latestSubmissionSchema.nullable(),
   }),
   z.object({
     kind: z.literal("manual"),

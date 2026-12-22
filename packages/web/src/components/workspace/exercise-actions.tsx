@@ -6,6 +6,27 @@ import { useLayoutTranslation } from '@/i18n';
 
 export const primaryExerciseAction = 'inline-flex shrink-0 items-center gap-1.5 rounded-md bg-brand px-2.5 py-1 text-[12px] font-bold text-on-brand transition-colors hover:bg-brand-deep disabled:opacity-50';
 
+/** Shared by the exercise editor and the private copy in student history. */
+export function ExerciseActionBar({
+  children, resetDisabled, onReset, resetLabel,
+}: {
+  children: ReactNode;
+  resetDisabled: boolean;
+  onReset: () => void;
+  resetLabel?: string;
+}) {
+  const { t } = useLayoutTranslation('learn');
+  return (
+    <div data-testid="exercise-actions" className="@container flex shrink-0 flex-wrap items-center gap-2 py-1 border-b border-white/10 bg-[#2d2d2d] px-2">
+      <button type="button" disabled={resetDisabled} onClick={onReset} aria-label={resetLabel} title={resetLabel}
+        className="inline-flex shrink-0 items-center gap-1 rounded-md bg-white/10 px-2 py-1 text-[12px] text-white disabled:opacity-50">
+        <RotateCcw className="size-3" />{t('workspace.reset')}
+      </button>
+      {children}
+    </div>
+  );
+}
+
 /** Language-specific run controls sit between the shared Reset and Submit actions. */
 export function ExerciseActions({
   children, resetDisabled, onReset, practiceOnly, submitDisabled, onSubmit, aiHelpButton, summary,
@@ -21,11 +42,7 @@ export function ExerciseActions({
 }) {
   const { t } = useLayoutTranslation('learn');
   return (
-    <div data-testid="exercise-actions" className="@container flex shrink-0 flex-wrap items-center gap-2 py-1 border-b border-white/10 bg-[#2d2d2d] px-2">
-      <button type="button" disabled={resetDisabled} onClick={onReset}
-        className="inline-flex shrink-0 items-center gap-1 rounded-md bg-white/10 px-2 py-1 text-[12px] text-white disabled:opacity-50">
-        <RotateCcw className="size-3" />{t('workspace.reset')}
-      </button>
+    <ExerciseActionBar resetDisabled={resetDisabled} onReset={onReset}>
       {children}
       {!practiceOnly && (
         <button type="button" disabled={submitDisabled} onClick={onSubmit}
@@ -35,6 +52,6 @@ export function ExerciseActions({
       )}
       {aiHelpButton}
       {!practiceOnly && summary}
-    </div>
+    </ExerciseActionBar>
   );
 }

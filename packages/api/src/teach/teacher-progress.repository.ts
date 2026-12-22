@@ -402,6 +402,19 @@ export class TeacherProgressRepository {
     return this.prisma.submission.count({ where: attemptWhere(input) });
   }
 
+  findLatestHistoryAttempt(input: { userId: string; materialId: string; classId: string }) {
+    return this.prisma.submission.findFirst({
+      where: attemptWhere(input),
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      select: {
+        id: true, createdAt: true, status: true, score: true, gradingAborted: true,
+        appliedScoreHundredths: true, materialMaximumHundredths: true,
+        sourceMaterialId: true, submissionPolicy: true,
+        manualAssessmentSnapshot: true, manualReviewResult: true,
+      },
+    });
+  }
+
   async listAttempts(input: {
     userId: string;
     materialId: string;

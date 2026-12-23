@@ -92,7 +92,7 @@ export function useCourseOutline({
     isLectureExpanded: (lectureId: string) =>
       isOutlineItemExpanded({
         collapsedIds: collapsedLectureIds,
-        forceExpanded: searching || lectureId === requestedLectureId,
+        forceExpanded: searching,
         id: lectureId,
       }),
     toggleLecture: (lectureId: string) =>

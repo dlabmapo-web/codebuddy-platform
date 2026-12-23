@@ -1,4 +1,4 @@
-import type { CodingInterest } from "@cove/shared";
+import type { CodingInterest, TeachingSpecialty } from "@cove/shared";
 
 import type {
   AcademyRole,
@@ -35,7 +35,7 @@ export type DemoPerson = {
   /** Staff only. */
   academyTitle?: string;
   bio?: string;
-  specialties?: readonly string[];
+  specialties?: readonly TeachingSpecialty[];
   /** Students only. */
   studentNumber?: string;
   schoolName?: string;
@@ -197,7 +197,7 @@ export const mapoAcademy: DemoAcademy = {
       role: "MANAGER",
       academyTitle: "원장",
       bio: "10년째 초·중등 코딩 교육을 해왔습니다. 학생이 스스로 답을 찾는 수업을 지향합니다.",
-      specialties: ["학원 운영", "학부모 상담"],
+      specialties: ["PYTHON"],
       joinedWeek: 0,
     },
     {
@@ -208,7 +208,7 @@ export const mapoAcademy: DemoAcademy = {
       role: "TEAM_LEAD",
       academyTitle: "교육과정 팀장",
       bio: "커리큘럼을 설계하고 문제를 출제합니다.",
-      specialties: ["커리큘럼 설계", "문제 출제"],
+      specialties: ["PYTHON", "ALGORITHMS"],
       joinedWeek: 0,
     },
     {
@@ -219,7 +219,7 @@ export const mapoAcademy: DemoAcademy = {
       role: "TEACHER",
       academyTitle: "선임 강사",
       bio: "처음 코딩을 배우는 학생들과 가장 오래 일했습니다.",
-      specialties: ["파이썬 기초", "초등 교육"],
+      specialties: ["PYTHON"],
       joinedWeek: 0,
     },
     {
@@ -230,7 +230,7 @@ export const mapoAcademy: DemoAcademy = {
       role: "TEACHER",
       academyTitle: "강사",
       bio: "학생의 오답을 같이 읽는 시간을 가장 중요하게 생각합니다.",
-      specialties: ["파이썬 기초", "디버깅"],
+      specialties: ["PYTHON"],
       joinedWeek: 2,
     },
     {
@@ -241,7 +241,7 @@ export const mapoAcademy: DemoAcademy = {
       role: "TEACHER",
       academyTitle: "알고리즘 강사",
       bio: "정보올림피아드 준비반을 맡고 있습니다.",
-      specialties: ["알고리즘", "대회 준비"],
+      specialties: ["ALGORITHMS"],
       joinedWeek: 5,
     },
   ],
@@ -301,7 +301,7 @@ export const gangnamAcademy: DemoAcademy = {
       role: "MANAGER",
       academyTitle: "원장",
       bio: "강남 캠퍼스를 총괄합니다.",
-      specialties: ["학원 운영", "입시 상담"],
+      specialties: ["PYTHON"],
       joinedWeek: 6,
     },
     {
@@ -312,7 +312,7 @@ export const gangnamAcademy: DemoAcademy = {
       role: "TEAM_LEAD",
       academyTitle: "교육과정 팀장",
       bio: "마포 캠퍼스의 커리큘럼을 강남 학생에 맞게 조정합니다.",
-      specialties: ["커리큘럼 설계", "평가 설계"],
+      specialties: ["PYTHON", "ALGORITHMS"],
       joinedWeek: 6,
     },
     {
@@ -323,7 +323,7 @@ export const gangnamAcademy: DemoAcademy = {
       role: "TEACHER",
       academyTitle: "선임 강사",
       bio: "주말 집중반을 맡고 있습니다.",
-      specialties: ["파이썬 기초", "중등 교육"],
+      specialties: ["PYTHON"],
       joinedWeek: 7,
     },
     {
@@ -334,7 +334,7 @@ export const gangnamAcademy: DemoAcademy = {
       role: "TEACHER",
       academyTitle: "알고리즘 강사",
       bio: "자료구조와 알고리즘을 가르칩니다.",
-      specialties: ["알고리즘", "자료구조"],
+      specialties: ["ALGORITHMS", "PYTHON"],
       joinedWeek: 9,
     },
   ],

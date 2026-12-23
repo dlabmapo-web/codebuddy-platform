@@ -1,5 +1,6 @@
 import "dotenv/config";
 
+import type { TeachingLanguage } from "@cove/shared";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { createClient, type SupabaseClient, type User as AuthUser } from "@supabase/supabase-js";
 
@@ -220,7 +221,7 @@ async function seedAcademy(
       academyId,
       bio: person.bio ?? null,
       specialties: [...(person.specialties ?? [])],
-      teachingLanguages: ["Python"],
+      teachingLanguages: ["KO"] satisfies TeachingLanguage[],
       academyTitle: person.academyTitle ?? null,
       employeeNumber: `${academy.key === "mapo" ? "MP" : "GN"}-${person.key.slice(0, 3).toUpperCase()}`,
     })),

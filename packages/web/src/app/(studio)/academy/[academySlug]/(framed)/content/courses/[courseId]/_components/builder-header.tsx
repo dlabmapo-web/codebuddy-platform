@@ -1,9 +1,4 @@
-import {
-  ArrowLeft,
-  ChevronsDownUp,
-  ChevronsUpDown,
-  FileSpreadsheet,
-} from 'lucide-react';
+import { ArrowLeft, FileSpreadsheet } from 'lucide-react';
 import Link from 'next/link';
 import { routes } from '@/lib/routes';
 import { useContentAcademySlug } from '@/components/studio/content-base-path-provider';
@@ -18,7 +13,6 @@ import { useTranslation } from 'react-i18next';
 import type { CourseBuilderState } from '../_hooks/use-course-builder';
 import { VisibilityConfirmModal } from '../../../_components/visibility-confirm-modal';
 import { RowVisibility } from './builder-controls';
-import { ContentVisibilityControl } from './content-readiness';
 import { CourseTrashDialog } from './course-trash-dialog';
 
 export function BuilderHeader({
@@ -90,9 +84,6 @@ export function BuilderHeader({
           }}
           title={course.title}
         />
-        {builder.editable && course.content.exercises + (course.content.documents ?? 0) + (course.content.explanations ?? 0) > 0 ? (
-          <ContentVisibilityControl builder={builder} />
-        ) : null}
         {builder.editable || builder.exerciseEditable ? (
           <CourseTrashDialog
             key={course.id}
@@ -100,22 +91,6 @@ export function BuilderHeader({
             target={builder.target}
             refreshOutline={builder.refresh}
           />
-        ) : null}
-        {builder.tree.modules.length > 0 ? (
-          <button
-            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border bg-card px-3 text-[13.5px] font-bold text-sub transition-colors hover:border-brand hover:text-brand"
-            onClick={builder.toggleAll}
-            type="button"
-          >
-            {builder.anyExpanded ? (
-              <ChevronsDownUp className="size-4" />
-            ) : (
-              <ChevronsUpDown className="size-4" />
-            )}
-            {builder.anyExpanded
-              ? t('outline.collapse_all')
-              : t('outline.expand_all')}
-          </button>
         ) : null}
       </div>
       <VisibilityConfirmModal

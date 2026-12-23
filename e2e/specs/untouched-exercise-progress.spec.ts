@@ -2,6 +2,7 @@ import { expect, test, type APIRequestContext, type Page } from '@playwright/tes
 
 import { routes } from '../../packages/web/src/lib/routes';
 import { visibleCode } from '../support/classroom-live';
+import { openOutline } from '../support/outline';
 
 const studio = `http://127.0.0.1:${process.env.COVE_DLAB_TEST_WEB_PORT ?? 3309}`;
 const provider = `http://127.0.0.1:${process.env.COVE_DLAB_TEST_PROVIDER_PORT ?? 4320}`;
@@ -122,8 +123,7 @@ for (const untouched of [
 
     // The course page spells out the two statuses for the verification image.
     await page.goto(routes.academyLearnCourse(student.academy.slug, room.courseId, { classId: scope.classId }));
-    const lecture = page.getByRole('button', { name: 'Expand or collapse Addition lesson' });
-    if ((await lecture.getAttribute('aria-expanded')) !== 'true') await lecture.click();
+    await openOutline(page);
     await expect(page.getByRole('link', { name: new RegExp(untouched.title) }).getByText('Not started')).toBeVisible();
     await expect(page.getByRole('link', { name: new RegExp(submittedTitle) }).getByText('Solved')).toBeVisible();
     await page.screenshot({ path: info.outputPath('course-progress.png'), animations: 'disabled' });

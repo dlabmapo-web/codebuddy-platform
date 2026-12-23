@@ -66,6 +66,7 @@
     "toggle_lecture": "{{title}} 펼치기 또는 접기",
     "problem_count_other": "문제 {{count}}개",
     "progress": "{{total}}문제 중 {{solved}}문제 완료",
+    "continue": "이어서 학습",
     "expand": "모듈 펼치기",
     "collapse": "모듈 접기",
     "version": "버전 {{number}}",

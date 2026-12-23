@@ -10,6 +10,7 @@ import { useEffect, useState } from 'react';
 
 import { toApiError } from '@/lib/api-errors';
 import { orpc } from '@/lib/orpc';
+import { placeOnPath, useCameFrom } from '@/lib/page-trail';
 import { claimServerRead } from '@/lib/server-read';
 
 import {
@@ -58,6 +59,13 @@ type BuilderTarget = {
   academyId: string;
   courseId: string;
 };
+
+function outlineIds(tree: CourseTree) {
+  return tree.modules.flatMap((courseModule) => [
+    courseModule.id,
+    ...courseModule.lectures.map((lecture) => lecture.id),
+  ]);
+}
 
 export function useCourseBuilder({
   target,
@@ -152,18 +160,18 @@ export function useCourseBuilder({
   });
 
   /**
-   * Every module, lecture and problem at once.
+   * Show every module, lecture and problem at once.
    *
    * The action that makes a course arriving complete — copied from the library,
    * or filled by the workbook importer — teachable. Doing it a row at a time is
    * several hundred requests, which is how courses end up published and empty.
    */
   const setContentVisibilityMutation = useMutation({
-    mutationFn: (isVisible: boolean) =>
+    mutationFn: () =>
       orpc.academyCourses.setContentVisibility({
         academyId,
         courseId,
-        isVisible,
+        isVisible: true,
       }),
     onSuccess: applyTree,
   });
@@ -297,14 +305,27 @@ export function useCourseBuilder({
     onSuccess: applyTree,
   });
   const [notice, setNotice] = useState<MoveNotice | null>(null);
-  const [revealId, setRevealId] = useState<string | null>(null);
+  // Back from a lesson or its editor, the author carries on where they were.
+  const cameFrom = useCameFrom();
+  const [arrival] = useState(() =>
+    placeOnPath(tree, cameFrom, (lecture) => lecture.materials.map((item) => item.id)),
+  );
+  const [revealId, setRevealId] = useState<string | null>(
+    arrival && (arrival.materialId ?? arrival.lectureId),
+  );
   const movePending =
     reorderModulesMutation.isPending ||
     moveLectureMutation.isPending ||
     moveExerciseMutation.isPending;
-  // Collapsed ids only, so anything newly added starts open.
+  // Otherwise the page opens as a list of modules. Collapsed ids only, so anything
+  // added while it is open starts open. Both trees, because the cached one may
+  // be older than the server's, which replaces it after the first render.
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(
-    () => new Set(),
+    () => new Set(
+      [...outlineIds(initialTree), ...outlineIds(tree)].filter(
+        (id) => id !== arrival?.moduleId && id !== arrival?.lectureId,
+      ),
+    ),
   );
   // Library sync archived these: hidden, kept for student work. They and
   // everything under them are never shown again or moved by hand (the API
@@ -321,12 +342,6 @@ export function useCourseBuilder({
         if (lectureArchived || archivedIds.has(material.id)) archivedRows.add(material.id);
     }
   }
-
-  const outlineIds = tree.modules.flatMap((courseModule) => [
-    courseModule.id,
-    ...courseModule.lectures.map((lecture) => lecture.id),
-  ]);
-  const anyExpanded = outlineIds.some((id) => !collapsed.has(id));
 
   /**
    * One move, from wherever the item is now to `to`.
@@ -430,9 +445,12 @@ export function useCourseBuilder({
         else next.add(id);
         return next;
       }),
-    anyExpanded,
-    toggleAll: () =>
-      setCollapsed(anyExpanded ? new Set(outlineIds) : new Set()),
+    expand: (id: string) =>
+      setCollapsed((current) => {
+        const next = new Set(current);
+        next.delete(id);
+        return next;
+      }),
     createModulePending: createModuleMutation.isPending,
     createLecturePending: createLectureMutation.isPending,
     createModule: () => createModuleMutation.mutate(),
@@ -446,8 +464,7 @@ export function useCourseBuilder({
       updateModuleMutation.mutate({ moduleId, title }),
     setCourseVisible: (isVisible: boolean) =>
       setCourseVisibilityMutation.mutate(isVisible),
-    setContentVisible: (isVisible: boolean) =>
-      setContentVisibilityMutation.mutate(isVisible),
+    showAllContent: () => setContentVisibilityMutation.mutate(),
     setContentVisiblePending: setContentVisibilityMutation.isPending,
     /**
      * Whether this row's visibility toggle is the one mid-request.

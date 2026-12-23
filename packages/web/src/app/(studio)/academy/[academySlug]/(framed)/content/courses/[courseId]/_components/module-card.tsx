@@ -117,7 +117,7 @@ export function ModuleCard({
             })}
             {explanationCount > 0 ? <span className="text-xs text-sub">{t('material-picker:explanation.count', { count: explanationCount })}</span> : null}
             {exerciseCount > 0 ? (
-              <span className="text-sub/70">
+              <span className="text-sub">
                 {' · '}
                 {t('lecture.exercise_count', { count: exerciseCount })}
               </span>

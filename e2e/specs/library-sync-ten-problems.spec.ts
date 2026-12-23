@@ -18,6 +18,7 @@ import type {
   LibrarySyncConflictDetail,
 } from "../../packages/shared/src/library-sync/sync";
 import { routes } from "../../packages/web/src/lib/routes";
+import { openOutline } from '../support/outline';
 
 test.skip(
   process.env.COVE_LIBRARY_SYNC_SCENARIO !== "ten-problems",
@@ -145,8 +146,7 @@ test("10 library problems, 2 academy additions, conflicting and convergent edits
   }
   async function outline(p: Page, url: string, lastProblem: string) {
     await p.goto(url);
-    const expand = p.getByRole("button", { name: "Expand all", exact: true });
-    if (await expand.count()) await expand.click();
+    await openOutline(p);
     await expect(
       p.getByText(lastProblem, { exact: true }).first(),
     ).toBeVisible();

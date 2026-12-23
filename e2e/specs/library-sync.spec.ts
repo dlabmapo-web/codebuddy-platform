@@ -2,6 +2,7 @@ import { test, expect, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { routes } from "../../packages/web/src/lib/routes";
+import { openOutline } from "../support/outline";
 
 // Playwright's default screenshot mode adds inline caret styles, which can race hydration.
 const capture = (page: Page, file: string) => page.screenshot({ path: `test-results/library-sync/${file}.png`, fullPage: true, caret: 'initial' });
@@ -18,7 +19,7 @@ test("publishes a correction, preserves academy text and solved progress, and re
   // A published library question remains editable. Saving options is a draft
   // change; the Publish updates action below distributes the batch.
   const quiz = page.getByRole('button', { name: 'Quiz options', exact: true });
-  if (!await quiz.isVisible()) await page.getByRole('button', { name: 'Expand all', exact: true }).click();
+  await openOutline(page);
   await quiz.click();
   const editor = page.getByRole('dialog');
   await expect(editor.getByRole('button', { name: 'Add option', exact: true })).toBeEnabled();
@@ -60,6 +61,7 @@ test("publishes a correction, preserves academy text and solved progress, and re
   await capture(manager, '00-academy-notification');
   await manager.getByRole('button', { name: 'View course', exact: true }).click();
   const review = manager.getByRole('link').filter({ hasText: 'Admin changes to review' }).filter({ hasText: 'Main explanation' });
+  await openOutline(manager);
   await expect(review).toBeVisible();
   await capture(manager, '01-course-review-row');
   await review.click();
@@ -73,6 +75,7 @@ test("publishes a correction, preserves academy text and solved progress, and re
     .getByRole("button", { name: "Keep academy version", exact: true })
     .click();
   await expect(manager).toHaveURL(routes.academyLearnCourse(f.slug, f.copyId));
+  await openOutline(manager);
   await capture(manager, '03-returned-to-course');
   const testCaseReview = manager.getByRole('link').filter({hasText:'Admin changes to review'}).filter({hasText:'Test case'});
   await expect(testCaseReview).toBeVisible();
@@ -87,6 +90,7 @@ test("publishes a correction, preserves academy text and solved progress, and re
   await capture(manager, '05-all-reviewed-course');
   // A refreshed server render confirms the saved decision, not just client state.
   await manager.reload();
+  await openOutline(manager);
   await expect(
     manager.getByText("Admin changes to review", { exact: true }),
   ).toHaveCount(0);
@@ -118,6 +122,7 @@ test("publishes a correction, preserves academy text and solved progress, and re
   await expect(manager.frameLocator('iframe').nth(1).locator('body')).toContainText('Another published correction');
   await manager.getByRole('button', { name: 'Use admin version', exact: true }).click();
   await expect(manager).toHaveURL(routes.academyLearnCourse(f.slug, f.copyId));
+  await openOutline(manager);
   await expect(review).toHaveCount(0);
   await capture(manager, '08-same-course-accepted');
   expect(hydrationErrors).toEqual([]);
@@ -129,9 +134,7 @@ test("publishes a correction, preserves academy text and solved progress, and re
   await student.goto(
     routes.academyLearnCourse(f.slug, f.copyId, { classId: f.ids.classId }),
   );
-  await student
-    .getByRole("button", { name: "Expand or collapse Lecture", exact: true })
-    .click();
+  await openOutline(student);
   await expect(
     student.getByText("Solved problem", { exact: true }).first(),
   ).toBeVisible();

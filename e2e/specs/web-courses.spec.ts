@@ -7,6 +7,7 @@ import {
 import { mkdir } from "node:fs/promises";
 import { resolve } from "node:path";
 import { routes } from "../../packages/web/src/lib/routes";
+import { openOutline } from '../support/outline';
 const provider = "http://127.0.0.1:4320",
   api = "http://127.0.0.1:4319/api";
 const shots = resolve(process.env.COVE_WEB_COURSES_SCREENSHOTS_DIR ?? "docs/research/assets/2026-11-16-web-courses-localhost");
@@ -335,6 +336,7 @@ test("Web authoring, six-material student lecture and teacher reading reports on
   await expect(page).toHaveURL(/\/(?:content|learn)\/courses\/[a-f0-9-]+$/);
   console.info("WEB_BROWSER course created");
   await page.goto(routes.academyLearnCourse(slug, room.courseId));
+  await openOutline(page);
   await expect(
     page.getByRole("button", { name: /^New material$|^새 자료$/ }).first(),
   ).toBeVisible();

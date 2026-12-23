@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 import { test, expect, type Page } from '@playwright/test';
 import { signInAs } from '../support/auth';
 import { routes } from '../../packages/web/src/lib/routes';
+import { openOutline } from '../support/outline';
 
 test.skip(process.env.E2E_PDF_PRACTICE !== '1', 'Opt-in development PDF practice fixture');
 const base = new URL(process.env.E2E_BASE_URL ?? 'http://localhost:3000');
@@ -60,6 +61,7 @@ test('author links one PDF; student reads theory and practices without losing a 
   expect((await page.request.post(documentsApi + '/visibility', { headers, data: { academyId, courseId, lectureId, materialId: pdf.materialId, isVisible: true } })).ok()).toBe(true);
   await page.getByRole('button', { name: /^Save changes$|^변경사항 저장$|^변경 사항 저장$/ }).first().click();
   await expect(page).toHaveURL(new RegExp(`/content/courses/${courseId}$`), { timeout: 45_000 });
+  await openOutline(page);
   await expect(page.getByRole('link', { name: /PDF practice exercise/ })).toContainText(/PDF \+ coding practice|PDF \+ 코딩 실습/);
   console.info("PDF practice: exercise saved");
   await page.goto(editPath);
@@ -161,6 +163,7 @@ test('the PDF practice entry requires a reference and retains a PDF when the exe
   test.setTimeout(120_000);
   const builder = routes.academyCourse('development-academy', courseId);
   await signInAs({ page, identifier: 'teamlead@cove.test', password: 'CoveDev123!', initialPath: builder });
+  await openOutline(page);
   await page.getByRole('link', { name: /^PDF \+ coding practice$|^PDF \+ 코딩 실습$/ }).first().click();
   await expect(page.getByText(/Select a reference PDF to create|참고 PDF를 선택해 주세요/)).toBeVisible();
   await expect(page.getByRole('combobox', { name: /Reference PDF|참고 PDF/ })).toHaveValue('');
@@ -174,5 +177,6 @@ test('the PDF practice entry requires a reference and retains a PDF when the exe
   await expect(page.getByText(/even if you cancel this exercise|실습 작성을 취소해도/)).toBeVisible();
   page.once('dialog', async prompt => { await prompt.accept(); });
   await page.goto(builder);
+  await openOutline(page);
   await expect(page.getByRole('button', { name: /^PDF · Retained PDF from cancelled practice$/ })).toBeVisible();
 });

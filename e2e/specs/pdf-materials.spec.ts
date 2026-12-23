@@ -5,6 +5,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { resolve } from 'node:path';
 import { signInAs } from '../support/auth';
+import { openOutline } from '../support/outline';
 const academyId = '20000000-0000-4000-8000-000000000001';
 const courseId = 'ee010000-0000-4000-8000-000000000001';
 const lectureId = 'ee010000-0000-4000-8000-000000000020';
@@ -287,14 +288,10 @@ test('author uploads a private PDF; student reads, navigates and downloads the o
   await learner.goto(
     `/academy/development-academy/learn/courses/${courseId}?classId=${classId}`,
   );
+  await openOutline(learner);
   await expect(
     learner.getByText('Resource Only Lecture', { exact: true }),
   ).toBeVisible();
-  await learner
-    .getByRole('button', {
-      name: /(?:Expand or collapse|펼치기).*Resource Only Lecture/,
-    })
-    .click();
   const resourceRow = learner
     .locator('li')
     .filter({ hasText: 'Resource PDF' })

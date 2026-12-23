@@ -7,6 +7,7 @@ import { useEffect, useState } from 'react';
 
 import { installHorizontalScrollBoundary } from '@/lib/horizontal-scroll-boundary';
 import { assessmentCacheMatches } from '@/lib/assessment-cache';
+import { useRecordPageTrail } from '@/lib/page-trail';
 import { getQueryClient } from '@/lib/query';
 import { ThemeProvider } from '@/lib/theme/theme-provider';
 import { routes } from '@/lib/routes';
@@ -20,6 +21,7 @@ export function Providers({
   theme: Theme;
 }) {
   const pathname = usePathname();
+  useRecordPageTrail();
   // Floating debug controls otherwise cover actions in fullscreen workspaces.
   const fullscreenWorkspace =
     pathname === routes.turtle || /\/teach\/classes\/[^/]+\/classroom(?:\/|$)/.test(pathname) || /\/learn\/(?:exercises|explanations|documents|turtle|quizzes|videos)\//.test(pathname) ||

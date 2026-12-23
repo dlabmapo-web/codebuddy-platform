@@ -13,8 +13,6 @@
     "structural_error": "Could not save that change. Try again.",
     "import_excel": "Import from Excel",
     "show_all_content": "Show all content",
-    "hide_all_content": "Hide all content",
-    "all_content_kind": "all content in this course",
     "not_teachable_title": "Students cannot see this course",
     "not_teachable_body": "The course is visible, but no problems inside it are. Choose “Show all content” to make it teachable.",
     "not_teachable_body_readonly": "The course is visible, but no problems inside it are. Ask a Team Lead to show its content."
@@ -206,9 +204,7 @@
     "pdf_confirm": "Remove PDF"
   },
   "outline": {
-    "toggle": "Expand or collapse “{{title}}”",
-    "collapse_all": "Collapse all",
-    "expand_all": "Expand all"
+    "toggle": "Expand or collapse “{{title}}”"
   },
   "move": {
     "module_title": "Move chapter",

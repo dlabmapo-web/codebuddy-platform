@@ -6,9 +6,12 @@ import type { CourseOutline } from '@cove/shared';
 import { afterEach, expect, it, vi } from 'vitest';
 import { useCourseBuilder, type CourseBuilderState } from './use-course-builder';
 import { courseTreeQueryKey } from '../_lib/course-tree';
+import { useRecordPageTrail } from '@/lib/page-trail';
 
 const { getOutline, getTree, moveExercise } = vi.hoisted(() => ({ getOutline: vi.fn(), getTree: vi.fn(), moveExercise: vi.fn() }));
 vi.mock('@/lib/orpc', () => ({ orpc: { academyCourses: { getOutline, getTree, moveExercise } } }));
+const navigation = vi.hoisted(() => ({ pathname: '/course' }));
+vi.mock('next/navigation', () => ({ usePathname: () => navigation.pathname }));
 vi.mock('@/lib/manual-api', () => ({ manualApi: {} }));
 vi.mock('@/lib/video-api', () => ({ videoApi: {} }));
 vi.mock('@/lib/pdf-api', () => ({ pdfApi: {} }));
@@ -112,3 +115,56 @@ for (const method of ['move', 'moveFromDrag'] as const) {
     expect(state!.notice?.kind).toBe('undone');
   });
 }
+
+it('opens with every module and lecture closed, and leaves rows added afterwards open', async () => {
+  const lecture = (id: string) => ({ id, title: id, position: 1, isVisible: true, materials: [] });
+  const initialTree = { course: { id: 'course', title: 'Course', isVisible: true }, modules: [
+    { id: 'one', title: 'One', position: 1, isVisible: true, lectures: [lecture('first')] },
+  ] } as unknown as CourseOutline;
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } }); clients.push(client);
+  let state: CourseBuilderState;
+  function Probe() { state = useCourseBuilder({ target: { academyId: 'academy', courseId: 'course' }, initialTree, canEditCurriculum: true, canEditExercises: true }); return null; }
+  const host = document.createElement('div'); document.body.append(host); const root = createRoot(host); roots.push(root);
+  await act(() => root.render(<QueryClientProvider client={client}><Probe /></QueryClientProvider>));
+  expect(['one', 'first'].map((id) => state!.isCollapsed(id))).toEqual([true, true]);
+  getOutline.mockResolvedValue({ ...initialTree, modules: [...initialTree.modules,
+    { id: 'two', title: 'Two', position: 2, isVisible: true, lectures: [lecture('second')] }] });
+  await act(async () => { await state!.refresh(); await new Promise((resolve) => setTimeout(resolve, 20)); });
+  expect(state!.tree.modules).toHaveLength(2);
+  expect(['one', 'first', 'two', 'second'].map((id) => state!.isCollapsed(id))).toEqual([true, true, false, false]);
+  await act(() => state!.expand('first'));
+  expect(state!.isCollapsed('first')).toBe(false);
+});
+
+it('reopens the lecture just worked in, and only when coming straight from it', async () => {
+  const initialTree = { course: { id: 'course', title: 'Course', isVisible: true }, modules: [
+    { id: 'one', title: 'One', position: 1, isVisible: true, lectures: [{ id: 'first', title: 'First', position: 1, isVisible: true, materials: [{ id: 'problem' }] }] },
+    { id: 'two', title: 'Two', position: 2, isVisible: true, lectures: [{ id: 'second', title: 'Second', position: 1, isVisible: true, materials: [] }] },
+  ] } as unknown as CourseOutline;
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } }); clients.push(client);
+  let state: CourseBuilderState;
+  function Course() { state = useCourseBuilder({ target: { academyId: 'academy', courseId: 'course' }, initialTree, canEditCurriculum: true, canEditExercises: true }); return null; }
+  function App() { useRecordPageTrail(); return navigation.pathname === '/course' ? <Course /> : null; }
+  const root = createRoot(document.body.appendChild(document.createElement('div'))); roots.push(root);
+  const visit = async (pathname: string) => {
+    navigation.pathname = pathname;
+    await act(() => root.render(<QueryClientProvider client={client}><App /></QueryClientProvider>));
+  };
+  const open = () => ['one', 'first', 'two', 'second'].filter((id) => !state.isCollapsed(id));
+
+  await visit('/learn/exercises/problem');
+  await visit('/course');
+  expect(open()).toEqual(['one', 'first']);
+  expect(state!.revealId).toBe('problem');
+
+  await visit('/lectures/second/exercises/new');
+  await visit('/course');
+  expect(open()).toEqual(['two', 'second']);
+
+  await visit('/lectures/second/exercises/new');
+  await visit('/courses');
+  await visit('/course');
+  expect(open()).toEqual([]);
+  expect(state!.revealId).toBeNull();
+  navigation.pathname = '/course';
+});

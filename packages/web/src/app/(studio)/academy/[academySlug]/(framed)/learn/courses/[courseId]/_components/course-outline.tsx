@@ -9,11 +9,12 @@ import { routes } from '@/lib/routes';
 import { useAcademySlug } from '@/components/studio/academy-route-provider';
 
 import type { LearnCourseOutlineResult, LearningClassContext } from '@cove/shared';
-import { BookOpen, Search, X } from 'lucide-react';
+import { ArrowRight, BookOpen, Search, X } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import * as React from 'react';
 
 import { useLayoutTranslation } from '@/i18n';
+import { buttonVariants } from '@/components/studio/button';
 import { Input } from '@/components/studio/primitives';
 import { ResponsiveSelector } from '@/components/studio/selector';
 import { useStudentPresence } from '@/lib/monitoring/student-presence';
@@ -58,15 +59,15 @@ export function CourseOutline({
     return release;
   }, [classContext.classId, courseId, markActive, setOpenMaterial]);
 
-  // A deep-linked lecture is only in the DOM once its module is expanded, which
+  // The lecture linked to, or come back from, is only in the DOM once its module is expanded, which
   // the hook arranges on first render — so the scroll waits for paint.
   React.useEffect(() => {
-    if (!outline.requestedLectureId) return;
+    if (!outline.arrivalLectureId) return;
     const target = document.getElementById(
-      `lecture-${outline.requestedLectureId}`,
+      `lecture-${outline.arrivalLectureId}`,
     );
     target?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-  }, [outline.requestedLectureId]);
+  }, [outline.arrivalLectureId]);
 
   const empty = initialOutline.modules.every((module) =>
     module.lectures.every((lecture) => lecture.exercises.length === 0 && !lecture.explanations?.length && !lecture.documents?.length && !lecture.manualMaterials?.length),
@@ -114,6 +115,20 @@ export function CourseOutline({
                 }}
               />
             </span>
+            {outline.next ? (
+              <Link
+                className={buttonVariants({ size: 'sm' })}
+                href={routes.academyLearnMaterial(
+                  academySlug,
+                  outline.next.material.id,
+                  outline.next.material.type,
+                  { classId: classContext.classId ?? undefined },
+                )}
+              >
+                {t('outline.continue')}
+                <ArrowRight aria-hidden className="size-3.5" />
+              </Link>
+            ) : null}
           </div>
         )}
 

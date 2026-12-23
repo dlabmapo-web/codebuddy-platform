@@ -76,6 +76,7 @@
     "problem_count_one": "{{count}} problem",
     "problem_count_other": "{{count}} problems",
     "progress": "{{solved}} of {{total}} solved",
+    "continue": "Continue",
     "expand": "Expand module",
     "collapse": "Collapse module",
     "version": "Version {{number}}",

@@ -1,6 +1,7 @@
 import { expect, test, type BrowserContext } from '@playwright/test';
 import { routes } from '../../packages/web/src/lib/routes';
 import { enter, fixture, provider } from '../support/classroom-live';
+import { openOutline } from '../support/outline';
 
 const sample = 'M7lc1UVf-VE';
 const unavailable = '00000000000';
@@ -46,6 +47,7 @@ for (const realPlayer of playerModes) test(`YouTube material previews, publishes
     const title = 'How embedded video works';
     const classId = room.classes[0].id;
     await author.goto(routes.academyCourse(slug, room.courseId), { waitUntil: 'domcontentloaded' });
+    await openOutline(author);
     await author.getByRole('button', { name: 'New material', exact: true }).click();
     await author.getByRole('dialog').getByText('YouTube video', { exact: true }).click();
     await expect(author.getByRole('radio', { name: /YouTube video/ })).toBeChecked();
@@ -87,7 +89,7 @@ for (const realPlayer of playerModes) test(`YouTube material previews, publishes
     await expect(visibility).toBeChecked();
 
     await page.goto(routes.academyLearnCourse(slug, room.courseId, { classId }), { waitUntil: 'domcontentloaded' });
-    await page.getByRole('button', { name: 'Expand or collapse Addition lesson' }).click();
+    await openOutline(page);
     await page.getByRole('link', { name: new RegExp(title) }).click();
     await expect(page.getByRole('button', { name: 'Show or hide the course outline' })).toHaveAttribute('aria-expanded', 'false');
     const playerSelector = 'iframe[src*="www.youtube-nocookie.com/embed/"]';

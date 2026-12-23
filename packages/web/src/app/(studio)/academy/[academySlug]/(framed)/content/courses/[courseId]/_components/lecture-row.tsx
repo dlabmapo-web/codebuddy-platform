@@ -202,7 +202,7 @@ function ExerciseRow({
 
   return (
     <li
-      className={`relative flex items-center gap-2.5 px-3 py-3.5 transition-colors hover:bg-canvas/60 ${
+      className={`relative flex flex-wrap items-center gap-2.5 px-3 py-3.5 transition-colors md:flex-nowrap hover:bg-canvas/60 ${
         isDragging ? 'opacity-40' : ''
       }`}
       ref={setRowNode}
@@ -210,7 +210,7 @@ function ExerciseRow({
       <DropIndicator edge={dropEdge} />
       <DragHandle className="-ml-1.5 -mr-1" handle={handle} />
       <OutlineNumber>{outlineNumber}</OutlineNumber>
-      <span className={`grid size-9 shrink-0 place-items-center rounded-lg ${material.type === 'PDF_DOCUMENT' ? 'bg-warning/10 text-warning' : materialKind === 'youtube' ? 'bg-[#ff0033]/10 text-[#ff0033]' : material.type === 'VIDEO_LESSON' ? 'bg-success/10 text-success' : 'bg-brand-soft text-brand'}`}>
+      <span className={`grid size-9 shrink-0 place-items-center rounded-lg ${material.type === 'PDF_DOCUMENT' ? 'bg-warning/10 text-warning' : materialKind === 'youtube' ? 'bg-youtube/10 text-youtube' : material.type === 'VIDEO_LESSON' ? 'bg-success/10 text-success' : 'bg-brand-soft text-brand'}`}>
         <MaterialIcon aria-hidden className="size-4.5" strokeWidth={1.7} />
       </span>
       <div className="min-w-0 flex-1">
@@ -243,7 +243,8 @@ function ExerciseRow({
           </Link>
         ) : null}
       </div>
-      <div className="flex shrink-0 items-center gap-1">
+      {/* A line of its own on a phone, so the title keeps the row's width. */}
+      <div className="flex shrink-0 items-center gap-1 max-md:order-last max-md:basis-full max-md:pl-6">
         {builder.isArchivedRoot(material.id) ? <ArchivedBadge /> : null}
         {material.type === 'PDF_DOCUMENT' ? <button type="button" aria-label={`${t('pdf.open')}: ${material.title}`} title={t('pdf.open')} onClick={() => setPdfMode('preview')} className="grid size-7 place-items-center rounded-md text-brand transition-colors hover:bg-brand-soft focus-visible:outline-2 focus-visible:outline-brand"><BookOpen aria-hidden className="size-4" /></button> : null}
         {visibilityIsReal ? (
@@ -376,6 +377,8 @@ export function LectureRow({
     : allMaterialKinds;
   const convertItems = useConvertToTest(builder, lecture);
   function chooseMaterial(kind: MaterialCreationKind) {
+    // So the new material is on screen once it is saved.
+    builder.expand(lecture.id);
     switch (kind) {
       case 'explanation': router.push(contentPaths.explanation(builder.target.courseId, lecture.id, 'new')); break;
       case 'python': router.push(exercisePath(lecture.id, 'new')); break;

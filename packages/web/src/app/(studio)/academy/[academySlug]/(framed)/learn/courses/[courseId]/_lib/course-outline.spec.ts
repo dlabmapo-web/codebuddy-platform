@@ -4,6 +4,8 @@ import {
   formatProblemOutlineNumber,
   isOutlineItemExpanded,
   lectureProgress,
+  nextStep,
+  openOnArrival,
   toggleCollapsedId,
 } from './course-outline';
 
@@ -112,4 +114,53 @@ it('counts main Arduino reading, scored review and quizzes independently of navi
     videos: [{ status: 'SOLVED', video: { source: 'YOUTUBE', includeInScore: false } }],
   }, 'ARDUINO');
   expect(progress).toEqual({ total: 3, solved: 2, percent: 67 });
+});
+
+describe('where a student continues', () => {
+  type Outline = Parameters<typeof nextStep>[0];
+  /** Two modules of one lecture each, holding exercises with these statuses. */
+  const outline = (...modules: string[][]) => ({
+    modules: modules.map((statuses, m) => ({
+      id: `m${m + 1}`,
+      lectures: [{
+        id: `l${m + 1}`,
+        exercises: statuses.map((status, e) => ({ materialId: `e${m + 1}-${e + 1}`, position: e + 1, status })),
+      }],
+    })),
+  }) as unknown as Outline;
+
+  it('starts a new course at its first problem', () => {
+    expect(nextStep(outline(['NOT_STARTED', 'NOT_STARTED'], ['NOT_STARTED']))?.material.id).toBe('e1-1');
+  });
+
+  it('continues at the first unsolved problem, with the outline closed', () => {
+    const half = outline(['SOLVED', 'SOLVED'], ['SOLVED', 'IN_PROGRESS']);
+    expect(nextStep(half)?.material).toEqual({ id: 'e2-2', type: 'PROGRAMMING_EXERCISE' });
+    expect(openOnArrival(half, null)).toEqual({ moduleId: undefined, lectureId: undefined });
+  });
+
+  it('offers nothing to continue in a finished course', () => {
+    const done = outline(['SOLVED'], ['SOLVED']);
+    expect(nextStep(done)).toBeNull();
+  });
+
+  it('opens the way to a lecture the link asked for', () => {
+    expect(openOnArrival(outline(['NOT_STARTED'], ['NOT_STARTED']), 'l2')).toEqual({ moduleId: 'm2', lectureId: 'l2' });
+  });
+
+  it('reopens the lecture the student comes back from', () => {
+    const course = outline(['SOLVED'], ['NOT_STARTED']);
+    expect(openOnArrival(course, null, '/academy/a/learn/exercises/e2-1')).toEqual({ moduleId: 'm2', lectureId: 'l2' });
+    expect(openOnArrival(course, null, '/academy/a/learn/tests/l1')).toEqual({ moduleId: 'm1', lectureId: 'l1' });
+    expect(openOnArrival(course, 'l1', '/academy/a/learn/exercises/e2-1')).toEqual({ moduleId: 'm1', lectureId: 'l1' });
+    expect(openOnArrival(course, null, '/academy/a/learn/classes')).toEqual({ moduleId: undefined, lectureId: undefined });
+  });
+
+  it('passes over optional practice and work waiting for a teacher', () => {
+    const waiting = outline(['NOT_STARTED'], ['NOT_STARTED']);
+    const [lecture] = waiting.modules[0].lectures;
+    lecture.exercises[0].submissionPolicy = 'PRACTICE_ONLY';
+    lecture.manualMaterials = [{ materialId: 'w', position: 1, type: 'WRITTEN_RESPONSE', status: 'IN_PROGRESS', pending: true }] as unknown as typeof lecture.manualMaterials;
+    expect(nextStep(waiting)?.material.id).toBe('e2-1');
+  });
 });

@@ -66,6 +66,7 @@
   "toggle_lecture":"Mở rộng hoặc thu gọn {{title}}",
   "problem_count_other":"{{count}} bài tập",
   "progress":"Đã giải {{solved}} / {{total}}",
+  "continue": "Tiếp tục",
   "expand":"Mở rộng học phần",
   "collapse":"Thu gọn học phần",
   "version":"Phiên bản {{number}}",

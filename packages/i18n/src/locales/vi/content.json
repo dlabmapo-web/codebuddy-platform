@@ -12,10 +12,8 @@
     "structural_error": "Tôi không thể cứu được sự thay đổi đó, hãy thử lại.",
     "import_excel": "nhập từ Excel",
     "show_all_content": "Hiển thị tất cả nội dung",
-    "hide_all_content": "ẩn tất cả nội dung",
-    "all_content_kind": "Tất cả nội dung trong khóa này",
     "not_teachable_title": "Học viên không thể nhìn thấy khóa học này",
-    "not_teachable_body": "Khóa học có thể nhìn thấy, nhưng không có vấn đề nào bên trong. Chọn “Xem tất cả nội dung” để làm cho nó có thể dạy.",
+    "not_teachable_body": "Khóa học có thể nhìn thấy, nhưng không có vấn đề nào bên trong. Chọn “Hiển thị tất cả nội dung” để làm cho nó có thể dạy.",
     "not_teachable_body_readonly": "Khóa học có thể nhìn thấy, nhưng không có vấn đề nào bên trong.Hãy hỏi một nhà lãnh đạo nhóm để hiển thị nội dung của nó."
   },
   "empty": {
@@ -200,9 +198,7 @@
     "pdf_confirm": "Xóa PDF"
   },
   "outline": {
-    "toggle": "mở rộng hoặc sụp đổ “{{title}}”",
-    "collapse_all": "sụp đổ tất cả",
-    "expand_all": "mở rộng tất cả"
+    "toggle": "mở rộng hoặc sụp đổ “{{title}}”"
   },
   "move": {
     "module_title": "Chuyển chương",

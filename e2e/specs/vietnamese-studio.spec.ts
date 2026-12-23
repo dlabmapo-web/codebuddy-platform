@@ -1,6 +1,7 @@
 import { expect, test, type APIRequestContext, type Browser, type Page } from '@playwright/test';
 import { routes } from '../../packages/web/src/lib/routes';
 import { enter, fixture, provider, visibleCode, type Fixture } from '../support/classroom-live';
+import { openOutline } from '../support/outline';
 
 const origin = 'http://127.0.0.1:3309';
 const scopedCookie = (academyId: string) => `cove_academy_locale_${academyId}`;
@@ -176,6 +177,7 @@ test('teacher authoring and the separate YouTube player use Vietnamese', async (
   await context.addCookies([{ name: scopedCookie(staff.academy.id), value: 'vi', url: origin }]);
   await page.goto(routes.academyCourse(slug, room.courseId), { waitUntil: 'domcontentloaded' });
   await expect(page.locator('html')).toHaveAttribute('lang', 'vi');
+  await openOutline(page);
   await page.getByRole('button', { name: 'Tài liệu mới', exact: true }).click();
   await expect(page.getByRole('dialog').getByText('Video YouTube', { exact: true })).toBeVisible();
   await page.screenshot({ path: info.outputPath('vietnamese-material-picker.png'), animations: 'disabled' });

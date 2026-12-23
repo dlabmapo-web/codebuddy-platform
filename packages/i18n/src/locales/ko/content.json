@@ -12,8 +12,6 @@
     "structural_error": "변경 사항을 저장하지 못했습니다. 다시 시도하세요.",
     "import_excel": "엑셀로 가져오기",
     "show_all_content": "전체 콘텐츠 공개",
-    "hide_all_content": "전체 콘텐츠 비공개",
-    "all_content_kind": "전체 콘텐츠",
     "not_teachable_title": "학생이 볼 수 없는 강좌",
     "not_teachable_body": "문제가 모두 비공개입니다. \"전체 콘텐츠 공개\"를 누르세요.",
     "not_teachable_body_readonly": "문제가 모두 비공개입니다. 팀 리드에게 문의하세요."
@@ -203,9 +201,7 @@
     "pdf_confirm": "PDF 삭제"
   },
   "outline": {
-    "toggle": "‘{{title}}’ 펼치기·접기",
-    "collapse_all": "모두 접기",
-    "expand_all": "모두 펼치기"
+    "toggle": "‘{{title}}’ 펼치기·접기"
   },
   "move": {
     "module_title": "챕터 위치 옮기기",

@@ -2,6 +2,7 @@ import { test, expect, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { routes } from "../../packages/web/src/lib/routes";
+import { openOutline } from "../support/outline";
 
 const print = "Print practice";
 const quiz = "Warm-up quiz";
@@ -39,6 +40,7 @@ test("course Trash keeps history, reviews campus changes, and restores copies af
   const course = routes.academyLearnCourse(f.slug, f.copyId);
   await Promise.all([admin.goto(routes.adminLibraryCourse(f.ids.master)), campus.goto(course)]);
 
+  await Promise.all([openOutline(admin), openOutline(campus)]);
   await expect(actions(admin, print)).toBeVisible();
   const originalCampusLink = await campus.getByRole("link", { name: print, exact: true }).getAttribute("href");
   expect(originalCampusLink).toContain(f.exerciseId);
@@ -67,6 +69,7 @@ test("course Trash keeps history, reviews campus changes, and restores copies af
   await expect(campus.getByText("Admin changes need your review", { exact: true })).toBeVisible();
   await capture(campus, "03-campus-notification");
   await campus.getByRole("button", { name: "View course", exact: true }).click();
+  await openOutline(campus);
   await expect(actions(campus, print)).toBeVisible();
   await expect(actions(campus, quiz)).toHaveCount(0);
   await campus.getByRole("link").filter({ hasText: "Admin changes to review" }).click();
@@ -74,6 +77,7 @@ test("course Trash keeps history, reviews campus changes, and restores copies af
   await capture(campus, "04-campus-review-edited-problem");
   await campus.getByRole("button", { name: "Use admin version", exact: true }).click();
   await expect(campus).toHaveURL(course);
+  await openOutline(campus);
   await expect(actions(campus, print)).toHaveCount(0);
 
   await trash(campus, intro);
@@ -107,6 +111,7 @@ test("course Trash keeps history, reviews campus changes, and restores copies af
   // actual campus outline until the queued release is rendered from storage.
   await expect.poll(async () => {
     await campus.reload();
+    await openOutline(campus);
     return actions(campus, print).isVisible();
   }, { timeout: 30_000 }).toBe(true);
   await expect(actions(campus, quiz)).toBeVisible();
@@ -125,8 +130,7 @@ test("course Trash keeps history, reviews campus changes, and restores copies af
   const studentContext = await browser.newContext({ baseURL, storageState: f.auth.student });
   const student = await studentContext.newPage();
   await student.goto(routes.academyLearnCourse(f.slug, f.copyId, { classId: f.ids.classId }));
-  const toggle = student.getByRole("button", { name: "Expand or collapse CH01 · Getting started", exact: true });
-  if (!await student.getByText(print, { exact: true }).first().isVisible()) await toggle.click();
+  await openOutline(student);
   await expect(student.getByText(print, { exact: true }).first()).toBeVisible();
   await expect(student.getByText("Solved", { exact: true }).first()).toBeVisible();
   await capture(student, "08-student-progress-preserved");

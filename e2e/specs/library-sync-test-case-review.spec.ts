@@ -2,6 +2,7 @@ import { test, expect, type Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { routes } from '../../packages/web/src/lib/routes';
+import { openOutline } from '../support/outline';
 
 const root = 'test-results/library-sync-test-case-review/screenshots';
 const desktop = { width: 1440, height: 960 };
@@ -22,6 +23,7 @@ test('publishes real test case changes and lets an academy manager compare and r
   await manager.getByRole('button', { name: 'Notifications', exact: true }).click();
   await expect(manager.getByText('Admin changes need your review', { exact: true })).toBeVisible();
   await manager.getByRole('button', { name: 'View course', exact: true }).click();
+  await openOutline(manager);
   await manager.getByRole('link').filter({ hasText: 'Admin changes to review' }).filter({ hasText: 'Test case' }).click();
   const picker = manager.getByRole('list', { name: 'Parts to review' });
   for (const name of ['Small numbers', 'Long batch input', 'Negative balance', 'Range boundary']) {

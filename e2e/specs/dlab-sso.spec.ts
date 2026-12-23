@@ -1,6 +1,7 @@
 import { test, expect, webkit, type Page, type APIRequestContext } from '@playwright/test';
 import { resolve } from 'node:path';
 import { routes } from '../../packages/web/src/lib/routes';
+import { openOutline } from '../support/outline';
 test.beforeEach(async ({ context }) => { await context.route('https://os.dlabcampus.com/**', route => route.abort()); });
 const fixtureOrigin = `http://127.0.0.1:${Number(process.env.COVE_DLAB_TEST_PROVIDER_PORT ?? 4320)}`;
 const apiOrigin = `http://127.0.0.1:${Number(process.env.COVE_DLAB_TEST_API_PORT ?? 4319)}`;
@@ -541,7 +542,7 @@ for (const engine of ['Chromium', 'WebKit'] as const) {
       await expect(card.getByText('1 student', { exact: true })).toBeVisible();
       await expect(learner.getByText(/Development demo:/)).toHaveCount(0);
       await learner.goto(root + '/learn/courses/' + classroom.courseId + '?classId=' + assigned.id);
-      await learner.getByRole('button', { name: 'Expand or collapse Addition lesson', exact: true }).click();
+      await openOutline(learner);
       for (const label of ['Coding exercise', 'Written response', 'Multiple-choice quiz', 'PDF document']) await expect(learner.getByText(label, { exact: true }).first()).toBeVisible();
       await learner.screenshot({ path: test.info().outputPath(engine + '-material-list.png'), fullPage: true });
       await learner.getByRole('link').filter({ hasText: 'Add two numbers' }).click();

@@ -6,11 +6,14 @@ import { useSearchParams } from 'next/navigation';
 import { useMemo, useState } from 'react';
 
 import { orpc } from '@/lib/orpc';
+import { useCameFrom } from '@/lib/page-trail';
 import { SERVER_READ_FRESH_MS } from '@/lib/server-read';
 
 import {
   filterCourseModules,
   isOutlineItemExpanded,
+  nextStep,
+  openOnArrival,
   toggleCollapsedId,
 } from '../_lib/course-outline';
 
@@ -29,8 +32,10 @@ export function useCourseOutline({
   const searchParams = useSearchParams();
   const requestedLectureId = searchParams.get('lecture');
   const [query, setQuery] = useState('');
+  const cameFrom = useCameFrom();
+  const [arrival] = useState(() => openOnArrival(initialOutline, requestedLectureId, cameFrom));
   const [collapsedLectureIds, setCollapsedLectureIds] = useState<Set<string>>(
-    () => new Set(initialOutline.modules.flatMap((module) => module.lectures.map((lecture) => lecture.id))),
+    () => new Set(initialOutline.modules.flatMap((module) => module.lectures.map((lecture) => lecture.id)).filter((id) => id !== arrival.lectureId)),
   );
 
   const outlineQuery = useQuery({
@@ -48,21 +53,10 @@ export function useCourseOutline({
 
   const outline = outlineQuery.data;
 
-  const [collapsedIds, setCollapsedIds] = useState<Set<string>>(() => {
-    // A deep link to one lecture opens only its module; otherwise the first
-    // module is open and the rest are collapsed, so a long course is scannable.
-    const target = requestedLectureId
-      ? outline.modules.find((module) =>
-          module.lectures.some((lecture) => lecture.id === requestedLectureId),
-        )
-      : undefined;
-    const openId = target?.id ?? outline.modules[0]?.id;
-    return new Set(
-      outline.modules
-        .filter((module) => module.id !== openId)
-        .map((module) => module.id),
-    );
-  });
+  const [collapsedIds, setCollapsedIds] = useState<Set<string>>(
+    // Modules closed, so a long course is scannable.
+    () => new Set(outline.modules.map((module) => module.id).filter((id) => id !== arrival.moduleId)),
+  );
 
   const modules = useMemo(
     // The whole visible tree is already in memory, so searching must not cost
@@ -71,16 +65,20 @@ export function useCourseOutline({
     [outline, query],
   );
 
+  const next = useMemo(() => nextStep(outline), [outline]);
+
   const searching = query.trim().length > 0;
 
   return {
     course: outline.course,
     progress: outline.progress,
     modules,
+    next,
     query,
     setQuery,
     searching,
     requestedLectureId,
+    arrivalLectureId: requestedLectureId ?? arrival.lectureId,
     // A search result is useless behind a collapsed header, so filtering
     // overrides the collapsed set rather than fighting it.
     isExpanded: (moduleId: string) =>

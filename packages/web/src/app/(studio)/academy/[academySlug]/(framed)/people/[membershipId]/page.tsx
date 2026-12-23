@@ -1,4 +1,4 @@
-import { isStudentRoleSet, type AcademyRole } from '@cove/shared';
+import type { AcademyProfileResponse } from '@cove/shared';
 
 import { requireAcademyRoute } from '@/lib/academy-route';
 import { PageTranslationsProvider } from '@/i18n';
@@ -15,9 +15,9 @@ import {
   canManageStudentCredentials,
 } from '@/lib/academy-access-state';
 import { createServerORPCClient } from '@/lib/orpc-server';
+import { resumeIfSessionEnded } from '@/lib/route-read';
 import { MemberProfileEditor } from './_components/member-profile-editor';
-import { MemberRolesPanel } from './_components/member-roles-panel';
-import { StudentPasswordPanel } from './_components/student-password-panel';
+import { pageTitle } from '@/lib/page-title';
 
 /**
  * A manager's route into one member's academy profile.
@@ -28,27 +28,24 @@ import { StudentPasswordPanel } from './_components/student-password-panel';
  * page renders a denial as readily as it renders a form.
  */
 /**
- * Every role this membership holds, read on the server.
+ * The one read this page needs, made during the server render.
  *
- * One read answers both panels below: which roles the manager may edit, and
- * whether the member is a student and therefore has a password Cove issued.
- * An empty list means the read failed or the caller may not make it, and both
- * panels stay off — the API refuses either way, so this only saves a manager a
- * screen that could not have worked.
+ * Null on failure: the editor then asks again itself, and shows the refusal or
+ * the fault where the profile would have been.
  */
-async function memberRoles(
+async function readProfile(
   academyId: string,
   membershipId: string,
-): Promise<readonly AcademyRole[]> {
+): Promise<AcademyProfileResponse | null> {
   try {
-    const { members } = await createServerORPCClient().academyMembers.list({
-      academyId,
-    });
-    return members.find((row) => row.id === membershipId)?.roles ?? [];
-  } catch {
-    return [];
+    return await createServerORPCClient().academyProfile.getForManager({ academyId, membershipId });
+  } catch (error) {
+    await resumeIfSessionEnded(error);
+    return null;
   }
 }
+
+export const generateMetadata = pageTitle('profile', 'manager.title');
 
 export default async function MemberProfilePage({
   params,
@@ -62,10 +59,7 @@ export default async function MemberProfilePage({
   const { t: tNav } = await getServerTranslation(['nav']);
   const locale = await getLocale();
   const { resources } = await initTranslations(locale, profileNamespaces);
-  const targetRoles = await memberRoles(academyId, membershipId);
-  const showRoles = canManageAcademy(roles) && targetRoles.length > 0;
-  const showPasswords =
-    canManageStudentCredentials(roles) && isStudentRoleSet(targetRoles);
+  const profile = await readProfile(academyId, membershipId);
 
   return (
     <StudioPage
@@ -87,32 +81,11 @@ export default async function MemberProfilePage({
         <div className="mx-auto w-full max-w-3xl">
           <MemberProfileEditor
             academyId={academyId}
+            canManagePassword={canManageStudentCredentials(roles)}
+            canManageRoles={canManageAcademy(roles)}
+            initialProfile={profile}
             membershipId={membershipId}
           />
-          {/*
-           * Deliberately a sibling of the profile editor rather than a section
-           * inside it. That component states at the top that it holds no
-           * account and no password, and it is right to: this has its own
-           * permission, its own endpoints, and its own audit trail, and
-           * folding it in would make one save touch two very different things.
-           */}
-          {showRoles ? (
-            <div className="mt-6">
-              <MemberRolesPanel
-                academyId={academyId}
-                initialRoles={targetRoles}
-                membershipId={membershipId}
-              />
-            </div>
-          ) : null}
-          {showPasswords ? (
-            <div className="mt-6">
-              <StudentPasswordPanel
-                academyId={academyId}
-                membershipId={membershipId}
-              />
-            </div>
-          ) : null}
         </div>
       </PageTranslationsProvider>
     </StudioPage>

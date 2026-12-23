@@ -1,6 +1,7 @@
 import { HttpStatus, Injectable } from "@nestjs/common";
 import {
   displayableEmail,
+  effectiveAcademyRoles,
   isStaffRole,
   type AcademyProfileResponse,
   type AcademyProfileSection,
@@ -33,6 +34,7 @@ const membershipInclude = {
   memberProfile: { include: { avatarAsset: true } },
   studentProfile: true,
   staffProfile: true,
+  extraRoles: { select: { role: true } },
 } as const;
 
 type ProfileMembership = Prisma.AcademyMembershipGetPayload<{
@@ -651,6 +653,10 @@ export class AcademyProfileService {
         email: displayableEmail(membership.user.email),
         username: membership.user.username,
         role: membership.role,
+        roles: [...effectiveAcademyRoles(
+          membership.role,
+          membership.extraRoles.map((extra) => extra.role),
+        )],
         status: membership.status,
         joinedAt: membership.joinedAt?.toISOString() ?? null,
       },

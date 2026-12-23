@@ -10,14 +10,16 @@ import { useState } from 'react';
 import { AlertTriangle, ChevronLeft, Info } from 'lucide-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import type { AcademyProfileResponse } from '@cove/shared';
+import { isStudentRoleSet, type AcademyProfileResponse } from '@cove/shared';
 
 import { Button } from '@/components/studio/button';
 import { avatarSourceOf } from '@/components/studio/profile-avatar';
 import { Skeleton } from '@/components/studio/primitives';
+import { useLayoutTranslation } from '@/i18n';
 import { useErrorText } from '@/i18n/client/use-error-text';
 import { orpc } from '@/lib/orpc';
-import { toApiError } from '@/lib/api-errors';
+import { SERVER_READ_FRESH_MS } from '@/lib/server-read';
+import { isAccessDeniedError, toApiError } from '@/lib/api-errors';
 import { ImagePicker } from '@/components/studio/profile/my-page/image-picker';
 import { uploadProfileImage } from '@/components/studio/profile/my-page/upload-image';
 
@@ -37,6 +39,8 @@ import {
   StudentDetailFields,
   StudentExpressionFields,
 } from '@/components/studio/profile/profile-fields';
+import { MemberRolesPanel } from './member-roles-panel';
+import { StudentPasswordPanel } from './student-password-panel';
 
 /**
  * A manager correcting one member's academy profile.
@@ -53,11 +57,19 @@ import {
 export function MemberProfileEditor({
   academyId,
   membershipId,
+  initialProfile,
+  canManageRoles,
+  canManagePassword,
 }: {
   academyId: string;
   membershipId: string;
+  /** Null when the server's read failed; the client then asks again and says why. */
+  initialProfile: AcademyProfileResponse | null;
+  canManageRoles: boolean;
+  canManagePassword: boolean;
 }) {
   const { t } = useTranslation('profile');
+  const { t: tCommon } = useLayoutTranslation('common');
   const errorText = useErrorText();
   const queryClient = useQueryClient();
   const queryKey = ['profile', 'managed', academyId, membershipId] as const;
@@ -66,6 +78,8 @@ export function MemberProfileEditor({
     queryKey,
     queryFn: () =>
       orpc.academyProfile.getForManager({ academyId, membershipId }),
+    initialData: initialProfile ?? undefined,
+    staleTime: SERVER_READ_FRESH_MS,
     retry: false,
   });
 
@@ -79,21 +93,61 @@ export function MemberProfileEditor({
   }
 
   if (!profileQuery.data) {
+    const denied = isAccessDeniedError(profileQuery.error);
     return (
-      <p
-        className="rounded-card border border-danger/25 bg-danger/5 px-5 py-4 text-[14px] font-semibold text-danger"
+      <div className="space-y-4">
+      <h1 className="text-page-title font-extrabold leading-tight">{t('manager.title')}</h1>
+      <div
+        className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-danger/25 bg-danger/5 px-5 py-4 text-[14px] font-semibold text-danger"
         role="alert"
       >
-        {errorText(profileQuery.error, t('manager.not_allowed'))}
-      </p>
+        <p>
+          {denied
+            ? errorText(profileQuery.error, t('manager.not_allowed'))
+            : t('manager.load_failed')}
+        </p>
+        {/* A refusal stays a refusal; only a fault is worth asking again. */}
+        {denied ? null : (
+          <Button
+            disabled={profileQuery.isFetching}
+            onClick={() => void profileQuery.refetch()}
+            variant="outline"
+          >
+            {tCommon('action.try_again')}
+          </Button>
+        )}
+      </div>
+      </div>
     );
   }
 
   return (
-    <MemberProfileForm
-      onSaved={(response) => queryClient.setQueryData(queryKey, response)}
-      profile={profileQuery.data}
-    />
+    <>
+      <MemberProfileForm
+        onSaved={(response) => queryClient.setQueryData(queryKey, response)}
+        profile={profileQuery.data}
+      />
+      {/*
+       * Siblings of the form rather than sections inside it: each has its own
+       * permission, endpoints and audit trail, and one save must not touch
+       * three very different things. They appear with the profile, so a failed
+       * read shows its error instead of a page with panels quietly missing.
+       */}
+      {canManageRoles ? (
+        <div className="mt-6">
+          <MemberRolesPanel
+            academyId={academyId}
+            initialRoles={profileQuery.data.context.roles}
+            membershipId={membershipId}
+          />
+        </div>
+      ) : null}
+      {canManagePassword && isStudentRoleSet(profileQuery.data.context.roles) ? (
+        <div className="mt-6">
+          <StudentPasswordPanel academyId={academyId} membershipId={membershipId} />
+        </div>
+      ) : null}
+    </>
   );
 }
 

@@ -44,6 +44,8 @@ export const academyProfileContextSchema = z.object({
   email: z.email().nullable(),
   username: z.string().nullable(),
   role: academyRoleSchema,
+  /** Every role held here, `role` first. */
+  roles: z.array(academyRoleSchema),
   status: membershipStatusSchema,
   joinedAt: z.iso.datetime().nullable(),
 });

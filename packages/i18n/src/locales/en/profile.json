@@ -205,9 +205,10 @@
     "title": "Member profile",
     "description": "Correct {{name}}'s profile for {{academy}}. Changes are recorded in the audit log.",
     "back": "Back to members",
+    "load_failed": "This profile could not be loaded. Check your connection and try again.",
     "not_allowed": "Only an active manager of this academy can open a member profile.",
     "self_note": "This is your own membership. Your account and security settings live on My page.",
-    "ownership_note": "Sign-in email, password, connected accounts, and the person's global name are theirs alone. This page cannot change them.",
+    "ownership_note": "Sign-in email, connected accounts, and the person's global name are theirs alone. This page cannot change them.",
     "expression_read_only": "The student wrote this. You can read it and cannot change it.",
     "open_profile": "Open profile"
   },

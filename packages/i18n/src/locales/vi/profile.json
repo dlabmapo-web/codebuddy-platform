@@ -205,9 +205,10 @@
     "title": "Thành viên Profile",
     "description": "Đặt hồ sơ của {{name}} cho {{academy}}.Thay đổi được ghi lại trong hồ sơ kiểm toán.",
     "back": "Trở lại thành viên",
+    "load_failed": "Không tải được hồ sơ này. Hãy kiểm tra kết nối và thử lại.",
     "not_allowed": "Chỉ có một người quản lý tích cực của học viện này có thể mở một hồ sơ thành viên.",
     "self_note": "Đây là thành viên của riêng bạn. tài khoản và cài đặt bảo mật của bạn đang sống trên trang của tôi.",
-    "ownership_note": "Đăng ký email, mật khẩu, tài khoản kết nối, và tên toàn cầu của người là riêng của họ. trang này không thể thay đổi chúng.",
+    "ownership_note": "Email đăng nhập, tài khoản đã kết nối và tên chung của người này là của riêng họ. Trang này không thể thay đổi các thông tin đó.",
     "expression_read_only": "Học viên đã viết điều này. bạn có thể đọc nó và không thể thay đổi nó.",
     "open_profile": "Hồ sơ mở"
   },

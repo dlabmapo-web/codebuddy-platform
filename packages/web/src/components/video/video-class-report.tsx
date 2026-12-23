@@ -59,7 +59,7 @@ export function VideoClassViewingReport({
       previous?.class.id === classId && previous.material.id === materialId
         ? previous
         : undefined,
-    refetchInterval: 10000,
+    refetchInterval: 15_000,
     staleTime: 0,
     gcTime: 0,
     retry: false,

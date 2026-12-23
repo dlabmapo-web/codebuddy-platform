@@ -19,7 +19,7 @@ export function VideoWatchHistory({
   const query = useQuery({
     queryKey: ["video-watch-history", academyId, materialId, classId],
     queryFn: () => videoApi.history({ academyId, materialId, classId }),
-    refetchInterval: 10000,
+    refetchInterval: 15_000,
     retry: false,
   });
   return (

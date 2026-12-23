@@ -111,19 +111,41 @@ export async function rewritePositions(
             _max: { position: true },
           });
   const temporaryStart = (currentMax._max.position ?? 0) + ids.length + 1;
-  for (const [index, id] of ids.entries()) {
-    // Positions have positive CHECK constraints, so move records above the
-    // current range before assigning the final contiguous order.
-    const data = { position: temporaryStart + index };
-    if (kind === "module") await tx.courseModule.update({ where: { id }, data });
-    if (kind === "lecture") await tx.lecture.update({ where: { id }, data });
-    if (kind === "material") await tx.material.update({ where: { id }, data });
-  }
-  for (const [index, id] of ids.entries()) {
-    const data = { position: index + 1 };
-    if (kind === "module") await tx.courseModule.update({ where: { id }, data });
-    if (kind === "lecture") await tx.lecture.update({ where: { id }, data });
-    if (kind === "material") await tx.material.update({ where: { id }, data });
+  // Positions have positive CHECK constraints, so move records above the
+  // current range before assigning the final contiguous order.
+  await assignPositions(tx, kind, ids, temporaryStart);
+  await assignPositions(tx, kind, ids, 1);
+}
+
+/** One statement however many rows: the n-th id takes `start + n - 1`. */
+async function assignPositions(
+  tx: Prisma.TransactionClient,
+  kind: "module" | "lecture" | "material",
+  ids: string[],
+  start: number,
+) {
+  const updated =
+    kind === "module"
+      ? await tx.$executeRaw`
+          UPDATE "course_modules" AS target
+          SET "position" = ${start}::int + ordered.n::int - 1, "updated_at" = NOW()
+          FROM unnest(${ids}::uuid[]) WITH ORDINALITY AS ordered(id, n)
+          WHERE target."id" = ordered.id`
+      : kind === "lecture"
+        ? await tx.$executeRaw`
+            UPDATE "lectures" AS target
+            SET "position" = ${start}::int + ordered.n::int - 1, "updated_at" = NOW()
+            FROM unnest(${ids}::uuid[]) WITH ORDINALITY AS ordered(id, n)
+            WHERE target."id" = ordered.id`
+        : await tx.$executeRaw`
+            UPDATE "materials" AS target
+            SET "position" = ${start}::int + ordered.n::int - 1, "updated_at" = NOW()
+            FROM unnest(${ids}::uuid[]) WITH ORDINALITY AS ordered(id, n)
+            WHERE target."id" = ordered.id`;
+  // A row that vanished would leave a gap; fail the transaction instead, as
+  // updating it by id did.
+  if (updated !== ids.length) {
+    throw new Error(`Expected to position ${ids.length} rows, positioned ${updated}`);
   }
 }
 

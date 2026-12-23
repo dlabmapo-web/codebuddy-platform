@@ -14,6 +14,9 @@ import { createServerORPCClient } from '@/lib/orpc-server';
 import { StudioPage } from '@/app/(studio)/academy/[academySlug]/(framed)/_components/studio-page';
 import { StudentAnalytics } from '../students/_components/student-analytics';
 import { parseStudentsQuery, serializeStudentsQuery } from '../students/_lib/students-url';
+import { pageTitle } from '@/lib/page-title';
+
+export const generateMetadata = pageTitle('academy', 'student_analytics_title');
 
 /**
  * Student analytics for every class this teacher is assigned to.
@@ -77,6 +80,7 @@ export default async function StudentAnalyticsPage({
   return (
     <StudioPage
       bleed
+      description={t('student_analytics_description')}
       title={t('student_analytics_title')}
     >
       <PageTranslationsProvider

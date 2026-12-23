@@ -10,6 +10,9 @@ import { routes } from '@/lib/routes';
 
 import { PlatformShell } from '../../_components/platform-shell';
 import { readOrAbsent } from '@/lib/route-read';
+import { pageTitle } from '@/lib/page-title';
+
+export const generateMetadata = pageTitle('platform-audit', 'title');
 
 /**
  * One record, in full.

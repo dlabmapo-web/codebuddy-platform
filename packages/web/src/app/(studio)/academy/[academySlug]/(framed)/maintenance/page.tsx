@@ -9,6 +9,9 @@ import { requireAcademyRoute } from '@/lib/academy-route';
 import { createServerORPCClient } from '@/lib/orpc-server';
 
 import { AcademyMaintenance } from './_components/academy-maintenance';
+import { pageTitle } from '@/lib/page-title';
+
+export const generateMetadata = pageTitle('platform-operations', 'page.title');
 
 /**
  * One academy repairing its own records.

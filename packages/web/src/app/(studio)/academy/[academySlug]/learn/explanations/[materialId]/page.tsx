@@ -5,6 +5,7 @@ import { ExplanationLesson } from '@/components/explanation/explanation-lesson';
 import { PageTranslationsProvider } from '@/i18n';
 import { initTranslations } from '@/i18n/init-translations';
 import { getLocale } from '@/i18n/server/get-locale';
+import { titledLessonMetadata } from '../../lesson-metadata';
 export default async function ExplanationPage({ params, searchParams }: {
   params: Promise<{ academySlug: string; materialId: string }>; searchParams: Promise<{ classId?: string; preview?: string }>;
 }) {
@@ -16,4 +17,5 @@ export default async function ExplanationPage({ params, searchParams }: {
   return <PageTranslationsProvider locale={locale} namespaces={namespaces} resources={resources}><ExplanationLesson key={materialId} academyId={identity.academyId} materialId={materialId} classId={search.classId} preview={preview} initial={initial} canAuthor={identity.via !== 'platform' && rolesHavePermission(identity.roles, 'curriculum.manage')} staff={!identity.roles.includes('STUDENT')} /></PageTranslationsProvider>;
 }
 
-export { lessonMetadata as generateMetadata } from '../../lesson-metadata';
+export const generateMetadata = titledLessonMetadata(async (academyId, materialId, { classId, preview }) =>
+  (await readExplanation(academyId, materialId, classId, preview))?.data.title);

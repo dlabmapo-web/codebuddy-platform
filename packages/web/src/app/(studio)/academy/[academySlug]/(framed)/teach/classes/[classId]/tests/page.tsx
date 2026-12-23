@@ -9,6 +9,9 @@ import { routes } from '@/lib/routes';
 import { ClassTestList } from './_components/class-test-list';
 import { ExamTeachTranslations } from './_components/exam-teach-page';
 import { refuse } from '@/lib/route-read';
+import { pageTitle } from '@/lib/page-title';
+
+export const generateMetadata = pageTitle('exam', 'results.title');
 
 /** The tests a class sits, with their period and how many have taken them. */
 export default async function ClassTestsPage({ params }: { params: Promise<{ academySlug: string; classId: string }> }) {

@@ -2,6 +2,7 @@ import { getAccount } from '@/lib/orpc-server';
 import { readManualWorkspace } from '@/lib/manual-server';
 import { requireAcademyRoute } from "@/lib/academy-route";
 import { ManualWorkspace } from "@/components/manual/manual-workspace";
+import { titledLessonMetadata } from '../../lesson-metadata';
 export default async function Page({
   params,
   searchParams,
@@ -30,4 +31,5 @@ export default async function Page({
   );
 }
 
-export { lessonMetadata as generateMetadata } from '../../lesson-metadata';
+export const generateMetadata = titledLessonMetadata(async (academyId, materialId, { classId, preview }) =>
+  (await readManualWorkspace({ academyId, materialId, preview, classId }))?.workspace.title);

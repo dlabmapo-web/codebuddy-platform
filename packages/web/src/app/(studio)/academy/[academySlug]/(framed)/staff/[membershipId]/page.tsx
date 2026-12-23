@@ -14,6 +14,9 @@ import { routes } from '@/lib/routes';
 
 import { StaffDetailView } from './_components/staff-detail-view';
 import { readOrAbsent } from '@/lib/route-read';
+import { pageTitle } from '@/lib/page-title';
+
+export const generateMetadata = pageTitle('people-rosters', 'teachers.title');
 
 /**
  * One staff member, for a Manager or a Team Lead.

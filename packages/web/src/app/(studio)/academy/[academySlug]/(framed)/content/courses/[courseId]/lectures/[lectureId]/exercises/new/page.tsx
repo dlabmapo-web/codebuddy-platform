@@ -9,6 +9,9 @@ import {
 } from '@/lib/academy-access-state';
 import { createServerORPCClient } from '@/lib/orpc-server';
 import { ExerciseWorkspace } from '../_components/exercise-workspace';
+import { pageTitle } from '@/lib/page-title';
+
+export const generateMetadata = pageTitle('content', 'exercise.create_title');
 
 export default async function NewExercisePage({
   params,

@@ -1,6 +1,7 @@
 import type { ManualWorkspace } from '@cove/shared';
 import { randomUUID } from 'node:crypto';
 import { cookies } from 'next/headers';
+import { cache } from 'react';
 
 import { publicConfig } from '@/lib/config';
 import { getSessionAccessToken } from '@/lib/orpc-server';
@@ -13,12 +14,25 @@ import { getSessionAccessToken } from '@/lib/orpc-server';
  * The same endpoint, token and view-role header as `manualApi.read`. Any
  * failure returns null and the client reads exactly as before.
  */
-export async function readManualWorkspace(target: {
+export function readManualWorkspace({ academyId, materialId, preview, classId }: ManualTarget) {
+  return readOnce(academyId, materialId, preview, classId);
+}
+
+type ManualTarget = {
   academyId: string;
   materialId: string;
   preview?: boolean;
   classId?: string;
-}): Promise<{ workspace: ManualWorkspace; token: string } | null> {
+};
+
+/** Shared by the page and its tab title. `cache()` needs plain arguments. */
+const readOnce = cache(async (
+  academyId: string,
+  materialId: string,
+  preview?: boolean,
+  classId?: string,
+): Promise<{ workspace: ManualWorkspace; token: string } | null> => {
+  const target = { academyId, materialId, preview, classId };
   try {
     const accessToken = await getSessionAccessToken();
     if (!accessToken) return null;
@@ -41,4 +55,4 @@ export async function readManualWorkspace(target: {
   } catch {
     return null;
   }
-}
+});

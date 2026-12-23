@@ -13,7 +13,7 @@ export async function generateMetadata(): Promise<Metadata> {
   return {
     // Student readers override this single entry. The shell stays protected.
     other: { google: 'notranslate' },
-    title: t('brand.name'),
+    title: { default: t('brand.name'), template: `%s · ${t('brand.name')}` },
     description: t('brand.wordmark_alt'),
   };
 }

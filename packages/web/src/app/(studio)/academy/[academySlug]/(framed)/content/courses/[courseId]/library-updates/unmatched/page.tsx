@@ -10,6 +10,9 @@ import { requireAcademyRoute } from '@/lib/academy-route';
 import { createServerORPCClient } from '@/lib/orpc-server';
 import { routes } from '@/lib/routes';
 import { UnmatchedMaterials } from '../_components/unmatched-materials';
+import { pageTitle } from '@/lib/page-title';
+
+export const generateMetadata = pageTitle('library-sync', 'page.title');
 
 export default async function MatchLibraryMaterials({
   params,

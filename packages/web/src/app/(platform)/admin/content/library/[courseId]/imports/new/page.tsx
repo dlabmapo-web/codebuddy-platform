@@ -11,6 +11,9 @@ import { resumeIfSessionEnded } from '@/lib/route-read';
 import { createPlatformServerORPCClient } from '@/lib/orpc-server';
 
 import { requireLibraryAcademyId } from '../../../_lib/require-library';
+import { pageTitle } from '@/lib/page-title';
+
+export const generateMetadata = pageTitle('content-import', 'page_title');
 
 /**
  * The workbook importer, over a master course.

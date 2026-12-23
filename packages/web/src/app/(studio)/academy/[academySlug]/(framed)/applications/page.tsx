@@ -4,6 +4,9 @@ import { getServerTranslation } from '@/i18n/server/get-server-translation';
 
 import { StudioPage } from '@/app/(studio)/academy/[academySlug]/(framed)/_components/studio-page';
 import { ApplicationsManager } from './_components/applications-manager';
+import { pageTitle } from '@/lib/page-title';
+
+export const generateMetadata = pageTitle('applications', 'title');
 
 export default async function ApplicationsPage({
   params,

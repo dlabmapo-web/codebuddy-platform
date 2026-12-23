@@ -11,6 +11,9 @@ import { createServerORPCClient } from '@/lib/orpc-server';
 
 import { StudioPage } from '@/app/(studio)/academy/[academySlug]/(framed)/_components/studio-page';
 import { PeopleDirectory } from './_components/people-directory';
+import { pageTitle } from '@/lib/page-title';
+
+export const generateMetadata = pageTitle('manager', 'people.title');
 
 /**
  * The academy's people, rendered on the server for the exact query the URL

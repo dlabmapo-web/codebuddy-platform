@@ -7,7 +7,7 @@ import { getLocale } from '@/i18n/server/get-locale';
 
 import { StudioPage } from '@/app/(studio)/academy/[academySlug]/(framed)/_components/studio-page';
 import { getServerTranslation } from '@/i18n/server/get-server-translation';
-import { createServerORPCClient } from '@/lib/orpc-server';
+import { readStaffCourse } from '@/lib/page-reads';
 import {
   canImportContent,
   canManageContent,
@@ -40,8 +40,7 @@ export async function StaffCoursePage({
   let loadFailed = false;
 
   try {
-    const client = createServerORPCClient();
-    initialTree = await client.academyCourses.getOutline({ academyId, courseId });
+    initialTree = await readStaffCourse(academyId, courseId);
     canEditCurriculum = canManageContent(roles);
     canEditExercises = canManageExercises(roles);
     canImport = canImportContent(roles);

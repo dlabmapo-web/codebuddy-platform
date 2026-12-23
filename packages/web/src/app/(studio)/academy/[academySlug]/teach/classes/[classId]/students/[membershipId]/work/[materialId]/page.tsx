@@ -5,6 +5,9 @@ import { refuse } from '@/lib/route-read';
 import { requireAcademyRoute } from "@/lib/academy-route";
 import { createServerORPCClient } from "@/lib/orpc-server";
 import { StudentWorkPage } from "@/components/student-history/student-work-page";
+import { pageTitle } from '@/lib/page-title';
+
+export const generateMetadata = pageTitle('courses', 'title');
 
 export default async function SavedStudentWorkPage({
   params,

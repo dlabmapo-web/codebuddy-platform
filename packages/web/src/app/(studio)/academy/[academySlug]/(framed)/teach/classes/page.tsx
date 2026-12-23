@@ -8,6 +8,9 @@ import { createServerORPCClient } from '@/lib/orpc-server';
 
 import { StudioPage } from '@/app/(studio)/academy/[academySlug]/(framed)/_components/studio-page';
 import { TeachingClasses } from './_components/teaching-classes';
+import { pageTitle } from '@/lib/page-title';
+
+export const generateMetadata = pageTitle('monitoring', 'classes.title');
 
 /**
  * The assigned teacher's own classes.

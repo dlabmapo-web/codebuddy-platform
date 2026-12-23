@@ -16,6 +16,9 @@ import { MyPageWorkspace } from '@/components/studio/profile/my-page/my-page-wor
 
 import { MyPageShell } from './_components/my-page-shell';
 import { refuse } from '@/lib/route-read';
+import { pageTitle } from '@/lib/page-title';
+
+export const generateMetadata = pageTitle('profile', 'title');
 
 /**
  * My Page for a reader who is not standing in an academy.

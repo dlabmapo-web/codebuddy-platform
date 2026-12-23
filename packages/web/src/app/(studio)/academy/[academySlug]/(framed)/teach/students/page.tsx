@@ -14,6 +14,9 @@ import { createServerORPCClient } from '@/lib/orpc-server';
 import { StudioPage } from '@/app/(studio)/academy/[academySlug]/(framed)/_components/studio-page';
 import { StudentRosterView } from './_components/student-roster-view';
 import { parseStudentsQuery, serializeStudentsQuery } from './_lib/students-url';
+import { pageTitle } from '@/lib/page-title';
+
+export const generateMetadata = pageTitle('academy', 'roster_title');
 
 /**
  * The teacher's own students: who they teach, and where each one stands.

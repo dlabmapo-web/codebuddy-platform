@@ -7,6 +7,9 @@ import { createServerORPCClient } from '@/lib/orpc-server';
 import { StudioPage } from '@/app/(studio)/academy/[academySlug]/(framed)/_components/studio-page';
 import { AnswerRecords } from './_components/answer-records';
 import { parseRecordsQuery } from './_lib/records-url';
+import { pageTitle } from '@/lib/page-title';
+
+export const generateMetadata = pageTitle('learn', 'records.title');
 
 /**
  * Answer records.

@@ -1,6 +1,6 @@
 
 import type { ExerciseSolutionEntry } from "@cove/shared";
-import { requireAcademyRoute } from '@/lib/academy-route';
+import { requireAcademyRoute, resolveAcademyRoute } from '@/lib/academy-route';
 import { notFound } from 'next/navigation';
 
 import { StudioPage } from '@/app/(studio)/academy/[academySlug]/(framed)/_components/studio-page';
@@ -12,6 +12,16 @@ import { routes } from '@/lib/routes';
 import { redirectIfExerciseMoved } from '../../../../_lib/moved-exercise';
 import { ExerciseWorkspace } from '../_components/exercise-workspace';
 import { readOrAbsent } from '@/lib/route-read';
+import { titleFrom } from '@/lib/page-title';
+import { readAuthoredExercise } from '@/lib/page-reads';
+
+export function generateMetadata({ params }: { params: Promise<{ academySlug: string; courseId: string; lectureId: string; materialId: string }> }) {
+  return titleFrom(async () => {
+    const { academySlug, courseId, lectureId, materialId } = await params;
+    const identity = await resolveAcademyRoute(academySlug);
+    return identity && (await readAuthoredExercise(identity.academyId, courseId, lectureId, materialId)).material?.title;
+  });
+}
 
 export default async function ExercisePage({
   params,
@@ -43,12 +53,7 @@ export default async function ExercisePage({
   let solutions: ExerciseSolutionEntry[] = [];
   // Only an answer that the exercise is not there looks for where it moved;
   // a failed read goes to the error page rather than to "not found".
-  const context = await readOrAbsent(client.academyCourses.getExercise({
-    academyId,
-    courseId,
-    lectureId,
-    materialId,
-  }));
+  const context = await readOrAbsent(readAuthoredExercise(academyId, courseId, lectureId, materialId));
   if (!context) {
     await redirectIfExerciseMoved({
       exercisePath: (currentLectureId) =>

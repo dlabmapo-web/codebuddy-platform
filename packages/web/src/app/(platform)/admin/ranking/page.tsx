@@ -12,6 +12,9 @@ import {
   rankingListKey,
 } from '../_lib/ranking-query';
 import { RankingTable } from './_components/ranking-table';
+import { pageTitle } from '@/lib/page-title';
+
+export const generateMetadata = pageTitle('platform-ranking', 'title');
 
 /**
  * Every academy's class rankings, in one place.

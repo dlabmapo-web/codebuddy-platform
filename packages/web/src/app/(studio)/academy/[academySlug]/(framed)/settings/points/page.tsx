@@ -8,6 +8,9 @@ import { createServerORPCClient, getAcademyFeatures } from '@/lib/orpc-server';
 
 import { StudioPage } from '@/app/(studio)/academy/[academySlug]/(framed)/_components/studio-page';
 import { PointPolicyForm } from './_components/point-policy-form';
+import { pageTitle } from '@/lib/page-title';
+
+export const generateMetadata = pageTitle('points', 'policy.title');
 
 /**
  * What each kind of work pays in this academy.

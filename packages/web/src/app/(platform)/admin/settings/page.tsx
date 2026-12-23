@@ -5,6 +5,9 @@ import { createPlatformServerORPCClient } from '@/lib/orpc-server';
 
 import { PlatformShell } from '../_components/platform-shell';
 import { FeatureBoard } from './_components/feature-board';
+import { pageTitle } from '@/lib/page-title';
+
+export const generateMetadata = pageTitle('platform-settings', 'board.features_title');
 
 /**
  * Which academies have what switched on — one grid, every academy.

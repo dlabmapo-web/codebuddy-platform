@@ -6,6 +6,9 @@ import { canManageClasses } from '@/lib/academy-access-state';
 
 import { StudioPage } from '@/app/(studio)/academy/[academySlug]/(framed)/_components/studio-page';
 import { ClassRankingWorkspace } from './_components/class-ranking-workspace';
+import { pageTitle } from '@/lib/page-title';
+
+export const generateMetadata = pageTitle('points', 'staff.title');
 
 /**
  * The academy's class rankings, for a manager or a team lead.

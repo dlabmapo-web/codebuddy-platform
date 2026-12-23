@@ -15,6 +15,9 @@ import { requirePlatformAcademyRoute } from '@/lib/academy-route';
 import { isAccessDeniedError } from '@/lib/api-errors';
 import { createPlatformServerORPCClient } from '@/lib/orpc-server';
 import { readOrAbsent, resumeIfSessionEnded } from '@/lib/route-read';
+import { pageTitle } from '@/lib/page-title';
+
+export const generateMetadata = pageTitle('classes', 'title');
 
 export default async function PlatformClassDetailPage({
   params,

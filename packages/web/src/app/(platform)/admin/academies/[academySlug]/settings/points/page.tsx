@@ -11,6 +11,9 @@ import { PointPolicyForm } from '@/app/(studio)/academy/[academySlug]/(framed)/s
 
 import { PlatformShell } from '../../../../_components/platform-shell';
 import { PointsOffNotice } from './_components/points-off-notice';
+import { pageTitle } from '@/lib/page-title';
+
+export const generateMetadata = pageTitle('points', 'policy.title');
 
 /**
  * What each kind of work pays in one academy, set from the console.

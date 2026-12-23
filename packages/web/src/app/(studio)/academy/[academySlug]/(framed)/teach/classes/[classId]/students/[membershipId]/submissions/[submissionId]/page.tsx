@@ -1,4 +1,4 @@
-import { requireAcademyRoute } from '@/lib/academy-route';
+import { requireAcademyRoute, resolveAcademyRoute } from '@/lib/academy-route';
 import type { TeacherSubmissionReview } from '@cove/shared';
 import { notFound } from 'next/navigation';
 
@@ -10,6 +10,16 @@ import { StudioPage } from '@/app/(studio)/academy/[academySlug]/(framed)/_compo
 import { safeReturnTo } from '../../../../progress/_lib/progress-url';
 import { SubmissionReview } from './_components/submission-review';
 import { refuse } from '@/lib/route-read';
+import { titleFrom } from '@/lib/page-title';
+import { readSubmissionReview } from '@/lib/page-reads';
+
+export function generateMetadata({ params }: { params: Promise<{ academySlug: string; classId: string; membershipId: string; submissionId: string }> }) {
+  return titleFrom(async () => {
+    const { academySlug, classId, membershipId, submissionId } = await params;
+    const identity = await resolveAcademyRoute(academySlug);
+    return identity && (await readSubmissionReview(identity.academyId, classId, membershipId, submissionId)).problemTitle;
+  });
+}
 
 /**
  * One attempt, reviewed.
@@ -42,12 +52,7 @@ export default async function SubmissionReviewPage({
 
   let review: TeacherSubmissionReview | null = null;
   try {
-    review = await createServerORPCClient().teacherProgress.getSubmissionReview({
-      academyId,
-      classId,
-      membershipId,
-      submissionId,
-    });
+    review = await readSubmissionReview(academyId, classId, membershipId, submissionId);
   } catch (error) {
     return refuse(error);
   }

@@ -4,6 +4,9 @@ import { profileNamespaces } from '@/i18n/namespaces';
 import { getLocale } from '@/i18n/server/get-locale';
 import { MyPageWorkspace } from '@/components/studio/profile/my-page/my-page-workspace';
 import { requireAcademyRoute } from '@/lib/academy-route';
+import { pageTitle } from '@/lib/page-title';
+
+export const generateMetadata = pageTitle('profile', 'title');
 
 /**
  * My Page, read inside the academy the reader is standing in.

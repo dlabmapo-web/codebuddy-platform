@@ -8,6 +8,9 @@ import { PlatformShell } from '../../_components/platform-shell';
 import { userDisplayName } from '../../_lib/user-view';
 import { UserDetail } from './_components/user-detail';
 import { readOrAbsent } from '@/lib/route-read';
+import { pageTitle } from '@/lib/page-title';
+
+export const generateMetadata = pageTitle('platform-users', 'title');
 
 /**
  * One account.

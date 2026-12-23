@@ -12,6 +12,9 @@ import { requirePlatformAcademyRoute } from '@/lib/academy-route';
 import { createPlatformServerORPCClient } from '@/lib/orpc-server';
 import { routes } from '@/lib/routes';
 import { readOrAbsent } from '@/lib/route-read';
+import { pageTitle } from '@/lib/page-title';
+
+export const generateMetadata = pageTitle('classes', 'title');
 
 export default async function PlatformAcademyClassesPage({
   params,

@@ -7,6 +7,9 @@ import { getServerTranslation } from '@/i18n/server/get-server-translation';
 
 import { StudioPage } from '@/app/(studio)/academy/[academySlug]/(framed)/_components/studio-page';
 import { InvitationsManager } from './_components/invitations-manager';
+import { pageTitle } from '@/lib/page-title';
+
+export const generateMetadata = pageTitle('invitations', 'title');
 
 /**
  * Invitations, with the delivery evidence beside them.

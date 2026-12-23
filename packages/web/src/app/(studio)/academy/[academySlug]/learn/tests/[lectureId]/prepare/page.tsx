@@ -7,6 +7,9 @@ import { routes } from '@/lib/routes';
 import { ExamFailure } from '../_components/exam-failure';
 import { ExamTranslations, examErrorCode, isUuid } from '../_components/exam-page';
 import { PrepareWizard } from '../_components/prepare-wizard';
+import { pageTitle } from '@/lib/page-title';
+
+export const generateMetadata = pageTitle('exam', 'prepare.title');
 
 /** 테스트 준비하기 (Elice provided/01–03). */
 export default async function PreparePage({

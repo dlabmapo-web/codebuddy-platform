@@ -8,6 +8,9 @@ import { createServerORPCClient, getAcademyFeatures } from '@/lib/orpc-server';
 
 import { StudioPage } from '@/app/(studio)/academy/[academySlug]/(framed)/_components/studio-page';
 import { AiUsage } from './_components/ai-usage';
+import { pageTitle } from '@/lib/page-title';
+
+export const generateMetadata = pageTitle('ai-usage', 'title');
 
 /**
  * How this campus uses the AI teacher: answers, libraries and cost.

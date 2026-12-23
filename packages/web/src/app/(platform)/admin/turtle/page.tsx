@@ -9,6 +9,9 @@ import { createPlatformServerORPCClient } from '@/lib/orpc-server';
 import { PlatformShell } from '../_components/platform-shell';
 import { parseTurtleQuery, turtleInput } from '../_lib/turtle-query';
 import { TurtleUsage } from './_components/turtle-usage';
+import { pageTitle } from '@/lib/page-title';
+
+export const generateMetadata = pageTitle('platform-turtle', 'title');
 
 /** Which academies use public Turtle, when, and how much. Anonymous devices, never people. */
 export default async function PlatformTurtlePage({

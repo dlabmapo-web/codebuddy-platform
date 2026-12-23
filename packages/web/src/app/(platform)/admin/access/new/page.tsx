@@ -8,6 +8,9 @@ import { routes } from '@/lib/routes';
 import { PlatformShell } from '../../_components/platform-shell';
 import { OpenGrantForm } from './_components/open-grant-form';
 import { readOrAbsent } from '@/lib/route-read';
+import { pageTitle } from '@/lib/page-title';
+
+export const generateMetadata = pageTitle('platform-support', 'title');
 
 /**
  * Opening a support session for one academy.

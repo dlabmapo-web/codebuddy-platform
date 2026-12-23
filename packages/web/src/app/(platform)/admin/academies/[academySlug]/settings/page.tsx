@@ -11,6 +11,9 @@ import { FeatureSettings } from '@/app/(studio)/academy/[academySlug]/(framed)/s
 
 import { PlatformShell } from '../../../_components/platform-shell';
 import { PointPolicyLink } from './_components/point-policy-link';
+import { pageTitle } from '@/lib/page-title';
+
+export const generateMetadata = pageTitle('platform-settings', 'settings.title');
 
 /**
  * What one academy has switched on, administered from the console.

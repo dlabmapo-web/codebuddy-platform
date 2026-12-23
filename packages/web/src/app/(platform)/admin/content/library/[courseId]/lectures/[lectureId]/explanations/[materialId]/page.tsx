@@ -3,6 +3,9 @@ import { requireLibraryAcademyId } from '../../../../../_lib/require-library';
 import { contentNamespaces } from '@/i18n/namespaces';
 import { createContentPaths } from '@/components/studio/content-paths';
 import { ExplanationAuthorPageContent } from '@/components/explanation/explanation-author-page';
+import { pageTitle } from '@/lib/page-title';
+export const generateMetadata = pageTitle('courses', 'title');
+
 export default async function LibraryExplanationPage({
   params,
 }: {

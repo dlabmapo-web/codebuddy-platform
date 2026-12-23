@@ -7,6 +7,9 @@ import { routes } from '@/lib/routes';
 import { ExamFailure } from './_components/exam-failure';
 import { ExamTranslations, examErrorCode, isUuid } from './_components/exam-page';
 import { TestCard } from './_components/test-card';
+import { pageTitle } from '@/lib/page-title';
+
+export const generateMetadata = pageTitle('exam', 'results.title');
 
 /** The test card (Elice provided/07): before, during and after an attempt. */
 export default async function TestCardPage({

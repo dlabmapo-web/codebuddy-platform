@@ -20,6 +20,9 @@ import {
   parseProgressQuery,
   serializeProgressQuery,
 } from "./_lib/progress-url";
+import { pageTitle } from '@/lib/page-title';
+
+export const generateMetadata = pageTitle('teach', 'history.title');
 
 /**
  * Solution status for one assigned class.

@@ -14,6 +14,9 @@ import { routes } from '@/lib/routes';
 
 import { StudentDetailView } from './_components/student-detail-view';
 import { readOrAbsent } from '@/lib/route-read';
+import { pageTitle } from '@/lib/page-title';
+
+export const generateMetadata = pageTitle('people-rosters', 'students.title');
 
 /**
  * One student, for a Manager, a Team Lead, or the teacher who teaches them.

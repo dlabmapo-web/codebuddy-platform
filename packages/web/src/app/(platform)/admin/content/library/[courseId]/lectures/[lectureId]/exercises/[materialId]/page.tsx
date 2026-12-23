@@ -13,6 +13,9 @@ import { createPlatformServerORPCClient } from '@/lib/orpc-server';
 
 import { requireLibraryAcademyId } from '../../../../../_lib/require-library';
 import { readOrAbsent } from '@/lib/route-read';
+import { pageTitle } from '@/lib/page-title';
+
+export const generateMetadata = pageTitle('courses', 'title');
 
 /**
  * One master problem: its statement, its solution, and its test cases.

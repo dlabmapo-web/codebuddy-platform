@@ -4,7 +4,7 @@ import { refuse } from '@/lib/route-read';
 import { StaffWorkspace } from "./_components/staff-workspace";
 import { ExerciseImageProvider } from '@/components/studio/lesson-image-providers';
 import { routes } from '@/lib/routes';
-import { requireAcademyRoute } from '@/lib/academy-route';
+import { requireAcademyRoute, resolveAcademyRoute } from '@/lib/academy-route';
 import type { LearnExerciseBootstrap } from '@cove/shared';
 import { redirect } from 'next/navigation';
 
@@ -17,6 +17,10 @@ import { createServerORPCClient, getAccount } from '@/lib/orpc-server';
 import { safeReturnTo } from '@/app/(studio)/academy/[academySlug]/(framed)/learn/records/_lib/records-url';
 import { Workspace } from './_components/workspace';
 import { LearningClassChoice } from '@/app/(studio)/academy/[academySlug]/(framed)/learn/_components/learning-class-choice';
+import type { Metadata } from 'next';
+import { titleFrom } from '@/lib/page-title';
+import { readExerciseBootstrap } from '@/lib/page-reads';
+import { lessonMetadata } from '../../lesson-metadata';
 
 /**
  * Fullscreen: this page deliberately does not render `StudioShell`. The studio
@@ -38,14 +42,7 @@ export default async function ExerciseWorkspacePage({
   // independent, and waiting for one before asking for the other doubled the
   // time to first paint. A Turtle exercise still redirects below; its unused
   // bootstrap answer (a refusal) is simply discarded.
-  const bootstrapRequest = settleMaterialRead(createServerORPCClient().learn.getExerciseBootstrap({
-    academyId,
-    materialId,
-    ...(single(search.preview) === "true" ? { preview: true } : {}),
-    ...(single(search.mode) === "student" ? { mode: "student" as const } : {}),
-    ...(isUuid(requestedClassId) ? { classId: requestedClassId } : {}),
-    ...(isUuid(submissionId) ? { submissionId } : {}),
-  }));
+  const bootstrapRequest = settleMaterialRead(readRequestedExercise(academyId, materialId, search));
   if (!submissionId) {
     let destination: string | undefined;
     try {
@@ -128,6 +125,24 @@ export default async function ExerciseWorkspacePage({
   );
 }
 
+/** The page and its tab title ask the same question, so they share the answer. */
+function readRequestedExercise(
+  academyId: string,
+  materialId: string,
+  search: Record<string, string | string[] | undefined>,
+) {
+  const classId = single(search.classId);
+  const submissionId = single(search.submission);
+  return readExerciseBootstrap(
+    academyId,
+    materialId,
+    single(search.preview) === 'true',
+    single(search.mode) === 'student',
+    isUuid(classId) ? classId : undefined,
+    isUuid(submissionId) ? submissionId : undefined,
+  );
+}
+
 function single(value: string | string[] | undefined): string | undefined {
   return Array.isArray(value) ? value[0] : value;
 }
@@ -143,4 +158,17 @@ function isUuid(value: string | undefined): value is string {
   );
 }
 
-export { lessonMetadata as generateMetadata } from '../../lesson-metadata';
+export async function generateMetadata({ params, searchParams }: {
+  params: Promise<{ academySlug: string; materialId: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}): Promise<Metadata> {
+  const [lesson, title] = await Promise.all([
+    lessonMetadata({ params, searchParams }),
+    titleFrom(async () => {
+      const [{ academySlug, materialId }, search] = await Promise.all([params, searchParams]);
+      const identity = await resolveAcademyRoute(academySlug);
+      return identity && (await readRequestedExercise(identity.academyId, materialId, search)).workspace.exercise.title;
+    }),
+  ]);
+  return { ...lesson, ...title };
+}

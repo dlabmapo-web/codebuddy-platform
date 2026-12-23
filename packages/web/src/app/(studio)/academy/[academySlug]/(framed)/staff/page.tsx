@@ -18,6 +18,9 @@ import { requireAcademyRoute } from '@/lib/academy-route';
 import { createServerORPCClient, getAccount } from '@/lib/orpc-server';
 
 import { StaffRoster } from './_components/staff-roster';
+import { pageTitle } from '@/lib/page-title';
+
+export const generateMetadata = pageTitle('people-rosters', 'teachers.title');
 
 /**
  * Everyone who teaches here, rendered on the server for the query the URL asks

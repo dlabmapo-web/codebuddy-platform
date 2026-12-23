@@ -16,6 +16,9 @@ import { createServerORPCClient } from '@/lib/orpc-server';
 import { routes } from '@/lib/routes';
 
 import { LibraryUpdates } from './_components/library-updates';
+import { pageTitle } from '@/lib/page-title';
+
+export const generateMetadata = pageTitle('library-sync', 'page.title');
 
 /**
  * Library updates for one linked copy (library sync design §18.2): the

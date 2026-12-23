@@ -8,6 +8,9 @@ import { createServerORPCClient } from '@/lib/orpc-server';
 import { StudioPage } from '@/app/(studio)/academy/[academySlug]/(framed)/_components/studio-page';
 import { ClassList } from './_components/class-list';
 import { ContinueLearning } from './_components/continue-learning';
+import { pageTitle } from '@/lib/page-title';
+
+export const generateMetadata = pageTitle('learn', 'classes.title');
 
 /**
  * My Classes.

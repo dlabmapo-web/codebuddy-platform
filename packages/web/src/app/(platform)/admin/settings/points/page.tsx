@@ -5,6 +5,9 @@ import { createPlatformServerORPCClient } from '@/lib/orpc-server';
 
 import { PlatformShell } from '../../_components/platform-shell';
 import { PointPolicyBoard } from './_components/point-policy-board';
+import { pageTitle } from '@/lib/page-title';
+
+export const generateMetadata = pageTitle('platform-settings', 'board.points_title');
 
 /**
  * What every academy pays, read one against another.

@@ -9,6 +9,9 @@ import { getAcademyFeatures } from '@/lib/orpc-server';
 import { StudioPage } from '@/app/(studio)/academy/[academySlug]/(framed)/_components/studio-page';
 import { FeatureSettings } from './_components/feature-settings';
 import { AcademyTurtleSettings } from '@/components/turtle-trial/academy-turtle-settings';
+import { pageTitle } from '@/lib/page-title';
+
+export const generateMetadata = pageTitle('academy', 'settings.title');
 
 /**
  * What this academy has switched on.

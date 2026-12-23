@@ -9,6 +9,9 @@ import { requireAcademyRoute } from '@/lib/academy-route';
 import { createServerORPCClient } from '@/lib/orpc-server';
 
 import { LibraryBrowser } from './_components/library-browser';
+import { pageTitle } from '@/lib/page-title';
+
+export const generateMetadata = pageTitle('academy-library', 'heading');
 
 /**
  * The courses head office publishes, and the button that copies one here.

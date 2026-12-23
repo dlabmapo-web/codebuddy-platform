@@ -10,6 +10,9 @@ import { StudioPage } from '@/app/(studio)/academy/[academySlug]/(framed)/_compo
 import { backTo } from '@/lib/back-to';
 import { StudentPointsLedger } from '../../_components/student-points-ledger';
 import { refuse } from '@/lib/route-read';
+import { pageTitle } from '@/lib/page-title';
+
+export const generateMetadata = pageTitle('points', 'ledger.title');
 
 /**
  * One student's points, read by their teacher, team lead, or manager.

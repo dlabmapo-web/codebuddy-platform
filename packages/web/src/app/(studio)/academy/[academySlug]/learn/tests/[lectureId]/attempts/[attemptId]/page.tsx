@@ -7,6 +7,9 @@ import { routes } from '@/lib/routes';
 import { ExamFailure } from '../../_components/exam-failure';
 import { ExamTranslations, examErrorCode, isUuid } from '../../_components/exam-page';
 import { TestMode } from '../../_components/test-mode';
+import { pageTitle } from '@/lib/page-title';
+
+export const generateMetadata = pageTitle('exam', 'results.title');
 
 /**
  * Full-screen test mode (Elice provided/04–06). Deliberately outside the

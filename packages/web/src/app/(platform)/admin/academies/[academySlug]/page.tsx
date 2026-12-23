@@ -15,6 +15,9 @@ import { destructiveNamespaces } from '@/i18n/namespaces';
 import { PlatformShell } from '../../_components/platform-shell';
 import { AcademyDetail } from './_components/academy-detail';
 import { readOrAbsent } from '@/lib/route-read';
+import { pageTitle } from '@/lib/page-title';
+
+export const generateMetadata = pageTitle('platform', 'shell.title');
 
 /**
  * One academy, read on the server so the page opens on its facts.

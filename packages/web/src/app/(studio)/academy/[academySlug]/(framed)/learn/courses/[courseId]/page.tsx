@@ -9,7 +9,7 @@ import { initTranslations } from '@/i18n/init-translations';
 import { getLocale } from '@/i18n/server/get-locale';
 import { routes } from '@/lib/routes';
 import { backTo } from '@/lib/back-to';
-import { requireAcademyRoute } from '@/lib/academy-route';
+import { requireAcademyRoute, resolveAcademyRoute } from '@/lib/academy-route';
 import type { LearnCourseOutlineResult } from '@cove/shared';
 import { notFound } from 'next/navigation';
 
@@ -20,6 +20,26 @@ import { StudioPage } from '@/app/(studio)/academy/[academySlug]/(framed)/_compo
 import { getServerTranslation } from '@/i18n/server/get-server-translation';
 import { CourseOutline } from './_components/course-outline';
 import { LearningClassChoice } from '../../_components/learning-class-choice';
+import { titleFrom } from '@/lib/page-title';
+import { readCourseOutline, readStaffCourse } from '@/lib/page-reads';
+
+export function generateMetadata({ params, searchParams }: {
+  params: Promise<{ academySlug: string; courseId: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+ }) {
+  return titleFrom(async () => {
+    const [{ academySlug, courseId }, search] = await Promise.all([params, searchParams]);
+    const identity = await resolveAcademyRoute(academySlug);
+    if (!identity) return null;
+    const studentMode = single(search.mode) === 'student';
+    // The same choice the page makes between its two views.
+    if (rolesHavePermission(identity.roles, 'practice.own.create') && !studentMode) {
+      return (await readStaffCourse(identity.academyId, courseId)).course.title;
+    }
+    const classId = single(search.classId);
+    return (await readCourseOutline(identity.academyId, courseId, studentMode, isUuid(classId) ? classId : undefined)).course.title;
+  });
+}
 
 export default async function LearnCoursePage({
   params,
@@ -39,12 +59,7 @@ export default async function LearnCoursePage({
   const { t } = await getServerTranslation(['learn']);
   let outline: LearnCourseOutlineResult | null = null;
   try {
-    outline = await createServerORPCClient().learn.getCourseOutline({
-      academyId,
-      courseId,
-      ...(single(search.mode) === "student" ? { mode: "student" as const } : {}),
-      ...(isUuid(requestedClassId) ? { classId: requestedClassId } : {}),
-    });
+    outline = await readCourseOutline(academyId, courseId, single(search.mode) === 'student', isUuid(requestedClassId) ? requestedClassId : undefined);
   } catch (error) {
     if (isMaterialUnavailable(error)) return <MaterialReadFailure unavailable backHref={routes.academyLearnClasses(academySlug)} />;
     return refuse(error);

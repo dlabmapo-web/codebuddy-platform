@@ -2,6 +2,9 @@ import { requireAcademyRoute } from "@/lib/academy-route";
 import { StudioPage } from "../../_components/studio-page";
 import { getServerTranslation } from "@/i18n/server/get-server-translation";
 import { ClassHistoryPicker } from "@/components/student-history/class-history-picker";
+import { pageTitle } from '@/lib/page-title';
+export const generateMetadata = pageTitle('teach', 'history.title');
+
 export default async function HistoryPage({
   params,
 }: {

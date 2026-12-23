@@ -11,6 +11,9 @@ import {
   serializeInvitationsQuery,
 } from '../_lib/invitations-query';
 import { InvitationsTable } from './_components/invitations-table';
+import { pageTitle } from '@/lib/page-title';
+
+export const generateMetadata = pageTitle('platform-invitations', 'title');
 
 /**
  * Every invitation on Cove Studio, and whether it arrived.

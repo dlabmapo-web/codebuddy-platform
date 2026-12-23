@@ -1,4 +1,4 @@
-import { requireAcademyRoute } from '@/lib/academy-route';
+import { requireAcademyRoute, resolveAcademyRoute } from '@/lib/academy-route';
 import type { LearnClassDetail } from '@cove/shared';
 import { notFound } from 'next/navigation';
 
@@ -12,6 +12,16 @@ import { routes } from '@/lib/routes';
 
 import { ClassDetail } from './_components/class-detail';
 import { splitSchedule } from '../_lib/class-schedule';
+import { titleFrom } from '@/lib/page-title';
+import { readLearnClass } from '@/lib/page-reads';
+
+export function generateMetadata({ params }: { params: Promise<{ academySlug: string; classId: string }> }) {
+  return titleFrom(async () => {
+    const { academySlug, classId } = await params;
+    const identity = await resolveAcademyRoute(academySlug);
+    return identity && (await readLearnClass(identity.academyId, classId)).name;
+  });
+}
 
 export default async function LearnClassPage({
   params,
@@ -23,10 +33,7 @@ export default async function LearnClassPage({
   const { t } = await getServerTranslation(['learn']);
   let detail: LearnClassDetail | null = null;
   try {
-    detail = await createServerORPCClient().learn.getClass({
-      academyId,
-      classId,
-    });
+    detail = await readLearnClass(academyId, classId);
   } catch (error) {
     // An archived class, one in another academy, one this student was removed
     // from, and one that never existed are indistinguishable here — and should

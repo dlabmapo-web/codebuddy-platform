@@ -15,6 +15,9 @@ import { routes } from '@/lib/routes';
 import { PlatformShell } from '../../../_components/platform-shell';
 import { LibraryReleasePanel } from '../_components/library-release-panel';
 import { requireLibraryAcademyId } from '../_lib/require-library';
+import { pageTitle } from '@/lib/page-title';
+
+export const generateMetadata = pageTitle('platform-library', 'title');
 
 /**
  * A master course's curriculum, in the builder every Team Lead already uses.

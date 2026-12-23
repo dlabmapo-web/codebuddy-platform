@@ -7,6 +7,9 @@ import { createServerORPCClient } from '@/lib/orpc-server';
 import { StudioPage } from '@/app/(studio)/academy/[academySlug]/(framed)/_components/studio-page';
 import { PointsWorkspace } from './_components/points-workspace';
 import { parsePointsQuery } from './_lib/points-url';
+import { pageTitle } from '@/lib/page-title';
+
+export const generateMetadata = pageTitle('points', 'title');
 
 /**
  * The points page.

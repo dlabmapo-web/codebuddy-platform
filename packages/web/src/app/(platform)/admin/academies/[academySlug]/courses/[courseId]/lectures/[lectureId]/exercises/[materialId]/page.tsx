@@ -14,6 +14,9 @@ import { getServerTranslation } from '@/i18n/server/get-server-translation';
 import { requirePlatformAcademyRoute } from '@/lib/academy-route';
 import { createPlatformServerORPCClient } from '@/lib/orpc-server';
 import { readOrAbsent } from '@/lib/route-read';
+import { pageTitle } from '@/lib/page-title';
+
+export const generateMetadata = pageTitle('courses', 'title');
 
 export default async function PlatformExercisePage({
   params,

@@ -6,6 +6,9 @@ import { createPlatformServerORPCClient, getAccount } from '@/lib/orpc-server';
 
 import { PlatformShell } from '../../_components/platform-shell';
 import { LibraryTable, type LibraryPage } from './_components/library-table';
+import { pageTitle } from '@/lib/page-title';
+
+export const generateMetadata = pageTitle('platform-library', 'title');
 
 /**
  * The master curriculum every academy teaches from.

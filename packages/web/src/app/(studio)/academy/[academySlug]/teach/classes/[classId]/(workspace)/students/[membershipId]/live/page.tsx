@@ -4,7 +4,7 @@ import { refuse } from '@/lib/route-read';
 import { readClassWorkspaceRoster } from '@/lib/class-workspace-server';
 import { StudentSwitcher } from '@/components/monitoring/student-switcher';
 import { routes } from '@/lib/routes';
-import { requireAcademyRoute } from '@/lib/academy-route';
+import { requireAcademyRoute, resolveAcademyRoute } from '@/lib/academy-route';
 import { canManageExercises } from '@/lib/academy-access-state';
 import type { MonitoringStudentContext } from '@cove/shared';
 import { ArrowLeft } from 'lucide-react';
@@ -16,6 +16,15 @@ import { toApiError } from '@/lib/api-errors';
 import { createServerORPCClient } from '@/lib/orpc-server';
 
 import { AllMaterialMonitor } from '@/components/monitoring/all-material-monitor';
+import { titleFrom } from '@/lib/page-title';
+
+export function generateMetadata({ params }: { params: Promise<{ academySlug: string; classId: string }> }) {
+  return titleFrom(async () => {
+    const { academySlug, classId } = await params;
+    const identity = await resolveAcademyRoute(academySlug);
+    return identity && (await readClassWorkspaceRoster(identity.academyId, classId)).class.name;
+  });
+}
 
 /**
  * Fullscreen: no `StudioShell`, because the whole viewport is the workspace.

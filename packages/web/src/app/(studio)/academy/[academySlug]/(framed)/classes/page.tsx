@@ -10,6 +10,9 @@ import { createServerORPCClient } from '@/lib/orpc-server';
 
 import { StudioPage } from '@/app/(studio)/academy/[academySlug]/(framed)/_components/studio-page';
 import { ClassesManager } from './_components/classes-manager';
+import { pageTitle } from '@/lib/page-title';
+
+export const generateMetadata = pageTitle('classes', 'title');
 
 /**
  * Reaching this list at all means `classes.manage`, so the page has no further

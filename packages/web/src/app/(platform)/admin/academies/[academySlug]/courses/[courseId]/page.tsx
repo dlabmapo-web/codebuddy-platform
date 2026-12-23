@@ -13,6 +13,9 @@ import { PlatformShell } from '../../../../_components/platform-shell';
 import { consoleBackTarget } from '../../../../_lib/back-target';
 import { courseBuilderNamespaces } from '@/i18n/namespaces';
 import { readOrAbsent, resumeIfSessionEnded } from '@/lib/route-read';
+import { pageTitle } from '@/lib/page-title';
+
+export const generateMetadata = pageTitle('courses', 'title');
 
 export default async function PlatformCourseBuilderPage({
   params,

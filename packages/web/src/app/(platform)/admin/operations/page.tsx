@@ -3,6 +3,9 @@ import { createPlatformServerORPCClient } from '@/lib/orpc-server';
 
 import { PlatformShell } from '../_components/platform-shell';
 import { ConsoleOperations } from './_components/console-operations';
+import { pageTitle } from '@/lib/page-title';
+
+export const generateMetadata = pageTitle('platform-operations', 'page.title');
 
 /**
  * Maintenance work an operator dispatches, and the record of what it did.

@@ -15,6 +15,9 @@ import { routes } from '@/lib/routes';
 
 import { PlatformShell } from '../../../_components/platform-shell';
 import { readOrAbsent } from '@/lib/route-read';
+import { pageTitle } from '@/lib/page-title';
+
+export const generateMetadata = pageTitle('courses', 'title');
 
 export default async function PlatformAcademyCoursesPage({
   params,

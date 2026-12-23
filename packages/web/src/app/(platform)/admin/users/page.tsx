@@ -11,6 +11,9 @@ import { createServerORPCClient } from '@/lib/orpc-server';
 
 import { PlatformShell } from '../_components/platform-shell';
 import { UserTable } from '../_components/user-table';
+import { pageTitle } from '@/lib/page-title';
+
+export const generateMetadata = pageTitle('platform-users', 'title');
 
 /**
  * Every account on Cove, on one page.

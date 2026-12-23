@@ -7,6 +7,9 @@ import { createServerORPCClient } from '@/lib/orpc-server';
 import { PlatformShell } from '../../_components/platform-shell';
 import { GrantDetail } from './_components/grant-detail';
 import { readOrAbsent } from '@/lib/route-read';
+import { pageTitle } from '@/lib/page-title';
+
+export const generateMetadata = pageTitle('platform-support', 'detail.title');
 
 export default async function SupportGrantPage({
   params,

@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { BadgeCheck, Presentation } from 'lucide-react';
-import { requireAcademyRoute } from '@/lib/academy-route';
+import { requireAcademyRoute, resolveAcademyRoute } from '@/lib/academy-route';
 import type { MonitoringClassRoster } from '@cove/shared';
 import { notFound } from 'next/navigation';
 
@@ -14,6 +14,16 @@ import { backTo } from '@/lib/back-to';
 import { LiveRoster } from './_components/live-roster';
 import { ClassManagementLink } from './_components/class-management-link';
 import { refuse } from '@/lib/route-read';
+import { titleFrom } from '@/lib/page-title';
+import { readClassWorkspaceRoster } from '@/lib/class-workspace-server';
+
+export function generateMetadata({ params }: { params: Promise<{ academySlug: string; classId: string }> }) {
+  return titleFrom(async () => {
+    const { academySlug, classId } = await params;
+    const identity = await resolveAcademyRoute(academySlug);
+    return identity && (await readClassWorkspaceRoster(identity.academyId, classId)).class.name;
+  });
+}
 
 /**
  * One assigned class, live.
@@ -34,10 +44,7 @@ export default async function LiveClassPage({
   const { t: tExam } = await getServerTranslation(['exam']);
   let roster: MonitoringClassRoster | null = null;
   try {
-    roster = await createServerORPCClient().monitoring.getClassRoster({
-      academyId,
-      classId,
-    });
+    roster = await readClassWorkspaceRoster(academyId, classId);
   } catch (error) {
     return refuse(error);
   }

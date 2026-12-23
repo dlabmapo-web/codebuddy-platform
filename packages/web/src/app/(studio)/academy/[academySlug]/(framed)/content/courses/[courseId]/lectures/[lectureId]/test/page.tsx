@@ -14,6 +14,9 @@ import { createServerORPCClient } from '@/lib/orpc-server';
 import { routes } from '@/lib/routes';
 
 import { TestAuthoringPage } from './_components/test-authoring-page';
+import { pageTitle } from '@/lib/page-title';
+
+export const generateMetadata = pageTitle('courses', 'title');
 
 /** The staff test page (Elice admin elice/01–07). */
 export default async function TestPage({

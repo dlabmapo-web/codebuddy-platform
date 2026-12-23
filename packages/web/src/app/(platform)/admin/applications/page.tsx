@@ -11,6 +11,9 @@ import {
   serializeApplicationsQuery,
 } from '../_lib/applications-query';
 import { ApplicationsTable } from './_components/applications-table';
+import { pageTitle } from '@/lib/page-title';
+
+export const generateMetadata = pageTitle('platform-applications', 'title');
 
 /**
  * Everyone waiting to be let into an academy, on one page.

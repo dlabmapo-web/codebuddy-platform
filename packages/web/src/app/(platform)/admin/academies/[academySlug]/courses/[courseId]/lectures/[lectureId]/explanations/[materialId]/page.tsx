@@ -3,6 +3,9 @@ import { requirePlatformAcademyRoute } from '@/lib/academy-route';
 import { contentNamespaces } from '@/i18n/namespaces';
 import { createContentPaths } from '@/components/studio/content-paths';
 import { ExplanationAuthorPageContent } from '@/components/explanation/explanation-author-page';
+import { pageTitle } from '@/lib/page-title';
+export const generateMetadata = pageTitle('courses', 'title');
+
 export default async function AcademyExplanationPage({
   params,
 }: {

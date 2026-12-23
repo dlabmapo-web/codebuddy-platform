@@ -7,6 +7,9 @@ import { createServerORPCClient } from '@/lib/orpc-server';
 import { PlatformShell } from '../_components/platform-shell';
 import { AuditTrail } from './_components/audit-trail';
 import { AuditPager } from './_components/audit-pager';
+import { pageTitle } from '@/lib/page-title';
+
+export const generateMetadata = pageTitle('platform-audit', 'title');
 
 /**
  * Everything that has happened on Cove.

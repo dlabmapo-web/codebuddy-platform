@@ -10,6 +10,9 @@ import { AcademyTable } from '../_components/academy-table';
 import { NewAcademyLink } from '../_components/new-academy-link';
 import { PlatformShell } from '../_components/platform-shell';
 import { inRollCall } from '../_lib/platform-view';
+import { pageTitle } from '@/lib/page-title';
+
+export const generateMetadata = pageTitle('platform', 'shell.title');
 
 /**
  * The roll call.
@@ -45,7 +48,7 @@ export default async function PlatformPage() {
       title={t('shell.title')}
     >
       {academies ? (
-        <div className="grid gap-6">
+        <div className="grid grid-cols-1 gap-6">
           <AcademyRollCall academies={academies.filter(inRollCall)} />
           <AcademyTable academies={academies} />
         </div>

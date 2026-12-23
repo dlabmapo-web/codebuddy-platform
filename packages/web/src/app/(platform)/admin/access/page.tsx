@@ -5,6 +5,9 @@ import { createServerORPCClient } from '@/lib/orpc-server';
 
 import { PlatformShell } from '../_components/platform-shell';
 import { GrantList } from './_components/grant-list';
+import { pageTitle } from '@/lib/page-title';
+
+export const generateMetadata = pageTitle('platform-support', 'title');
 
 /**
  * Every time Cove has been inside a customer's academy.

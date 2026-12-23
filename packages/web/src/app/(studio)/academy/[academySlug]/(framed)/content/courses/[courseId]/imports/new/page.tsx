@@ -13,6 +13,9 @@ import { canImportContent } from '@/lib/academy-access-state';
 import { isAccessDeniedError } from '@/lib/api-errors';
 import { resumeIfSessionEnded } from '@/lib/route-read';
 import { CourseImportWizard } from '../_components/course-import-wizard';
+import { pageTitle } from '@/lib/page-title';
+
+export const generateMetadata = pageTitle('content-import', 'page_title');
 
 /**
  * The importer, on its own route inside one course.

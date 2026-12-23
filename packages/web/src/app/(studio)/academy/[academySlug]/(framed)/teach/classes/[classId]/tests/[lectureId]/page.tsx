@@ -10,6 +10,9 @@ import { routes } from '@/lib/routes';
 import { ExamTeachTranslations } from '../_components/exam-teach-page';
 import { TestResults } from '../_components/test-results';
 import { refuse } from '@/lib/route-read';
+import { pageTitle } from '@/lib/page-title';
+
+export const generateMetadata = pageTitle('exam', 'results.title');
 
 /** One test's results for one class (Elice elice/23–24). One read on the server. */
 export default async function ClassTestResultsPage({ params }: { params: Promise<{ academySlug: string; classId: string; lectureId: string }> }) {

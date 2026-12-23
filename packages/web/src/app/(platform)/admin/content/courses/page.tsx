@@ -1,4 +1,7 @@
 import { renderContentPage } from '../_lib/render-content-page';
+import { pageTitle } from '@/lib/page-title';
+
+export const generateMetadata = pageTitle('platform-content', 'lens.courses');
 
 export default async function PlatformCoursesPage({
   searchParams,

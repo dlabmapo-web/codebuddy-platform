@@ -4,6 +4,9 @@ import { PageTranslationsProvider } from '@/i18n';
 import { initTranslations } from '@/i18n/init-translations';
 import { getLocale } from '@/i18n/server/get-locale';
 import { PdfLesson } from '@/components/pdf/pdf-lesson';
+import { pageTitle } from '@/lib/page-title';
+export const generateMetadata = pageTitle('content', 'pdf.badge');
+
 export default async function PdfLessonPage({
   params,
   searchParams,

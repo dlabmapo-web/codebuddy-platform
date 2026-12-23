@@ -1,4 +1,4 @@
-import { requireAcademyRoute } from '@/lib/academy-route';
+import { requireAcademyRoute, resolveAcademyRoute } from '@/lib/academy-route';
 import Link from 'next/link';
 
 import { getServerTranslation } from '@/i18n/server/get-server-translation';
@@ -16,6 +16,16 @@ import { StudioPage } from '@/app/(studio)/academy/[academySlug]/(framed)/_compo
 import { ClassDetailManager } from './_components/class-detail-manager';
 import { createContentPaths } from '@/components/studio/content-paths';
 import { routes } from '@/lib/routes';
+import { titleFrom } from '@/lib/page-title';
+import { readManagedClass } from '@/lib/page-reads';
+
+export function generateMetadata({ params }: { params: Promise<{ academySlug: string; classId: string }> }) {
+  return titleFrom(async () => {
+    const { academySlug, classId } = await params;
+    const identity = await resolveAcademyRoute(academySlug);
+    return identity && (await readManagedClass(identity.academyId, classId)).name;
+  });
+}
 
 export default async function ClassDetailPage({
   params,
@@ -39,8 +49,7 @@ export default async function ClassDetailPage({
   let denied = false;
 
   try {
-    const client = createServerORPCClient();
-    const result = await client.academyClasses.get({ academyId, classId });
+    const result = await readManagedClass(academyId, classId);
     detail = result;
     // Only a usability layer — every mutation is authorized again in the API.
     canAssignCourses = canManageClasses(roles);

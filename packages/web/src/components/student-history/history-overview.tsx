@@ -11,7 +11,6 @@ import {
   Flag,
 } from "lucide-react";
 import { HistorySelect } from "./history-ui";
-import { HistoryCourseProgress } from "./history-course-progress";
 export function HistoryStudentOverview({
   data,
   course,
@@ -171,7 +170,6 @@ export function HistoryStudentOverview({
           </div>
         </div>
       </section>
-      <HistoryCourseProgress data={data} />
       <p className="text-[11px] text-sub">
         {t("history.updated")}: {formatDateTime(data.asOf, locale)}
       </p>

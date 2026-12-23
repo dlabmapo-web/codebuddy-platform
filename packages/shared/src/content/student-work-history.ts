@@ -75,7 +75,12 @@ export const historySummarySchema = z.object({
   className: z.string(),
   courses: z.array(option),
   modules: z.array(option.extend({ courseId: z.uuid() })),
-  lectures: z.array(option.extend({ moduleId: z.uuid(), courseId: z.uuid() })),
+  lectures: z.array(option.extend({
+    moduleId: z.uuid(),
+    courseId: z.uuid(),
+    completed: count.default(0),
+    eligible: count.default(0),
+  })),
   asOf: z.iso.datetime(),
   enrolledAt: z.iso.datetime().nullable().default(null),
   totalScore: z.number().nonnegative().default(0),

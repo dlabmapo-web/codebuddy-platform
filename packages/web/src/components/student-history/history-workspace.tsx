@@ -21,6 +21,7 @@ import {
 import { formatDateTime } from "@cove/i18n/format";
 import { useLocale } from "@/i18n";
 import { orpc } from "@/lib/orpc";
+import { useCameFrom } from "@/lib/page-trail";
 import { routes } from "@/lib/routes";
 import { isExplicitAccessDeniedError } from "@/lib/api-errors";
 import { useAcademySlug } from "@/components/studio/academy-route-provider";
@@ -37,8 +38,10 @@ import {
   HistoryPager,
 } from "./history-ui";
 import { HistoryStatus } from "./history-status";
-import { HistoryMaterialGroups } from "./history-materials";
+import { HistoryMaterialGroups, HistoryMaterialTable } from "./history-materials";
+import { HistoryOutline } from "./history-outline";
 import { HistoryStudentOverview } from "./history-overview";
+import { HistoryCourseProgress } from "./history-course-progress";
 import dynamic from "next/dynamic";
 const SubmissionWorkspace = dynamic(
   () => import("./submission-workspace").then((m) => m.SubmissionWorkspace),
@@ -100,6 +103,7 @@ function HistoryContent(props: Props) {
     locale = useLocale(),
     slug = useAcademySlug();
   const params = useSearchParams();
+  const cameFrom = useCameFrom();
   const router = useRouter();
   const [nonce] = React.useState(() => crypto.randomUUID());
   const [local, setLocal] = React.useState<HistoryState>(() => ({
@@ -316,8 +320,6 @@ function HistoryContent(props: Props) {
     ...scope,
     membershipId: state.student || "00000000-0000-4000-8000-000000000000",
     courseId: state.course || undefined,
-    moduleId: state.module || undefined,
-    lectureId: state.lecture || undefined,
     q: state.q,
     page: state.page,
     type: materialTypeSchema.safeParse(state.type).success
@@ -329,10 +331,14 @@ function HistoryContent(props: Props) {
       ? state.status || undefined
       : undefined,
   });
+  // A search looks through the whole course. Otherwise the outline is shown,
+  // and only the lecture opened in it is read.
+  const searching = Boolean(filter.q || filter.type || filter.status);
+  if (!searching) filter.lectureId = state.lecture || undefined;
   const materials = useQuery({
     queryKey: [...key, "materials", filter],
     queryFn: () => orpc.studentWorkHistory.listStudentMaterials(filter),
-    enabled: !redirecting && Boolean(state.student),
+    enabled: !redirecting && Boolean(state.student) && (searching || Boolean(state.lecture)),
     ...common,
   });
   const attempts = useQuery({
@@ -374,6 +380,44 @@ function HistoryContent(props: Props) {
         {t("history.access_denied")}
       </div>
     );
+  const open = {
+    onOpenMaterial: setPreview,
+    onSelect: (material: string) => {
+      if (props.standalone) openWork(material);
+      else update({ material, attempt: "", attemptPage: 1 });
+    },
+  };
+  const work = materials.isError ? (
+    <HistoryError retry={() => void materials.refetch()} />
+  ) : !materials.data ? (
+    <p role="status" className="p-4 text-sm text-sub">
+      {t("history.loading")}
+    </p>
+  ) : (
+    <>
+      {searching ? (
+        <HistoryMaterialGroups materials={materials.data.rows} {...open} />
+      ) : (
+        <HistoryMaterialTable rows={materials.data.rows} {...open} />
+      )}
+      {materials.data.rows.length === 0 ? (
+        <p className="rounded-lg border border-border bg-card p-6 text-sm text-sub">
+          {t("history.no_work")}
+        </p>
+      ) : searching ? (
+        <p className="mb-3 text-xs text-sub">
+          {t("history.page_hint", {
+            shown: materials.data.rows.length,
+            total: materials.data.pagination.totalCount,
+          })}
+        </p>
+      ) : null}
+      <HistoryPager
+        pagination={materials.data.pagination}
+        onPage={(page) => update({ page })}
+      />
+    </>
+  );
   return (
     <div
       className="relative flex h-full min-h-0 flex-1 flex-col bg-canvas text-ink"
@@ -586,35 +630,6 @@ function HistoryContent(props: Props) {
                       className={`${historyInput} min-w-40 flex-1`}
                     />
                     <HistorySelect
-                      label={t("history.module")}
-                      value={state.module}
-                      className="w-full sm:w-40"
-                      onChange={(module) =>
-                        update({ module, lecture: "", page: 1 })
-                      }
-                      options={[
-                        { value: "", label: t("history.all_modules") },
-                        ...data.modules.map((m) => ({
-                          value: m.id,
-                          label: m.title,
-                        })),
-                      ]}
-                    />
-                    <HistorySelect
-                      label={t("history.lecture")}
-                      value={state.lecture}
-                      className="w-full sm:w-40"
-                      onChange={(lecture) => update({ lecture, page: 1 })}
-                      options={[
-                        { value: "", label: t("history.all_lectures") },
-                        ...data.lectures
-                          .filter(
-                            (l) => !state.module || l.moduleId === state.module,
-                          )
-                          .map((l) => ({ value: l.id, label: l.title })),
-                      ]}
-                    />
-                    <HistorySelect
                       label={t("history.type")}
                       value={state.type}
                       className="w-full sm:w-44"
@@ -642,60 +657,38 @@ function HistoryContent(props: Props) {
                           })),
                       ]}
                     />
-                    <button
-                      type="button"
-                      className={historyAction}
-                      onClick={() => {
-                        if (
-                          update({
-                            q: "",
-                            type: "",
-                            status: "",
-                            module: "",
-                            lecture: "",
-                            page: 1,
-                          })
-                        )
-                          setSearchInput("");
-                      }}
-                    >
-                      {t("history.clear")}
-                    </button>
-                  </div>
-                  {materials.isError ? (
-                    <HistoryError retry={() => void materials.refetch()} />
-                  ) : materials.isPending ? (
-                    <p role="status">{t("history.loading")}</p>
-                  ) : (
-                    <>
-                      <HistoryMaterialGroups
-                        materials={materials.data?.rows ?? []}
-                        onOpenMaterial={setPreview}
-                        onSelect={(material) => {
-                          if (props.standalone) {
-                            openWork(material);
-                          } else
-                            update({ material, attempt: "", attemptPage: 1 });
+                    {searching || searchInput ? (
+                      <button
+                        type="button"
+                        className={historyAction}
+                        onClick={() => {
+                          if (update({ q: "", type: "", status: "", page: 1 }))
+                            setSearchInput("");
                         }}
-                      />
-                      {materials.data?.rows.length === 0 ? (
-                        <p className="rounded-lg border border-border bg-card p-6 text-sm text-sub">
-                          {t("history.no_work")}
-                        </p>
-                      ) : null}
-                      {materials.data ? (
-                        <p className="mb-3 text-xs text-sub">
-                          {t("history.page_hint", {
-                            shown: materials.data.rows.length,
-                            total: materials.data.pagination.totalCount,
-                          })}
-                        </p>
-                      ) : null}
-                      <HistoryPager
-                        pagination={materials.data?.pagination}
-                        onPage={(page) => update({ page })}
-                      />
-                    </>
+                      >
+                        {t("history.clear")}
+                      </button>
+                    ) : null}
+                  </div>
+                  {searching ? (
+                    work
+                  ) : (
+                    <HistoryOutline
+                      data={data}
+                      course={state.course}
+                      moduleId={
+                        data.lectures.find((l) => l.id === state.lecture)
+                          ?.moduleId ?? state.module
+                      }
+                      lectureId={state.lecture}
+                      onToggle={(open) => update({ ...open, page: 1 }, true)}
+                      returning={Boolean(
+                        cameFrom?.includes(`/students/${state.student}/work/`),
+                      )}
+                      scroller={scroll}
+                    >
+                      {work}
+                    </HistoryOutline>
                   )}
                 </>
               )}
@@ -791,6 +784,11 @@ function HistoryContent(props: Props) {
                     onPage={(attemptPage) => update({ attemptPage })}
                   />
                 </section>
+              ) : null}
+              {data ? (
+                <div className="mt-7">
+                  <HistoryCourseProgress data={data} />
+                </div>
               ) : null}
             </>
           )}

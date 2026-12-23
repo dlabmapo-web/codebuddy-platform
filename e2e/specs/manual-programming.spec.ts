@@ -219,7 +219,7 @@ test('student submits; assigned Teacher, Team Lead and Manager publish/correct w
     async function assertHistoryGraded(stage:string) {
       const history=await page.context().newPage();
       try {
-        await history.goto(routes.academyTeachProgress(manager.academy.slug,classId)+'?view=students&student='+room.studentMembershipId+'&course='+room.courseId);
+        await history.goto(routes.academyTeachProgress(manager.academy.slug,classId)+'?view=students&student='+room.studentMembershipId+'&course='+room.courseId+'&q=Manual while-loop');
         const row=history.getByRole('row').filter({hasText:'Manual while-loop Mission'});
         await expect(row.getByTestId('history-manual-assessment')).toContainText('Graded');
         await expect(row.getByTestId('history-manual-assessment')).not.toContainText(/Learning complete|Needs more work/);

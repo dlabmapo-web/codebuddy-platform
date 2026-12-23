@@ -82,9 +82,6 @@ it.each([false, true])(
       );
       if (!complete)
         expect(enrollment.textContent).not.toContain("history.unlimited");
-      expect(host.querySelector('svg[role="img"] title')?.textContent).toBe(
-        "history.daily_time",
-      );
     } finally {
       await act(() => root.unmount());
       host.remove();

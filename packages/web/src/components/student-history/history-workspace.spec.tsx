@@ -25,6 +25,7 @@ vi.mock("react-i18next", () => ({
 }));
 vi.mock("@/i18n", () => ({ useLocale: () => "en" }));
 vi.mock("next/navigation", () => ({
+  usePathname: () => "/progress",
   useSearchParams: () => new URLSearchParams(setup.search),
   useRouter: () => ({ replace: setup.replace, push: setup.push }),
 }));
@@ -46,7 +47,11 @@ vi.mock("@/lib/orpc", () => ({ orpc: { studentWorkHistory: setup.reads } }));
 vi.mock("@/components/studio/academy-route-provider", () => ({
   useAcademySlug: () => "academy",
 }));
-vi.mock("./history-materials", () => ({ HistoryMaterialGroups: () => null }));
+vi.mock("./history-materials", () => ({
+  HistoryMaterialGroups: () => <p data-testid="results" />,
+  HistoryMaterialTable: () => <p data-testid="lecture-work" />,
+}));
+vi.mock("./history-course-progress", () => ({ HistoryCourseProgress: () => null }));
 vi.mock("./history-overview", () => ({ HistoryStudentOverview: () => null }));
 
 const ids = {
@@ -102,4 +107,48 @@ it("still shows the history workspace for a student without a bookmarked attempt
   expect(host.querySelector('[data-testid="student-history-workspace"]')).not.toBeNull();
   expect(setup.reads.listStudentRoster).toHaveBeenCalledTimes(1);
   expect(setup.reads.listAttempts).toHaveBeenCalledTimes(1);
+});
+
+const lecture = (n: number, module: number, completed: number) => ({
+  id: `00000000-0000-4000-8000-00000000010${n}`, title: `Lecture ${n}`, courseId: "course",
+  moduleId: `00000000-0000-4000-8000-00000000020${module}`, completed, eligible: 2,
+});
+const summary = {
+  courses: [{ id: "course", title: "Python" }],
+  modules: [1, 2].map((n) => ({ id: `00000000-0000-4000-8000-00000000020${n}`, title: `Module ${n}`, courseId: "course" })),
+  lectures: [lecture(1, 1, 2), lecture(2, 1, 1), lecture(3, 2, 0)],
+};
+const rows = { rows: [{ materialId: ids.material }], pagination: { page: 1, pageCount: 1, totalCount: 1, pageSize: 20 } };
+const settle = () => act(async () => { await new Promise((resolve) => setTimeout(resolve, 10)); });
+const outline = (host: HTMLElement) =>
+  [...host.querySelectorAll('[data-testid="history-outline"] button')].map((row) => `${row.textContent} ${row.getAttribute("aria-expanded")}`);
+
+it("starts as closed modules with their progress and reads no work", async () => {
+  setup.reads.getStudentSummary.mockResolvedValueOnce(summary);
+  const host = await mount(`view=students&student=${ids.student}`);
+  await settle();
+  expect(outline(host)).toEqual(["Module 13 / 4 false", "Module 20 / 2 false"]);
+  expect(setup.reads.listStudentMaterials).not.toHaveBeenCalled();
+});
+
+it("reads and shows only the lecture named in the address, inside its module", async () => {
+  setup.reads.getStudentSummary.mockResolvedValueOnce(summary);
+  setup.reads.listStudentMaterials.mockResolvedValueOnce(rows);
+  const host = await mount(`view=students&student=${ids.student}&lecture=${summary.lectures[1]!.id}`);
+  await settle();
+  expect(outline(host)).toEqual(["Module 13 / 4 true", "Lecture 12 / 2 false", "Lecture 21 / 2 true", "Module 20 / 2 false"]);
+  expect(host.querySelectorAll('[data-testid="lecture-work"]')).toHaveLength(1);
+  expect(setup.reads.listStudentMaterials).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ lectureId: summary.lectures[1]!.id }));
+});
+
+it("searches the whole course even while a lecture is open", async () => {
+  setup.reads.getStudentSummary.mockResolvedValueOnce(summary);
+  setup.reads.listStudentMaterials.mockResolvedValueOnce(rows);
+  const host = await mount(`view=students&student=${ids.student}&lecture=${summary.lectures[1]!.id}&q=loop`);
+  await settle();
+  expect(host.querySelector('[data-testid="results"]')).not.toBeNull();
+  expect(host.querySelector('[data-testid="history-outline"]')).toBeNull();
+  const read = setup.reads.listStudentMaterials.mock.calls[0] as unknown as [{ q: string; lectureId?: string }];
+  expect(read[0].q).toBe("loop");
+  expect(read[0].lectureId).toBeUndefined();
 });

@@ -153,6 +153,14 @@ for (const role of ["lab_head", "instructor", "tutor"] as const) {
       await expect(
         workspace.getByText("36 other responses", { exact: false }),
       ).toBeVisible();
+      // The course starts as a closed outline: one module, one lecture.
+      const openLecture = async () => {
+        const closed = workspace
+          .getByTestId("history-outline")
+          .locator('button[aria-expanded="false"]');
+        await closed.first().click();
+        await closed.first().click();
+      };
       if (role === "lab_head") {
         await workspace
           .getByRole("textbox", { name: "Search materials", exact: true })
@@ -164,6 +172,7 @@ for (const role of ["lab_head", "instructor", "tutor"] as const) {
         await workspace
           .getByRole("button", { name: "Clear filters", exact: true })
           .click();
+        await openLecture();
         await expect(workspace.getByRole("row")).toHaveCount(8);
         await workspace
           .getByRole("textbox", {
@@ -212,6 +221,7 @@ for (const role of ["lab_head", "instructor", "tutor"] as const) {
         });
         await page.setViewportSize({ width: 1440, height: 1000 });
       }
+      if (role !== "lab_head") await openLecture();
       const codeRow = workspace
         .getByRole("row")
         .filter({ hasText: "Add two numbers" });

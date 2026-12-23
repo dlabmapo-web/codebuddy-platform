@@ -359,6 +359,9 @@ describe("history profile and course progress", () => {
     expect(result.courseProgress).toEqual([
       { id: "course", title: "Course", completed: 0, eligible: 1 },
     ]);
+    expect(result.lectures).toEqual([
+      expect.objectContaining({ completed: 0, eligible: 1 }),
+    ]);
     expect(result.learningDays).toHaveLength(14);
     expect(result.learningDays.at(-1)?.activeSeconds).toBe(120);
     expect(result.learningDays[0].activeSeconds).toBe(0);

@@ -15,17 +15,17 @@ import { useLocale } from "@/i18n";
 import type { HistoryMaterial } from "@cove/shared";
 import { HistoryStatus } from "./history-status";
 import { historyAction } from "./history-ui";
+type Open = {
+  onSelect: (id: string) => void;
+  onOpenMaterial: (material: HistoryMaterial) => void;
+};
+
+/** Search results: materials from anywhere in the course, under their lecture. */
 export function HistoryMaterialGroups({
   materials,
   onSelect,
   onOpenMaterial,
-}: {
-  materials: HistoryMaterial[];
-  onSelect: (id: string) => void;
-  onOpenMaterial: (material: HistoryMaterial) => void;
-}) {
-  const { t } = useTranslation("teach");
-  const locale = useLocale();
+}: Open & { materials: HistoryMaterial[] }) {
   const groups = Map.groupBy(
     materials,
     (r) => `${r.courseId}:${r.moduleId}:${r.lectureId}`,
@@ -49,109 +49,121 @@ export function HistoryMaterialGroups({
               {rows[0].lectureCompleted} / {rows[0].lectureEligible}
             </span>
           </header>
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead className="border-b border-border text-[11px] text-sub">
-                <tr>
-                  <th className="p-3">{t("history.material")}</th>
-                  <th className="p-3">{t("history.status")}</th>
-                  <th className="hidden p-3 sm:table-cell">
-                    {t("history.submissions")}
-                  </th>
-                  <th className="p-3">{t("history.score")}</th>
-                  <th className="p-3">
-                    <span className="sr-only">{t("history.actions")}</span>
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((row) => (
-                  <tr
-                    key={row.materialId}
-                    className="border-b border-border/60 transition-colors last:border-0 hover:bg-brand-soft/15"
-                  >
-                    <td className="p-3">
-                      <span className="flex items-start gap-2">
-                        <MaterialTypeIcon type={row.type} />
-                        <span>
-                          <button
-                            type="button"
-                            className="block text-left font-semibold hover:text-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
-                            onClick={() =>
-                              ["PDF_DOCUMENT", "VIDEO_LESSON"].includes(
-                                row.type,
-                              )
-                                ? onOpenMaterial(row)
-                                : onSelect(row.materialId)
-                            }
-                          >
-                            {row.title}
-                          </button>
-                          <span className="text-[11px] text-sub">
-                            {t(`history.types.${row.type}`)}
-                            {!row.required ? ` · ${t("history.optional")}` : ""}
-                            {!row.includedInScore
-                              ? ` · ${t("history.excluded")}`
-                              : ""}
-                          </span>
-                        </span>
-                      </span>
-                    </td>
-                    <td className="p-3 text-xs">
-                      <HistoryStatus status={row.status} manualReview={row.manualReview} />
-                      {row.type === "PDF_DOCUMENT" ? (
-                        <span className="mt-1 block text-[11px] text-sub">
-                          {t("history.pdf_unrecorded")}
-                        </span>
-                      ) : row.watchedMs !== null ? (
-                        <span className="block text-[11px] text-sub">
-                          {t("history.watched", {
-                            minutes: Math.floor(row.watchedMs / 60000),
-                          })}
-                        </span>
-                      ) : null}
-                    </td>
-                    <td className="hidden p-3 font-mono text-xs sm:table-cell">
-                      {row.submissions}
-                      {row.latestAt ? (
-                        <span className="mt-1 block font-sans text-[11px] text-sub">
-                          {formatDateTime(row.latestAt, locale)}
-                        </span>
-                      ) : null}
-                    </td>
-                    <td className="p-3 font-mono text-xs">
-                      {row.score === null
-                        ? "—"
-                        : `${row.score} / ${row.maximum}`}
-                    </td>
-                    <td className="p-3">
-                      {["PDF_DOCUMENT", "VIDEO_LESSON"].includes(row.type) ? (
-                        <button
-                          type="button"
-                          className={historyAction}
-                          onClick={() => onOpenMaterial(row)}
-                        >
-                          {t("history.open_material")}
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          className={historyAction}
-                          onClick={() => onSelect(row.materialId)}
-                        >
-                          {t("history.open_work")}
-                          <ArrowUpRight className="size-3.5" />
-                        </button>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <HistoryMaterialTable rows={rows} onSelect={onSelect} onOpenMaterial={onOpenMaterial} />
         </section>
       ))}
     </>
+  );
+}
+
+export function HistoryMaterialTable({
+  rows,
+  onSelect,
+  onOpenMaterial,
+}: Open & { rows: HistoryMaterial[] }) {
+  const { t } = useTranslation("teach");
+  const locale = useLocale();
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full text-left text-sm">
+        <thead className="border-b border-border text-[11px] text-sub">
+          <tr>
+            <th className="p-3">{t("history.material")}</th>
+            <th className="p-3">{t("history.status")}</th>
+            <th className="hidden p-3 sm:table-cell">
+              {t("history.submissions")}
+            </th>
+            <th className="p-3">{t("history.score")}</th>
+            <th className="p-3">
+              <span className="sr-only">{t("history.actions")}</span>
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row) => (
+            <tr
+              key={row.materialId}
+              className="border-b border-border/60 transition-colors last:border-0 hover:bg-brand-soft/15"
+            >
+              <td className="p-3">
+                <span className="flex items-start gap-2">
+                  <MaterialTypeIcon type={row.type} />
+                  <span>
+                    <button
+                      type="button"
+                      className="block text-left font-semibold hover:text-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
+                      onClick={() =>
+                        ["PDF_DOCUMENT", "VIDEO_LESSON"].includes(
+                          row.type,
+                        )
+                          ? onOpenMaterial(row)
+                          : onSelect(row.materialId)
+                      }
+                    >
+                      {row.title}
+                    </button>
+                    <span className="text-[11px] text-sub">
+                      {t(`history.types.${row.type}`)}
+                      {!row.required ? ` · ${t("history.optional")}` : ""}
+                      {!row.includedInScore
+                        ? ` · ${t("history.excluded")}`
+                        : ""}
+                    </span>
+                  </span>
+                </span>
+              </td>
+              <td className="p-3 text-xs">
+                <HistoryStatus status={row.status} manualReview={row.manualReview} />
+                {row.type === "PDF_DOCUMENT" ? (
+                  <span className="mt-1 block text-[11px] text-sub">
+                    {t("history.pdf_unrecorded")}
+                  </span>
+                ) : row.watchedMs !== null ? (
+                  <span className="block text-[11px] text-sub">
+                    {t("history.watched", {
+                      minutes: Math.floor(row.watchedMs / 60000),
+                    })}
+                  </span>
+                ) : null}
+              </td>
+              <td className="hidden p-3 font-mono text-xs sm:table-cell">
+                {row.submissions}
+                {row.latestAt ? (
+                  <span className="mt-1 block whitespace-nowrap font-sans text-[11px] text-sub">
+                    {formatDateTime(row.latestAt, locale)}
+                  </span>
+                ) : null}
+              </td>
+              <td className="whitespace-nowrap p-3 font-mono text-xs">
+                {row.score === null
+                  ? "—"
+                  : `${row.score} / ${row.maximum}`}
+              </td>
+              <td className="p-3">
+                {["PDF_DOCUMENT", "VIDEO_LESSON"].includes(row.type) ? (
+                  <button
+                    type="button"
+                    className={`${historyAction} whitespace-nowrap`}
+                    onClick={() => onOpenMaterial(row)}
+                  >
+                    {t("history.open_material")}
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className={`${historyAction} whitespace-nowrap`}
+                    onClick={() => onSelect(row.materialId)}
+                  >
+                    {t("history.open_work")}
+                    <ArrowUpRight className="size-3.5" />
+                  </button>
+                )}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }
 

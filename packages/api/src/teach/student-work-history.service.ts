@@ -442,6 +442,8 @@ export class StudentWorkHistoryService {
               title: r.lectureTitle,
               moduleId: r.moduleId,
               courseId: r.courseId,
+              completed: r.lectureCompleted,
+              eligible: r.lectureEligible,
             },
           ]),
         ).values(),

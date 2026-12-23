@@ -1120,7 +1120,7 @@ function ReviewCopyBody({ data, ...props }: PrivateProps & { data: ReviewData })
                   </div>
                   <div role="tabpanel" id={`${panelId}-output-${outputTab}`} aria-labelledby={`${panelId}-tab-${outputTab}`}
                     className="flex min-h-0 flex-1 flex-col">
-                  <p className="shrink-0 border-b border-white/10 px-3 py-2 font-mono text-[11px] text-white/45">
+                  <p className="shrink-0 border-b border-white/10 px-3 py-2 font-mono text-[11px] text-white/60">
                     {manualReview && scratchEditing ? rt("editing_private") : t("history.private_hint")}
                   </p>
                   {outputTab === "result" && manualAssessment ? <div className="min-h-0 flex-1 overflow-auto p-4"><ProgrammingAssessmentResult audience="staff" assessment={manualAssessment} dark /></div> : outputTab === "result" && data.kind === "programming" ? (

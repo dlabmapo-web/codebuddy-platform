@@ -41,7 +41,7 @@ export function StarterCodeEditor({
         </div>
         <MonacoEditor
           beforeMount={registerPaircodeTheme}
-          loading={common('state.loading')}
+          loading={<span className="text-[13px] text-white/70">{common('state.loading')}</span>}
           height="280px"
           language={monacoLanguageFor(language)}
           onChange={(next) => onChange(next ?? '')}

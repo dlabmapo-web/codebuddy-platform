@@ -2,6 +2,13 @@
 
 import * as React from 'react';
 
+import { navigatorFloats, type NavigatorDock } from './navigator-geometry';
+
+function onWindowResize(onChange: () => void) {
+  window.addEventListener('resize', onChange);
+  return () => window.removeEventListener('resize', onChange);
+}
+
 /**
  * The navigator's visibility, for a header trigger and a panel that are not
  * siblings.
@@ -12,27 +19,31 @@ import * as React from 'react';
  * whichever of the three ways it closed, it returns to the trigger, which is
  * the element the reader used to get here.
  */
-export function useNavigatorPanel(panelId: string, initiallyOpen = true, ready = true) {
+export function useNavigatorPanel(panelId: string, initiallyOpen = true, dockAt: NavigatorDock = 'md') {
   // Every fresh student or teacher problem workspace starts with its course
-  // context visible. This state stays local to the mounted workspace: closing
-  // survives in-place problem movement, while leaving and re-entering starts
-  // open again without persisting a preference.
-  const [open, setOpen] = React.useState(initiallyOpen);
-  const initialized = React.useRef(ready);
-  React.useEffect(() => {
-    if (ready && !initialized.current) {
-      initialized.current = true;
-      setOpen(initiallyOpen);
-    }
-  }, [ready, initiallyOpen]);
+  // context visible, where the panel has a column of its own. Where it would
+  // float it starts closed, because there it covers the problem itself. This
+  // state stays local to the mounted workspace: closing survives in-place
+  // problem movement, while leaving and re-entering starts afresh without
+  // persisting a preference.
+  //
+  // Null until the reader decides. The server cannot know the window size and
+  // renders the panel open; `data-settling` hides it in CSS until hydration.
+  const [choice, setChoice] = React.useState<boolean | null>(null);
+  const floats = React.useSyncExternalStore(
+    onWindowResize,
+    () => navigatorFloats(dockAt),
+    () => false,
+  );
+  const open = choice ?? (initiallyOpen && !floats);
   const triggerRef = React.useRef<HTMLButtonElement>(null);
 
   const close = React.useCallback(() => {
-    setOpen(false);
+    setChoice(false);
     triggerRef.current?.focus();
   }, []);
 
-  const toggle = React.useCallback(() => setOpen((current) => !current), []);
+  const toggle = React.useCallback(() => setChoice(!open), [open]);
 
   React.useEffect(() => {
     if (!open) return;

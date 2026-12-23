@@ -158,7 +158,7 @@ export function UserTable({
           const { lead, others } = affiliationOf(row.original);
           if (!lead) {
             return (
-              <span className="text-[13.5px] text-sub/60">
+              <span className="text-[13.5px] text-sub">
                 {t('table.no_academy')}
               </span>
             );
@@ -307,7 +307,7 @@ export function UserTable({
   const rowCount = page?.total ?? 0;
 
   return (
-    <div className="grid gap-5">
+    <div className="grid grid-cols-1 gap-5">
       {page ? <UserComposition composition={page.composition} /> : null}
       <DataTable
         columns={columns}

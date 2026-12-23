@@ -298,7 +298,6 @@ function ReviewCopyBody({ data, ...props }: PrivateProps & { data: ReviewData })
   const [panelOpen, setPanelOpen] = React.useState(true);
   const panelId = React.useId();
   React.useEffect(() => {
-    if (!manualReview) return;
     const desktop = window.matchMedia('(min-width: 1024px)');
     const adapt = () => setPanelOpen(desktop.matches);
     const escape = (event: KeyboardEvent) => {
@@ -311,7 +310,7 @@ function ReviewCopyBody({ data, ...props }: PrivateProps & { data: ReviewData })
     desktop.addEventListener('change', adapt);
     window.addEventListener('keydown', escape);
     return () => { desktop.removeEventListener('change', adapt); window.removeEventListener('keydown', escape); };
-  }, [manualReview, panelId]);
+  }, [panelId]);
   const slug = useAcademySlug();
   const target = {
     academyId: props.academyId,

@@ -519,8 +519,8 @@ test('Problem description divider resizes, collapses and reopens independently o
     await page.setViewportSize({ width: 695, height: 900 });
     await page.goto(routes.academyTeachStudentLive(slug, classId, room.studentMembershipId, { materialId: room.materialId }));
     await expect(page.locator('.monaco-editor:visible')).toBeVisible();
-    // At split widths the open course outline overlays the editor controls.
-    await page.getByRole('button', { name: 'Close the course outline' }).click();
+    // At split widths the outline would cover the editor controls, so it waits to be opened.
+    await expect(page.getByRole('button', { name: 'Close the course outline' })).toHaveCount(0);
     await expect(page.getByRole('button', hide)).toHaveCount(1);
     await expect(divider(page).getByRole('button', hide)).toBeVisible();
     await screenshot(page, '04-live-split-view-toggle.png');

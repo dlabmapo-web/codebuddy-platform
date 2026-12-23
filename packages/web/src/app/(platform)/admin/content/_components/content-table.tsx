@@ -286,7 +286,7 @@ export function ContentTable({
           t('table.classes'),
           (row) => row.classCount,
           'none',
-          78,
+          104,
           true,
         ),
         countColumn<PlatformCourse>(
@@ -294,7 +294,7 @@ export function ContentTable({
           t('table.modules'),
           (row) => row.moduleCount,
           'none',
-          78,
+          104,
           true,
         ),
         countColumn<PlatformCourse>(
@@ -302,14 +302,14 @@ export function ContentTable({
           t('table.lectures'),
           (row) => row.lectureCount,
           'none',
-          78,
+          104,
         ),
         countColumn<PlatformCourse>(
           'problems',
           t('table.problems'),
           (row) => row.exerciseCount,
           'none',
-          78,
+          104,
         ),
         // Beside the count it qualifies, so the pair reads as one sentence:
         // "31 problems, 4 of which cannot grade". This is where the console
@@ -580,7 +580,7 @@ export function ContentTable({
       : null;
 
   return (
-    <div className="grid gap-5">
+    <div className="grid grid-cols-1 gap-5">
       {summaryResult.data ? (
         <ContentSummary
           academy={scopedAcademy}

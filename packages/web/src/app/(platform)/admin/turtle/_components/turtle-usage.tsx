@@ -103,7 +103,7 @@ export function TurtleUsage({ initialData, initialInput }: { initialData: Turtle
   ] as const;
 
   return (
-    <div className="grid gap-5" data-testid="turtle-usage">
+    <div className="grid grid-cols-1 gap-5" data-testid="turtle-usage">
       <div className="flex flex-wrap items-center gap-2">
         <div aria-label={t('period.label')} className="flex flex-wrap gap-1 rounded-lg border border-border bg-card p-1" role="group">
           {turtlePeriods.map((period) => (

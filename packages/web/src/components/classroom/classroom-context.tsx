@@ -58,7 +58,7 @@ function ClassroomFrame({ classroom, academyId, academySlug, materialId, labels,
   const prepareMaterialChange = history?.prepareMaterialChange;
   const [toolbarOutlet, setToolbarOutlet] = useState<HTMLDivElement | null>(null);
   const [headerExercise, setHeaderExercise] = useState<MonitoringPublicExercise | null>(null);
-  const panel = useNavigatorPanel('classroom-curriculum');
+  const panel = useNavigatorPanel('classroom-curriculum', true, 'lg');
   const outlineOpen = panel.open;
   const setOutlineOpen = (open: boolean) => { if (!open) panel.close(); else if (!panel.open) panel.toggle(); };
   const guard = useRef<NavigationGuard | null>(null);

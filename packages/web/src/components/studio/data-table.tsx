@@ -35,6 +35,7 @@ import { cn } from '@/lib/utils';
 import {
   applyUpdater,
   facetSelection,
+  fixedTableMinWidth,
   hideableColumnsOf,
   isTableFiltered,
   showsFacetCounts,
@@ -321,7 +322,7 @@ export function DataTable<TData, TValue>({
               <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-sub" />
               <input
                 aria-label={searchPlaceholder}
-                className="h-10 w-full rounded-lg border border-border bg-card pl-9 pr-3 text-[14px] outline-none transition-colors placeholder:text-sub/60 focus:border-brand focus:ring-2 focus:ring-brand/20"
+                className="h-10 w-full rounded-lg border border-border bg-card pl-9 pr-3 text-body outline-none transition-colors placeholder:text-sub focus:border-brand focus:ring-2 focus:ring-brand/20"
                 onChange={(event) => table.setGlobalFilter(event.target.value)}
                 placeholder={searchPlaceholder}
                 value={globalFilter}
@@ -362,7 +363,7 @@ export function DataTable<TData, TValue>({
 
           {filtered ? (
             <button
-              className="inline-flex h-10 items-center gap-1.5 rounded-lg px-3 text-[13.5px] font-bold text-sub transition-colors hover:text-ink"
+              className="inline-flex h-10 items-center gap-1.5 rounded-lg px-3 text-secondary font-bold text-sub transition-colors hover:text-ink"
               onClick={() => {
                 if (manual) manual.onColumnFiltersChange([]);
                 else table.resetColumnFilters();
@@ -375,13 +376,13 @@ export function DataTable<TData, TValue>({
             </button>
           ) : null}
 
-          <div className="ml-auto flex items-center gap-2">
+          <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
           {/* Without this, hiding a column from its header would be one-way. */}
           {showColumnVisibility && hideableColumns.length > 0 ? (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <button
-                  className="inline-flex h-10 items-center gap-2 rounded-lg border border-border bg-card px-3.5 text-[13.5px] font-bold text-sub transition-colors hover:border-brand hover:text-brand data-[state=open]:border-brand data-[state=open]:text-brand"
+                  className="inline-flex h-10 items-center gap-2 rounded-lg border border-border bg-card px-3.5 text-secondary font-bold text-sub transition-colors hover:border-brand hover:text-brand data-[state=open]:border-brand data-[state=open]:text-brand"
                   type="button"
                 >
                   <SlidersHorizontal className="size-4" />
@@ -406,7 +407,7 @@ export function DataTable<TData, TValue>({
                     )}
                     <span
                       className={
-                        column.getIsVisible() ? '' : 'text-sub/60'
+                        column.getIsVisible() ? '' : 'text-sub'
                       }
                     >
                       {columnLabel(column.id)}
@@ -448,6 +449,7 @@ export function DataTable<TData, TValue>({
             layout === 'fixed' && 'table-fixed',
             tableClassName,
           )}
+          style={layout === 'fixed' && !tableClassName?.includes('min-w-') ? { minWidth: fixedTableMinWidth(table.getVisibleLeafColumns()) } : undefined}
         >
           <thead>
             {table.getHeaderGroups().map((headerGroup) => (
@@ -460,7 +462,7 @@ export function DataTable<TData, TValue>({
                   return (
                     <th
                       className={cn(
-                        'whitespace-nowrap px-4 py-2.5 text-[12px] font-bold uppercase tracking-wider text-sub',
+                        'whitespace-nowrap px-4 py-2.5 text-label font-bold uppercase tracking-wider text-sub',
                         layout === 'fixed' && 'overflow-hidden',
                         // A measurement column's header sits over its digits.
                         // Left-aligned above right-aligned figures, the label
@@ -554,7 +556,7 @@ export function DataTable<TData, TValue>({
             {rows.length === 0 ? (
               <tr>
                 <td
-                  className="px-4 py-12 text-center text-[14px] text-sub"
+                  className="px-4 py-12 text-center text-body text-sub"
                   colSpan={columns.length}
                 >
                   {emptyMessage ?? t('state.empty')}
@@ -574,7 +576,7 @@ export function DataTable<TData, TValue>({
                   {row.getVisibleCells().map((cell) => (
                     <td
                       className={cn(
-                        'px-4 py-3 align-middle text-[14px]',
+                        'px-4 py-3 align-middle text-body',
                         // Without this a fixed-layout cell still paints its
                         // content past its own box, so `truncate` on the child
                         // would ellipsise nothing and the column would overlap
@@ -598,7 +600,7 @@ export function DataTable<TData, TValue>({
 
       {(manual ? manual.rowCount > 0 : pageSize && rows.length > 0) ? (
         <div className="flex flex-wrap items-center justify-between gap-3 px-1">
-          <p className="text-[13px] text-sub">
+          <p className="text-secondary text-sub">
             {t('pagination.rows', {
               count: manual
                 ? manual.rowCount
@@ -606,7 +608,7 @@ export function DataTable<TData, TValue>({
             })}
           </p>
           <div className="flex items-center gap-4">
-            <p className="text-[13px] font-semibold">
+            <p className="text-secondary font-semibold">
               {t('pagination.label', {
                 current: table.getState().pagination.pageIndex + 1,
                 total: Math.max(table.getPageCount(), 1),

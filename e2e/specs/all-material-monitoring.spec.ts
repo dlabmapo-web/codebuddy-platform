@@ -560,7 +560,7 @@ for (const role of ['lab_head', 'instructor', 'tutor'] as const) {
       await expect(page.getByTestId('pdf-reader')).toBeVisible();
       await page.setViewportSize({ width: 390, height: 844 });
       await expect(page.getByRole('button', { name: 'Show or hide the course outline', exact: true })).toBeVisible();
-      await page.getByRole('button', { name: 'Show or hide the course outline', exact: true }).click();
+      // An untouched outline steps aside once it would cover the material.
       await expect(page.getByRole('complementary', { name: 'Course', exact: true })).toHaveCount(0);
       await expect(page.getByTestId('pdf-reader')).toBeVisible();
       await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);

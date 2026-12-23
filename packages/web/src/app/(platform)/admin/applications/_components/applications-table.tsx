@@ -166,7 +166,7 @@ export function ApplicationsTable({
               {row.original.message}
             </p>
           ) : (
-            <span className="text-[13px] text-sub/60">
+            <span className="text-[13px] text-sub">
               {t('table.no_message')}
             </span>
           ),
@@ -291,7 +291,7 @@ export function ApplicationsTable({
   );
 
   return (
-    <div className="grid gap-5">
+    <div className="grid grid-cols-1 gap-5">
       {page ? <ApplicationsSummary summary={page.summary} /> : null}
 
       <Panel

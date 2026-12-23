@@ -223,8 +223,8 @@ export function PeopleDirectory({
         accessorFn: (row) => row.displayName,
         header: t('people.column.person'),
         // Deliberately unsized. Every other column is fixed, so this one
-        // absorbs whatever is left and shrinks first — which is why the name
-        // and email truncate instead of the table growing a scrollbar.
+        // absorbs whatever is left and shrinks first, so a long name or email
+        // truncates. `DataTable` stops it at a readable width and scrolls.
         cell: ({ row }) => (
           <Link
             className="flex min-w-0 items-center gap-2.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
@@ -337,7 +337,7 @@ export function PeopleDirectory({
         accessorFn: (row) => row.updatedAt,
         header: t('people.column.updated'),
         size: 132,
-        meta: { align: 'right', hideable: true },
+        meta: { align: 'right', hideable: true, className: 'max-2xl:hidden' },
         cell: ({ row }) => (
           <span className="whitespace-nowrap font-mono text-[12px] tabular-nums text-sub">
             {compactDate(row.original.updatedAt, i18n.language)}
@@ -471,7 +471,7 @@ export function PeopleDirectory({
               value={query.pageSize}
             />
             <button
-              className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-brand px-3.5 text-[13.5px] font-bold text-on-brand transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+              className="inline-flex h-10 items-center gap-1.5 whitespace-nowrap rounded-lg bg-brand px-3.5 text-[13.5px] font-bold text-on-brand transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
               onClick={() => setImporting(true)}
               type="button"
             >

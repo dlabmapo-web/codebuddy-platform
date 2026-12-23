@@ -26,9 +26,12 @@ import * as React from 'react';
 import { useLayoutTranslation } from '@/i18n';
 import { anchorProps, surfaceProps } from '@/lib/monitoring/awareness/surfaces';
 import {
+  navigatorFloats,
   navigatorPanelProps,
   navigatorScroll,
+  type NavigatorDock,
 } from '@/lib/workspace/navigator-geometry';
+import { useNavigatorSettling } from '@/lib/workspace/use-navigator-settling';
 
 /**
  * The course, inside the workspace.
@@ -115,7 +118,7 @@ function OrdinaryCurriculumNavigator({
   /** True while a run, submission, or transition owns the workspace. */
   disabled?: boolean;
   /** The breakpoint where the overlay becomes a dedicated 320px column. */
-  dockAt?: 'md' | 'lg';
+  dockAt?: NavigatorDock;
   error?: boolean;
   unavailable?: boolean;
   /**
@@ -149,10 +152,21 @@ function OrdinaryCurriculumNavigator({
 
   const { expanded, toggle } = useOutlineFolders(context?.course.id, displayedBranch);
 
+  const settling = useNavigatorSettling();
+  // A floating panel has done its job once the reader arrives somewhere else;
+  // left open, it covers the problem they just chose.
+  const shownMaterialId = React.useRef(displayedMaterialId);
+  React.useEffect(() => {
+    if (shownMaterialId.current === displayedMaterialId) return;
+    shownMaterialId.current = displayedMaterialId;
+    if (open && navigatorFloats(dockAt)) onClose();
+  }, [displayedMaterialId, dockAt, onClose, open]);
+
   if (!open) return null;
 
   return (
     <aside
+      data-settling={settling || undefined}
       aria-label={t('navigator.title')}
       id={panelId}
       {...navigatorPanelProps(dockAt)}

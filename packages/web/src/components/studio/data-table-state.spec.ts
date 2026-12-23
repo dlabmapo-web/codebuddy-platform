@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   applyUpdater,
   facetSelection,
+  fixedTableMinWidth,
   hideableColumnsOf,
   isTableFiltered,
   showsFacetCounts,
@@ -220,5 +221,17 @@ describe('columns offered in the Columns menu', () => {
         column({ id: 'solveTime', canHide: false, canSort: false, hideable: true }),
       ]),
     ).toEqual([]);
+  });
+});
+
+describe('fixedTableMinWidth', () => {
+  const column = (size: number, className?: string) => ({ getSize: () => size, columnDef: { meta: { className } } });
+
+  it('keeps a readable width for the unsized column', () => {
+    expect(fixedTableMinWidth([column(56), column(150), column(128)])).toBe(364);
+  });
+
+  it('leaves out a column that is hidden on narrow screens', () => {
+    expect(fixedTableMinWidth([column(150), column(132, 'max-2xl:hidden')])).toBe(180);
   });
 });

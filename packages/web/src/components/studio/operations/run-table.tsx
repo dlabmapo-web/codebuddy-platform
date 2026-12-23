@@ -125,7 +125,7 @@ export function RunTable({
   );
 
   return (
-    <section className="grid gap-3">
+    <section className="grid grid-cols-1 gap-3">
       <h2 className="text-[16px] font-bold text-ink">{t('runs.title')}</h2>
       <DataTable
         columns={columns}

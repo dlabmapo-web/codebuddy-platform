@@ -202,7 +202,7 @@ export function RankingTable({
   );
 
   return (
-    <div className="grid gap-5">
+    <div className="grid grid-cols-1 gap-5">
       {page?.summary ? (
         <RankingSummary
           academy={scopedAcademy}
@@ -356,7 +356,7 @@ function Measurement({
   const { t } = useTranslation('platform-ranking');
   if (value === null) {
     return (
-      <span className="font-mono text-[15px] tabular-nums text-sub/50">
+      <span className="font-mono text-[15px] tabular-nums text-sub">
         <span aria-hidden>—</span>
         <span className="sr-only">{t('table.not_counted')}</span>
       </span>
@@ -366,7 +366,7 @@ function Measurement({
     <span
       className={cn(
         'font-mono text-[15px] tabular-nums',
-        value === 0 ? 'text-sub/50' : 'font-bold text-ink',
+        value === 0 ? 'text-sub' : 'font-bold text-ink',
       )}
     >
       {formatNumber(value, locale)}

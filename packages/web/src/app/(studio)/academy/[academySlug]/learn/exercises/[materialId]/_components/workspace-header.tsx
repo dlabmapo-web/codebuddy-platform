@@ -1,6 +1,6 @@
 'use client';
 
-import { LessonHeader, lessonPrimary } from '@/components/workspace/lesson-chrome';
+import { LessonHeader, lessonAction } from '@/components/workspace/lesson-chrome';
 import type { LearnExerciseWorkspace } from '@cove/shared';
 import { formatDateTime } from '@cove/i18n/format';
 import Link from 'next/link';
@@ -111,7 +111,7 @@ export function WorkspaceHeader({
       {participationSwitch}
 
       <ExerciseTimer startedAt={solveStartedAt} />
-      {leaveHref ? <Link href={leaveHref} className={lessonPrimary}><LogOut className="size-3.5" />{tp('leave')}</Link> : null}
+      {leaveHref ? <Link href={leaveHref} className={lessonAction}><LogOut className="size-3.5" />{tp('leave')}</Link> : null}
 
       {saveState === 'idle' ? null : (
         <span

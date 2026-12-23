@@ -150,7 +150,7 @@ export function StaleBoard({
   }, [rows, t]);
 
   return (
-    <section className="grid gap-3">
+    <section className="grid grid-cols-1 gap-3">
       <div>
         {/* Arrives ordered by students affected, descending — `staleProblems`
             sorts it in SQL, which is the order somebody working through a

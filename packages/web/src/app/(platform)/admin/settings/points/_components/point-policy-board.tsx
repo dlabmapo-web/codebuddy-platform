@@ -187,7 +187,7 @@ export function PointPolicyBoard({
                 'font-mono text-[14px] tabular-nums',
                 row.original.pointsEnabled
                   ? 'font-bold text-ink'
-                  : 'text-sub/60',
+                  : 'text-sub',
               )}
             >
               {row.original.policy[field]}
@@ -220,7 +220,7 @@ export function PointPolicyBoard({
   );
 
   return (
-    <div className="grid gap-4">
+    <div className="grid grid-cols-1 gap-4">
       <PolicyTally rows={rows} />
 
       {query.isError ? (

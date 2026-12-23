@@ -207,3 +207,25 @@ export function hideableColumnsOf<TData>(
       (column.getCanSort() || column.columnDef.meta?.hideable === true),
   );
 }
+
+/** What TanStack reports for a column that declares no width. */
+const UNSIZED_COLUMN_PX = 150;
+/** Enough for an avatar and a readable part of a name. */
+const FLEXIBLE_COLUMN_MIN_PX = 180;
+
+/**
+ * The narrowest a fixed-layout table may get before it scrolls instead.
+ *
+ * In a fixed layout the unsized column takes what the others leave, and on a
+ * phone they leave nothing: the name column was 0 px wide. A column hidden at
+ * narrow widths takes no room there, so it does not count.
+ */
+export function fixedTableMinWidth(
+  columns: readonly { getSize(): number; columnDef: { meta?: { className?: string } } }[],
+): number {
+  return columns.reduce((total, column) => {
+    if (/\bmax-\w+:hidden\b/.test(column.columnDef.meta?.className ?? '')) return total;
+    const size = column.getSize();
+    return total + (size === UNSIZED_COLUMN_PX ? FLEXIBLE_COLUMN_MIN_PX : size);
+  }, 0);
+}

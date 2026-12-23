@@ -25,6 +25,7 @@ import {
   withExerciseHistoryEntry,
   type ExerciseHistoryEntry,
 } from '@/lib/workspace/exercise-history';
+import { useLayoutTranslation } from '@/i18n';
 
 /** Long enough that walking a lecture never refetches a neighbour twice. */
 const WORKSPACE_STALE_MS = 60_000;
@@ -94,6 +95,12 @@ export function useExerciseNavigation({
     setTrackedBootstrap(bootstrap);
     setWorkspace(bootstrap.workspace);
   }
+
+  // Moving to another problem here is not a page navigation, so the tab title
+  // the server wrote has to be kept in step.
+  const { t: common } = useLayoutTranslation('common');
+  const tabTitle = `${workspace.exercise.title} · ${common('brand.name')}`;
+  React.useEffect(() => { document.title = tabTitle; }, [tabTitle]);
 
   /**
    * Which transition the workspace belongs to.

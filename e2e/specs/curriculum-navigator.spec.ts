@@ -201,6 +201,13 @@ test('overlays without trapping focus once the panes stack', async ({ page }) =>
   await page.setViewportSize({ width: 760, height: 900 });
   await openWorkspace(page);
 
+  // It would cover the problem here, so it waits for the reader to ask.
+  await expect(statement(page)).toBeVisible();
+  await expect(panel(page)).toHaveCount(0);
+  await expect(trigger(page)).toHaveAttribute('aria-expanded', 'false');
+  await trigger(page).click();
+  await expect(trigger(page)).toHaveAttribute('aria-expanded', 'true');
+
   const panelBox = (await panel(page).boundingBox())!;
   expect(
     await panel(page).evaluate((node) => getComputedStyle(node).position),

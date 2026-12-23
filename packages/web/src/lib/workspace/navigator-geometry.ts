@@ -18,6 +18,21 @@
  */
 export const NAVIGATOR_WIDTH_PX = 288;
 
+/** Where the panel stops floating and takes a column. */
+export type NavigatorDock = 'md' | 'lg';
+
+/** The same breakpoints `.cove-navigator` docks at in `globals.css`. */
+const dockQuery: Record<NavigatorDock, string> = {
+  md: '(min-width: 48rem)',
+  lg: '(min-width: 64rem)',
+};
+
+/** Whether an open panel would cover the workspace at this window size. */
+export function navigatorFloats(dockAt: NavigatorDock): boolean {
+  return typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+    && !window.matchMedia(dockQuery[dockAt]).matches;
+}
+
 /**
  * The panel is a column, not a cover.
  *
@@ -40,9 +55,9 @@ export const NAVIGATOR_WIDTH_PX = 288;
  * to max-content and crushes the workspace beside it — which is what a teacher
  * on Safari saw. Only the parts with no arbitrary values stay as classes.
  */
-export function navigatorPanelProps(dockAt: 'md' | 'lg'): {
+export function navigatorPanelProps(dockAt: NavigatorDock): {
   className: string;
-  'data-dock': 'md' | 'lg';
+  'data-dock': NavigatorDock;
 } {
   return {
     className:

@@ -319,7 +319,7 @@ export function AcademyContent({
   );
 
   return (
-    <div className="grid gap-5">
+    <div className="grid grid-cols-1 gap-5">
       <Section
         action={
           <Button asChild size="sm">
@@ -469,7 +469,7 @@ function Section({
 }) {
   const { t } = useTranslation('platform');
   return (
-    <section className="grid gap-3">
+    <section className="grid grid-cols-1 gap-3">
       <div className="flex flex-wrap items-center gap-3">
         <h2 className="flex items-center gap-2 text-[15px] font-bold text-ink">
           <Icon className="size-4 text-sub" />

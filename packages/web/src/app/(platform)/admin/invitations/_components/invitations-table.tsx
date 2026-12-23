@@ -201,7 +201,7 @@ export function InvitationsTable({
           <span
             className={cn(
               'whitespace-nowrap text-[13.5px]',
-              row.original.status === 'PENDING' ? 'text-sub' : 'text-sub/50',
+              row.original.status === 'PENDING' ? 'text-sub' : 'text-sub',
             )}
           >
             {formatShortDate(row.original.expiresAt, locale)}
@@ -354,7 +354,7 @@ export function InvitationsTable({
   const failure = resend.error ?? revoke.error;
 
   return (
-    <div className="grid gap-5">
+    <div className="grid grid-cols-1 gap-5">
       {page ? (
         <InvitationsSummary
           academyName={scopedAcademy?.name}

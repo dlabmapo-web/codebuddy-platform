@@ -1,7 +1,9 @@
 'use client';
+import * as React from 'react';
 import { ChevronDown, ChevronRight, Folder, FolderOpen, X } from 'lucide-react';
 import { MaterialIdentity } from '@/components/workspace/material-identity';
-import { navigatorPanelProps, navigatorScroll } from '@/lib/workspace/navigator-geometry';
+import { navigatorFloats, navigatorPanelProps, navigatorScroll } from '@/lib/workspace/navigator-geometry';
+import { useNavigatorSettling } from '@/lib/workspace/use-navigator-settling';
 import { useClassroom } from './classroom-context';
 import { useClassroomFolders } from './classroom-outline-state';
 
@@ -9,8 +11,17 @@ import { useClassroomFolders } from './classroom-outline-state';
 export function ClassroomOutline() {
   const context = useClassroom();
   const folder = useClassroomFolders();
+  const settling = useNavigatorSettling();
+  const materialId = context?.materialId;
+  const shownMaterialId = React.useRef(materialId);
+  React.useEffect(() => {
+    if (shownMaterialId.current === materialId) return;
+    shownMaterialId.current = materialId;
+    // Floating, it would cover the lesson the teacher just chose.
+    if (context?.outlineOpen && navigatorFloats('lg')) context.setOutlineOpen(false);
+  }, [context, materialId]);
   if (!context?.outlineOpen) return null;
-  return <aside {...navigatorPanelProps('lg')} id="classroom-curriculum" aria-label={context.labels.lessons}>
+  return <aside {...navigatorPanelProps('lg')} data-settling={settling || undefined} id="classroom-curriculum" aria-label={context.labels.lessons}>
     <header className="flex shrink-0 items-start justify-between gap-2 border-b border-border px-3 py-3">
       <div className="min-w-0"><p className="truncate text-sm font-bold">{context.classroom.class.name}</p><p className="mt-1 text-xs text-sub">{context.labels.teaching}</p></div>
       <button type="button" aria-label={context.labels.closeOutline} className="rounded p-1 text-sub hover:bg-canvas" onClick={() => context.setOutlineOpen(false)}><X aria-hidden className="size-4" /></button>

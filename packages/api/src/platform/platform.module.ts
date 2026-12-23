@@ -1,5 +1,6 @@
 import { PlatformLibraryImportService } from "./platform-library-import.service.js";
 import { DlabPolicyModule } from "../integrations/dlab/dlab-policy.module.js";
+import { ManualAssetsService } from "../manual/manual-assets.service.js";
 import { Module } from "@nestjs/common";
 
 import { AcademiesModule } from "../academies/academies.module.js";
@@ -56,6 +57,7 @@ import { PlatformLifecycleService } from "./platform-lifecycle.service.js";
   ],
   controllers: [PlatformUsersController],
   providers: [
+    ManualAssetsService,
     PlatformAcademyService,
     PlatformApplicationsService,
     PlatformLifecycleService,

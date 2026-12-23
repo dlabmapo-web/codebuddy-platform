@@ -4,6 +4,7 @@ import { z } from "zod";
 import {
   createLibraryCourseSchema,
   previewAcademyCourseSchema,
+  restoreAcademyImagesSchema,
   importAcademyCourseSchema,
   academyCourseImportPreviewSchema,
   libraryCopySchema,
@@ -56,6 +57,9 @@ export const platformLibraryContract = {
   previewAcademyCourse: oc
     .input(previewAcademyCourseSchema)
     .output(academyCourseImportPreviewSchema),
+  restoreAcademyImages: oc
+    .input(restoreAcademyImagesSchema)
+    .output(z.object({ restoredActivities: z.number().int().nonnegative() })),
   importAcademyCourse: oc
     .input(importAcademyCourseSchema)
     .output(z.object({ academyId: z.uuid(), course: libraryCourseSchema })),

@@ -150,6 +150,7 @@ export async function validateLibraryImport(
   const warnings: LibraryImportWarning[] = [];
   const prepared = new Map<string, PreparedCopyMaterial>();
   const assetIds = new Set<string>();
+  const detachedIds = new Set<string>();
   const captionIds = new Set<string>();
   const assetChecks: Array<{ id: string; asset?: Asset; image: boolean; check: Report; field: LibraryImportField }> = [];
   const captionChecks: Array<{ asset: { id: string; academyId: string }; captions: SaveVideo["captions"]; check: Report }> = [];
@@ -174,6 +175,7 @@ export async function validateLibraryImport(
       for (const id of lessonImageIds(html)) {
         if (manifest && !manifest.some((asset) => asset.assetId.toLowerCase() === id)) {
           report("ASSET_UNREFERENCED", field);
+          if (material.type === "WRITTEN_RESPONSE" && field === "instructions") detachedIds.add(id);
           continue;
         }
         assetIds.add(id);
@@ -331,9 +333,15 @@ export async function validateLibraryImport(
   }
 
   const [assets, captions] = await Promise.all([
-    assetIds.size ? tx.manualAsset.findMany({
-      where: { id: { in: [...assetIds] } },
-      select: { id: true, name: true, byteSize: true, mimeType: true },
+    assetIds.size || detachedIds.size ? tx.manualAsset.findMany({
+      // Inherited attachments may belong to an upstream course. Only the
+      // source course's own images can be considered for a new attachment.
+      where: detachedIds.size ? { OR: [
+        { id: { in: [...assetIds] } },
+        { id: { in: [...detachedIds] }, academyId: source.academyId, courseId: source.id },
+      ] } : { id: { in: [...assetIds] } },
+      select: { id: true, name: true, byteSize: true, mimeType: true,
+        academyId: detachedIds.size > 0, courseId: detachedIds.size > 0 },
     }) : [],
     captionIds.size ? tx.videoCaption.findMany({
       where: { id: { in: [...captionIds] } },
@@ -361,5 +369,11 @@ export async function validateLibraryImport(
 
   const order = new Map(entries.map(({ material }, index) => [material.id, index]));
   blockers.sort((left, right) => order.get(left.materialId)! - order.get(right.materialId)!);
-  return { blockers, warnings, prepared };
+  const repairImages = new Map<string, Asset>();
+  for (const id of detachedIds) {
+    const row = assetsById.get(id);
+    if (row?.academyId === source.academyId && row.courseId === source.id && row.mimeType.startsWith("image/"))
+      repairImages.set(id, { assetId: id, name: row.name, byteSize: row.byteSize });
+  }
+  return { blockers, warnings, prepared, repairImages };
 }

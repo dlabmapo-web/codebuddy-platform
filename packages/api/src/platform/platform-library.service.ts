@@ -8,6 +8,7 @@ import {
   isCourseCustomized,
   type LibraryCopy,
   type PreviewAcademyCourseInput,
+  type RestoreAcademyImagesInput,
   type ImportAcademyCourseInput,
   type CourseLanguage,
   type LibraryCourse,
@@ -51,6 +52,10 @@ export class PlatformLibraryService {
     input: PreviewAcademyCourseInput,
   ) {
     return this.imports.preview(identity, input);
+  }
+
+  restoreAcademyImages(identity: SupabaseIdentity, input: RestoreAcademyImagesInput) {
+    return this.imports.restoreImages(identity, input);
   }
 
   importAcademyCourse(

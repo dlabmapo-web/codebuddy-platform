@@ -24,6 +24,7 @@ function setup(error: unknown) {
     { requirePermission: source } as never,
     {} as never,
     new ConfigService({ PLATFORM_ORGANIZATION_SLUG: "test" }) as never,
+    {} as never,
   );
   return { service, tx, receipt, platform, source };
 }
@@ -62,6 +63,15 @@ describe("library import authorization and retry bounds", () => {
     const { service, tx } = setup(failure);
     await expect(service.importCourse(identity, input())).rejects.toBe(failure);
     expect(tx).toHaveBeenCalledTimes(1);
+  });
+
+  it("requires academy edit permission before accessing any repair data", async () => {
+    const { service, source, tx } = setup(new Error());
+    const request = input();
+    source.mockRejectedValueOnce(new Error("review only"));
+    await expect(service.restoreImages(identity, request)).rejects.toThrow("review only");
+    expect(source).toHaveBeenCalledWith(identity.authUserId, request.sourceAcademyId, "curriculum.manage");
+    expect(tx).not.toHaveBeenCalled();
   });
 
   it("checks platform capabilities before reading a source or receipt", async () => {

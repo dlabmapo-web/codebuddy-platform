@@ -295,8 +295,11 @@ export const previewAcademyCourseSchema = z.object({
   sourceAcademyId: z.uuid(),
   sourceCourseId: z.uuid(),
 });
-export const importAcademyCourseSchema = previewAcademyCourseSchema.extend({
+export const restoreAcademyImagesSchema = previewAcademyCourseSchema.extend({
   expectedSourceContentRevision: z.number().int().positive(),
+});
+export type RestoreAcademyImagesInput = z.infer<typeof restoreAcademyImagesSchema>;
+export const importAcademyCourseSchema = restoreAcademyImagesSchema.extend({
   title: z.string().trim().min(1).max(200),
   requestKey: z.uuid(),
 });
@@ -369,6 +372,7 @@ export const academyCourseImportPreviewSchema = z.object({
   sourceCourseId: z.uuid(),
   sourceCourseTitle: z.string(),
   sourceIsVisible: z.boolean().optional(),
+  imageRepairCandidates: z.number().int().nonnegative().optional(),
   sourceContentRevision: z.number().int().positive(),
   materialCounts: z.record(
     libraryImportMaterialTypeSchema,

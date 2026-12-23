@@ -1,7 +1,7 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { ConfigService } from "@nestjs/config";
 import { PrismaPg } from "@prisma/adapter-pg";
-import { libraryImportErrorDataSchema, starterBundleFor } from "@cove/shared";
+import { saveManualSchema, libraryImportErrorDataSchema, starterBundleFor } from "@cove/shared";
 import {
   afterAll,
   afterEach,
@@ -17,6 +17,8 @@ import { AuditService } from "../academies/audit.service.js";
 import { AcademyAccessService } from "../authorization/academy-access.service.js";
 import { PlatformAccessService } from "../authorization/platform-access.service.js";
 import { SupportGrantResolver } from "../authorization/support-grant.resolver.js";
+import { ManualService } from "../manual/manual.service.js";
+import { ManualAssetsService } from "../manual/manual-assets.service.js";
 import { CourseService } from "../content/course.service.js";
 import { AcademyLibraryService } from "../content/library/academy-library.service.js";
 import { courseCopyInclude } from "../content/library/course-tree-copy.js";
@@ -44,6 +46,7 @@ describe.skipIf(!databaseUrl)(
     let admin: User, member: User, academy: Academy, source: Course;
     let organizationId: string, organizationSlug: string;
     let statements = 0;
+    let storage: ManualAssetsService;
     let pdfId: string, videoId: string, imageId: string, captionId: string;
     const identity = (user: User) =>
       ({ authUserId: user.authUserId }) as SupabaseIdentity;
@@ -421,12 +424,16 @@ describe.skipIf(!databaseUrl)(
       });
       audit = new AuditService();
       access = new AcademyAccessService(db, new SupportGrantResolver(db));
+      storage = new ManualAssetsService(new ConfigService({
+        SUPABASE_URL: "http://127.0.0.1:1", SUPABASE_SECRET_KEY: "fixture",
+      }), db);
       service = new PlatformLibraryImportService(
         db,
         new PlatformAccessService(db),
         access,
         audit,
         config as never,
+        storage,
       );
       libraries = new PlatformLibraryService(
         db,
@@ -848,6 +855,7 @@ describe.skipIf(!databaseUrl)(
         access,
         audit,
         config as never,
+        storage,
       );
       await expect(
         other.importCourse(identity(admin), input()),
@@ -1094,6 +1102,235 @@ describe.skipIf(!databaseUrl)(
       await expect(courses.setVisibility(identity(admin), {
         academyId: result.academyId, courseId: result.course.id, isVisible: true,
       })).rejects.toMatchObject({ code: "PDF_REFERENCE_NOT_READY" });
+    });
+
+    const png = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13]);
+    const imageTag = (id: string) => `<img src="cove-asset:${id}">`;
+    async function brokenActivities(total: number) {
+      const lecture = (await tree(source.id)).modules[0]!.lectures[0]!;
+      const assets = Array.from({ length: total + 1 }, (_, i) => ({
+        id: randomUUID(), name: `picture-${i}.png`, objectKey: randomUUID(),
+        academyId: academy.id, courseId: source.id, byteSize: png.length, mimeType: "image/png",
+        sha256: createHash("sha256").update(png).digest("hex"),
+      }));
+      await db.manualAsset.createMany({ data: assets });
+      const rows = Array.from({ length: total }, (_, i) => ({
+        materialId: randomUUID(), description: imageTag(assets[i]!.id) +
+          (i === 0 ? imageTag(assets[total]!.id) + imageTag(assets[i]!.id) : ""),
+      }));
+      await db.material.createMany({ data: rows.map((r, i) => ({
+        id: r.materialId, type: "WRITTEN_RESPONSE" as const, title: `Activity ${i}`,
+        lectureId: lecture.id, position: 10 + i, isVisible: i % 2 === 0,
+      })) });
+      await db.manualMaterial.createMany({ data: rows });
+      const download = vi.fn().mockResolvedValue({ data: new Blob([new Uint8Array(png)]), error: null });
+      Object.assign(storage, { client: { storage: { from: () => ({ download }) } } });
+      return { rows, assets, download, lecture };
+    }
+
+    it.each([1, 4])("restores verified images for %i activities and copies the new revision", async total => {
+      const { rows, assets, download } = await brokenActivities(total);
+      const beforePreview = statements;
+      const preview = await service.preview(identity(admin), input());
+      expect(statements - beforePreview).toBe(18);
+      expect(preview.imageRepairCandidates).toBe(total);
+      expect(download).not.toHaveBeenCalled();
+      expect(JSON.stringify(preview)).not.toContain(assets[0]!.id);
+      const start = statements;
+      const result = await service.restoreImages(identity(admin), input());
+      const count = statements - start;
+      expect(count).toBe(23);
+      process.stdout.write(`Restore ${total} activities: ${count} statements\n`);
+      expect(result.restoredActivities).toBe(total);
+      expect(download).toHaveBeenCalledTimes(total + 1);
+      const updated = await service.preview(identity(admin), input());
+      expect(updated).toMatchObject({ sourceContentRevision: 8, blockers: [], imageRepairCandidates: 0 });
+      const first = await db.manualMaterial.findUniqueOrThrow({ where: { materialId: rows[0]!.materialId } });
+      expect(first).toMatchObject({ revision: 2, description: rows[0]!.description,
+        assets: [{ assetId: assets[0]!.id }, { assetId: assets[total]!.id }] });
+      expect(await db.auditLog.count({ where: { actorUserId: admin.id, targetId: source.id,
+        action: "platform.library.source_images_restored" } })).toBe(1);
+      await expect(service.restoreImages(identity(admin), input())).rejects.toMatchObject({ code: "LIBRARY_IMPORT_SOURCE_CHANGED" });
+      const current = { ...input(), expectedSourceContentRevision: 8 };
+      expect(await service.restoreImages(identity(admin), current)).toEqual({ restoredActivities: 0 });
+      const copy = await service.importCourse(identity(admin), current);
+      const copied = (await tree(copy.course.id)).modules[0]!.lectures[0]!.materials.find(m => m.title === "Activity 0");
+      expect(copied?.manualMaterial?.assets).toEqual(first.assets);
+    });
+
+    it("preserves existing attachments and skips image-like text that is not an image", async () => {
+      const { rows, assets } = await brokenActivities(2);
+      const existing = { assetId: assets[0]!.id, name: assets[0]!.name, byteSize: png.length };
+      await Promise.all([
+        db.manualMaterial.update({ where: { materialId: rows[0]!.materialId }, data: { assets: [existing] } }),
+        db.manualMaterial.update({ where: { materialId: rows[1]!.materialId },
+          data: { description: `<!-- ${imageTag(assets[1]!.id)} -->` } }),
+      ]);
+      expect((await service.preview(identity(admin), input())).imageRepairCandidates).toBe(1);
+      expect(await service.restoreImages(identity(admin), input())).toEqual({ restoredActivities: 1 });
+      const first = await db.manualMaterial.findUniqueOrThrow({ where: { materialId: rows[0]!.materialId } });
+      expect(first.assets).toEqual([existing, { assetId: assets[2]!.id, name: assets[2]!.name, byteSize: png.length }]);
+    });
+
+    it("does not offer restore for unavailable, foreign, private or conflicting attachments", async () => {
+      const { rows, assets, download } = await brokenActivities(5);
+      const privateImage = assets[3]!;
+      await Promise.all([
+        db.manualAsset.update({ where: { id: assets[5]!.id }, data: { name: assets[0]!.name } }),
+        db.manualAsset.update({ where: { id: assets[1]!.id }, data: { courseId: randomUUID() } }),
+        db.manualAsset.update({ where: { id: assets[2]!.id }, data: { mimeType: "text/plain" } }),
+        db.manualMaterial.update({ where: { materialId: rows[0]!.materialId }, data: {
+          solutionAssets: [{ assetId: privateImage.id, name: privateImage.name, byteSize: privateImage.byteSize }],
+        } }),
+        db.manualMaterial.update({ where: { materialId: rows[4]!.materialId }, data: { description: imageTag(randomUUID()) } }),
+      ]);
+      const preview = await service.preview(identity(admin), input());
+      expect(preview.blockers).toHaveLength(5);
+      expect(preview.imageRepairCandidates).toBe(0);
+      expect(await service.restoreImages(identity(admin), input())).toEqual({ restoredActivities: 0 });
+      expect(download).not.toHaveBeenCalled();
+      expect((await service.preview(identity(admin), input())).sourceContentRevision).toBe(7);
+    });
+
+    it("skips private, foreign and damaged files, keeps unresolved activities blocked and never partially repairs an activity", async () => {
+      const { rows, assets } = await brokenActivities(4);
+      await db.manualAsset.update({ where: { id: assets[4]!.id }, data: { sha256: "damaged" } });
+      await db.manualMaterial.update({ where: { materialId: rows[1]!.materialId }, data: { description: imageTag(imageId) } });
+      await db.manualAsset.update({ where: { id: assets[2]!.id }, data: { courseId: randomUUID() } });
+      expect(await service.restoreImages(identity(admin), input())).toEqual({ restoredActivities: 1 });
+      const preview = await service.preview(identity(admin), input());
+      expect(preview.blockers.map(b => b.materialId)).toEqual(rows.slice(0, 3).map(r => r.materialId));
+      expect(await db.manualMaterial.count({ where: {
+        materialId: { in: rows.slice(0, 3).map(r => r.materialId) }, assets: { equals: [] }, revision: 1,
+      } })).toBe(3);
+    });
+
+    it("requires edit access and rejects an edit made during verification", async () => {
+      const { download, rows } = await brokenActivities(1);
+      await expect(service.restoreImages(identity(member), input())).rejects.toThrow();
+      expect(download).not.toHaveBeenCalled();
+      download.mockImplementationOnce(async () => {
+        await db.course.update({ where: { id: source.id }, data: { contentRevision: { increment: 1 } } });
+        return { data: new Blob([new Uint8Array(png)]), error: null };
+      });
+      await expect(service.restoreImages(identity(admin), input())).rejects.toMatchObject({ code: "LIBRARY_IMPORT_SOURCE_CHANGED" });
+      expect((await db.manualMaterial.findUniqueOrThrow({ where: { materialId: rows[0]!.materialId } })).assets).toEqual([]);
+    });
+
+    it("keeps referenced images when an older editor sends empty lists, then copies without a restore", async () => {
+      const { assets, rows, lecture } = await brokenActivities(1);
+      const manual = new ManualService(db, access, audit, {} as never, storage, {} as never,
+        { assertEnabled: vi.fn() } as never, {} as never);
+      const [picture, answer] = assets.map(a => ({ assetId: a.id, name: a.name, byteSize: a.byteSize }));
+      const edit = {
+        academyId: academy.id, courseId: source.id, lectureId: lecture.id, type: "WRITTEN_RESPONSE",
+        materialId: rows[0]!.materialId, files: {}, title: "Diagram", description: imageTag(picture!.assetId),
+        shortAnswer: {
+          version: 1, question: "Count", gradingMode: "EXACT", expectedAnswer: "4", pattern: "",
+          explanationEnabled: true, explanation: imageTag(answer!.assetId),
+        },
+      };
+      await db.manualMaterial.update({
+        where: { materialId: edit.materialId },
+        data: { description: edit.description, assets: [picture!], solutionAssets: [answer!], shortAnswer: edit.shortAnswer },
+      });
+      const start = statements;
+      await manual.save(identity(member), saveManualSchema.parse({
+        ...edit, revision: 1, description: "<p>Updated</p>" + edit.description, assets: [], solutionAssets: [],
+      }));
+      const saveCount = statements - start;
+      expect(saveCount).toBe(12);
+      await expect(manual.save(identity(member), saveManualSchema.parse({
+        ...edit, revision: 1, description: imageTag(randomUUID()),
+      }))).rejects.toThrow("Content changed");
+      const updated = await service.preview(identity(admin), input());
+      expect(updated).toMatchObject({ sourceContentRevision: 8, blockers: [], imageRepairCandidates: 0 });
+      const copy = await service.importCourse(identity(admin), { ...input(), expectedSourceContentRevision: 8 });
+      const copied = (await tree(copy.course.id)).modules[0]!.lectures[0]!.materials.find(m => m.title === edit.title);
+      expect(copied?.manualMaterial).toMatchObject({
+        description: "<p>Updated</p>" + edit.description, assets: [picture], solutionAssets: [answer],
+      });
+      await expect(manual.save(identity(member), saveManualSchema.parse({
+        ...edit, revision: 2, description: imageTag(answer!.assetId), assets: [answer],
+      }))).rejects.toThrow("Private answer images");
+      await expect(manual.save(identity(member), saveManualSchema.parse({
+        ...edit, revision: 2, description: imageTag(randomUUID()),
+      }))).rejects.toThrow("missing its attachment");
+      await expect(manual.save(identity(member), saveManualSchema.parse({
+        ...edit, revision: 2, shortAnswer: { ...edit.shortAnswer, explanation: imageTag(randomUUID()) },
+      }))).rejects.toThrow("missing its attachment");
+      expect((await service.preview(identity(admin), input())).sourceContentRevision).toBe(8);
+      await manual.save(identity(member), saveManualSchema.parse({ ...edit, revision: 2, description: "Text only" }));
+      expect(await db.manualMaterial.findUnique({ where: { materialId: edit.materialId } })).toMatchObject({
+        revision: 3, assets: [], solutionAssets: [answer],
+      });
+      process.stdout.write(`Edit with omitted attachment lists: ${saveCount} statements\n`);
+    });
+
+    it("keeps an inherited picture through publishing, academy adoption, editing and copying back", async () => {
+      const { assets, rows, download } = await brokenActivities(1);
+      const pictures = assets.map(a => ({ assetId: a.id, name: a.name, byteSize: a.byteSize }));
+      await db.manualMaterial.update({ where: { materialId: rows[0]!.materialId }, data: { assets: pictures } });
+      const master = await service.importCourse(identity(admin), input());
+      await courses.setVisibility(identity(admin), {
+        academyId: master.academyId, courseId: master.course.id, isVisible: true,
+      });
+      const adopted = await adoption.adopt(identity(member), {
+        academyId: academy.id, libraryCourseId: master.course.id, title: "Campus edition",
+      });
+      const lecture = (await tree(adopted.id)).modules[0]!.lectures[0]!;
+      const activity = lecture.materials.find(m => m.title === "Activity 0")!;
+      const manual = new ManualService(db, access, audit, {} as never, storage, {} as never, {} as never, {} as never);
+      const description = "<p>Campus instructions</p>" + rows[0]!.description;
+      await manual.save(identity(member), saveManualSchema.parse({
+        academyId: academy.id, courseId: adopted.id, lectureId: lecture.id, type: "WRITTEN_RESPONSE",
+        materialId: activity.id, revision: activity.manualMaterial!.revision, title: activity.title,
+        description, files: {}, assets: [], solutionAssets: [],
+      }));
+      const request = { ...input(), sourceCourseId: adopted.id };
+      const preview = await service.preview(identity(admin), request);
+      expect(preview).toMatchObject({ blockers: [], imageRepairCandidates: 0 });
+      const result = await service.importCourse(identity(admin), {
+        ...request, expectedSourceContentRevision: preview.sourceContentRevision,
+      });
+      const copy = (await tree(result.course.id)).modules[0]!.lectures[0]!.materials.find(m => m.title === activity.title);
+      expect(copy?.manualMaterial).toMatchObject({ description, assets: pictures });
+      expect(download).not.toHaveBeenCalled();
+    });
+
+    it("rejects new written instructions with an unattached, foreign or non-image file before creating a material", async () => {
+      const { lecture, assets } = await brokenActivities(1);
+      const manual = new ManualService(db, access, audit, {} as never, storage, {} as never, {} as never, {} as never);
+      const file = assets[0]!;
+      const save = (attached: boolean) => manual.save(identity(member), saveManualSchema.parse({
+        academyId: academy.id, courseId: source.id, lectureId: lecture.id, title: "Invalid picture",
+        type: "WRITTEN_RESPONSE", files: {}, description: imageTag(file.id),
+        assets: attached ? [{ assetId: file.id, name: file.name, byteSize: file.byteSize }] : [],
+      }));
+      await expect(save(false)).rejects.toThrow("missing its attachment");
+      await db.manualAsset.update({ where: { id: file.id }, data: { mimeType: "text/plain" } });
+      await expect(save(true)).rejects.toThrow("non-image attachment");
+      await db.manualAsset.update({ where: { id: file.id }, data: { mimeType: "image/png", courseId: randomUUID() } });
+      await expect(save(true)).rejects.toThrow("does not belong");
+      expect(await db.material.count({ where: { lectureId: lecture.id, title: "Invalid picture" } })).toBe(0);
+    });
+
+    it("checks saved written-response attachments in a single batch", async () => {
+      const { assets, lecture } = await brokenActivities(4);
+      const manual = new ManualService(db, access, audit, {} as never, storage, {} as never, {} as never, {} as never);
+      const save = async (total: number) => {
+        const selected = assets.slice(0, total);
+        const start = statements;
+        await manual.save(identity(member), saveManualSchema.parse({
+          academyId: academy.id, courseId: source.id, lectureId: lecture.id, title: "Save " + total,
+          type: "WRITTEN_RESPONSE", files: {}, description: selected.map(a => imageTag(a.id)).join(""),
+          assets: selected.map(a => ({ assetId: a.id, name: a.name, byteSize: a.byteSize })),
+        }));
+        return statements - start;
+      };
+      const one = await save(1);
+      expect(await save(5)).toBe(one);
+      process.stdout.write(`Save 1 or 5 attachments: ${one} statements\n`);
     });
 
     it("keeps preview and copy statement counts constant as the course grows", async () => {

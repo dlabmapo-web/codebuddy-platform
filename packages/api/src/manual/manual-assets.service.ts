@@ -287,6 +287,27 @@ export class ManualAssetsService {
     };
   }
 
+  /** Verify original files without retaining image bytes or querying once per image. */
+  async verifiedCourseImages(ids: string[], scope: { academyId: string; courseId: string }) {
+    const rows = await this.db.manualAsset.findMany({
+      where: { ...scope, id: { in: ids }, mimeType: { startsWith: "image/" }, byteSize: { lte: MAX_ASSET_BYTES } },
+      select: { id: true, name: true, mimeType: true, objectKey: true, byteSize: true, sha256: true },
+    });
+    const verified = new Map<string, { assetId: string; name: string; byteSize: number }>();
+    for (let offset = 0; offset < rows.length; offset += 4) {
+      await Promise.all(rows.slice(offset, offset + 4).map(async row => {
+        try {
+          const bytes = Buffer.from(await this.download(row), "base64");
+          if (lessonAssetMime(row.name, bytes) === row.mimeType)
+            verified.set(row.id, { assetId: row.id, name: row.name, byteSize: row.byteSize });
+        } catch {
+          // Missing, corrupt or mislabeled files remain blocked in the preview.
+        }
+      }));
+    }
+    return verified;
+  }
+
   /** A stored picture as a data URL (same-origin, so it displays under COEP), or null for any other asset. */
   async imageDataUrls(assetIds: readonly string[], scope?: { academyId: string; courseId: string }): Promise<Record<string, string | null>> {
     const ids = [...new Set(assetIds)];

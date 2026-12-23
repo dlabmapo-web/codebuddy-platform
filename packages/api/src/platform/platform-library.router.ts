@@ -26,6 +26,11 @@ export function createPlatformLibraryRouters(
             input,
           ),
         ),
+      restoreAcademyImages: os.platformLibrary.restoreAcademyImages
+        .use(access.authenticated)
+        .handler(({ context, input }) =>
+          deps.platformLibraryService.restoreAcademyImages(context.identity, input),
+        ),
       importAcademyCourse: os.platformLibrary.importAcademyCourse
         .use(access.authenticated)
         .handler(({ context, input }) =>

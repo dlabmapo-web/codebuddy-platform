@@ -8,6 +8,7 @@ import {
   type AcademyCourseImportPreview,
   type ImportAcademyCourseInput,
   type PreviewAcademyCourseInput,
+  type RestoreAcademyImagesInput,
 } from "@cove/shared";
 import { AuditService } from "../academies/audit.service.js";
 import type { SupabaseIdentity } from "../auth/auth.types.js";
@@ -33,6 +34,8 @@ import { resolveContentLibrary } from "./library-academy.js";
 import { librarySelect, readCopyCounts, toLibraryCourse } from "./library-course-summary.js";
 import { problemWithoutTests } from "./content-stat-predicates.js";
 import { readCourseImportPreview } from "../content/library/course-import-preview.js";
+import { imageRepairCandidates, verifiedImagePatches } from "../content/library/library-image-repair.js";
+import { ManualAssetsService } from "../manual/manual-assets.service.js";
 import { archivedRows } from "../content/archived-content.js";
 
 type Reader = Pick<Prisma.TransactionClient, "course" | "libraryCourseImport" | "$queryRaw">;
@@ -65,6 +68,7 @@ export class PlatformLibraryImportService {
     private readonly academyAccess: AcademyAccessService,
     private readonly audit: AuditService,
     private readonly config: ConfigService<ApiEnvironment, true>,
+    private readonly assets: ManualAssetsService,
   ) {}
 
   private organizationSlug() {
@@ -100,49 +104,60 @@ export class PlatformLibraryImportService {
       input.sourceAcademyId,
       "curriculum.review",
     );
+    const { source, blockers, warnings, candidates } = await this.readPreview(input);
+    const materialCounts = Object.fromEntries(
+      libraryImportMaterialTypes.map((type) => [type, 0]),
+    ) as AcademyCourseImportPreview["materialCounts"];
+    const modules = source.modules.map((module) => ({
+      id: module.id,
+      title: module.title,
+      position: module.position,
+      isVisible: module.isVisible,
+      lectures: module.lectures.map((lecture) => ({
+        id: lecture.id,
+        title: lecture.title,
+        position: lecture.position,
+        isVisible: lecture.isVisible,
+        materials: lecture.materials.map((material) => {
+          materialCounts[material.type] += 1;
+          return {
+            id: material.id,
+            title: material.title,
+            type: material.type,
+            isVisible: material.isVisible,
+            isRequired: material.isRequired,
+            position: material.position,
+          };
+        }),
+      })),
+    }));
+    return {
+      sourceAcademyId: source.academyId,
+      sourceAcademyName: source.academy.name,
+      sourceCourseId: source.id,
+      sourceCourseTitle: source.title,
+      sourceIsVisible: source.isVisible,
+      sourceContentRevision: source.contentRevision,
+      materialCounts,
+      modules,
+      imageRepairCandidates: candidates.length,
+      blockers,
+      warnings,
+    };
+  }
+
+  private readPreview(input: PreviewAcademyCourseInput) {
     return this.prisma.$transaction(
       async (tx) => {
         const source = await readCourseImportPreview(tx, this.sourceWhere(input));
         if (!source)
           throw new AppException("COURSE_NOT_FOUND", HttpStatus.NOT_FOUND);
-        const materialCounts = Object.fromEntries(
-          libraryImportMaterialTypes.map((type) => [type, 0]),
-        ) as AcademyCourseImportPreview["materialCounts"];
-        const modules = source.modules.map((module) => ({
-          id: module.id,
-          title: module.title,
-          position: module.position,
-          isVisible: module.isVisible,
-          lectures: module.lectures.map((lecture) => ({
-            id: lecture.id,
-            title: lecture.title,
-            position: lecture.position,
-            isVisible: lecture.isVisible,
-            materials: lecture.materials.map((material) => {
-              materialCounts[material.type] += 1;
-              return {
-                id: material.id,
-                title: material.title,
-                type: material.type,
-                isVisible: material.isVisible,
-                isRequired: material.isRequired,
-                position: material.position,
-              };
-            }),
-          })),
-        }));
-        const { blockers, warnings } = await validateLibraryImport(tx, source);
+        const validation = await validateLibraryImport(tx, source);
         return {
-          sourceAcademyId: source.academyId,
-          sourceAcademyName: source.academy.name,
-          sourceCourseId: source.id,
-          sourceCourseTitle: source.title,
-          sourceIsVisible: source.isVisible,
-          sourceContentRevision: source.contentRevision,
-          materialCounts,
-          modules,
-          blockers,
-          warnings,
+          source,
+          blockers: validation.blockers,
+          warnings: validation.warnings,
+          candidates: imageRepairCandidates(source, validation),
         };
       },
       {
@@ -150,6 +165,46 @@ export class PlatformLibraryImportService {
         timeout: 30_000,
       },
     );
+  }
+
+  async restoreImages(identity: SupabaseIdentity, input: RestoreAcademyImagesInput) {
+    const actor = await this.authorize(identity);
+    await this.academyAccess.requirePermission(
+      identity.authUserId, input.sourceAcademyId, "curriculum.manage",
+    );
+    const changed = () => new AppException("LIBRARY_IMPORT_SOURCE_CHANGED", HttpStatus.CONFLICT);
+    const { source, candidates } = await this.readPreview(input);
+    if (source.contentRevision !== input.expectedSourceContentRevision) throw changed();
+    const patches = await verifiedImagePatches(this.assets, {
+      academyId: source.academyId, courseId: source.id,
+    }, candidates);
+    if (!patches.length) return { restoredActivities: 0 };
+
+    return this.prisma.$transaction(async tx => {
+      // Acquire the course lock and reject edits made during file verification.
+      const updated = await tx.course.updateMany({
+        where: { ...this.sourceWhere(input), contentRevision: source.contentRevision },
+        data: { contentRevision: { increment: 1 } },
+      });
+      if (updated.count !== 1) throw changed();
+      const count = await tx.$executeRaw`
+        UPDATE manual_materials AS m SET assets = p.assets, revision = m.revision + 1
+        FROM jsonb_to_recordset(${JSON.stringify(patches)}::jsonb)
+          AS p("materialId" uuid, revision integer, assets jsonb)
+        WHERE m.material_id = p."materialId" AND m.revision = p.revision`;
+      if (count !== patches.length) throw changed();
+      await this.audit.write(tx, {
+        academyId: source.academyId, actorUserId: actor.userId,
+        action: "platform.library.source_images_restored",
+        targetType: "Course", targetId: source.id,
+        before: { revision: source.contentRevision },
+        after: {
+          revision: source.contentRevision + 1,
+          materialIds: patches.map(p => p.materialId),
+        },
+      });
+      return { restoredActivities: count };
+    });
   }
 
   private async replay(

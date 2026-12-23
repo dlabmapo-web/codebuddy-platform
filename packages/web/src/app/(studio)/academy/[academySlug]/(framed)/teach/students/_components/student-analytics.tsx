@@ -268,7 +268,7 @@ function Num({
 /** Not measured. Never a zero, which is a different and much stronger claim. */
 function NotMeasured({ t }: { t: Translate }) {
   return (
-    <span className="text-sub/60" title={t('no_data')}>
+    <span className="text-sub" title={t('no_data')}>
       <span aria-hidden>—</span>
       <span className="sr-only">{t('no_data')}</span>
     </span>
@@ -426,7 +426,7 @@ function studentColumns(input: {
       enableSorting: false,
       cell: ({ row }) =>
         row.original.reasons.length === 0 ? (
-          <span className="text-sub/60">—</span>
+          <span className="text-sub">—</span>
         ) : (
           <AttentionReasons reasons={row.original.reasons} t={t} />
         ),

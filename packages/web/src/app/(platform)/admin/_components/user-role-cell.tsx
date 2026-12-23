@@ -63,7 +63,7 @@ export function UserRoleCell({
   const { t } = useTranslation('platform-users');
   const { lead, others } = affiliationOf(person);
 
-  if (!lead) return <span className="text-[13px] text-sub/60">—</span>;
+  if (!lead) return <span className="text-[13px] text-sub">—</span>;
 
   const { icon: Icon, className } = roleChipStyles(lead.role);
   const badge = (

@@ -310,14 +310,14 @@ function QueueCard({
       <header className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <span
           aria-hidden
-          className="grid size-9 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary"
+          className="grid size-9 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary-text"
         >
           <Icon className="size-4.5" strokeWidth={2.25} />
         </span>
 
         <span
           aria-hidden
-          className="font-mono text-[22px] font-extrabold leading-none tabular-nums text-primary"
+          className="font-mono text-[22px] font-extrabold leading-none tabular-nums text-primary-text"
         >
           {count}
         </span>

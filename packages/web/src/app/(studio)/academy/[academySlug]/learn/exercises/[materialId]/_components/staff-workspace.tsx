@@ -29,7 +29,7 @@ import { useDraftAutosave } from '../_hooks/use-draft-autosave';
 import { usePracticeSubmission } from '../_hooks/use-practice-submission';
 import { usePythonErrorLines } from '../_lib/python-error-lines';
 import { EditorPane, type OutputTab } from './editor-pane';
-import { LessonHeader, LessonFooter, lessonAction, lessonPrimary } from '@/components/workspace/lesson-chrome';
+import { LessonHeader, LessonFooter, lessonAction } from '@/components/workspace/lesson-chrome';
 import { ResultPanel } from './result-panel';
 import { StaffSolutionDialog } from './staff-workspace-dialogs';
 import { StaffTutoringDrawer, type TutoringStudent } from './staff-tutoring-drawer';
@@ -187,7 +187,7 @@ export function StaffWorkspace({ academyId, bootstrap, userId }: {
       {access?.canReview && !access.canAuthor ? <Link href={editPath} onClick={(event) => void leaveTo(editPath, event)} className="inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2 py-1.5 text-xs font-semibold text-sub hover:text-brand"><ClipboardList aria-hidden className="size-4 shrink-0" />{t('review')}</Link> : null}
       {access?.canAuthor ? <Link href={editPath} onClick={(event) => void leaveTo(editPath, event)} className={lessonAction}><Pencil className="size-3.5" />{t('edit')}</Link> : null}
 
-      <Link href={coursePath} onClick={(event) => void leaveTo(coursePath, event)} className={lessonPrimary}><LogOut className="size-3.5" />{t('leave')}</Link>
+      <Link href={coursePath} onClick={(event) => void leaveTo(coursePath, event)} className={lessonAction}><LogOut className="size-3.5" />{t('leave')}</Link>
     </LessonHeader>
     {!classroom || draft.saveState === 'error' || draft.saveState === 'conflict' ? <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-brand/15 bg-brand-soft px-4 py-2 text-xs text-brand" role="note">
       <span className="font-bold sm:hidden">{classroom?.labels.teaching ?? t('label')}</span><span>{classroom?.labels.notice ?? t(selectedStudent ? 'tutoring_notice' : 'notice')}</span>

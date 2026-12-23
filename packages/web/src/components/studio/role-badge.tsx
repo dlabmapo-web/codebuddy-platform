@@ -47,10 +47,10 @@ const roleStyles: Record<
     icon: ShieldCheck,
   },
   MANAGER: {
-    chip: 'bg-primary/10 text-primary',
+    chip: 'bg-primary/10 text-primary-text',
     dot: 'bg-primary',
     selected:
-      'data-[state=checked]:bg-primary/10 data-[state=checked]:text-primary data-[state=checked]:focus:bg-primary/15 data-[state=checked]:focus:text-primary',
+      'data-[state=checked]:bg-primary/10 data-[state=checked]:text-primary-text data-[state=checked]:focus:bg-primary/15 data-[state=checked]:focus:text-primary-text',
     icon: UserCog,
   },
 };

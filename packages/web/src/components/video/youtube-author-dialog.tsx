@@ -85,7 +85,7 @@ function YouTubeAuthorForm({ target, material, editable = true, onClose, onSaved
         </label>
         {invalid ? <p id={`${id}-url-error`} role="alert" className="text-sm text-error">{t("youtube_invalid")}</p> : null}
         <section aria-label={t("preview")}>
-          <p className="mb-2 flex items-center gap-2 text-sm font-semibold text-ink"><SquarePlay aria-hidden className="size-5 text-[#ff0033]" />{t("preview")}</p>
+          <p className="mb-2 flex items-center gap-2 text-sm font-semibold text-ink"><SquarePlay aria-hidden className="size-5 text-youtube" />{t("preview")}</p>
           {videoId ? <YouTubePlayer key={videoId} videoId={videoId} title={t("youtube_title")} /> : <div className="grid min-h-[200px] place-items-center rounded-xl border border-dashed border-border bg-canvas px-6 text-center text-sm text-sub">{t("youtube_empty")}</div>}
         </section>
         {save.isError ? <p role="alert" className="text-sm text-error">{t(stale ? "youtube_stale" : "save_failed")}</p> : null}

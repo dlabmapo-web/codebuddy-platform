@@ -9,6 +9,16 @@
   "underline": "Underline",
   "strikethrough": "Strikethrough",
   "text_color": "Text color",
+  "color": {
+    "black": "Black",
+    "red": "Red",
+    "orange": "Orange",
+    "green": "Green",
+    "blue": "Blue",
+    "purple": "Purple",
+    "pink": "Pink",
+    "gray": "Gray"
+  },
   "highlight": "Highlight",
   "align_left": "Align left",
   "align_center": "Align center",

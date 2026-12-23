@@ -66,7 +66,7 @@ export function VideoLesson({
   useMaterialObservation({ materialId, classId: chosen, courseId: data?.course.id, enabled: !preview && Boolean(data?.canTrack) });
   const navigation = useMaterialNavigation({ academyId, materialId, classId: chosen, preview, courseId: data?.course.id, materials: data?.materials });
   // A fresh YouTube lesson starts with the player unobstructed on narrow screens.
-  const { open: panelOpen, panelId, triggerRef, toggle: togglePanel, close: closePanel } = useNavigatorPanel('material-course-outline', data?.source !== "YOUTUBE", Boolean(data));
+  const { open: panelOpen, panelId, triggerRef, toggle: togglePanel, close: closePanel } = useNavigatorPanel('material-course-outline', data?.source !== "YOUTUBE");
   useEffect(() => {
     if (!classroom && !chosen && data?.classes.length === 1)
       // A single-class learner has nothing to choose; adopt it once the read arrives.

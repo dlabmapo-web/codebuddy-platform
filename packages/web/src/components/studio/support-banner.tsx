@@ -65,7 +65,7 @@ export function SupportBanner({
         <span>
           {t('banner.viewing_as', { role: t(`role_view.${viewRole}`) })}
         </span>
-        <span className="text-sub/70">{t('banner.viewing_hint')}</span>
+        <span className="text-sub">{t('banner.viewing_hint')}</span>
       </div>
     );
   }

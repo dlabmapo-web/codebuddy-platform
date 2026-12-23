@@ -189,7 +189,7 @@ export function ProjectEditor({
           </div>
         ) : null}
 
-        <div className="flex min-h-[320px] overflow-hidden rounded-xl border border-[#2d2d2d] bg-[#1e1e1e] text-[13px] text-white/80">
+        <div className="flex min-h-[320px] overflow-hidden rounded-xl border border-editor-bar bg-editor-bg text-[13px] text-white/80">
           <aside className="flex w-56 shrink-0 flex-col border-r border-white/10">
             <ul className="flex-1 overflow-y-auto py-1">
               {project.files.map((file) => (
@@ -289,7 +289,7 @@ export function ProjectEditor({
 
           {current ? (
             <div className="flex min-w-0 flex-1 flex-col">
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-white/10 bg-[#252526] px-3 py-1.5">
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-white/10 bg-editor-tabs px-3 py-1.5">
                 <span className="font-semibold text-white">{current.path}</span>
                 {!isEntry && <label className={flag} title={t('read_only_help')}>
                   <input type="checkbox" disabled={!editable || current.hidden} checked={current.readOnly} onChange={(event) => setFile(current.path, { readOnly: event.target.checked })} />{t('read_only')}
@@ -354,7 +354,7 @@ export function ProjectEditor({
 
         {!arduino && <div className="text-sm">
           <p className="text-sub">{t('command')}</p>
-          <code className="mt-1 block overflow-x-auto rounded-lg bg-[#1e1e1e] px-3 py-2 font-mono text-[12px] text-white/80">
+          <code className="mt-1 block overflow-x-auto rounded-lg bg-editor-bg px-3 py-2 font-mono text-[12px] text-white/80">
             {projectCommand(language, project.sources, project.includeLearnerSources)}
           </code>
         </div>}

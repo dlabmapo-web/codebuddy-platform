@@ -194,7 +194,7 @@ function AccountSection({
         />
       </FieldRow>
       {profile.profile.contactPhone ? (
-        <p className="text-[12.5px] text-sub/85">
+        <p className="text-[12.5px] text-sub">
           {formatPhoneForDisplay(profile.profile.contactPhone)}
         </p>
       ) : null}
@@ -362,14 +362,14 @@ function SecuritySection({ profile, onSaved }: { profile: MyProfileResponse; onS
           {t('security.sessions_unavailable')}
         </p>
         {security.lastSignInAt ? (
-          <p className="pl-6.5 text-[12.5px] text-sub/85">
+          <p className="pl-6.5 text-[12.5px] text-sub">
             {t('security.last_sign_in', {
               date: formatDateTime(security.lastSignInAt, locale),
             })}
           </p>
         ) : null}
         {!security.phoneVerificationAvailable && profile.profile.contactPhone ? (
-          <p className="pl-6.5 text-[12.5px] text-sub/85">
+          <p className="pl-6.5 text-[12.5px] text-sub">
             {t('security.phone_unverified')}
           </p>
         ) : null}

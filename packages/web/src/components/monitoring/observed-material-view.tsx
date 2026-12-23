@@ -114,7 +114,7 @@ function ObservedTurtle({ material, work, alignRevision, live, lastSeen }: { mat
     </div>
     <WorkspaceResizeHandle value={share} onChange={setShare} />
     <div className={styles.results}>
-      <div ref={drawing} {...surfaceProps('drawing')} className={`${styles.drawing} bg-white`}>
+      <div /* theme-lint-ignore: paper is white in both themes */ ref={drawing} {...surfaceProps('drawing')} className={`${styles.drawing} bg-white`}>
         <div className="flex min-h-11 shrink-0 items-center gap-1 border-b border-border bg-card px-3 text-xs">
           <strong className="mr-auto font-semibold">{mt('drawing')}</strong><DrawingLayoutControl value={layout} onChange={setLayout} />
           <DrawingIconButton label={mt('expand_drawing')} onClick={() => void drawing.current?.requestFullscreen?.().catch(() => {})}><Expand aria-hidden /></DrawingIconButton>
@@ -122,7 +122,7 @@ function ObservedTurtle({ material, work, alignRevision, live, lastSeen }: { mat
         <div className="grid min-h-0 flex-1 place-items-center overflow-hidden">
           {/* Actual transient raster frames bypass image optimization. */}
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          {work?.drawing ? <img {...anchorProps('drawing:canvas')} src={work.drawing} alt={t('observation.student_drawing')} data-testid="student-drawing" className="max-h-full max-w-full object-contain" /> : <div className="grid justify-items-center gap-3 p-4 text-center text-slate-500"><Turtle aria-hidden className="size-9 text-slate-300" /><p className="text-xs">{t('observation.waiting_drawing')}</p></div>}
+          {work?.drawing ? <img {...anchorProps('drawing:canvas')} src={work.drawing} alt={t('observation.student_drawing')} data-testid="student-drawing" className="max-h-full max-w-full object-contain" /> : <div /* theme-lint-ignore: paper is white in both themes */ className="grid justify-items-center gap-3 p-4 text-center text-slate-500"><Turtle aria-hidden className="size-9 text-slate-300" /><p className="text-xs">{t('observation.waiting_drawing')}</p></div>}
         </div>
       </div>
       <section {...surfaceProps('terminal')} className={`${styles.terminal} bg-editor-bg text-white`} aria-label={t('observation.student_output')}>

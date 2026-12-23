@@ -390,7 +390,7 @@ export function ExplanationAuthorWorkspace({
               disabled={saving}
               placeholder={t('title_placeholder')}
               onChange={(event) => setTitle(event.target.value)}
-              className="mb-8 w-full border-0 border-b border-border bg-transparent pb-5 text-2xl font-bold tracking-tight text-ink outline-none placeholder:text-sub/50 focus:border-brand sm:text-3xl"
+              className="mb-8 w-full border-0 border-b border-border bg-transparent pb-5 text-2xl font-bold tracking-tight text-ink outline-none placeholder:text-sub focus:border-brand sm:text-3xl"
             />
             <div className="mb-3 flex items-center gap-2 text-sm font-semibold text-sub">
               <BookOpen aria-hidden className="size-4 text-brand" />

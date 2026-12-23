@@ -66,7 +66,7 @@ function CountCell({ value }: { value: number }) {
   return (
     <span
       className={`font-mono text-[15px] tabular-nums ${
-        value === 0 ? 'text-sub/50' : 'font-bold text-ink'
+        value === 0 ? 'text-sub' : 'font-bold text-ink'
       }`}
     >
       {value}
@@ -238,7 +238,7 @@ export function LibraryTable({
         cell: ({ row }) => {
           const course = row.original;
           if (course.copyCount === 0) {
-            return <span className="text-[13.5px] text-sub/50">—</span>;
+            return <span className="text-[13.5px] text-sub">—</span>;
           }
           return (
             <button

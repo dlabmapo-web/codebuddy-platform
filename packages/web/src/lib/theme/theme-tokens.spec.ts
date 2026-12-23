@@ -76,6 +76,9 @@ const textPairs: ReadonlyArray<readonly [string, string]> = [
   ['--brand', '--card'],
   ['--brand', '--brand-soft'],
   ['--primary', '--card'],
+  ['--primary-text', '--card'],
+  ['--primary-text', '--canvas'],
+  ['--primary-text', '--primary-light'],
   ['--success', '--card'],
   ['--danger', '--card'],
   ['--warning', '--card'],
@@ -141,6 +144,25 @@ describe.each([
 
   it.each(fillPairs)('%s on %s is readable', (foreground, background) => {
     assertReadable(foreground, background, themeName);
+  });
+});
+
+/** Status words sit on a 10% tint of their own colour, not on the bare card. */
+describe.each([
+  ['light', light],
+  ['dark', dark],
+])('%s status chips', (themeName, palette) => {
+  const tinted = (colour: string, surface: string) => '#' + [1, 3, 5].map((at) => {
+    const channel = (hex: string) => parseInt(hex.slice(at, at + 2), 16);
+    return Math.round(channel(colour) * 0.1 + channel(surface) * 0.9).toString(16).padStart(2, '0');
+  }).join('');
+
+  it.each(
+    [['--success'], ['--present'], ['--warning'], ['--danger'], ['--primary-text', '--primary']].flatMap(([text, tint = text]) =>
+      ['--card', '--canvas'].map((surface) => [text, tint, surface] as const)),
+  )('%s on a tint of %s over %s is readable', (text, tint, surface) => {
+    const ratio = contrast(palette[text], tinted(palette[tint], palette[surface]));
+    expect(ratio, `${themeName}: ${text} is ${ratio.toFixed(2)}:1`).toBeGreaterThanOrEqual(4.5);
   });
 });
 

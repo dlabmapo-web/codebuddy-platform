@@ -173,7 +173,7 @@ export function AcademyVitals({
                   value === 0 && role === 'managers'
                     ? 'text-danger'
                     : value === 0
-                      ? 'text-sub/40'
+                      ? 'text-sub'
                       : 'text-ink group-hover:text-brand'
                 }`}
               >
@@ -230,7 +230,7 @@ function Stat({
         </span>
         <span
           className={`mt-0.5 block font-mono text-[26px] font-bold leading-none tabular-nums ${
-            value === 0 ? 'text-sub/40' : 'text-ink group-hover:text-brand'
+            value === 0 ? 'text-sub' : 'text-ink group-hover:text-brand'
           }`}
         >
           {value}

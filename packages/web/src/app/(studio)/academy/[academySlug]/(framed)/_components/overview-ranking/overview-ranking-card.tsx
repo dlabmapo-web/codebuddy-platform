@@ -114,7 +114,7 @@ export function OverviewRankingCard({
       actions={
         fullHref && !isStale ? (
           <Link
-            className="inline-flex items-center gap-1 text-[12.5px] font-bold text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+            className="inline-flex items-center gap-1 text-[12.5px] font-bold text-primary-text hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
             href={fullHref}
           >
             {t('preview.open')}

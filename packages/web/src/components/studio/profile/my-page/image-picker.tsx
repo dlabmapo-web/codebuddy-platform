@@ -217,7 +217,7 @@ export function ImagePicker({
             step={0.05}
             value={crop.y}
           />
-          <p className="text-[12px] leading-[1.5] text-sub/85">
+          <p className="text-[12px] leading-[1.5] text-sub">
             {t('image.crop_help')}
           </p>
         </div>
@@ -237,7 +237,7 @@ export function ImagePicker({
       {/* The fallback chain, made legible. Without it, "why is my Google photo
           here?" has no answer anywhere in the product. */}
       <p className="text-center text-[12px] font-semibold text-sub sm:text-left">
-        <span className="uppercase tracking-[0.08em] text-sub/70">
+        <span className="uppercase tracking-[0.08em] text-sub">
           {t('image.source_label')}
         </span>
         <span className="ml-1.5 text-ink">{t(`image.source.${sourceKind}`)}</span>
@@ -245,6 +245,9 @@ export function ImagePicker({
 
       <input
         accept={acceptedImageTypes.join(',')}
+        aria-label={t('image.choose')}
+        // The button beside it opens the picker, so this is not a second stop.
+        tabIndex={-1}
         className="sr-only"
         id={inputId}
         onChange={(event) => choose(event.target.files?.[0])}
@@ -305,7 +308,7 @@ export function ImagePicker({
       <p
         className={cn(
           'max-w-xs text-center text-[12px] leading-[1.5] sm:text-left',
-          localError || error ? 'text-danger' : 'text-sub/85',
+          localError || error ? 'text-danger' : 'text-sub',
         )}
         role={localError || error ? 'alert' : undefined}
       >

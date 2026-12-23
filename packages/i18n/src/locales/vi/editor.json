@@ -9,6 +9,16 @@
   "underline": "dưới dòng",
   "strikethrough": "Vượt qua",
   "text_color": "Text màu",
+  "color": {
+    "black": "Đen",
+    "red": "Đỏ",
+    "orange": "Cam",
+    "green": "Xanh lá",
+    "blue": "Xanh dương",
+    "purple": "Tím",
+    "pink": "Hồng",
+    "gray": "Xám"
+  },
   "highlight": "Đánh giá",
   "align_left": "Align bên trái",
   "align_center": "Trung tâm Align",

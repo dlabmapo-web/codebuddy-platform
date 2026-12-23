@@ -76,7 +76,7 @@ export function CatalogPlate({ catalog }: { catalog: CurriculumCatalog }) {
                   // A nought stays grey. "0 buried" is the best answer this bar
                   // can give, and set at display size in amber it is the
                   // loudest thing on the page saying nothing is wrong.
-                  segment.count > 0 ? segment.text : 'text-sub/50',
+                  segment.count > 0 ? segment.text : 'text-sub',
                 )}
               >
                 {segment.count}
@@ -177,9 +177,9 @@ export function CatalogPlate({ catalog }: { catalog: CurriculumCatalog }) {
             medium: catalog.difficulty.MEDIUM,
             hard: catalog.difficulty.HARD,
           })}
-          tone="text-primary"
+          tone="text-primary-text"
           value={catalog.exercises.total}
-          wash="bg-primary/10 text-primary"
+          wash="bg-primary/10 text-primary-text"
         />
       </div>
 

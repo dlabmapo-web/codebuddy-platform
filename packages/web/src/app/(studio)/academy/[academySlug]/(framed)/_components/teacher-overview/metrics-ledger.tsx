@@ -297,7 +297,7 @@ function Unit({ children }: { children: React.ReactNode }) {
 function Missing() {
   const { t } = useTranslation('teaching');
   return (
-    <span className="text-sub/60" title={t('no_data')}>
+    <span className="text-sub" title={t('no_data')}>
       <span aria-hidden>—</span>
       <span className="sr-only">{t('no_data')}</span>
     </span>

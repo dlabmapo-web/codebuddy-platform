@@ -162,7 +162,7 @@ function FilterPill({
       className={cn(
         'inline-flex h-8 items-center gap-2 rounded-full border px-3 text-[13px] font-bold transition-colors',
         'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
-        empty && 'cursor-default border-border bg-card text-sub/60',
+        empty && 'cursor-default border-border bg-card text-sub',
         !empty && !active && 'border-border bg-card text-sub hover:border-ink/25 hover:text-ink',
         !empty && active && (tone ? toneStyles[tone].pill : 'border-ink bg-ink text-card'),
       )}

@@ -3,6 +3,7 @@
 import type { AcademyRole } from '@cove/shared';
 import {
   BarChart3,
+  BookOpen,
   BriefcaseBusiness,
   ChevronsUpDown,
   ClipboardList,
@@ -395,7 +396,7 @@ export function studioNavGroups({
     const learning: NavLink[] = isStudent ? [] : [{
       href: `${base}/learn/courses`,
       labelKey: 'link.shared_courses',
-      icon: GraduationCap,
+      icon: BookOpen,
       alsoCurrentOn: [`${base}/content/courses`],
     }];
     // Students enter courses through their enrolled classes. Staff keep the catalog.

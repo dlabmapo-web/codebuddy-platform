@@ -68,7 +68,7 @@ export function AcademyPreview({
           <span
             className={cn(
               'block truncate text-[15px] font-extrabold leading-tight',
-              named ? 'text-ink' : 'text-sub/50',
+              named ? 'text-ink' : 'text-sub',
             )}
           >
             {named ? name.trim() : t('create.preview_name_empty')}
@@ -81,7 +81,7 @@ export function AcademyPreview({
               {t('create.slug_preview', { slug })}
             </span>
           ) : (
-            <span className="block text-[12.5px] text-sub/50">
+            <span className="block text-[12.5px] text-sub">
               {t('create.preview_address_empty')}
             </span>
           )}
@@ -103,7 +103,7 @@ export function AcademyPreview({
               </>
             ) : null}
           </span>
-          <span className="mt-0.5 block truncate font-mono text-[11.5px] text-sub/70">
+          <span className="mt-0.5 block truncate font-mono text-[11.5px] text-sub">
             {timeZone}
           </span>
         </Line>
@@ -168,7 +168,7 @@ function Line({
       </span>
       <span className="min-w-0 flex-1">
         {label ? (
-          <span className="mb-0.5 block text-[11px] font-bold uppercase tracking-[0.06em] text-sub/70">
+          <span className="mb-0.5 block text-[11px] font-bold uppercase tracking-[0.06em] text-sub">
             {label}
           </span>
         ) : null}

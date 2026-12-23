@@ -265,7 +265,7 @@ function ClassComparisonTable({
             // Not an em dash: an unassigned class is a state with a name and a
             // consequence, and the action queue above is already asking about
             // it. A blank cell would hide the link between the two.
-            <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-bold text-primary">
+            <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-bold text-primary-text">
               {t('learning.unassigned')}
             </span>
           ),
@@ -307,7 +307,7 @@ function ClassComparisonTable({
         header: () => t('learning.column.attention'),
         cell: (info) =>
           info.getValue() > 0 ? (
-            <span className="rounded-full bg-primary/10 px-2 py-0.5 font-mono text-[11.5px] font-bold tabular-nums text-primary">
+            <span className="rounded-full bg-primary/10 px-2 py-0.5 font-mono text-[11.5px] font-bold tabular-nums text-primary-text">
               {info.getValue()}
             </span>
           ) : (

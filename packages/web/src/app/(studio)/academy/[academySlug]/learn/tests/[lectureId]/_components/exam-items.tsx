@@ -11,6 +11,7 @@ import { FontSizeControls } from '@/components/workspace/font-size-controls';
 import { LanguageTag } from '@/components/workspace/language-tag';
 import { ProblemStatement } from '@/components/workspace/problem-statement';
 import { ResetConfirmDialog } from '@/components/workspace/reset-confirm-dialog';
+import { primaryExerciseAction } from '@/components/workspace/exercise-actions';
 import { RunControls } from '@/components/workspace/run-controls';
 import { TerminalPanel } from '@/components/workspace/terminal-panel';
 import { useLayoutTranslation } from '@/i18n';
@@ -342,7 +343,7 @@ function CodeItem(props: Props & { content: Extract<ExamItemContent, { type: 'CO
       <div aria-hidden className={`hidden w-1 shrink-0 cursor-col-resize bg-border transition-colors hover:bg-brand/40 md:block ${draggingStatement ? 'bg-brand/60' : ''}`}
         {...statementDivider} />
       <section className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden" ref={editorRef}>
-        <header className="flex shrink-0 items-center gap-2 border-b border-white/10 bg-[#2d2d2d] px-3 py-1.5">
+        <header className="flex shrink-0 items-center gap-2 border-b border-white/10 bg-editor-bar px-3 py-1.5">
           <LanguageTag language={language} label={t(`workspace.${languageLabelKey(language)}`)} />
           <div className="ml-auto flex items-center gap-2">
             {/* Watch-only during a test, so the student is never told they are being helped. */}
@@ -380,7 +381,7 @@ function CodeItem(props: Props & { content: Extract<ExamItemContent, { type: 'CO
             onSubmit={() => void submit({ kind: 'code', code, projectFingerprint: sketch.project.fingerprint })}
           />
         )) : <div className="flex shrink-0 flex-col overflow-hidden bg-editor-bg" style={{ height: outputHeight }}>
-          <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-white/10 bg-[#2d2d2d] px-2 py-1">
+          <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-white/10 bg-editor-bar px-2 py-1">
             {readOnly ? (
               <span className="px-1 text-[12px] text-white/70">{status}</span>
             ) : (<>
@@ -393,7 +394,7 @@ function CodeItem(props: Props & { content: Extract<ExamItemContent, { type: 'CO
                   onStop={() => runner.stop()} ready={runner.ready && !busy} running={runner.running} sampleTestCases={sampleTestCases} />
               ) : null}
               <button type="button" disabled={!code.trim() || busy || runner.running} onClick={() => void submit({ kind: 'code', code })}
-                className="inline-flex shrink-0 items-center gap-1 rounded-md border border-white/20 px-2 py-1 text-[12px] text-white disabled:opacity-50">
+                className={primaryExerciseAction}>
                 <Send className="size-3" />{busy ? te('mode.submitting') : t('workspace.submit')}
               </button>
               {error ? <span role="alert" className="text-[12px] text-red-300">{error}</span>
@@ -405,7 +406,7 @@ function CodeItem(props: Props & { content: Extract<ExamItemContent, { type: 'CO
               <TerminalPanel awaitingInput={runner.awaitingInput} lines={runner.lines} onEndInput={runner.endInput}
                 onSubmitInput={runner.submitInput} supported={runner.supported} />
             ) : (
-              <p className="p-3 font-mono text-[12px] text-[#d4d4d4]">{te('mode.run_unavailable')}</p>
+              <p className="p-3 font-mono text-[12px] text-editor-text">{te('mode.run_unavailable')}</p>
             )}
           </div>
         </div>}

@@ -205,6 +205,7 @@ export function GuiViewer({
         ref={target}
         data-testid="turtle-display"
         className={
+          // theme-lint-ignore: paper stays white in both themes
           "min-h-0 flex-1 bg-white focus-within:ring-2 focus-within:ring-brand " +
           (fit ? "overflow-hidden " : "overflow-auto ") +
           (frame ? "hidden" : "")
@@ -222,7 +223,7 @@ export function GuiViewer({
         }}
       />
       {frame ? (
-        <div className="min-h-0 flex-1 overflow-auto bg-white"><img
+        <div /* theme-lint-ignore: paper is white in both themes */ className="min-h-0 flex-1 overflow-auto bg-white"><img
           alt={mt("last_drawing_frame")}
           src={frame}
           className={fit ? "h-full w-full object-contain" : "mx-auto max-w-none"}

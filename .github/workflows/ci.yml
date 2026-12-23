@@ -76,6 +76,9 @@ jobs:
           pnpm --filter @cove/web routes:lint
           pnpm --filter @cove/web i18n:check
 
+      - name: Check that every colour follows the theme
+        run: pnpm --filter @cove/web theme:lint
+
       - name: Test
         run: pnpm -r test
 

@@ -307,7 +307,7 @@ export function SidebarGroupLabel({
   return (
     <div
       className={cn(
-        'flex h-7 shrink-0 items-center overflow-hidden rounded-md px-2 text-[11px] font-bold uppercase tracking-[0.08em] text-sub/80 transition-[margin,opacity] duration-200',
+        'flex h-7 shrink-0 items-center overflow-hidden rounded-md px-2 text-label font-bold uppercase tracking-[0.08em] text-sub transition-[margin,opacity] duration-200',
         // Collapsed: fold the label away entirely so no blank gap is left behind.
         'group-data-[collapsible=icon]:pointer-events-none group-data-[collapsible=icon]:-mt-7 group-data-[collapsible=icon]:opacity-0',
         className,
@@ -343,7 +343,7 @@ export function SidebarMenuItem({ className, ...props }: React.ComponentProps<'l
 
 const sidebarMenuButtonVariants = cva(
   cn(
-    'peer/menu-button flex w-full items-center gap-2.5 overflow-hidden rounded-lg px-2.5 text-left text-[14px] font-semibold outline-none transition-colors',
+    'peer/menu-button flex w-full items-center gap-2.5 overflow-hidden rounded-lg px-2.5 text-left text-body font-semibold outline-none transition-colors',
     'hover:bg-sidebar-accent hover:text-brand focus-visible:ring-2 focus-visible:ring-brand/40',
     'disabled:pointer-events-none disabled:opacity-50',
     'data-[active=true]:bg-sidebar-accent data-[active=true]:text-brand',
@@ -421,7 +421,7 @@ export function SidebarMenuSubButton({
   return (
     <Comp
       className={cn(
-        'flex h-8 min-w-0 items-center gap-2 overflow-hidden rounded-md px-2 text-[13.5px] font-medium text-sub outline-none transition-colors',
+        'flex h-8 min-w-0 items-center gap-2 overflow-hidden rounded-md px-2 text-secondary font-medium text-sub outline-none transition-colors',
         'hover:bg-sidebar-accent hover:text-brand focus-visible:ring-2 focus-visible:ring-brand/40',
         'data-[active=true]:font-semibold data-[active=true]:text-brand',
         '[&>span:last-child]:truncate [&>svg]:size-4 [&>svg]:shrink-0',
@@ -438,7 +438,7 @@ export function SidebarMenuBadge({ className, ...props }: React.ComponentProps<'
   return (
     <div
       className={cn(
-        'pointer-events-none absolute right-2 flex h-5 min-w-5 select-none items-center justify-center rounded-full bg-brand-soft px-1.5 text-[11px] font-bold tabular-nums text-brand',
+        'pointer-events-none absolute right-2 flex h-5 min-w-5 select-none items-center justify-center rounded-full bg-brand-soft px-1.5 text-label font-bold tabular-nums text-brand',
         'peer-hover/menu-button:bg-card group-data-[collapsible=icon]:hidden',
         className,
       )}

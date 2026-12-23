@@ -82,7 +82,7 @@ export function AcademyTable({
           <span
             className={`font-mono text-[15px] tabular-nums ${
               row.original.memberCounts.total === 0
-                ? 'text-sub/50'
+                ? 'text-sub'
                 : 'font-bold text-ink'
             }`}
           >

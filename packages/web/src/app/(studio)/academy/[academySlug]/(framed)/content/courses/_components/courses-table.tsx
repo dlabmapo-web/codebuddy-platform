@@ -86,7 +86,7 @@ function CountCell({ value }: { value: number }) {
   return (
     <span
       className={`font-mono text-[15px] tabular-nums ${
-        value === 0 ? 'text-sub/50' : 'font-bold text-ink'
+        value === 0 ? 'text-sub' : 'font-bold text-ink'
       }`}
     >
       {value}

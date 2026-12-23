@@ -422,7 +422,7 @@ export function MultiFileEditor({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col bg-editor-bg text-[12px] text-white/80">
-      <div className="flex shrink-0 items-center border-b border-white/10 bg-[#252526]">
+      <div className="flex shrink-0 items-center border-b border-white/10 bg-editor-tabs">
         {treeMode !== 'DISABLED' ? (
           <button
             type="button"
@@ -463,7 +463,7 @@ export function MultiFileEditor({
 
       <div className="flex min-h-0 flex-1">
         {explorerOpen && treeMode !== 'DISABLED' ? (
-          <nav aria-label={t('source_files.files')} className="flex w-44 shrink-0 flex-col overflow-y-auto border-r border-white/10 bg-[#1e1e1e]">
+          <nav aria-label={t('source_files.files')} className="flex w-44 shrink-0 flex-col overflow-y-auto border-r border-white/10 bg-editor-bg">
             <div className="flex items-center justify-between px-2 py-1.5 text-[11px] uppercase tracking-wide text-white/50">
               <span>{t('source_files.files')}</span>
               {canManageFiles ? (
@@ -504,7 +504,7 @@ export function MultiFileEditor({
                       <DropdownMenuTrigger aria-label={`${path} ⋮`} className="mr-1 rounded p-0.5 opacity-60 hover:bg-white/10 hover:opacity-100">
                         <MoreVertical className="size-3.5" />
                       </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end" className="min-w-28 border-white/10 bg-[#2d2d2d]">
+                      <DropdownMenuContent align="end" className="min-w-28 border-white/10 bg-editor-bar">
                         <DropdownMenuItem className="text-xs text-white focus:bg-white/10 focus:text-white" onSelect={() => setNaming({ from: path, value: path })}>{t('source_files.rename')}</DropdownMenuItem>
                         <DropdownMenuItem className="text-xs text-red-300 focus:bg-white/10 focus:text-red-200" onSelect={() => setConfirm({ kind: 'delete', path })}>{t('source_files.delete')}</DropdownMenuItem>
                       </DropdownMenuContent>
@@ -556,7 +556,7 @@ export function MultiFileEditor({
 
       {confirm ? (
         <div role="alertdialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
-          <div className="w-80 rounded-lg border border-white/10 bg-[#2d2d2d] p-4 text-[13px] text-white">
+          <div className="w-80 rounded-lg border border-white/10 bg-editor-bar p-4 text-[13px] text-white">
             <p>{confirm.kind === 'delete' ? t('source_files.delete_confirm', { path: confirm.path }) : t('source_files.reset_file_confirm', { path: confirm.path })}</p>
             <div className="mt-4 flex justify-end gap-2">
               <button type="button" className="rounded px-3 py-1 hover:bg-white/10" onClick={() => setConfirm(null)}>{t('action.cancel')}</button>

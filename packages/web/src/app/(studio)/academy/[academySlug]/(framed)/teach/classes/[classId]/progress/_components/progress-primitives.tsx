@@ -73,7 +73,7 @@ export function ProgressCell({
     <div className="flex min-w-[8.5rem] flex-col gap-1.5">
       <span className="font-mono text-[12.5px] tabular-nums text-sub">
         {solved}
-        <span className="mx-0.5 text-sub/50">/</span>
+        <span className="mx-0.5 text-sub">/</span>
         {total}
       </span>
       <Meter label={label} percent={percent} />

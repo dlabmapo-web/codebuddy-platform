@@ -92,7 +92,7 @@ export const SelectorTrigger = React.forwardRef<
       type="button"
       {...props}
     >
-      <span className={cn('truncate', !selectedItem && 'text-sub/70')}>
+      <span className={cn('truncate', !selectedItem && 'text-sub')}>
         {selectedItem?.name ?? label ?? t('action.select')}
       </span>
       <ChevronsUpDown className="size-4 shrink-0 text-sub" />
@@ -118,7 +118,7 @@ const MultiSelectorTrigger = React.forwardRef<
       type="button"
       {...props}
     >
-      <span className={cn('truncate', selectedItems.length === 0 && 'text-sub/70')}>
+      <span className={cn('truncate', selectedItems.length === 0 && 'text-sub')}>
         {selectedItems.length === 0
           ? (label ?? t('action.select'))
           : selectedItems.length === 1

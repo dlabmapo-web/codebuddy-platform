@@ -13,11 +13,13 @@ export function AiText({ text, tone = 'dark' }: { text: string; /** The workspac
 
 const tones = {
   dark: {
+    // theme-lint-ignore: only used on the workspace's always-dark output.
     mark: 'rounded-[4px] bg-[#facc15]/[0.16] px-1 font-semibold text-[#fde68a] [box-decoration-break:clone]',
+    // theme-lint-ignore
     code: 'rounded bg-black/35 px-1.5 py-px font-mono text-[12px] text-[#bae6fd]',
   },
   light: {
-    mark: 'rounded-[4px] bg-[#fde68a]/70 px-1 font-semibold text-inherit [box-decoration-break:clone]',
+    mark: 'rounded-[4px] bg-warning/20 px-1 font-semibold text-inherit [box-decoration-break:clone]',
     code: 'rounded bg-black/[0.06] px-1.5 py-px font-mono text-[12.5px]',
   },
 };

@@ -148,7 +148,7 @@ export function LiveRoster({
                     className={cn(
                       'h-10 rounded-lg border px-3 text-[13.5px] font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40',
                       filter === option
-                        ? 'border-brand bg-brand/10 text-brand'
+                        ? 'border-brand bg-brand-soft text-brand-deep'
                         : 'border-border bg-card text-sub hover:border-brand hover:text-brand',
                     )}
                     key={option}

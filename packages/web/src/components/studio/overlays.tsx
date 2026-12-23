@@ -95,7 +95,7 @@ function CommandInput({
       <Search className="size-4 shrink-0 text-sub" />
       <CommandPrimitive.Input
         className={cn(
-          'h-full w-full bg-transparent text-[14px] outline-none placeholder:text-sub/60 disabled:opacity-50',
+          'h-full w-full bg-transparent text-[14px] outline-none placeholder:text-sub disabled:opacity-50',
           className,
         )}
         data-slot="command-input"

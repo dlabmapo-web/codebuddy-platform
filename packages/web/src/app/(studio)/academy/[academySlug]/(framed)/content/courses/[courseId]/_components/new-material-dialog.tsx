@@ -84,7 +84,7 @@ export function NewMaterialDialog({ kinds, arduino = false, lectureTitle, onChoo
                 <label key={kind} className={`relative ${off ? 'cursor-not-allowed' : 'cursor-pointer'}`}>
                   <input className="peer sr-only" type="radio" name={groupId} value={kind} checked={active} disabled={off} onChange={() => setSelected(kind)} />
                   <span className={`flex h-full min-h-36 flex-col items-center rounded-xl border p-4 text-center transition-colors peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-brand ${off ? 'border-dashed border-border bg-canvas' : active ? 'border-brand bg-brand-soft shadow-sm' : 'border-border bg-card hover:border-brand/40 hover:bg-brand-soft/40'}`}>
-                    <span className={`mb-3 grid size-11 place-items-center rounded-xl ${off ? 'bg-border/60 text-sub' : kind === 'youtube' ? 'bg-[#ff0033]/10 text-[#ff0033]' : active ? 'bg-brand text-white' : 'bg-brand-soft text-brand'}`}>
+                    <span className={`mb-3 grid size-11 place-items-center rounded-xl ${off ? 'bg-border/60 text-sub' : kind === 'youtube' ? 'bg-youtube/10 text-youtube' : active ? 'bg-brand text-white' : 'bg-brand-soft text-brand'}`}>
                       <Icon aria-hidden className="size-6" strokeWidth={1.7} />
                     </span>
                     <span className={`text-sm font-semibold ${off ? 'text-sub' : active ? 'text-brand' : 'text-ink'}`}>{t(`types.${label}.title`)}</span>

@@ -110,7 +110,7 @@ function AcademyRow({ academy }: { academy: PlatformAcademySummary }) {
           {evidence.map((part, index) => (
             <span key={part}>
               {index > 0 ? (
-                <span aria-hidden className="px-1.5 text-sub/50">
+                <span aria-hidden className="px-1.5 text-sub">
                   ·
                 </span>
               ) : null}

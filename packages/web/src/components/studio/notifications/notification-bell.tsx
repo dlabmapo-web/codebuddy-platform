@@ -247,7 +247,7 @@ function NotificationRow({
               telling them their pages are about to fill in describes something
               that already happened. */}
           {approved && unread ? (
-            <p className="mt-0.5 text-[12px] leading-[1.5] text-sub/80">
+            <p className="mt-0.5 text-[12px] leading-[1.5] text-sub">
               {t('action_hint')}
             </p>
           ) : null}

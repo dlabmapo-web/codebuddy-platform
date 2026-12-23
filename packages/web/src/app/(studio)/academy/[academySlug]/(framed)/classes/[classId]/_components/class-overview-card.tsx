@@ -18,7 +18,7 @@ import {
 const tints = {
   brand: 'bg-brand-soft text-brand',
   green: 'bg-success/10 text-success',
-  orange: 'bg-primary-light text-primary',
+  orange: 'bg-primary-light text-primary-text',
   slate: 'bg-retired-soft text-retired',
 } as const;
 

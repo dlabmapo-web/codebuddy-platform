@@ -202,7 +202,7 @@ function QueueRow({
         <Link
           className={cn(
             'inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-border bg-card px-3 text-[12.5px] font-bold text-ink',
-            'transition-colors hover:border-primary hover:bg-primary/5 hover:text-primary',
+            'transition-colors hover:border-primary hover:bg-primary/5 hover:text-primary-text',
             'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
             isStale && 'pointer-events-none opacity-50',
           )}

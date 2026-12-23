@@ -37,14 +37,14 @@ export function Field({
       >
         {label}
         {optional ? (
-          <span className="text-[11px] font-medium uppercase tracking-[0.08em] text-sub/70">
+          <span className="text-[11px] font-medium uppercase tracking-[0.08em] text-sub">
             {optional}
           </span>
         ) : null}
       </label>
       {children}
       {help ? (
-        <p className="text-[12.5px] leading-[1.5] text-sub/85">{help}</p>
+        <p className="text-[12.5px] leading-[1.5] text-sub">{help}</p>
       ) : null}
     </div>
   );
@@ -107,7 +107,7 @@ export function TextAreaField({
         value={value ?? ''}
         {...props}
       />
-      <p className="text-right text-[12px] tabular text-sub/75">
+      <p className="text-right text-[12px] tabular text-sub">
         {remainingLabel(maxLength - used)}
       </p>
     </Field>
@@ -224,7 +224,7 @@ export function ChipField<TValue extends string>({
         })}
       </div>
       {help ? (
-        <p className="text-[12.5px] leading-[1.5] text-sub/85">{help}</p>
+        <p className="text-[12.5px] leading-[1.5] text-sub">{help}</p>
       ) : null}
     </fieldset>
   );
@@ -249,7 +249,7 @@ export function ReadOnlyField({
         {value ?? <span className="text-sub">{emptyLabel}</span>}
       </p>
       {help ? (
-        <p className="text-[12.5px] leading-[1.5] text-sub/85">{help}</p>
+        <p className="text-[12.5px] leading-[1.5] text-sub">{help}</p>
       ) : null}
     </div>
   );

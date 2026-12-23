@@ -377,7 +377,7 @@ function CurriculumSearch({
       />
       <input
         aria-label={t('progress.search_curriculum')}
-        className="h-10 w-full rounded-lg border border-border bg-card pl-9 pr-3 text-[14px] outline-none transition-colors placeholder:text-sub/60 focus:border-brand focus:ring-2 focus:ring-brand/20"
+        className="h-10 w-full rounded-lg border border-border bg-card pl-9 pr-3 text-[14px] outline-none transition-colors placeholder:text-sub focus:border-brand focus:ring-2 focus:ring-brand/20"
         onChange={(event) => state.change({ q: event.target.value })}
         placeholder={t('progress.search_curriculum')}
         type="search"

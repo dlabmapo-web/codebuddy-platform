@@ -13,7 +13,7 @@ function Input({ className, type, ...props }: React.ComponentProps<'input'>) {
   return (
     <input
       className={cn(
-        'h-10 w-full min-w-0 rounded-lg border border-border bg-card px-3 text-[14px] text-ink outline-none transition-colors placeholder:text-sub/60',
+        'h-10 w-full min-w-0 rounded-lg border border-border bg-card px-3 text-body text-ink outline-none transition-colors placeholder:text-sub',
         'focus-visible:border-brand focus-visible:ring-2 focus-visible:ring-brand/20',
         'disabled:cursor-not-allowed disabled:opacity-50',
         className,
@@ -31,7 +31,7 @@ function Textarea({ className, ...props }: React.ComponentProps<'textarea'>) {
   return (
     <textarea
       className={cn(
-        'min-h-24 w-full min-w-0 resize-y rounded-lg border border-border bg-card px-3 py-2.5 text-[14px] leading-[1.6] text-ink outline-none transition-colors placeholder:text-sub/60',
+        'min-h-24 w-full min-w-0 resize-y rounded-lg border border-border bg-card px-3 py-2.5 text-body leading-[1.6] text-ink outline-none transition-colors placeholder:text-sub',
         'focus-visible:border-brand focus-visible:ring-2 focus-visible:ring-brand/20',
         'disabled:cursor-not-allowed disabled:opacity-50',
         className,
@@ -110,7 +110,7 @@ function TooltipContent({
            * its own: soft is a near-white wash in light and a deep navy in
            * dark, with `--brand` lightening to stay legible against it.
            */
-          'cove-pop z-50 w-fit rounded-lg border border-brand/25 bg-brand-soft px-2.5 py-1.5 text-[13px] font-semibold text-brand shadow-[var(--shadow-card)]',
+          'cove-pop z-50 w-fit rounded-lg border border-brand/25 bg-brand-soft px-2.5 py-1.5 text-secondary font-semibold text-brand shadow-[var(--shadow-card)]',
           className,
         )}
         data-slot="tooltip-content"
@@ -226,11 +226,11 @@ function ModalContent({
         {...props}
       >
         <div className="border-b border-border px-6 py-5">
-          <DialogPrimitive.Title className="text-[17px] font-extrabold tracking-[-0.02em]">
+          <DialogPrimitive.Title className="text-card-title font-extrabold tracking-[-0.02em]">
             {title}
           </DialogPrimitive.Title>
           {description ? (
-            <DialogPrimitive.Description className="mt-1.5 text-[14px] leading-[1.55] text-sub">
+            <DialogPrimitive.Description className="mt-1.5 text-body leading-[1.55] text-sub">
               {description}
             </DialogPrimitive.Description>
           ) : (

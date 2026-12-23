@@ -47,7 +47,7 @@ export function ProblemDescriptionDivider({
         'group/description-divider relative z-10 shrink-0',
         stackedOnNarrow ? 'w-full lg:w-auto' : 'hidden md:block',
         collapsed
-          ? cn('bg-[#2d2d2d]', stackedOnNarrow ? 'h-6 lg:h-auto lg:w-6' : 'w-6')
+          ? cn('bg-editor-bar', stackedOnNarrow ? 'h-6 lg:h-auto lg:w-6' : 'w-6')
           : cn('bg-border group-hover/description-divider:bg-brand/60', stackedOnNarrow ? 'h-1 lg:h-auto lg:w-1' : 'w-1', dragging && 'bg-brand'),
       )}
     >
@@ -82,7 +82,7 @@ export function ProblemDescriptionDivider({
           collapsed
             ? cn('text-white/90 hover:bg-white/15', stackedOnNarrow ? 'h-6 w-9 rounded-sm lg:h-9 lg:w-6' : 'h-9 w-6 rounded-sm')
             : cn(
-              'bg-white text-slate-800 opacity-0 shadow-sm transition-opacity hover:opacity-100 focus-visible:opacity-100 group-hover/description-divider:opacity-100 [@media(pointer:coarse)]:opacity-100',
+              'bg-card text-ink opacity-0 shadow-sm transition-opacity hover:opacity-100 focus-visible:opacity-100 group-hover/description-divider:opacity-100 [@media(pointer:coarse)]:opacity-100',
               stackedOnNarrow
                 ? 'h-5 w-9 rounded-b-full lg:h-9 lg:w-5 lg:touch-none lg:cursor-col-resize lg:select-none lg:rounded-[0_999px_999px_0]'
                 : 'h-9 w-5 cursor-col-resize touch-none select-none rounded-r-full',

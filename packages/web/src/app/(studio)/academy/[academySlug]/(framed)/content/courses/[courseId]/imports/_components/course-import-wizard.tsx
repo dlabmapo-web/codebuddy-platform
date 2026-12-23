@@ -499,7 +499,7 @@ function ReviewStage({
           className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-sub"
         />
         <input
-          className="h-10 w-full rounded-lg border border-border bg-card pr-3 pl-9 text-[14px] text-ink placeholder:text-sub/70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+          className="h-10 w-full rounded-lg border border-border bg-card pr-3 pl-9 text-[14px] text-ink placeholder:text-sub focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
           onChange={(event) => onSearch(event.target.value)}
           placeholder={t('review.search_placeholder')}
           type="search"
@@ -813,7 +813,7 @@ function ResultTile({
       <dd
         className={cn(
           'mt-0.5 text-[24px] leading-none font-extrabold tabular',
-          value === 0 ? 'text-sub/50' : toneStyles[tone].text,
+          value === 0 ? 'text-sub' : toneStyles[tone].text,
         )}
       >
         {value}

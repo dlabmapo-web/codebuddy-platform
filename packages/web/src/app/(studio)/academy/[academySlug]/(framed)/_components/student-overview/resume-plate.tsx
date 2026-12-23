@@ -94,7 +94,7 @@ export function ResumePlate({
           aria-hidden
           className="grid shrink-0 place-items-center rounded-2xl bg-primary/10 px-3 py-2.5 text-center"
         >
-          <span className="font-mono text-[22px] font-bold leading-none tracking-[-0.03em] text-primary tabular-nums sm:text-[26px]">
+          <span className="font-mono text-[22px] font-bold leading-none tracking-[-0.03em] text-primary-text tabular-nums sm:text-[26px]">
             {primary.outlineNumber ?? '•'}
           </span>
         </span>
@@ -111,7 +111,7 @@ export function ResumePlate({
             />
           </div>
           {primary.lineCount !== null || when ? (
-            <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] font-semibold text-primary">
+            <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] font-semibold text-primary-text">
               {primary.lineCount !== null ? (
                 <span className="inline-flex items-center gap-1">
                   <PenLine aria-hidden className="size-3.5" />

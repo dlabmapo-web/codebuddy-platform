@@ -58,6 +58,9 @@
   --sub: #5A6270;
 
   --primary: #E8461C;
+  /* The brand orange as words. The orange itself is 3.94:1 on white and stays
+     for fills and marks. */
+  --primary-text: #B83412;
   --primary-hover: #C93A15;
   --primary-light: #FDEDE7;
 
@@ -81,12 +84,12 @@
    * Status. `success` and `warning` are darker than the hues they read as:
    * the lighter #16A34A and #D97706 they replaced sat at 3.3:1 and 3.2:1 as
    * label text on a white card, below the 4.5:1 body-text bar. Both are used
-   * as text on `bg-success/10` chips, not only as icon fills, so the darker
-   * pair is the one that can carry a word.
+   * as text on `bg-success/10` chips, not only as icon fills, so each clears
+   * 4.5:1 on its own 10% tint, over a white card and over the grey canvas.
    */
-  --success: #15803D;
-  --danger: #DC2626;
-  --warning: #B45309;
+  --success: #127237;
+  --danger: #C81E1E;
+  --warning: #A84C08;
 
   /*
    * The other person in a shared workspace. One colour carries the whole idea:
@@ -127,7 +130,7 @@
    * Both foregrounds are darker than the hue they read as, so the badge text
    * clears 4.5:1 against its own tint.
    */
-  --present: #15803D;
+  --present: #127237;
   --present-soft: #E9F7EF;
   --unstable: #475569;
   --unstable-soft: #EEF2F6;
@@ -145,7 +148,7 @@
    * each is used as the numeral beside its icon and has to carry a word on a
    * white card at 4.5:1. Bright gold sits near 2:1 and cannot.
    */
-  --rank-gold: #A16207;
+  --rank-gold: #985C06;
   --rank-gold-soft: #FDF3DC;
   --rank-silver: #64748B;
   --rank-silver-soft: #F1F5F9;
@@ -234,6 +237,12 @@
 
   /* The editor is a code surface and stays dark in both themes. */
   --editor-bg: #1E1E1E;
+  /* The bars and text around it: dark in both themes, like the editor. */
+  --editor-bar: #2D2D2D;
+  --editor-tabs: #252526;
+  --editor-text: #D4D4D4;
+  /* YouTube's own red, on its mark only. */
+  --youtube: #FF0033;
 
   --shadow-modal: 0 8px 32px rgb(22 24 29 / 0.18);
   --shadow-card: 0 1px 2px rgb(22 24 29 / 0.06);
@@ -264,6 +273,7 @@
   --sub: #99A1B0;
 
   --primary: #F2683F;
+  --primary-text: #F2683F;
   --primary-hover: #FF7B54;
   --primary-light: #2C1610;
 
@@ -348,6 +358,12 @@
   --on-draft: #0B1017;
 
   --editor-bg: #1E1E1E;
+  /* The bars and text around it: dark in both themes, like the editor. */
+  --editor-bar: #2D2D2D;
+  --editor-tabs: #252526;
+  --editor-text: #D4D4D4;
+  /* YouTube's own red, on its mark only. */
+  --youtube: #FF0033;
 
   --shadow-modal: 0 16px 48px rgb(0 0 0 / 0.6);
   --shadow-card: 0 1px 2px rgb(0 0 0 / 0.4);
@@ -365,6 +381,7 @@
   --color-sub: var(--sub);
 
   --color-primary: var(--primary);
+  --color-primary-text: var(--primary-text);
   --color-primary-hover: var(--primary-hover);
   --color-primary-light: var(--primary-light);
 
@@ -440,6 +457,10 @@
   --color-on-draft: var(--on-draft);
 
   --color-editor-bg: var(--editor-bg);
+  --color-editor-bar: var(--editor-bar);
+  --color-editor-tabs: var(--editor-tabs);
+  --color-editor-text: var(--editor-text);
+  --color-youtube: var(--youtube);
 
   --shadow-modal: var(--shadow-modal);
   --shadow-card: var(--shadow-card);
@@ -450,6 +471,17 @@
   --radius: 8px;
   --radius-card: 10px;
   --radius-modal: 12px;
+
+  /*
+   * The type scale. Use these names in shared components and in any file being
+   * changed; older `text-[..px]` sizes move over as their files are touched.
+   */
+  --text-label: 12px;
+  --text-secondary: 13px;
+  --text-body: 14px;
+  --text-card-title: 16px;
+  --text-section-title: 20px;
+  --text-page-title: 28px;
 
   --font-sans: "Pretendard Variable", Pretendard, sans-serif;
 }
@@ -781,6 +813,15 @@ h1, h2, h3, h4 {
   width: calc(100% - 3rem);
   max-width: var(--cove-navigator-width);
   box-shadow: 0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1);
+}
+
+/* The server cannot know the window size, so it renders the panel open. Until
+   the page is interactive, a panel that would float stays hidden. */
+@media (max-width: 47.99rem) {
+  .cove-navigator[data-settling][data-dock="md"] { display: none; }
+}
+@media (max-width: 63.99rem) {
+  .cove-navigator[data-settling][data-dock="lg"] { display: none; }
 }
 
 /* Docked: the panel takes width from the row instead of covering it, as soon

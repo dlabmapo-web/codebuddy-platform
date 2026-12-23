@@ -90,9 +90,9 @@ export const toneStyles: Record<
 > = {
   primary: {
     rail: 'bg-primary',
-    chip: 'bg-primary/10 text-primary',
-    pill: 'bg-primary/10 text-primary',
-    text: 'text-primary',
+    chip: 'bg-primary/10 text-primary-text',
+    pill: 'bg-primary/10 text-primary-text',
+    text: 'text-primary-text',
     meter: 'bg-primary',
     wash: 'bg-primary/[0.06]',
     solid: 'bg-primary text-on-primary',

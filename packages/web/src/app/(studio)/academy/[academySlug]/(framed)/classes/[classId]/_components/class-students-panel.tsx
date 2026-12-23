@@ -107,7 +107,7 @@ export function ClassStudentsPanel({
         cell: ({ row }) => (
           <span
             className={`text-[13.5px] ${
-              row.original.email ? 'text-sub' : 'text-sub/50'
+              row.original.email ? 'text-sub' : 'text-sub'
             }`}
           >
             {row.original.email ?? t('detail.students_panel.no_email')}

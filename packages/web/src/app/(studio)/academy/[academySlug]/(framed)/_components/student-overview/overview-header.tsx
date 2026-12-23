@@ -157,7 +157,7 @@ export function OverviewHeader({
           {shown.map((entry, position) => (
             <span className="flex items-center gap-2" key={entry.classId}>
               {position > 0 ? (
-                <span aria-hidden className="text-sub/50">
+                <span aria-hidden className="text-sub">
                   ·
                 </span>
               ) : null}

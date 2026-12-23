@@ -79,6 +79,7 @@ export function VideoPlayerControls({
     <div
       role="group"
       aria-label={t("player_controls")}
+      // theme-lint-ignore: the player is dark in both themes, like the video.
       className="shrink-0 space-y-2 border-t border-white/10 bg-neutral-950 px-3 pb-2.5 pt-2 text-white sm:px-4"
     >
       <input

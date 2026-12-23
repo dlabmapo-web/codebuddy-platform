@@ -49,7 +49,7 @@ const CHIP_LIMIT = 2;
 function CoursesCell({ courses }: { courses: AssignedCourseSummary[] }) {
   const { t } = useLayoutTranslation('classes');
   if (courses.length === 0) {
-    return <span className="text-[13.5px] text-sub/60">{t('courses_cell.none')}</span>;
+    return <span className="text-[13.5px] text-sub">{t('courses_cell.none')}</span>;
   }
 
   const shown = courses.slice(0, CHIP_LIMIT);
@@ -105,7 +105,7 @@ function TeacherCell({ teachers }: { teachers: ClassSummary['teachers'] }) {
   const { t } = useLayoutTranslation('classes');
   const teacher = teachers[0] ?? null;
   if (!teacher) {
-    return <span className="text-[13.5px] text-sub/60">{t('teacher_cell.none')}</span>;
+    return <span className="text-[13.5px] text-sub">{t('teacher_cell.none')}</span>;
   }
   const more = teachers.length - 1;
 
@@ -126,7 +126,7 @@ function TeacherCell({ teachers }: { teachers: ClassSummary['teachers'] }) {
       <span
         aria-hidden
         className={`grid size-7 shrink-0 place-items-center rounded-full text-[12.5px] font-bold ${
-          effective ? 'bg-primary-light text-primary' : 'bg-draft-soft text-draft'
+          effective ? 'bg-primary-light text-primary-text' : 'bg-draft-soft text-draft'
         }`}
       >
         {name.trim().charAt(0).toUpperCase()}
@@ -233,7 +233,7 @@ export function ClassesTable({
           <span
             className={`text-[14px] tabular-nums ${
               row.original.studentCount === 0
-                ? 'text-sub/50'
+                ? 'text-sub'
                 : 'font-bold text-ink'
             }`}
           >

@@ -180,7 +180,7 @@ function Total({
         <p
           className={cn(
             'mt-1 truncate text-[11.5px] font-semibold',
-            loose > 0 ? 'text-primary' : 'text-sub',
+            loose > 0 ? 'text-primary-text' : 'text-sub',
           )}
         >
           {loose > 0 ? looseLabel : t('roster.all_placed')}
@@ -226,7 +226,7 @@ function ClassRow({
           className={cn(
             'grid size-8 shrink-0 place-items-center rounded-lg',
             needsDecision
-              ? 'bg-primary/10 text-primary'
+              ? 'bg-primary/10 text-primary-text'
               : 'bg-teal/10 text-teal',
           )}
         >
@@ -277,10 +277,10 @@ function ClassRow({
             <>
               <UserRoundX
                 aria-hidden
-                className="size-3.5 shrink-0 text-primary"
+                className="size-3.5 shrink-0 text-primary-text"
                 strokeWidth={2.25}
               />
-              <span className="truncate text-[12.5px] font-semibold text-primary">
+              <span className="truncate text-[12.5px] font-semibold text-primary-text">
                 {row.teacher.unavailable
                   ? t('roster.teacher_unavailable')
                   : t('roster.teacher_none')}

@@ -16,7 +16,7 @@ export function SampleResults({ sampleResults, sampleTestCases, renderError, chi
   const { t } = useLayoutTranslation('learn');
   const { t: tc } = useTranslation('sample-check');
   return (
-    <div className="space-y-4 p-3 font-mono text-[12px] text-[#d4d4d4]" aria-live="polite">
+    <div className="space-y-4 p-3 font-mono text-[12px] text-editor-text" aria-live="polite">
       {sampleResults.map((result, index) => {
         const sample = sampleTestCases[index];
         const number = index + 1;

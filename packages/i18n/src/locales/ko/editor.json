@@ -9,6 +9,16 @@
   "underline": "밑줄",
   "strikethrough": "취소선",
   "text_color": "글자색",
+  "color": {
+    "black": "검정",
+    "red": "빨강",
+    "orange": "주황",
+    "green": "초록",
+    "blue": "파랑",
+    "purple": "보라",
+    "pink": "분홍",
+    "gray": "회색"
+  },
   "highlight": "형광펜",
   "align_left": "왼쪽 정렬",
   "align_center": "가운데 정렬",

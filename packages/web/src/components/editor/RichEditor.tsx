@@ -193,7 +193,16 @@ type Props = {
 };
 
 const FONT_SIZES = ['12', '14', '16', '18', '20', '24', '28', '32'];
-const COLORS = ['#16181D', '#DC2626', '#D97706', '#16A34A', '#1B64DA', '#7C3AED', '#DB2777', '#6B7280'];
+const COLORS = [
+  { value: '#16181D', name: 'black' },
+  { value: '#DC2626', name: 'red' },
+  { value: '#D97706', name: 'orange' },
+  { value: '#16A34A', name: 'green' },
+  { value: '#1B64DA', name: 'blue' },
+  { value: '#7C3AED', name: 'purple' },
+  { value: '#DB2777', name: 'pink' },
+  { value: '#6B7280', name: 'gray' },
+] as const;
 
 // ─── Main Component ───────────────────────────────────────────────────────────
 
@@ -360,15 +369,19 @@ export function RichEditor({ value, onChange, onImageUpload, onImageUploadStateC
 
         <div className="flex items-center gap-0.5 shrink-0" title={t('text_color')}>
           <Type size={12} style={{ color: '#9CA3AF' }} />
-          {COLORS.map(c => (
+          {COLORS.map(({ value: color, name }) => (
+            // The dot is small; the button around it is a full target.
             <button
-              key={c}
+              key={color}
               type="button"
-              onMouseDown={(e) => { e.preventDefault(); editor.chain().focus().setColor(c).run(); }}
-              className="rounded-full shrink-0"
-              style={{ width: 15, height: 15, backgroundColor: c, boxShadow: '0 0 0 1.5px #E5E8EC' }}
-              title={c}
-            />
+              aria-label={`${t('text_color')}: ${t(`color.${name}`)}`}
+              onMouseDown={(e) => { e.preventDefault(); editor.chain().focus().setColor(color).run(); }}
+              onKeyDown={(e) => { if (e.key !== 'Enter' && e.key !== ' ') return; e.preventDefault(); editor.chain().focus().setColor(color).run(); }}
+              className="grid size-6 shrink-0 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-brand"
+              title={t(`color.${name}`)}
+            >
+              <span aria-hidden className="rounded-full" style={{ width: 15, height: 15, backgroundColor: color, boxShadow: '0 0 0 1.5px var(--border)' }} />
+            </button>
           ))}
         </div>
         <Divider />

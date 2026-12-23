@@ -275,7 +275,7 @@ export function ManualWorkspace({
     onTerminal: () => { void query.refetch(); },
   });
   const navigation = useMaterialNavigation({ academyId, materialId, classId: selectedClass, preview, courseId: data?.course.id, materials: data?.materials });
-  const { open: panelOpen, panelId, triggerRef, toggle: togglePanel, close: closePanel } = useNavigatorPanel('material-course-outline', Boolean(data && data.type !== 'TURTLE_EXERCISE'), Boolean(data));
+  const { open: panelOpen, panelId, triggerRef, toggle: togglePanel, close: closePanel } = useNavigatorPanel('material-course-outline', Boolean(data && data.type !== 'TURTLE_EXERCISE'));
   async function prepareNavigation() {
     if (busy) return false;
     if (dirty && explicit && !window.confirm(mt('discard_answer'))) return false;
@@ -803,14 +803,14 @@ export function ManualWorkspace({
                   {session ? (
                     <GuiViewer key={session.id} session={session} onError={showError} onFrame={onObservedFrame} onStop={() => void stop()} layout={drawingLayout} onLayoutChange={setDrawingLayout} />
                   ) : (
-                    <div className="flex min-h-0 flex-1 flex-col bg-white">
+                    <div /* theme-lint-ignore: paper is white in both themes */ className="flex min-h-0 flex-1 flex-col bg-white">
                       <div className="flex min-h-11 shrink-0 items-center gap-1 border-b border-border bg-card px-3 text-xs">
                         <strong className="mr-auto font-semibold">{mt("drawing")}</strong>
                         <DrawingLayoutControl value={drawingLayout} onChange={setDrawingLayout} />
                         <DrawingIconButton label={mt("expand_drawing")} disabled><Expand aria-hidden /></DrawingIconButton>
                       </div>
-                      <div className="grid min-h-0 flex-1 place-content-center justify-items-center gap-3 p-4 text-center text-slate-500">
-                        <Turtle aria-hidden className="size-9 text-slate-300" /><p className="text-xs">{mt("run_python_to_open_the_drawing")}</p>
+                      <div /* theme-lint-ignore: paper is white in both themes */ className="grid min-h-0 flex-1 place-content-center justify-items-center gap-3 p-4 text-center text-slate-500">
+                        <Turtle /* theme-lint-ignore: paper is white in both themes */ aria-hidden className="size-9 text-slate-300" /><p className="text-xs">{mt("run_python_to_open_the_drawing")}</p>
                       </div>
                     </div>
                   )}

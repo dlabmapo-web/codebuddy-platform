@@ -288,7 +288,7 @@ export function Version({
             {String(object.filename ?? object.assetId)}
           </p>
           {typeof object.previewUrl === 'string' ? <div className="mt-3">
-            {unitKey === 'pdf.file' ? <iframe className="h-96 w-full rounded border border-border bg-white" src={object.previewUrl} title={`${label}: ${String(object.filename ?? 'PDF')}`} referrerPolicy="no-referrer" /> :
+            {unitKey === 'pdf.file' ? <iframe /* theme-lint-ignore: paper is white in both themes */ className="h-96 w-full rounded border border-border bg-white" src={object.previewUrl} title={`${label}: ${String(object.filename ?? 'PDF')}`} referrerPolicy="no-referrer" /> :
               <video controls preload="metadata" crossOrigin="anonymous" className="w-full rounded bg-black" src={object.previewUrl} aria-label={label}>
                 {Array.isArray(object.captions) ? object.captions.map((caption, index) => {
                   const entry = caption as { language?: string; label?: string; path?: string };

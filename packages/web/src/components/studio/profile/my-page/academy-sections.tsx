@@ -126,7 +126,7 @@ function CommonSection({
         globalDisplayName={academy.context.globalDisplayName}
         set={section.set}
       />
-      <p className="text-[12.5px] leading-[1.5] text-sub/85">
+      <p className="text-[12.5px] leading-[1.5] text-sub">
         {t('image.fallback_note')}
       </p>
     </SectionCard>
@@ -314,7 +314,7 @@ function LearningContextSection({
             <ContextLink href={`${base}/people`} label={t('action.manage_members')} />
             <ContextLink href={`${base}/classes`} label={t('action.manage_classes')} />
           </div>
-          <p className="text-[12.5px] leading-[1.5] text-sub/85">
+          <p className="text-[12.5px] leading-[1.5] text-sub">
             {t('authority.note')}
           </p>
         </SectionCard>

@@ -120,7 +120,7 @@ function TeacherRow({
             name, and a roster's worth of addresses is not free. */}
         <p className="mt-1 flex items-center gap-1.5 text-[13.5px] text-sub">
           <Mail aria-hidden className="size-3.5 shrink-0" />
-          <span className={teacher.email ? '' : 'text-sub/60'}>
+          <span className={teacher.email ? '' : 'text-sub'}>
             {teacher.email ?? t('detail.teacher_panel.no_email')}
           </span>
         </p>

@@ -46,7 +46,7 @@ export function CoursesCell({ courses }: { courses: PlatformClass['courses'] }) 
   const { t } = useTranslation('platform-content');
   if (courses.length === 0) {
     return (
-      <span className="text-[13.5px] text-sub/60">{t('table.no_courses')}</span>
+      <span className="text-[13.5px] text-sub">{t('table.no_courses')}</span>
     );
   }
 
@@ -162,7 +162,7 @@ export function countColumn<T>(
             wrong
               ? 'font-bold text-danger'
               : value === 0
-                ? 'text-sub/50'
+                ? 'text-sub'
                 : 'font-bold text-ink'
           }`}
         >

@@ -26,11 +26,27 @@ import { initTranslations } from '@/i18n/init-translations';
 import { ResumePrompt } from '@/lib/session/resume-prompt';
 import { sessionNamespaces, supportNamespaces } from '@/i18n/namespaces';
 import { getLocale } from '@/i18n/server/get-locale';
+import { getServerTranslation } from '@/i18n/server/get-server-translation';
 import { activeSupportGrant, inspectAcademyRoute } from '@/lib/academy-route';
 import { heldRoles } from '@/lib/academy-view-role';
 import { getAcademyFeatures, getAccount } from '@/lib/orpc-server';
 import { refuse } from '@/lib/route-read';
 import { StudioSidebar, type StudioAcademy } from './studio-sidebar';
+
+const contentId = 'studio-content';
+
+/** The first stop on every page, so a keyboard user can pass the whole rail. */
+async function SkipToContent() {
+  const { t } = await getServerTranslation(['nav']);
+  return (
+    <a
+      className="sr-only rounded-lg bg-brand px-4 py-2 text-body font-semibold text-on-brand focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50"
+      href={`#${contentId}`}
+    >
+      {t('skip_to_content')}
+    </a>
+  );
+}
 
 /**
  * The frame every academy page is read inside: the sidebar, the sticky bar,
@@ -182,6 +198,7 @@ export async function StudioChrome({
       : [];
   return (
     <SidebarProvider defaultOpen={sidebarState !== 'false'}>
+      <SkipToContent />
       <StudioSidebar
         academies={academies}
         viewRole={viewRole}
@@ -249,8 +266,11 @@ export async function StudioChrome({
               the one place a reader already looks for account-level controls. */}
           <HeaderControls
             identityLabel={viewRole === 'STUDENT' ? (
-              <span className="mx-2 max-w-48 truncate text-[12px] font-semibold text-sub" title={`${academyName} · ${viewer?.name ?? ''}`}>
-                {academyName} · {viewer?.name}
+              // Only where there is room: on a phone it pushed the account menu
+              // off the screen. The academy gives way before the name does.
+              <span className="mx-2 hidden min-w-0 max-w-56 text-[12px] font-semibold text-sub md:flex lg:max-w-96" title={`${academyName} · ${viewer?.name ?? ''}`}>
+                <span className="min-w-0 truncate">{academyName}</span>
+                <span className="max-w-32 shrink-0 truncate whitespace-pre"> · {viewer?.name}</span>
               </span>
             ) : undefined}
             account={
@@ -271,7 +291,9 @@ export async function StudioChrome({
             notifications={<NotificationsMount />}
           />
         </header>
-        {children}
+        <div className="flex min-w-0 flex-1 flex-col outline-none" id={contentId} tabIndex={-1}>
+          {children}
+        </div>
       </SidebarInset>
     </SidebarProvider>
   );

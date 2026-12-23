@@ -22,7 +22,11 @@ vi.mock('next/dynamic', () => ({
 vi.mock('@/components/editor/multi-file-editor', () => ({ MultiFileEditor: () => null }));
 vi.mock('@/components/programming-review/grading-panel', () => ({ ProgrammingGradingPanel: () => null }));
 vi.mock('@/components/workspace/quiz-feedback', () => ({ QuizFeedback: () => null }));
-vi.mock('@/i18n', () => ({ useLocale: () => 'en' }));
+vi.mock('@/components/studio/lesson-image-providers', () => ({
+  ExerciseImageProvider: ({ children }: { children: React.ReactNode }) => children,
+}));
+vi.mock('@/lib/theme/theme-provider', () => ({ useTheme: () => ({ resolved: 'light' }) }));
+vi.mock('@/i18n', () => ({ useLocale: () => 'en', useLayoutTranslation: () => ({ t: (key: string) => key }) }));
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
     t: (key: string, values?: Record<string, unknown>) => values ? `${key}:${Object.values(values).join('|')}` : key,
@@ -118,7 +122,7 @@ it('keeps the tests a tab away, failures open and passes folded, expected beside
   expect(cases.map((item) => item.open)).toEqual([false, true]);
   expect(cases[1]!.textContent).toContain('IndexError: pop from empty list');
   await click(byId('review-tab-problem'));
-  expect(host.querySelector('[role="tabpanel"]')?.textContent).toContain('Check brackets.');
+  expect(host.querySelector('[role="tabpanel"] iframe')?.getAttribute('srcdoc')).toContain('Check brackets.');
 });
 
 it('opens on the tests where the AI teacher said nothing, and has no AI tab', async () => {
@@ -132,4 +136,15 @@ it('opens the AI tab on Run and Test run when nothing was asked about this attem
   await click(byId('review-tab-ai'));
   expect(byId('review-ai-list-code')?.getAttribute('aria-pressed')).toBe('true');
   expect(byId('review-ai-code-replies')).not.toBeNull();
+});
+
+it('never puts authored HTML into the teacher page itself', async () => {
+  await act(() => root.render(<SubmissionReview academyId="a" classId="c" review={review({
+    statement: '<p>Read this.</p><img src="x" onerror="window.__ran = true"><script>window.__ran = true</script>',
+  })} />));
+  await click(byId('review-tab-problem'));
+  expect(host.querySelector('[onerror]')).toBeNull();
+  expect(host.querySelector('script')).toBeNull();
+  const frame = host.querySelector('iframe')!;
+  expect(frame.getAttribute('sandbox')).not.toContain('allow-scripts');
 });

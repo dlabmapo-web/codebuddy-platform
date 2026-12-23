@@ -14,6 +14,8 @@ import * as React from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { AiText } from '@/components/ai/ai-text';
+import { ExerciseImageProvider } from '@/components/studio/lesson-image-providers';
+import { RichTextFrame } from '@/components/studio/rich-text-frame';
 import { useLocale } from '@/i18n';
 import { EDITOR_FONT_FAMILY, registerPaircodeTheme } from '@/lib/monaco/theme';
 import type { MonacoCodeEditor } from '@/lib/monitoring/yjs-monaco';
@@ -223,12 +225,11 @@ export function SubmissionReview({
               <AiAnswers attempt={attempt} fromCode={fromCode} onShowLine={review.quiz ? undefined : showLine} submittedCode={review.code} />
             ) : tab === 'problem' ? (
               review.statement ? (
-                <div
-                  className="tiptap-render text-[13.5px] leading-[1.6]"
-                  // The authored statement, rendered the same way the student's
-                  // own workspace renders it.
-                  dangerouslySetInnerHTML={{ __html: review.statement }}
-                />
+                // Authored HTML never enters this page: the frame has no script
+                // permission, as in the student's own workspace.
+                <ExerciseImageProvider academyId={academyId} materialId={review.materialId} staff>
+                  <RichTextFrame content={review.statement} padding={0} title={t('progress.review.statement_heading')} />
+                </ExerciseImageProvider>
               ) : (
                 <p className="text-[12.5px] text-sub">{t('progress.review.statement_missing')}</p>
               )
@@ -497,7 +498,7 @@ function AnswerBody({ reply, code, onShowLine }: { reply: ReviewAiReply; code: s
           <dt className="text-[12px] font-semibold text-sub sm:pt-0.5">{t('ai.section.where')}</dt>
           <dd className="flex flex-wrap items-center gap-2">
             <span className="font-semibold">{t('ai.line', { number: line })}</span>
-            {quoted ? <code className="rounded bg-[#fde68a]/60 px-1.5 py-0.5 font-mono text-[12.5px]">{quoted}</code> : null}
+            {quoted ? <code className="rounded bg-warning/20 px-1.5 py-0.5 font-mono text-[12.5px]">{quoted}</code> : null}
             {onShowLine ? (
               <button className="rounded text-[12.5px] font-semibold text-brand underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40" onClick={() => onShowLine(line)} type="button">
                 {t('teacher.show_line')}
@@ -529,10 +530,10 @@ function CheckedCode({ code, line }: { code: string; line: number | null }) {
         <ChevronRight aria-hidden className="size-4 transition-transform group-open:rotate-90" />
         {t('teacher.checked_code')}
       </summary>
-      <pre className="mt-1.5 max-h-72 overflow-auto rounded-lg bg-editor-bg py-2 font-mono text-[12.5px] leading-5 text-[#d4d4d4]">
+      <pre className="mt-1.5 max-h-72 overflow-auto rounded-lg bg-editor-bg py-2 font-mono text-[12.5px] leading-5 text-editor-text">
         {code.split('\n').map((text, index) => (
-          <div className={cn('flex px-3', index + 1 === line && 'bg-[#facc15]/15 shadow-[inset_3px_0_0_0_#f59e0b]')} key={index}>
-            <span aria-hidden className="w-8 shrink-0 select-none pr-3 text-right text-[#6b7280]">{index + 1}</span>
+          <div className={cn('flex px-3', index + 1 === line && 'bg-white/10 shadow-[inset_3px_0_0_0_var(--warning)]')} key={index}>
+            <span aria-hidden className="w-8 shrink-0 select-none pr-3 text-right text-white/50">{index + 1}</span>
             <span className="whitespace-pre">{text || ' '}</span>
           </div>
         ))}

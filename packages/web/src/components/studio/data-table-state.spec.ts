@@ -228,10 +228,10 @@ describe('fixedTableMinWidth', () => {
   const column = (size: number, className?: string) => ({ getSize: () => size, columnDef: { meta: { className } } });
 
   it('keeps a readable width for the unsized column', () => {
-    expect(fixedTableMinWidth([column(56), column(150), column(128)])).toBe(364);
+    expect(fixedTableMinWidth([column(56), column(150), column(128)])).toBe('364px');
   });
 
-  it('leaves out a column that is hidden on narrow screens', () => {
-    expect(fixedTableMinWidth([column(150), column(132, 'max-2xl:hidden')])).toBe(180);
+  it('counts a column hidden on narrow screens only from its breakpoint up', () => {
+    expect(fixedTableMinWidth([column(150), column(132, 'max-2xl:hidden')])).toBe('calc(180px + var(--from-2xl) * 132px)');
   });
 });

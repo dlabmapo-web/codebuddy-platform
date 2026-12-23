@@ -54,6 +54,12 @@ import {
 } from './content-record-modal';
 
 /**
+ * Off until asked for from the Columns menu. With them the table is wider than
+ * a laptop, and the row's own actions are what scrolls out of view.
+ */
+const courseColumnsOff = { modules: false, updated: false };
+
+/**
  * Every academy's curriculum, in the table the rest of the product uses.
  *
  * One component for both pages, because they differ only in their columns: the
@@ -233,10 +239,8 @@ export function ContentTable({
       size,
       // The first column to go when the table runs out of room. It dates a row
       // rather than identifying one, and the columns the operator came for —
-      // the name, the academy, the counts — keep their width instead. It stays
-      // in the Columns menu, so an operator who is auditing staleness can put
-      // it back.
-      meta: { className: 'max-xl:hidden', hideable: true },
+      // the name, the academy, the counts — keep their width instead.
+      meta: { className: 'max-2xl:hidden', hideable: true },
       cell: ({ row }) => (
         <span className="whitespace-nowrap text-[13.5px] text-sub">
           {formatShortDate(row.original.updatedAt, locale)}
@@ -322,7 +326,8 @@ export function ContentTable({
           'above-zero',
           92,
         ),
-        updatedColumn<PlatformCourse>(88),
+        // Off to begin with, so it has no breakpoint: the menu alone decides.
+        { ...updatedColumn<PlatformCourse>(88), meta: { hideable: true } },
         {
           id: 'actions',
           header: '',
@@ -616,6 +621,7 @@ export function ContentTable({
           emptyMessage={t('table.empty')}
           facets={facets}
           frameless
+          initialColumnVisibility={lens === 'courses' ? courseColumnsOff : undefined}
           layout="fixed"
           loadingLabel={t('table.loading')}
           manual={{

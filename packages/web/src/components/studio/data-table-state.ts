@@ -217,15 +217,25 @@ const FLEXIBLE_COLUMN_MIN_PX = 180;
  * The narrowest a fixed-layout table may get before it scrolls instead.
  *
  * In a fixed layout the unsized column takes what the others leave, and on a
- * phone they leave nothing: the name column was 0 px wide. A column hidden at
- * narrow widths takes no room there, so it does not count.
+ * phone they leave nothing: the name column was 0 px wide. A column hidden below
+ * a breakpoint counts only from that breakpoint up, through the `--from-*`
+ * switches `fixedTableSwitches` sets on the table.
  */
 export function fixedTableMinWidth(
   columns: readonly { getSize(): number; columnDef: { meta?: { className?: string } } }[],
-): number {
-  return columns.reduce((total, column) => {
-    if (/\bmax-\w+:hidden\b/.test(column.columnDef.meta?.className ?? '')) return total;
-    const size = column.getSize();
-    return total + (size === UNSIZED_COLUMN_PX ? FLEXIBLE_COLUMN_MIN_PX : size);
-  }, 0);
+): string {
+  let always = 0;
+  let responsive = '';
+  for (const column of columns) {
+    const declared = column.getSize();
+    const size = declared === UNSIZED_COLUMN_PX ? FLEXIBLE_COLUMN_MIN_PX : declared;
+    const breakpoint = /\bmax-(xl|2xl):hidden\b/.exec(column.columnDef.meta?.className ?? '')?.[1];
+    if (breakpoint) responsive += ` + var(--from-${breakpoint}) * ${size}px`;
+    else always += size;
+  }
+  return responsive ? `calc(${always}px${responsive})` : `${always}px`;
 }
+
+/** 0 below the breakpoint, 1 from it up. Read by `fixedTableMinWidth`. */
+export const fixedTableSwitches =
+  '[--from-xl:0] xl:[--from-xl:1] [--from-2xl:0] 2xl:[--from-2xl:1]';

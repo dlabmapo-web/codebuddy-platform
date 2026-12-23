@@ -36,6 +36,7 @@ import {
   applyUpdater,
   facetSelection,
   fixedTableMinWidth,
+  fixedTableSwitches,
   hideableColumnsOf,
   isTableFiltered,
   showsFacetCounts,
@@ -446,7 +447,7 @@ export function DataTable<TData, TValue>({
         <table
           className={cn(
             'w-full border-collapse text-left',
-            layout === 'fixed' && 'table-fixed',
+            layout === 'fixed' && `table-fixed ${fixedTableSwitches}`,
             tableClassName,
           )}
           style={layout === 'fixed' && !tableClassName?.includes('min-w-') ? { minWidth: fixedTableMinWidth(table.getVisibleLeafColumns()) } : undefined}

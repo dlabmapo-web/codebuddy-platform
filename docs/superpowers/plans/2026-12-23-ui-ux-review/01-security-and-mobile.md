@@ -1,6 +1,6 @@
 # Batch 1 · Security and phone layouts
 
-**Status** · Not started. Part of the [UI and UX review fixes](README.md).
+**Status** · Implemented 23 December 2026, not merged. Part of the [UI and UX review fixes](README.md).
 
 Paths starting with `(framed)/` or `learn/` are inside `packages/web/src/app/(studio)/academy/[academySlug]/`. Other paths are inside `packages/web/src/` unless they start with `packages/`.
 
@@ -19,10 +19,10 @@ Paths starting with `(framed)/` or `learn/` are inside `packages/web/src/app/(st
 
 **Fix**
 
-- [ ] Replace the `dangerouslySetInnerHTML` block with `RichTextFrame` from `components/studio/rich-text-frame.tsx`. Without `translateProse` it uses a sandboxed frame that does not allow scripts.
-- [ ] Wrap it in the existing `ExerciseImageProvider`, so private lesson images (`cove-asset:`) load. Check that a teacher's access works with it.
-- [ ] Add a component test with an `onerror` image and a `<script>` tag. Neither may run or appear in the parent document.
-- [ ] Search for other uses of `dangerouslySetInnerHTML`. The review found three more: the Turtle boot script, `rich-text-frame.tsx` and `choice-options.tsx`. Confirm each only receives fixed or cleaned HTML.
+- [x] Replace the `dangerouslySetInnerHTML` block with `RichTextFrame` from `components/studio/rich-text-frame.tsx`. Without `translateProse` it uses a sandboxed frame that does not allow scripts.
+- [x] Wrap it in the existing `ExerciseImageProvider`, so private lesson images (`cove-asset:`) load. Check that a teacher's access works with it.
+- [x] Add a component test with an `onerror` image and a `<script>` tag. Neither may run or appear in the parent document.
+- [x] Search for other uses of `dangerouslySetInnerHTML`. The review found three more: the Turtle boot script, `rich-text-frame.tsx` and `choice-options.tsx`. Confirm each only receives fixed or cleaned HTML.
 
 **Follow-up, separate change.** Also clean descriptions in the API when they are saved. `sanitizeDescriptionHtml` in `packages/api/src/content/import/description-html.ts` already does this for Excel imports. Test it against real descriptions first, because it may remove formatting that the editor allows.
 
@@ -40,9 +40,9 @@ Paths starting with `(framed)/` or `learn/` are inside `packages/web/src/app/(st
 
 **Fix**
 
-- [ ] Hide the label below `md`.
-- [ ] From `md` up, let the academy name shrink and keep the student's name whole. Use two spans instead of one truncated string.
-- [ ] Check a long academy name in all three languages.
+- [x] Hide the label below `md`.
+- [x] From `md` up, let the academy name shrink and keep the student's name whole. Use two spans instead of one truncated string.
+- [x] Check a long academy name in all three languages.
 
 **Done when** the avatar is fully visible and opens its menu at 360 px, and the student's name is readable at 1440 px.
 
@@ -62,10 +62,10 @@ Paths starting with `(framed)/` or `learn/` are inside `packages/web/src/app/(st
 
 **Fix**
 
-- [ ] Keep it open by default when docked, and closed by default when it would float.
-- [ ] Avoid a flash on load. The server cannot know the screen width, so `useIsMobile` alone would show the drawer and then hide it. Instead, keep an "untouched" state and hide the untouched panel with CSS below the docking width. Once the user opens or closes it, follow their choice.
-- [ ] Make sure the trigger's `aria-expanded` matches what is on screen, and that the first tap opens the drawer.
-- [ ] Use the right docking width for each caller. The hook is shared by the student, staff, quiz, live, classroom, PDF, video, manual and explanation workspaces.
+- [x] Keep it open by default when docked, and closed by default when it would float.
+- [x] Avoid a flash on load. The server cannot know the screen width, so `useIsMobile` alone would show the drawer and then hide it. Instead, keep an "untouched" state and hide the untouched panel with CSS below the docking width. Once the user opens or closes it, follow their choice.
+- [x] Make sure the trigger's `aria-expanded` matches what is on screen, and that the first tap opens the drawer.
+- [x] Use the right docking width for each caller. The hook is shared by the student, staff, quiz, live, classroom, PDF, video, manual and explanation workspaces.
 
 **Done when** a phone opens on the problem with no flash of the drawer, the desktop view is unchanged, and Escape still returns focus to the trigger.
 
@@ -87,14 +87,14 @@ Paths starting with `(framed)/` or `learn/` are inside `packages/web/src/app/(st
 
 **Fix**
 
-- [ ] Give the Members table a minimum width that leaves about 180 px for the name, and let it scroll sideways inside its card.
-- [ ] Prefer hiding less important columns on a phone (joined, last change, classes) so little scrolling is needed.
-- [ ] In the course editor, move the visibility, AI and difficulty controls to a second line below `md`, so the title gets the full width.
-- [ ] Check other tables that use `layout="fixed"` and have one column without a width.
+- [x] Give the Members table a minimum width that leaves about 180 px for the name, and let it scroll sideways inside its card.
+- [x] Prefer hiding less important columns on a phone (joined, last change, classes) so little scrolling is needed.
+- [x] In the course editor, move the visibility, AI and difficulty controls to a second line below `md`, so the title gets the full width.
+- [x] Check other tables that use `layout="fixed"` and have one column without a width.
 
 **Done when** names and problem titles are readable at 360 px, and nothing overlaps.
 
 ## Verification for this batch
 
-- [ ] Add a Playwright check at 390 × 844 that the avatar is inside the viewport, the drawer is closed on load, and the first member's name is visible.
-- [ ] Check by hand at 360, 390, 768 and 1440 px, in light and dark.
+- [x] Add a Playwright check at 390 × 844 that the avatar is inside the viewport, the drawer is closed on load, and the first member's name is visible.
+- [x] Check by hand at 360, 390, 768 and 1440 px, in light and dark.

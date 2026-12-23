@@ -1,6 +1,6 @@
 # Batch 4 · Code cleanup
 
-**Status** · Not started. Part of the [UI and UX review fixes](README.md).
+**Status** · Implemented 23 December 2026, not merged. Part of the [UI and UX review fixes](README.md).
 
 ## 16. Reordering runs two updates for every item
 
@@ -10,11 +10,11 @@
 
 **Fix**
 
-- [ ] Replace each loop with one `UPDATE … FROM (VALUES …)` statement, or `unnest` with two arrays.
-- [ ] Keep two passes. The unique position rule means items must first move out of the way.
-- [ ] Use fixed SQL for each of the three tables, and pass values as parameters.
-- [ ] Add an integration test that counts statements, following `navigation-performance.integration.spec.ts`. Use a disposable Docker PostgreSQL. The count must be the same for 3 and 30 items.
-- [ ] State the new count in the commit message.
+- [x] Replace each loop with one `UPDATE … FROM (VALUES …)` statement, or `unnest` with two arrays.
+- [x] Keep two passes. The unique position rule means items must first move out of the way.
+- [x] Use fixed SQL for each of the three tables, and pass values as parameters.
+- [x] Add an integration test that counts statements, following `navigation-performance.integration.spec.ts`. Use a disposable Docker PostgreSQL. The count must be the same for 3 and 30 items.
+- [ ] State the new count in the commit message. To do when committing: 3 statements for any number of items, down from 2 per item plus 1.
 
 ## 17. Two video reports refresh too often
 
@@ -22,7 +22,7 @@
 
 **Where** · `packages/web/src/components/video/video-watch-history.tsx:22` and `video-class-report.tsx:62`
 
-- [ ] Change both to 15 seconds or slower. If the design needs 10 seconds, record the reason in the spec instead.
+- [x] Change both to 15 seconds or slower. If the design needs 10 seconds, record the reason in the spec instead.
 
 ## 18. The member profile page loads every member
 
@@ -30,24 +30,24 @@
 
 **Where** · `memberRoles` in `packages/web/src/app/(studio)/academy/[academySlug]/(framed)/people/[membershipId]/page.tsx`
 
-- [ ] Read the roles for one membership. Add a small endpoint, or extend `academyProfile.getForManager`, which already loads that membership.
-- [ ] Keep the same permission checks. Test that a non-manager and a membership from another academy are both refused.
-- [ ] If the read fails, show an error. Today the Roles and Password panels silently disappear.
+- [x] Read the roles for one membership. Add a small endpoint, or extend `academyProfile.getForManager`, which already loads that membership.
+- [x] Keep the same permission checks. Test that a non-manager and a membership from another academy are both refused.
+- [x] If the read fails, show an error. Today the Roles and Password panels silently disappear.
 
 ## 19. The theme check fails
 
 **Problem.** `pnpm --filter @cove/web theme:lint` reports 80 fixed colours in 17 files. `ai-help.tsx` has 41 of them.
 
-- [ ] Fix `ai-help.tsx` first, then the other files the command lists.
-- [ ] For surfaces that are always dark, such as the editor bar, add the file to `darkSurfaces` in `scripts/check-theme.mjs` as the script suggests.
-- [ ] Add the check to CI once it passes. It is not in the GitHub workflows today.
+- [x] Fix `ai-help.tsx` first, then the other files the command lists.
+- [x] For surfaces that are always dark, such as the editor bar, add the file to `darkSurfaces` in `scripts/check-theme.mjs` as the script suggests.
+- [x] Add the check to CI once it passes. It is not in the GitHub workflows today.
 
 ## 20. Unused components
 
 **Problem.** Nothing imports the six files in `packages/web/src/components/ui/`: `Badge`, `Button`, `Card`, `Input`, `LogoIcon` and `Modal`. They are easy to confuse with `components/studio/`. The marketing site in `packages/home` has its own `components/ui`, which is used. Do not touch that one.
 
-- [ ] Delete the six files and run the typecheck.
-- [ ] Fix the 54 unused-variable lint warnings when working in those files.
+- [x] Delete the six files and run the typecheck.
+- [ ] Fix the 54 unused-variable lint warnings when working in those files. Not done: left for the next change to each file.
 
 ## 21. Demo student profiles return a server error
 
@@ -55,6 +55,6 @@
 
 **Where** · `packages/api/prisma/seed/demo/dataset.ts:77`. The allowed values are in `packages/shared/src/profile/vocabulary.ts:13`.
 
-- [ ] Use the allowed values in the seed, typed as `CodingInterest[]` so the compiler catches this next time. "애니메이션" has no exact match; `GRAPHICS_AND_DESIGN` is the closest.
-- [ ] Do not rerun the demo seed on a shared database to apply this. It deletes all academies first. Correct existing demo rows with a small targeted update.
-- [ ] Check whether any real student has a value outside the list. If so, the profile page is broken for them too.
+- [x] Use the allowed values in the seed, typed as `CodingInterest[]` so the compiler catches this next time. "애니메이션" has no exact match; `GRAPHICS_AND_DESIGN` is the closest.
+- [x] Do not rerun the demo seed on a shared database to apply this. It deletes all academies first. Correct existing demo rows with a small targeted update.
+- [ ] Check whether any real student has a value outside the list. If so, the profile page is broken for them too. Not done: this needs a read of the production database.

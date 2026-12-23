@@ -1,6 +1,6 @@
 # Batch 3 · Design and accessibility
 
-**Status** · Not started. Part of the [UI and UX review fixes](README.md).
+**Status** · Implemented 23 December 2026, not merged. Part of the [UI and UX review fixes](README.md).
 
 Paths are inside `packages/web/src/` unless they start with `packages/`.
 
@@ -12,7 +12,7 @@ Paths are inside `packages/web/src/` unless they start with `packages/`.
 
 | Token | Now | On its own 10% tint, white card | Suggested light value | New ratio |
 | --- | --- | --- | --- | --- |
-| `--success`, `--present` | `#15803D` | 4.39 | `#14783A` | 4.83 |
+| `--success`, `--present` | `#15803D` | 4.39 | `#127237` | 5.21 |
 | `--warning` | `#B45309` | 4.38 | `#A84C08` | 4.92 |
 | `--danger` | `#DC2626` | 4.14 | `#C81E1E` | 4.87 |
 | `--primary` as text | `#E8461C` | 3.45 | `#B83412` | 5.09 |
@@ -21,12 +21,12 @@ The first three suggested values also pass on a tint over the grey page backgrou
 
 **Fix**
 
-- [ ] Change the sidebar headings to `text-sub`, which gives 6.15.
-- [ ] Update the success, present, warning and danger tokens in the light theme in `app/globals.css`. Update the colour comments beside them.
-- [ ] Do not darken `--primary` itself, because it is the brand orange. Add a separate token for orange text.
-- [ ] Replace faded text on real content. There are 78 uses of `text-sub/40` to `text-sub/85`. Anything below 90% fails on a white card. Icons and disabled controls can stay.
-- [ ] Recheck dark mode, where a few faded labels also fail.
-- [ ] Run `lib/theme/theme-tokens.spec.ts`, and add the pairs above to it.
+- [x] Change the sidebar headings to `text-sub`, which gives 6.15.
+- [x] Update the success, present, warning and danger tokens in the light theme in `app/globals.css`. Update the colour comments beside them.
+- [x] Do not darken `--primary` itself, because it is the brand orange. Add a separate token for orange text.
+- [x] Replace faded text on real content. There are 78 uses of `text-sub/40` to `text-sub/85`. Anything below 90% fails on a white card. Icons and disabled controls can stay.
+- [x] Recheck dark mode, where a few faded labels also fail.
+- [x] Run `lib/theme/theme-tokens.spec.ts`, and add the pairs above to it.
 
 **Done when** axe reports no contrast errors on the main student, teacher, manager and admin pages, in light and dark.
 
@@ -38,10 +38,10 @@ The first three suggested values also pass on a tint over the grey page backgrou
 
 **Fix**
 
-- [ ] Add a title template in the root layout, such as `%s · Cove Studio`. Check the metadata guide for this Next.js version first.
-- [ ] Give each page a title. Reuse the translated page heading. For classes, courses, problems and students, use the name.
-- [ ] Do not add a database read for the title. Share the page's own read through React `cache()`, as `AGENTS.md` requires.
-- [ ] Do not put student names in titles on screens that are projected in class.
+- [x] Add a title template in the root layout, such as `%s · Cove Studio`. Check the metadata guide for this Next.js version first.
+- [x] Give each page a title. Reuse the translated page heading. For classes, courses, problems and students, use the name.
+- [x] Do not add a database read for the title. Share the page's own read through React `cache()`, as `AGENTS.md` requires.
+- [x] Do not put student names in titles on screens that are projected in class.
 
 **Start with** the student exercise page, the class page, live monitoring, submission review and the course editor.
 
@@ -51,7 +51,7 @@ The first three suggested values also pass on a tint over the grey page backgrou
 
 **Fix**
 
-- [ ] Define a short scale as theme tokens. A suggested start:
+- [x] Define a short scale as theme tokens. A suggested start:
 
 | Use | Size |
 | --- | --- |
@@ -62,9 +62,9 @@ The first three suggested values also pass on a tint over the grey page backgrou
 | Section titles | 20 px |
 | Page titles | 28 px |
 
-- [ ] Move shared components first: `button.tsx`, `data-table.tsx`, `sidebar.tsx` and `primitives.tsx` in `components/studio/`.
-- [ ] Move other files only when they are being changed anyway. Do not convert the whole app in one pull request.
-- [ ] Add a lint rule that stops new `text-[…px]` values once the shared components are done.
+- [x] Move shared components first: `button.tsx`, `data-table.tsx`, `sidebar.tsx` and `primitives.tsx` in `components/studio/`.
+- [x] Move other files only when they are being changed anyway. Do not convert the whole app in one pull request.
+- [ ] Add a lint rule that stops new `text-[…px]` values once the shared components are done. Not done: 2,365 older values would need moving first.
 
 ## 14. Admin table headings are cut off
 
@@ -76,9 +76,9 @@ The first three suggested values also pass on a tint over the grey page backgrou
 
 **Fix**
 
-- [ ] Widen the four columns to about 104 px. Take the space from the course column, or hide Updated sooner.
-- [ ] Check the headings in Korean and Vietnamese.
-- [ ] Check the Classes view, which uses the same column helper.
+- [x] Widen the four columns to about 104 px. Take the space from the course column, or hide Updated sooner.
+- [x] Check the headings in Korean and Vietnamese.
+- [x] Check the Classes view, which uses the same column helper.
 
 ## 15. Some controls have no name for screen readers
 
@@ -88,6 +88,6 @@ The first three suggested values also pass on a tint over the grey page backgrou
 | Photo upload on My page | `components/studio/profile/my-page/image-picker.tsx` | Add a label to the file input |
 | Colour swatches in the text editor | `components/editor/RichEditor.tsx` | They are 15 px. Make the click area at least 24 px, and name the colour instead of using its hex code |
 
-- [ ] Fix the three controls above.
-- [ ] Add a "Skip to content" link to the studio layout. There is none today, so keyboard users must tab through the whole sidebar on every page.
-- [ ] Give the member profile page a main heading. It has none.
+- [x] Fix the three controls above.
+- [x] Add a "Skip to content" link to the studio layout. There is none today, so keyboard users must tab through the whole sidebar on every page.
+- [x] Give the member profile page a main heading. It has none.

@@ -6,7 +6,7 @@ import { LoaderCircle, Play, Square } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
 import { useLayoutTranslation } from '@/i18n';
-import { primaryExerciseAction } from './exercise-actions';
+import { quietExerciseAction } from './exercise-actions';
 
 /** Shared run controls. Students run the complete sample set; teachers can
  * still run individual samples while inspecting a student's program. */
@@ -105,7 +105,7 @@ export function RunControls({
         </div>
       ) : null}
       <button
-        className={primaryExerciseAction}
+        className={quietExerciseAction}
         disabled={disabled || !ready}
         onClick={onRun}
         type="button"

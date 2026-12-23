@@ -27,7 +27,7 @@ export function LessonHeader({ curriculum, courseTitle, lectureTitle, title, bad
       <div className="mt-0.5 flex min-w-0 items-center gap-2"><h1 className="truncate text-[15px] font-bold leading-tight">{title}</h1>{badge}</div>
     </div>
     <div className="flex max-w-full flex-wrap items-center gap-2">{children}
-      {leaveHref ? <Link href={leaveHref} className={lessonPrimary}><LogOut aria-hidden className="size-3.5" />{t('leave')}</Link> : null}
+      {leaveHref ? <Link href={leaveHref} className={lessonAction}><LogOut aria-hidden className="size-3.5" />{t('leave')}</Link> : null}
     </div>
   </header>;
 }

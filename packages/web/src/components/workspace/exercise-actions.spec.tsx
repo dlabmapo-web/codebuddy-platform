@@ -62,3 +62,9 @@ it('omits submission and score for practice', async () => {
   expect(buttons.map(button => button.textContent)).toEqual(['workspace.reset', 'workspace.run', 'Help']);
   expect(host.textContent).not.toContain('Score');
 });
+
+it('makes Submit the only solid button', async () => {
+  const { buttons } = await render();
+  expect(buttons.filter(button => button.className.split(' ').includes('bg-brand')).map(button => button.textContent))
+    .toEqual(['workspace.submit']);
+});

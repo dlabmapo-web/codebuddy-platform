@@ -144,7 +144,9 @@ export function useExerciseAuthoring({
     key: K,
     value: ExerciseDraft[K],
   ) {
-    if (!editable) return;
+    // The rich text editor reports `<p></p>` for an empty field when it mounts.
+    // That is not an edit: it must not raise an error or an unsaved warning.
+    if (!editable || sameFieldValue(draft[key], value)) return;
     setTouched((current) => { const next = new Set(current).add(key); if (key === "submissionPolicy") next.add("testCases"); return next; });
     setDraft((current) => key === "submissionPolicy" ? withSubmissionPolicy(current, value as "PRACTICE_ONLY" | "AUTOMATIC" | "MANUAL_REVIEW") : ({ ...current, [key]: value }));
   }
@@ -194,6 +196,12 @@ export function useExerciseAuthoring({
       saveMutation.isError &&
       toApiError(saveMutation.error).code === 'CONTENT_EDIT_CONFLICT',
   };
+}
+
+/** An empty string and the editor's empty paragraph are the same content. */
+function sameFieldValue(current: unknown, next: unknown): boolean {
+  const plain = (value: unknown) => (value === '<p></p>' ? '' : value);
+  return Object.is(plain(current), plain(next));
 }
 
 export type ExerciseAuthoring = ReturnType<typeof useExerciseAuthoring>;

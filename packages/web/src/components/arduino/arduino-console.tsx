@@ -6,7 +6,7 @@ import { ChevronRight, Cpu, History, LoaderCircle, Plug, Play, Send, Square, Ter
 import * as React from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { ExerciseActions, primaryExerciseAction } from '@/components/workspace/exercise-actions';
+import { ExerciseActions, quietExerciseAction } from '@/components/workspace/exercise-actions';
 import { surfaceProps } from '@/lib/monitoring/awareness/surfaces';
 import { BuildError, active, cancelBuild, observeBuild, startBuild, type ArduinoScope, type Build } from '@/lib/arduino/builds';
 import { inspectSketch } from '@/lib/arduino/sketch';
@@ -204,14 +204,14 @@ export function ArduinoConsole({
     >
       {run.busy ? <button className={action} type="button" onClick={run.cancel} disabled={!run.build}>
         <Square className="size-3" />{t('cancel')}
-      </button> : <button className={primaryExerciseAction}
+      </button> : <button className={quietExerciseAction}
         type="button" data-testid="arduino-compile" disabled={locked || deviceBusy}
         onClick={() => { setTab('logs'); usb.clearNotice();
           setBuildRevision(source.revision); setUploadRevision(null); setOperation(n => n + 1);
           void run.compile(); }}>
         <Play className="size-3" />{t('compile')}
       </button>}
-      <button className={primaryExerciseAction} type="button" data-testid="arduino-upload" disabled={locked || !run.ready || deviceBusy}
+      <button className={quietExerciseAction} type="button" data-testid="arduino-upload" disabled={locked || !run.ready || deviceBusy}
         onClick={() => { setTab('serial'); setUploadRevision(buildRevision); setOperation(n => n + 1); void usb.upload(); }}>
         <Upload className="size-3" />{t('upload')}
       </button>
@@ -235,7 +235,7 @@ export function ArduinoConsole({
           <div><span className={`mr-1 inline-block size-1.5 rounded-full ${usb.boardName ? 'bg-emerald-500' : 'bg-white/50'}`} />
             {usb.boardName ? t('boardReady', { board: usb.boardName }) : t('disconnected')}</div>
         </div>
-        <button className={primaryExerciseAction}
+        <button className={quietExerciseAction}
           type="button" disabled={deviceBusy} onClick={() => { setTab('serial'); void usb.toggle(); }}>
           <Plug className="hidden size-3 @min-[740px]:block" />{usb.boardName ? t('disconnect') : t('connect')}
         </button>

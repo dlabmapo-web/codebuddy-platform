@@ -291,7 +291,7 @@ export function LiveWorkspace({
     panelId,
     toggle: togglePanel,
     triggerRef,
-  } = useNavigatorPanel('live-curriculum');
+  } = useNavigatorPanel('live-curriculum', true, 'lg');
 
   // A verdict for any problem in the course updates the student's outline
   // icon at once (QA T-02), not only the result tab.

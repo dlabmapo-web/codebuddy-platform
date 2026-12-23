@@ -5,6 +5,8 @@ import type { ReactNode } from 'react';
 import { useLayoutTranslation } from '@/i18n';
 
 export const primaryExerciseAction = 'inline-flex shrink-0 items-center gap-1.5 rounded-md bg-brand px-2.5 py-1 text-[12px] font-bold text-on-brand transition-colors hover:bg-brand-deep disabled:opacity-50';
+/** Everything beside Submit. One solid button per bar, so finishing the problem is the clear next step. */
+export const quietExerciseAction = 'inline-flex shrink-0 items-center gap-1.5 rounded-md bg-white/10 px-2.5 py-1 text-[12px] font-semibold text-white transition-colors hover:bg-white/20 disabled:opacity-50';
 
 /** Shared by the exercise editor and the private copy in student history. */
 export function ExerciseActionBar({
@@ -17,7 +19,7 @@ export function ExerciseActionBar({
 }) {
   const { t } = useLayoutTranslation('learn');
   return (
-    <div data-testid="exercise-actions" className="@container flex shrink-0 flex-wrap items-center gap-2 py-1 border-b border-white/10 bg-[#2d2d2d] px-2">
+    <div data-testid="exercise-actions" className="@container flex shrink-0 flex-wrap items-center gap-2 py-1 border-b border-white/10 bg-editor-bar px-2">
       <button type="button" disabled={resetDisabled} onClick={onReset} aria-label={resetLabel} title={resetLabel}
         className="inline-flex shrink-0 items-center gap-1 rounded-md bg-white/10 px-2 py-1 text-[12px] text-white disabled:opacity-50">
         <RotateCcw className="size-3" />{t('workspace.reset')}
@@ -46,7 +48,7 @@ export function ExerciseActions({
       {children}
       {!practiceOnly && (
         <button type="button" disabled={submitDisabled} onClick={onSubmit}
-          className="inline-flex shrink-0 items-center gap-1 rounded-md border border-white/20 px-2 py-1 text-[12px] text-white disabled:opacity-50">
+          className={primaryExerciseAction}>
           <Send className="size-3" />{t('workspace.submit')}
         </button>
       )}

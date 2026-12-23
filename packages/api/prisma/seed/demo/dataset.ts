@@ -1,3 +1,5 @@
+import type { CodingInterest } from "@cove/shared";
+
 import type {
   AcademyRole,
   GuardianRelationship,
@@ -41,7 +43,7 @@ export type DemoPerson = {
   guardianName?: string;
   guardianRelationship?: GuardianRelationship;
   guardianPhone?: string;
-  codingInterests?: readonly string[];
+  codingInterests?: readonly CodingInterest[];
   learningGoal?: string;
   /** Weeks after the academy opened that this member joined. */
   joinedWeek: number;
@@ -74,14 +76,16 @@ export type DemoAcademy = {
   classes: readonly DemoClass[];
 };
 
-const interests = [
-  ["게임 만들기", "웹사이트"],
-  ["로봇", "인공지능"],
-  ["애니메이션", "게임 만들기"],
-  ["데이터 분석"],
-  ["앱 개발", "게임 만들기"],
-  ["인공지능", "웹사이트"],
-] as const;
+// Codes, as the API stores them. Display names here made every read of the
+// profile fail its output check.
+const interests: readonly (readonly CodingInterest[])[] = [
+  ["GAME_DEVELOPMENT", "WEB_DEVELOPMENT"],
+  ["ROBOTICS", "ARTIFICIAL_INTELLIGENCE"],
+  ["GRAPHICS_AND_DESIGN", "GAME_DEVELOPMENT"],
+  ["DATA_ANALYSIS"],
+  ["APP_DEVELOPMENT", "GAME_DEVELOPMENT"],
+  ["ARTIFICIAL_INTELLIGENCE", "WEB_DEVELOPMENT"],
+];
 
 const schools = [
   ["서울망원초등학교", "5학년"],

@@ -102,7 +102,7 @@ const oddEven: DemoExercise = {
   description:
     "<p>정수를 하나 입력받아 짝수면 <code>even</code>, 홀수면 <code>odd</code> 를 출력하세요.</p>",
   inputFormat: "정수 한 개.",
-  outputFormat: "<code>even</code> 또는 <code>odd</code>.",
+  outputFormat: "even 또는 odd.",
   constraints: "정수는 -10000 이상 10000 이하입니다.",
   starterCode: "n = int(input())\n# 여기에 코드를 작성하세요\n",
   solution: 'n = int(input())\nprint("even" if n % 2 == 0 else "odd")\n',
@@ -150,7 +150,7 @@ const timesTable: DemoExercise = {
   description:
     "<p>정수 N 을 입력받아 <code>N x 1 = ...</code> 부터 <code>N x 9 = ...</code> 까지 아홉 줄을 출력하세요.</p>",
   inputFormat: "2 이상 9 이하의 정수 한 개.",
-  outputFormat: "아홉 줄. 각 줄은 <code>N x i = 결과</code> 형식입니다.",
+  outputFormat: "아홉 줄. 각 줄은 N x i = 결과 형식입니다.",
   constraints: "N 은 2 이상 9 이하입니다.",
   starterCode: "n = int(input())\n# 여기에 코드를 작성하세요\n",
   solution: 'n = int(input())\nfor i in range(1, 10):\n    print(f"{n} x {i} = {n * i}")\n',

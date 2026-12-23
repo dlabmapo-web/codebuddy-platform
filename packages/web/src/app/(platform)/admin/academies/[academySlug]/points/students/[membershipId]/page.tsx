@@ -11,7 +11,7 @@ import { createPlatformServerORPCClient } from '@/lib/orpc-server';
 import { refuse } from '@/lib/route-read';
 import { pageTitle } from '@/lib/page-title';
 
-export const generateMetadata = pageTitle('courses', 'title');
+export const generateMetadata = pageTitle('points', 'ledger.title');
 
 /**
  * One student's points, read by an operator.

@@ -9,6 +9,7 @@ import type { AcademyCourseImportPreview, PlatformCourse } from '@cove/shared';
 
 const mocks = vi.hoisted(() => ({
   preview: vi.fn(),
+  restore: vi.fn(),
   copy: vi.fn(),
   push: vi.fn(),
   refresh: vi.fn(),
@@ -27,6 +28,7 @@ vi.mock('@/lib/orpc', () => ({
   orpc: {
     platformLibrary: {
       previewAcademyCourse: mocks.preview,
+      restoreAcademyImages: mocks.restore,
       importAcademyCourse: mocks.copy,
     },
   },
@@ -227,6 +229,75 @@ describe('academy course copy dialog', () => {
     );
   });
 
+  async function showImageIssue() {
+    mocks.preview.mockResolvedValue({
+      ...fixture,
+      imageRepairCandidates: 1,
+      blockers: [{
+        materialId: fixture.modules[0]!.lectures[0]!.materials[0]!.id,
+        materialTitle: 'Activity', reason: 'ASSET_UNREFERENCED', field: 'instructions',
+      }],
+    });
+    await act(async () => {
+      await queryClient.invalidateQueries({ queryKey: ['library-import-preview'] });
+    });
+    await settle();
+  }
+
+  it('repairs once, refreshes and leaves draft creation to the admin', async () => {
+    expect(button('import.restore')).toBeUndefined();
+    await showImageIssue();
+    expect(button('import.confirm').disabled).toBe(true);
+    const title = host.querySelector('input')!;
+    await act(() => {
+      Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')!.set!.call(title, 'My new title');
+      title.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    mocks.restore.mockResolvedValueOnce({ restoredActivities: 1 });
+    mocks.preview.mockResolvedValue({ ...fixture, sourceContentRevision: 8 });
+    const restore = button('import.restore');
+    expect(restore.type).toBe('button');
+    await act(async () => { restore.click(); restore.click(); });
+    await settle();
+    expect(mocks.restore).toHaveBeenCalledOnce();
+    expect(mocks.restore).toHaveBeenCalledWith({
+      sourceAcademyId: source.academyId, sourceCourseId: source.id, expectedSourceContentRevision: 7,
+    });
+    expect(mocks.copy).not.toHaveBeenCalled();
+    expect(button('import.restore')).toBeUndefined();
+    expect(host.textContent).toContain('import.restored');
+    expect(button('import.confirm').disabled).toBe(false);
+    await submit();
+    expect(mocks.copy).toHaveBeenCalledWith(expect.objectContaining({
+      expectedSourceContentRevision: 8, title: 'My new title',
+    }));
+  });
+
+  it('automatically reloads a changed source without retrying a write', async () => {
+    await showImageIssue();
+    mocks.restore.mockRejectedValueOnce(
+      new ApiError('Source changed', 409, [], 'LIBRARY_IMPORT_SOURCE_CHANGED'),
+    );
+    mocks.preview.mockResolvedValue({ ...fixture, sourceContentRevision: 8 });
+    await act(async () => button('import.restore').click());
+    await settle();
+    expect(mocks.restore).toHaveBeenCalledOnce();
+    expect(host.textContent).toContain('import.restore_changed');
+    expect(button('import.restore')).toBeUndefined();
+    expect(button('import.confirm').disabled).toBe(false);
+    expect(mocks.copy).not.toHaveBeenCalled();
+  });
+
+  it('keeps unresolved files blocked and shows recovery guidance', async () => {
+    await showImageIssue();
+    mocks.restore.mockResolvedValueOnce({ restoredActivities: 0 });
+    await act(async () => button('import.restore').click());
+    await settle();
+    expect(host.textContent).toContain('import.not_restored');
+    expect(button('import.confirm').disabled).toBe(true);
+    expect(mocks.copy).not.toHaveBeenCalled();
+  });
+
   it('blocks submission for unavailable hidden assets', async () => {
     mocks.preview.mockResolvedValue({
       ...fixture,
@@ -244,6 +315,7 @@ describe('academy course copy dialog', () => {
       });
     });
     await settle();
+    expect(button('import.restore')).toBeUndefined();
     expect(host.textContent).toContain('import.blockers.ASSET_NOT_READY');
     expect(button('import.confirm').disabled).toBe(true);
     await submit();

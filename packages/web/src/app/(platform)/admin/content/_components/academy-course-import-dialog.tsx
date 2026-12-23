@@ -34,7 +34,11 @@ export function AcademyCourseImportDialog({
   const router = useRouter();
   const queryClient = useQueryClient();
   const [title, setTitle] = React.useState(source.title);
-  const [busy, setBusy] = React.useState(false);
+  const [copying, setCopying] = React.useState(false);
+  const [restoring, setRestoring] = React.useState(false);
+  const [restored, setRestored] = React.useState<number | null>(null);
+  const [sourceChanged, setSourceChanged] = React.useState(false);
+  const busy = copying || restoring;
   const [error, setError] = React.useState<unknown>(null);
   const [stale, setStale] = React.useState(false);
   const attempt = React.useRef<{
@@ -57,13 +61,44 @@ export function AcademyCourseImportDialog({
   const copyError = error instanceof ORPCError ? libraryImportErrorDataSchema.safeParse(error.data) : null;
   const copyBlockers = copyError?.success ? copyError.data.blockers : [];
   const blockers = copyBlockers.length ? copyBlockers : (data?.blockers ?? []);
+  const canRestore = Boolean(data?.imageRepairCandidates && data.blockers.length) && !stale;
   const close = () => {
     if (!submitting.current) onClose();
   };
   const refresh = async () => {
     setError(null);
+    setRestored(null);
+    setSourceChanged(false);
     const result = await preview.refetch();
     setStale(!result.isSuccess);
+  };
+
+  const restore = async () => {
+    if (!data || !canRestore || submitting.current || preview.isFetching || preview.isError) return;
+    submitting.current = true;
+    setRestoring(true);
+    setSourceChanged(false);
+    setError(null);
+    setRestored(null);
+    try {
+      const result = await orpc.platformLibrary.restoreAcademyImages({
+        sourceAcademyId: source.academyId,
+        sourceCourseId: source.id,
+        expectedSourceContentRevision: data.sourceContentRevision,
+      });
+      await refresh();
+      setRestored(result.restoredActivities);
+    } catch (caught) {
+      if (toApiError(caught).code === 'LIBRARY_IMPORT_SOURCE_CHANGED') {
+        await refresh();
+        setSourceChanged(true);
+      } else {
+        setError(caught);
+      }
+    } finally {
+      submitting.current = false;
+      setRestoring(false);
+    }
   };
 
   return (
@@ -100,7 +135,7 @@ export function AcademyCourseImportDialog({
             if (attempt.current?.signature !== signature)
               attempt.current = { signature, requestKey: crypto.randomUUID() };
             submitting.current = true;
-            setBusy(true);
+            setCopying(true);
             setError(null);
             try {
               const result = await orpc.platformLibrary.importAcademyCourse({
@@ -134,7 +169,7 @@ export function AcademyCourseImportDialog({
                 setStale(true);
             } finally {
               submitting.current = false;
-              setBusy(false);
+              setCopying(false);
             }
           }}
         >
@@ -230,7 +265,28 @@ export function AcademyCourseImportDialog({
               {errorText(error)}
             </p>
           ) : null}
-          <div className="flex shrink-0 justify-end gap-2 border-t border-border px-6 py-4">
+          {sourceChanged && !preview.isError ? (
+            <p role="status" className="shrink-0 px-6 pb-3 text-sm text-ink">
+              {t('import.restore_changed')}
+            </p>
+          ) : null}
+          {restored !== null ? (
+            <p role="status" className="shrink-0 px-6 pb-3 text-sm text-ink">
+              {restored > 0 ? t('import.restored', { total: restored }) : t('import.not_restored')}
+            </p>
+          ) : null}
+          <div className="flex shrink-0 flex-wrap justify-end gap-2 border-t border-border px-6 py-4">
+            {canRestore ? (
+              <Button
+                type="button"
+                variant="outline"
+                className="mr-auto"
+                disabled={busy || preview.isFetching || preview.isError}
+                onClick={() => void restore()}
+              >
+                {restoring ? t('import.restoring') : t('import.restore')}
+              </Button>
+            ) : null}
             <Button
               disabled={busy}
               onClick={close}
@@ -251,7 +307,7 @@ export function AcademyCourseImportDialog({
               }
               type="submit"
             >
-              {busy ? t('import.working') : t('import.confirm')}
+              {copying ? t('import.working') : t('import.confirm')}
             </Button>
           </div>
         </form>
@@ -305,7 +361,7 @@ function CopyDiagnostics({
           {t('import.review_source')}
         </a>
       ) : null}
-      {blockers.length ? <p className="text-sub">{t('import.repair_source')}</p> : null}
+      {blockers.length ? <p className="text-sub">{preview.imageRepairCandidates ? t('import.restore_hint') : t('import.repair_source')}</p> : null}
       <ul className="grid gap-3">
         {groupsInOutlineOrder.map((id, index) => {
           const location = locations.get(id);

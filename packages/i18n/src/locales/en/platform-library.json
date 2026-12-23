@@ -118,6 +118,12 @@
       "PDF_REFERENCE_HIDDEN": "Make the referenced PDF and its parent lessons visible before publishing the exercise."
     },
     "review_source": "Review source course",
+    "restore": "Restore images",
+    "restoring": "Restoring…",
+    "restore_changed": "The course changed. Review the updated preview before continuing.",
+    "restore_hint": "Select Restore images to reconnect verified files in the original academy course. Review any remaining issues manually.",
+    "restored": "Restored images for the affected activities ({{total}}).",
+    "not_restored": "No images could be verified. Check the original attachments in the academy course.",
     "repair_source": "After the source is repaired by an academy editor, refresh this preview.",
     "fields": {
       "material": "Review and save the material settings.",

@@ -210,6 +210,7 @@
         "granted": "Quảng cáo admin"
       },
       "library": {
+        "source_images_restored": "Đã khôi phục ảnh của khóa học gốc",
         "course": {
           "created": "Thư viện khóa học được tạo ra",
           "restored": "Thư viện khóa học phục hồi",

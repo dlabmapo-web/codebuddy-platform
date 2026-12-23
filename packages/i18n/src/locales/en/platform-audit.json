@@ -212,6 +212,7 @@
         "granted": "Platform admin granted"
       },
       "library": {
+        "source_images_restored": "Source course images restored",
         "course": {
           "created": "Library course created",
           "restored": "Library course restored",

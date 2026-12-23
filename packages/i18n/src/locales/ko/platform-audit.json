@@ -212,6 +212,7 @@
         "granted": "플랫폼 관리자 권한 부여"
       },
       "library": {
+        "source_images_restored": "원본 과목 이미지 복구",
         "course": {
           "created": "라이브러리 코스 생성",
           "restored": "라이브러리 코스 복구",

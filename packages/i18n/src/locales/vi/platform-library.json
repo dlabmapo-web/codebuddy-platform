@@ -118,6 +118,12 @@
       "PDF_REFERENCE_HIDDEN": "Hãy làm cho bài học PDF và bài học của cha mẹ của nó có thể nhìn thấy trước khi xuất bản bài tập."
     },
     "review_source": "Đánh giá nguồn khóa học",
+    "restore": "Khôi phục ảnh",
+    "restoring": "Đang khôi phục…",
+    "restore_changed": "Khóa học đã thay đổi. Hãy kiểm tra bản xem trước mới trước khi tiếp tục.",
+    "restore_hint": "Khôi phục ảnh sẽ liên kết lại các tệp đã xác minh trong khóa học gốc của học viện. Hãy kiểm tra các lỗi còn lại.",
+    "restored": "Đã khôi phục ảnh cho {{total}} hoạt động.",
+    "not_restored": "Không thể xác minh ảnh. Hãy kiểm tra tệp đính kèm trong khóa học gốc.",
     "repair_source": "Sau khi nguồn được sửa chữa bởi một biên tập viên học viện, cập nhật xem trước này.",
     "fields": {
       "material": "Kiểm tra và lưu các thiết lập vật liệu.",

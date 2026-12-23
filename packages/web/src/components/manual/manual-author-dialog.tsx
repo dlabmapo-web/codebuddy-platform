@@ -20,7 +20,16 @@ import {
   type SaveManual,
 } from "@cove/shared";
 import { manualApi } from "@/lib/manual-api";
+import { lessonAssetName, privateImageIds } from "@/lib/lesson-images";
 import { routes } from "@/lib/routes";
+
+// A written response can have other attachments. Remove only inline images
+// that were actually removed from this section during the edit.
+function keepAttachments(assets: ManualConfig["assets"], inline: Set<string>, html: string) {
+  const current = new Set(privateImageIds(html));
+  return assets.filter(({ assetId }) => !inline.has(assetId.toLowerCase()) || current.has(assetId.toLowerCase()));
+}
+
 export function ManualAuthorDialog({
   target,
   material,
@@ -40,6 +49,8 @@ export function ManualAuthorDialog({
   const slug = useContentAcademySlug();
   const materialId = material?.id;
   const imageUrls = useRef(new Map<string, string>());
+  const inlineImages = useRef({ assets: new Set<string>(), solutionAssets: new Set<string>() });
+  const reservedNames = useRef(new Set<string>());
   useEffect(
     () => () => {
       for (const url of imageUrls.current.values())
@@ -99,6 +110,9 @@ export function ManualAuthorDialog({
   const [revision, setRevision] = useState<number>();
   const [busy, setBusy] = useState(Boolean(material));
   const [error, setError] = useState("");
+  const [instructionsImage, setInstructionsImage] = useState({ pending: false, error: false });
+  const [answerImage, setAnswerImage] = useState({ pending: false, error: false });
+  const imageBlocked = instructionsImage.pending || instructionsImage.error || answerImage.pending || answerImage.error;
   const [kind, setKind] = useState<SaveManual["type"]>(
     (material?.type as SaveManual["type"]) ?? type,
   );
@@ -114,6 +128,11 @@ export function ManualAuthorDialog({
         })
         .then((data) => {
           if (active) {
+            inlineImages.current = {
+              assets: new Set(privateImageIds(data.config.description)),
+              solutionAssets: new Set(privateImageIds(data.config.shortAnswer?.explanation ?? "")),
+            };
+            reservedNames.current.clear();
             setConfig(data.config);
             setLocked(Boolean(data.definitionLocked));
             setRevision(data.config.revision);
@@ -135,22 +154,29 @@ export function ManualAuthorDialog({
     setConfig((old) => ({ ...old, [key]: value }));
   }
   async function uploadImage(file: File, privateImage = false) {
+    const key = privateImage ? "solutionAssets" : "assets";
+    // Clipboard screenshots often arrive together as image.png. Reserve the
+    // name before awaiting the upload, even if React hasn't rendered yet.
+    if (kind === "WRITTEN_RESPONSE") {
+      if (reservedNames.current.has(file.name) || config[key].some(a => a.name === file.name)) {
+        file = new File([file], lessonAssetName(file.name, file.type, true), { type: file.type });
+      }
+      reservedNames.current.add(file.name);
+    }
     try {
       const asset = await manualApi.upload(target, file);
+      inlineImages.current[key].add(asset.assetId.toLowerCase());
       imageUrls.current.set(
         `cove-asset:${asset.assetId}`,
         URL.createObjectURL(file),
       );
       setConfig((old) => ({
         ...old,
-        [privateImage ? "solutionAssets" : "assets"]: [
-          ...old[privateImage ? "solutionAssets" : "assets"],
-          asset,
-        ],
+        [key]: [...old[key], asset],
       }));
       return `cove-asset:${asset.assetId}`;
     } catch (e) {
-      setError(e instanceof Error ? e.message : mt("could_not_save"));
+      reservedNames.current.delete(file.name);
       throw e;
     }
   }
@@ -170,13 +196,14 @@ export function ManualAuthorDialog({
         saveManualSchema.parse({
           ...target,
           ...config,
+          ...(kind === "WRITTEN_RESPONSE" ? {
+            assets: keepAttachments(config.assets, inlineImages.current.assets, config.description),
+            solutionAssets: keepAttachments(config.solutionAssets, inlineImages.current.solutionAssets, config.shortAnswer?.explanation ?? ""),
+          } : {}),
           ...(kind !== "TURTLE_EXERCISE"
             ? {
                 files: {},
                 solutionFiles: null,
-                ...(kind === "WRITTEN_RESPONSE"
-                  ? { assets: [], solutionAssets: [] }
-                  : {}),
               }
             : {}),
           title: effectiveTitle,
@@ -245,6 +272,8 @@ export function ManualAuthorDialog({
                 value={config.description}
                 onChange={(value) => field("description", value)}
                 onImageUpload={(file) => uploadImage(file)}
+                onImageUploadStateChange={setInstructionsImage}
+                editable={!busy}
               />
             </div>
             <div className="flex flex-wrap gap-x-6 gap-y-3 rounded-xl border border-border bg-canvas/60 p-4 text-sm">
@@ -295,9 +324,14 @@ export function ManualAuthorDialog({
               <ShortAnswerFields
                 academyId={target.academyId}
                 value={config.shortAnswer}
-                onChange={(value) => field("shortAnswer", value)}
+                onChange={(value) => {
+                  if (!value.explanationEnabled) setAnswerImage({ pending: false, error: false });
+                  field("shortAnswer", value);
+                }}
                 locked={locked}
+                imagePending={answerImage.pending}
                 onImageUpload={(file) => uploadImage(file, true)}
+                onImageUploadStateChange={setAnswerImage}
               />
             ) : null}
             {kind !== "MULTIPLE_CHOICE" ? (
@@ -539,7 +573,7 @@ export function ManualAuthorDialog({
               type="button"
               className="inline-flex h-10 items-center gap-2 rounded-lg bg-brand px-4 text-sm font-semibold text-white hover:bg-brand-deep focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-40"
               disabled={
-                busy || !effectiveTitle.trim() ||
+                busy || imageBlocked || !effectiveTitle.trim() ||
                 Boolean(
                   config.multipleChoice &&
                   !saveManualSchema.safeParse({

@@ -1,3 +1,4 @@
+import { lessonImageIds } from "../content/lesson-images.js";
 import { videoIsMain } from "../videos/video-metadata.js";
 import { assertMaterialNotInTrash, assertNotArchived } from "../content/archived-content.js";
 import { moveMaterialToTrash } from "../content/material-trash.js";
@@ -26,6 +27,7 @@ import {
 } from "@nestjs/common";
 import type {
   SaveManual,
+  ManualConfig,
   ManualWork,
   ManualSubmit,
   ManualReviewInput,
@@ -40,6 +42,7 @@ import {
   manualLatestSubmission,
   sourceFilesSchema,
   manualConfigSchema,
+  manualAssetsSchema,
   rolesHavePermission,
   roleCanMonitor,
   roleCanTeachAcademy,
@@ -62,6 +65,24 @@ import type { SupabaseIdentity } from "../auth/auth.types.js";
 import { GuiClientService } from "./gui-client.service.js";
 import { withCurricula, withCurriculum } from "../learn/curriculum-read.js";
 type Target = { academyId: string; materialId: string };
+
+// Older clients could send empty attachment lists while keeping the image HTML.
+// Only carry forward links from this activity and the same visibility level.
+function retainReferencedImages(
+  images: string[],
+  submitted: ManualConfig["assets"],
+  previous: ManualConfig["assets"],
+) {
+  const attached = new Set(submitted.map(asset => asset.assetId.toLowerCase()));
+  const missing = images.filter(id => !attached.has(id));
+  if (!missing.length) return submitted;
+  const prior = new Map(previous.map(asset => [asset.assetId.toLowerCase(), asset]));
+  const merged = manualAssetsSchema.safeParse([...submitted, ...missing.map(id => prior.get(id))]);
+  if (!merged.success)
+    throw new BadRequestException("An image is missing its attachment. Reinsert it in the same section before saving.");
+  return merged.data;
+}
+
 @Injectable()
 export class ManualService {
   private readonly watches = new Map<
@@ -248,23 +269,49 @@ export class ManualService {
       } = input;
       if (materialId) await assertMaterialNotInTrash(tx, courseId, materialId);
       else await assertNotArchived(tx, courseId, { lectureIds: [lectureId] });
-      const previous = materialId
-        ? await tx.manualMaterial.findUnique({ where: { materialId } })
-        : null;
-      const old = manualConfigSchema.parse(previous ?? {});
-      const existingAssets = [...old.assets, ...old.solutionAssets];
-      for (const asset of [...config.assets, ...config.solutionAssets]) {
-        const stored = await tx.manualAsset.findUnique({
-          where: { id: asset.assetId },
-        });
-        if (
-          !stored ||
-          stored.name !== asset.name ||
-          stored.byteSize !== asset.byteSize ||
-          (!(stored.academyId === academyId && stored.courseId === courseId) &&
-            !existingAssets.some((a) => a.assetId === asset.assetId))
-        )
-          throw new BadRequestException("Asset does not belong to this course");
+      // Establish scope and revision before trusting inherited attachments.
+      const current = materialId ? await tx.material.findFirst({
+        where: { id: materialId, lectureId, type },
+        select: {
+          isVisible: true,
+          manualMaterial: { select: {
+            revision: true, assets: true, solutionAssets: true, multipleChoice: true, shortAnswer: true,
+          } },
+        },
+      }) : null;
+      if (materialId && (!current?.manualMaterial || current.manualMaterial.revision !== revision))
+        throw new ConflictException("Content changed; reload before saving");
+      const old = {
+        assets: manualAssetsSchema.parse(current?.manualMaterial?.assets ?? []),
+        solutionAssets: manualAssetsSchema.parse(current?.manualMaterial?.solutionAssets ?? []),
+      };
+      const instructions = lessonImageIds(config.description, config.multipleChoice?.problemDescription,
+        ...(config.multipleChoice?.options.map(option => option.content) ?? []));
+      const explanations = lessonImageIds(config.shortAnswer?.explanation, config.multipleChoice?.explanation);
+      const imageIds = new Set([...instructions, ...explanations]);
+      config.assets = retainReferencedImages(instructions, config.assets, old.assets);
+      config.solutionAssets = retainReferencedImages(explanations, config.solutionAssets, old.solutionAssets);
+
+      const attachments = [...config.assets, ...config.solutionAssets];
+      const storedAssets = attachments.length ? await tx.manualAsset.findMany({
+        where: { id: { in: attachments.map(asset => asset.assetId) } },
+        select: { id: true, name: true, byteSize: true, mimeType: true, academyId: true, courseId: true },
+      }) : [];
+      const byId = new Map(storedAssets.map(asset => [asset.id, asset]));
+      const privateIds = new Set([...old.solutionAssets, ...config.solutionAssets].map(a => a.assetId.toLowerCase()));
+      for (const key of ["assets", "solutionAssets"] as const) {
+        const previousIds = new Set(old[key].map(asset => asset.assetId.toLowerCase()));
+        for (const asset of config[key]) {
+          const id = asset.assetId.toLowerCase();
+          const stored = byId.get(id);
+          if (!stored || stored.name !== asset.name || stored.byteSize !== asset.byteSize ||
+              (!previousIds.has(id) && (stored.academyId !== academyId || stored.courseId !== courseId)))
+            throw new BadRequestException("Asset does not belong to this course");
+          if (imageIds.has(id) && !stored.mimeType.startsWith("image/"))
+            throw new BadRequestException("Replace the non-image attachment before saving.");
+          if (type === "WRITTEN_RESPONSE" && key === "assets" && privateIds.has(id) && !previousIds.has(id))
+            throw new BadRequestException("Private answer images cannot be used in instructions.");
+        }
       }
       const data = {
         ...config,
@@ -283,16 +330,7 @@ export class ManualService {
           : Prisma.DbNull,
       };
       let id = materialId;
-      if (id) {
-        const current = await tx.material.findFirst({
-          where: { id, lectureId, type },
-          include: { manualMaterial: true },
-        });
-        if (
-          !current?.manualMaterial ||
-          current.manualMaterial.revision !== revision
-        )
-          throw new ConflictException("Content changed; reload before saving");
+      if (id && current?.manualMaterial) {
         // Library authors edit the working draft; publishing syncs the batch.
         // Academy editors still cannot rewrite a live/submitted answer key.
         if (input.multipleChoice) {

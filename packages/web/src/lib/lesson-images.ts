@@ -24,8 +24,8 @@ export class LessonImageError extends Error {
  * programs open their assets by name; any other (a Korean screenshot, say)
  * becomes a safe, unique one with the same extension.
  */
-export function lessonAssetName(name: string, type: string): string {
-  if (safeName.test(name)) return name;
+export function lessonAssetName(name: string, type: string, forceUnique = false): string {
+  if (!forceUnique && safeName.test(name)) return name;
   const dot = name.lastIndexOf('.');
   const extension = dot > 0 ? name.slice(dot + 1).toLowerCase() : '';
   const base = (dot > 0 ? name.slice(0, dot) : name)

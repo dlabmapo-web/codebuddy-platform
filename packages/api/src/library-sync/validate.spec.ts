@@ -137,6 +137,29 @@ describe("validateMaterial", () => {
     expect(check("JAVA", "JAVA")).toMatch(/weighted grading/);
   });
 
+  it("prevents a sync from separating written instructions or private answers from their images", () => {
+    const material = turtle({});
+    material.type = "WRITTEN_RESPONSE";
+    const diagram = { assetId: "10000000-0000-4000-8000-000000000001", name: "diagram.png", byteSize: 20 };
+    const answer = { assetId: "10000000-0000-4000-8000-000000000002", name: "solution.png", byteSize: 20 };
+    material.manual = {
+      ...material.manual!, assets: [diagram], solutionAssets: [answer],
+      description: big(`<img src='cove-asset:${diagram.assetId}'>`),
+      shortAnswer: {
+        version: 1, question: "Count", gradingMode: "EXACT", expectedAnswer: "4", pattern: "",
+        explanationEnabled: true, explanation: `<img src="cove-asset:${answer.assetId}">`,
+      },
+    };
+    expect(add(material)).toBeNull();
+    const before = units(material);
+    const withoutPublic = { ...before };
+    delete withoutPublic[`manual.asset:${diagram.assetId}`];
+    expect(validateMaterial(material.type, withoutPublic, context, before)).toMatch(/instruction image/);
+    const withoutPrivate = { ...before };
+    delete withoutPrivate[`manual.solutionAsset:${answer.assetId}`];
+    expect(validateMaterial(material.type, withoutPrivate, context, before)).toMatch(/private attachment/);
+  });
+
   it("accepts a valid addition", () => {
     expect(add(exercise())).toBeNull();
   });

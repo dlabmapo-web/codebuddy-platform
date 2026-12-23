@@ -11,6 +11,7 @@ import {
 } from "@cove/shared";
 import type { ZodType } from "zod";
 
+import { lessonImageIds } from "../content/lesson-images.js";
 import { MANUAL_TYPES } from "./catalog.js";
 import {
   composeExercise,
@@ -49,7 +50,6 @@ export type ValidationContext = {
 
 export type Issue = { key: string; message: string };
 
-const LESSON_IMAGE = /src="cove-asset:([0-9a-f-]{36})"/gi;
 /** Ids the editors' schemas require but a merged material has no use for. */
 const PLACEHOLDER = "00000000-0000-4000-8000-000000000000";
 const placeholders = {
@@ -187,35 +187,30 @@ function ruleIssues(
   } else if (type === "VIDEO_LESSON") {
     const row = composeVideo(merged);
     const manifest = new Set(
-      (row.assets as Array<{ assetId: string }>).map((asset) => asset.assetId),
+      (row.assets as Array<{ assetId: string }>).map(asset => asset.assetId.toLowerCase()),
     );
-    for (const match of row.description.matchAll(LESSON_IMAGE))
-      if (!manifest.has(match[1]!))
-        issues.push(
-          rule("Every instruction image must be in the video's manifest."),
-        );
-  } else if (type === "TURTLE_EXERCISE" && context.courseLanguage === "WEB") {
-    issues.push(rule("Turtle exercises are not part of web courses."));
-  } else if (type === "MULTIPLE_CHOICE") {
-    const row = composeManual(merged, type, orderOf(merged), (key) => key);
-    const definition = row.multipleChoice as {
+    if (lessonImageIds(row.description).some(id => !manifest.has(id)))
+      issues.push(rule("Every instruction image must be in the video's manifest."));
+  } else if (MANUAL_TYPES.has(type)) {
+    if (type === "TURTLE_EXERCISE" && context.courseLanguage === "WEB")
+      issues.push(rule("Turtle exercises are not part of web courses."));
+    const row = composeManual(merged, type, orderOf(merged), key => key);
+    const choice = row.multipleChoice as {
       problemDescription?: string;
       options: Array<{ content: string }>;
+      explanation?: string;
     } | null;
-    if (definition) {
-      const manifest = new Set(row.assets.map((asset) => asset.assetId));
-      for (const text of [
-        String(definition.problemDescription ?? ""),
-        ...definition.options.map((option) => option.content),
-      ])
-        for (const match of text.matchAll(LESSON_IMAGE))
-          if (!manifest.has(match[1]!))
-            issues.push(
-              rule(
-                "Question image must belong to its authorized asset manifest.",
-              ),
-            );
-    }
+    const short = row.shortAnswer as { explanation?: string } | null;
+    const publicIds = new Set(row.assets.map(asset => asset.assetId.toLowerCase()));
+    const privateIds = new Set(row.solutionAssets.map(asset => asset.assetId.toLowerCase()));
+    const instructions = lessonImageIds(row.description, choice?.problemDescription,
+      ...(choice?.options.map(option => option.content) ?? []));
+    for (const id of instructions)
+      if (!publicIds.has(id))
+        issues.push({ key: "instruction-image:" + id, message: "An instruction image is missing its attachment." });
+    for (const id of lessonImageIds(short?.explanation, choice?.explanation))
+      if (!privateIds.has(id))
+        issues.push({ key: "answer-image:" + id, message: "An explanation image is missing its private attachment." });
   }
   return issues;
 }

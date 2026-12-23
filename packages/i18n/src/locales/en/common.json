@@ -1,10 +1,9 @@
 {
   "brand": {
     "name": "Cove Studio",
-    "campus": "Mapo Campus",
     "wordmark_alt": "Cove Studio — DLAB Coding Academy",
     "copyright": "© 2026 CoveEdu AI. All rights reserved.",
-    "footer": "© Cove Studio · DLAB Mapo Campus"
+    "footer": "© Cove Studio"
   },
   "action": {
     "cancel": "Cancel",

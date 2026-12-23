@@ -1,10 +1,9 @@
 {
   "brand": {
     "name": "코브 스튜디오",
-    "campus": "마포캠퍼스",
     "wordmark_alt": "코브 스튜디오 — 디랩 코딩학원",
     "copyright": "© 2026 CoveEdu AI. All rights reserved.",
-    "footer": "© 코브 스튜디오 · 디랩 마포캠퍼스"
+    "footer": "© 코브 스튜디오"
   },
   "action": {
     "cancel": "취소",

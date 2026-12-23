@@ -8,7 +8,7 @@ export function CodePreview() {
         <span className="h-3 w-3 rounded-full bg-[#FF5F57]" />
         <span className="h-3 w-3 rounded-full bg-[#FEBC2E]" />
         <span className="h-3 w-3 rounded-full bg-[#28C840]" />
-        <span className="ml-2 font-mono text-[12px] text-white/40">solution.py</span>
+        <span className="ml-2 font-mono text-[12px] text-white/60">solution.py</span>
       </div>
       <pre className="overflow-x-auto px-5 py-5 font-mono text-[14px] leading-[1.9]">
         <code>

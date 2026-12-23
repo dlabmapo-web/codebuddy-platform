@@ -7,6 +7,9 @@ import { getServerTranslation } from '@/i18n/server/get-server-translation';
 import { ServerTrans } from '@/i18n/server/server-trans';
 import { authDestination } from '@/lib/academy-access-state';
 import { createServerORPCClient } from '@/lib/orpc-server';
+import { pageTitle } from '@/lib/page-title';
+
+export const generateMetadata = pageTitle('auth', 'welcome.title');
 
 export default async function WelcomePage() {
   const { t } = await getServerTranslation(['auth', 'common']);

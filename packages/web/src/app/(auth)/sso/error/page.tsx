@@ -1,5 +1,8 @@
 import { getServerTranslation } from '@/i18n/server/get-server-translation';
 import { AuthCard } from '../../_components/auth-card';
+import { pageTitle } from '@/lib/page-title';
+
+export const generateMetadata = pageTitle('profile', 'dlab.error_title');
 
 export default async function DlabLoginError() {
   const { t } = await getServerTranslation(['profile']);

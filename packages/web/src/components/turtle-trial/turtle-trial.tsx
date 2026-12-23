@@ -39,11 +39,12 @@ const help = [
   ["BlueX()", "help_racer_x"],
 ] as const;
 
-function TurtleBrand({ campus }: { campus: string }) {
+/** The academy is named only once the visitor's code has said which one it is. */
+function TurtleBrand({ campus }: { campus?: string | null }) {
   return <div className={styles.brand}>
     {/* The supplied Coveedu lockup, also used by the home site. */}
     <Image src="/brand/coveedu-logo.svg" width={894} height={281} alt="COVE edu" className={styles.brandLogo} loading="eager" />
-    <span className={styles.campus} title={campus}>{campus}</span>
+    {campus ? <span className={styles.campus} title={campus}>{campus}</span> : null}
   </div>;
 }
 
@@ -318,10 +319,10 @@ export function TurtleTrial({ enabled, browserConfig }: { enabled: boolean; brow
   const executionStatus = turtleExecutionStatus({ browserMode, browser: browserState, browserUnavailable, busy, error: !!error, session });
 
   const gate = access === null || (loading && !access) ? <main className={styles.workspace} aria-busy={loading} data-testid="turtle-restoring">
-    <header className={styles.header}><TurtleBrand campus={t('mapo_campus')} /></header>
+    <header className={styles.header}><TurtleBrand /></header>
     <div className={styles.restoring} role="status">{error ? <div><p className={styles.error}>{error}</p><button type="button" className={styles.textButton} disabled={loading} onClick={() => void bootstrap()}>{t('refresh_access')}</button></div> : t('connecting_loading')}</div>
   </main> : !access ? <main className={styles.gate}>
-    <div className={styles.gateHeader}><TurtleBrand campus={t('mapo_campus')} /><LanguageControl /></div>
+    <div className={styles.gateHeader}><TurtleBrand /><LanguageControl /></div>
     <div className={styles.gateGrid}>
       <section className={styles.intro}>
         <span className={styles.eyebrow}>{t('your_first_drawing_with_code')}</span>
@@ -351,7 +352,7 @@ export function TurtleTrial({ enabled, browserConfig }: { enabled: boolean; brow
   if (gate && !browserConfig) return gate;
   return <>{gate}<main key="workspace" className={styles.workspace} ref={workspace} style={!access ? { display: 'none' } : undefined}>
     <header className={styles.header}>
-      <TurtleBrand campus={academyName || t('mapo_campus')} />
+      <TurtleBrand campus={academyName} />
       <div className={styles.headerActions}>
         <LanguageControl />
         <TurtleOptions starter={draft.starter} font={draft.font} saved={saved} busy={busy}

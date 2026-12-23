@@ -8,6 +8,7 @@ import { AuthCard } from '../_components/auth-card';
 import { clientAddress } from '../_lib/client-address';
 import { currentAccountDestination } from '../_lib/signed-out-only';
 import { SignupForm } from './_components/signup-form';
+import { pageTitle } from '@/lib/page-title';
 
 /**
  * The academy an invited visitor is signing up into, read from the invitation
@@ -51,6 +52,8 @@ async function invitedAcademy(): Promise<
     return null;
   }
 }
+
+export const generateMetadata = pageTitle('auth', 'signup.title');
 
 export default async function SignupPage({
   searchParams,

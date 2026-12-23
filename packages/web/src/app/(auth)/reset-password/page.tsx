@@ -4,6 +4,9 @@ import { AuthCard } from '../_components/auth-card';
 import { RecoveryLinkFailure } from '../_components/recovery-link-failure';
 import { recoverySubject } from '../_lib/recovery-session';
 import { ResetPasswordForm } from './_components/reset-password-form';
+import { pageTitle } from '@/lib/page-title';
+
+export const generateMetadata = pageTitle('auth', 'reset.title');
 
 /**
  * Choosing the new password.

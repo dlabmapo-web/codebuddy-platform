@@ -4,6 +4,9 @@ import { AuthCard } from '../../../_components/auth-card';
 import { RecoveryLinkFailure } from '../../../_components/recovery-link-failure';
 import { readRecoveryLink } from '../../../_lib/recovery-link';
 import { ContinueRecovery } from './_components/continue-recovery';
+import { pageTitle } from '@/lib/page-title';
+
+export const generateMetadata = pageTitle('auth', 'confirm.title');
 
 /**
  * Where a Supabase recovery email lands.

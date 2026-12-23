@@ -71,9 +71,6 @@ export async function AuthCard({
           {/* eslint-disable-next-line @next/next/no-img-element -- brand wordmark, static asset */}
           <img alt={t('common:brand.wordmark_alt')} className="h-9 w-auto sm:h-10" src="/dlab-wordmark.svg" />
           <div className="flex items-center gap-3">
-            <p className="font-mono text-[15px] tracking-wide text-sub">
-              {t('common:brand.campus')}
-            </p>
             {/* Someone who cannot read this page never reaches the studio
                 header, so the auth screens carry the same pair. */}
             <HeaderControls />
@@ -88,7 +85,7 @@ export async function AuthCard({
           </div>
         </div>
 
-        <footer className="mx-auto flex w-full max-w-[30rem] flex-wrap items-center justify-between gap-2 text-[13px] text-sub/80">
+        <footer className="mx-auto flex w-full max-w-[30rem] flex-wrap items-center justify-between gap-2 text-[13px] text-sub">
           <span>{t('common:brand.footer')}</span>
           <span className="flex gap-4">
             <a className="transition-colors hover:text-ink" href="/terms">

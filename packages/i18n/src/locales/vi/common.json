@@ -1,10 +1,9 @@
 {
   "brand": {
     "name": "Cove Studio",
-    "campus": "Cơ sở Mapo",
     "wordmark_alt": "Cove Studio — Học viện lập trình DLAB",
     "copyright": "© 2026 CoveEdu AI. Bảo lưu mọi quyền.",
-    "footer": "© Cove Studio · DLAB Mapo Campus"
+    "footer": "© Cove Studio"
   },
   "action": {
     "cancel": "Hủy",

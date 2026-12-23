@@ -7,6 +7,9 @@ import { getServerTranslation } from '@/i18n/server/get-server-translation';
 import { AuthCard } from '../_components/auth-card';
 import { currentAccountDestination } from '../_lib/signed-out-only';
 import { LoginForm } from './_components/login-form';
+import { pageTitle } from '@/lib/page-title';
+
+export const generateMetadata = pageTitle('auth', 'login.title');
 
 export default async function LoginPage({
   searchParams,

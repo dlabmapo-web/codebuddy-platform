@@ -11,6 +11,9 @@ import { clientAddress } from '../_lib/client-address';
 import { InvitationAcceptance } from './_components/invitation-acceptance';
 import { InvitationChoice } from './_components/invitation-choice';
 import { InvitationSummary } from './_components/invitation-summary';
+import { pageTitle } from '@/lib/page-title';
+
+export const generateMetadata = pageTitle('auth', 'invitation.title');
 
 /**
  * Where every invitation link now lands, signed in or not.

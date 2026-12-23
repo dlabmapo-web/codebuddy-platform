@@ -3,6 +3,9 @@ import { SignOutControl } from '../_components/sign-out-control';
 import { PendingApproval } from './_components/pending-approval';
 import { getServerTranslation } from '@/i18n/server/get-server-translation';
 import { getAccount } from '@/lib/orpc-server';
+import { pageTitle } from '@/lib/page-title';
+
+export const generateMetadata = pageTitle('auth', 'pending.title');
 
 export default async function PendingApprovalPage() {
   const { t } = await getServerTranslation(['auth']);

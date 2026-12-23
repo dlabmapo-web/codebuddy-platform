@@ -49,7 +49,8 @@ export async function InvitationChoice({
             className="flex h-11 w-full items-center justify-center rounded-xl bg-brand font-semibold text-on-brand transition-colors hover:bg-brand-deep"
             href={routes.login}
           >
-            {t('invitation.sign_in')}
+            {/* There is nothing left to accept once the invitation is dead. */}
+            {t(message ? 'signup.sign_in' : 'invitation.sign_in')}
           </Link>
           <Link
             className="flex h-11 w-full items-center justify-center rounded-xl border border-border font-semibold text-sub transition-colors hover:text-ink"

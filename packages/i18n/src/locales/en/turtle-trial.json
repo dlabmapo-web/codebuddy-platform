@@ -1,5 +1,4 @@
 {
-  "mapo_campus": "Mapo Campus",
   "help_import": "Make the lesson commands available. Keep this line at the top.",
   "beginner_commands_intro": "The turtle is created for you. Use TForward and TLeft directly; you do not need to create an object.",
   "spiral_example": "Try a spiral",

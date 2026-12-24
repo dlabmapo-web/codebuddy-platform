@@ -1,6 +1,10 @@
 'use client';
 
 import { hasExplanationContent, lessonCalloutTones } from '@cove/shared';
+import dynamic from 'next/dynamic';
+import { insertLessonVideo, LessonDocument, LessonVideoNode } from './lesson-video-node';
+import { LessonVideoReads } from '@/components/video/lesson-video';
+import { useLessonVideoAuthoring } from '@/components/video/lesson-video-target';
 import { LessonCallout } from './lesson-callout';
 import { CodeExample } from './code-example';
 import { ChoiceSelector } from '@/components/studio/choice-selector';
@@ -30,8 +34,10 @@ import {
   List, ListOrdered, Table as TableIcon, ImageIcon, Link as LinkIcon,
   Minus, Highlighter, Type, Undo, Redo,
   ArrowDownToLine, ArrowUpToLine, ArrowLeftToLine, ArrowRightToLine,
-  Trash2, TableCellsMerge, TableCellsSplit,
+  Trash2, Video, TableCellsMerge, TableCellsSplit,
 } from 'lucide-react';
+
+const LessonVideoDialog = dynamic(() => import('@/components/video/lesson-video-dialog').then((module) => module.LessonVideoDialog), { ssr: false });
 
 // ─── Resizable Image NodeView ─────────────────────────────────────────────────
 
@@ -189,6 +195,8 @@ type Props = {
   onImageUploadStateChange?: (state: { pending: boolean; error: boolean }) => void;
   editable?: boolean;
   codeExamples?: boolean;
+  /** Offers videos, uploaded to the lesson `LessonVideoAuthoringProvider` names. */
+  videos?: boolean;
   openLinksInNewTab?: boolean;
 };
 
@@ -206,18 +214,24 @@ const COLORS = [
 
 // ─── Main Component ───────────────────────────────────────────────────────────
 
-export function RichEditor({ value, onChange, onImageUpload, onImageUploadStateChange, editable = true, codeExamples = false, openLinksInNewTab = false, placeholder, minHeight = 280 }: Props) {
+export function RichEditor({ value, onChange, onImageUpload, onImageUploadStateChange, editable = true, codeExamples = false, videos = false, openLinksInNewTab = false, placeholder, minHeight = 280 }: Props) {
   const { t } = useEditorTranslation();
   const editorPlaceholder = placeholder ?? t('placeholder');
   const imageInputRef = useRef<HTMLInputElement>(null);
   const [uploadError,setUploadError]=useState("");
   const uploadFiles = useRef<(files: File[]) => void>(() => {});
   const pendingUploads = useRef(0);
+  const videoAuthoring = useLessonVideoAuthoring();
+  const canAddVideo = videos && Boolean(videoAuthoring);
+  const [videoDialog, setVideoDialog] = useState<{ file?: File } | null>(null);
+  const openVideoFile = useRef<(files: File[]) => boolean>(() => false);
   const [inTable, setInTable] = useState(false);
 
   const editor = useEditor({
     extensions: [
-      StarterKit.configure({ link: false, underline: false, ...(codeExamples ? { codeBlock: false } : {}) }),
+      LessonDocument,
+      LessonVideoNode,
+      StarterKit.configure({ document: false, link: false, underline: false, ...(codeExamples ? { codeBlock: false } : {}) }),
       ...(codeExamples ? [CodeExample, LessonCallout] : []),
       Underline,
       TextStyle,
@@ -259,11 +273,13 @@ export function RichEditor({ value, onChange, onImageUpload, onImageUploadStateC
         click: (view, event) => openLinksInNewTab && openRichTextLink(event, view.dom),
       },
       handlePaste: (_view, event) => {
+        if (openVideoFile.current([...(event.clipboardData?.files ?? [])])) { event.preventDefault(); return true; }
         const files = [...(event.clipboardData?.files ?? [])].filter(file => file.type.startsWith('image/'));
         if (!onImageUpload || !editable || !files.length) return false;
         event.preventDefault(); uploadFiles.current(files); return true;
       },
       handleDrop: (_view, event) => {
+        if (openVideoFile.current([...(event.dataTransfer?.files ?? [])])) { event.preventDefault(); return true; }
         const files = [...(event.dataTransfer?.files ?? [])].filter(file => file.type.startsWith('image/'));
         if (!onImageUpload || !editable || !files.length) return false;
         event.preventDefault(); uploadFiles.current(files); return true;
@@ -319,6 +335,14 @@ export function RichEditor({ value, onChange, onImageUpload, onImageUploadStateC
       catch (error) { setUploadError(error instanceof LessonImageError ? t(error.reason === 'too-large' ? 'image_too_large' : 'image_too_large_unshrinkable') : t('image_upload_failed')); break; }
     }
   })(); };
+
+  // A video file needs its upload dialog; it is never written into the text.
+  openVideoFile.current = (files) => {
+    const file = files.find((entry) => entry.type.startsWith('video/'));
+    if (!file || !canAddVideo || !editable) return false;
+    setVideoDialog({ file });
+    return true;
+  };
 
   const setLink = useCallback(() => {
     const url = window.prompt(t('link_prompt'));
@@ -410,6 +434,7 @@ export function RichEditor({ value, onChange, onImageUpload, onImageUploadStateC
         </ToolBtn>
         <ToolBtn onClick={setLink} active={editor.isActive('link')} title={t('insert_link')}><LinkIcon size={14} /></ToolBtn>
         {onImageUpload && <ToolBtn onClick={() => imageInputRef.current?.click()} title={t('attach_image')}><ImageIcon size={14} /></ToolBtn>}
+        {canAddVideo && <ToolBtn onClick={() => setVideoDialog({})} disabled={!editable} title={t('add_video')}><Video size={16} /></ToolBtn>}
       </div>
 
       {/* ── Table Context Toolbar ─────────────────────────────────────────── */}
@@ -479,8 +504,10 @@ export function RichEditor({ value, onChange, onImageUpload, onImageUploadStateC
         <button type="button" disabled={!editable} className="rounded-lg border border-border bg-card px-3 py-2 text-sm font-semibold text-brand" onClick={() => editor.commands.setContent(`<div data-callout="mission">${t('mission_prompt')}</div><h2>${t('mission_question')}</h2><p></p><h2>${t('expected_result')}</h2><p>${t('image_placeholder')}</p>`)}>{t('mission_template')}</button>
       </div> : null}
       <div className="bg-card">
-        <EditorContent editor={editor} />
+        <LessonVideoReads html={value}><EditorContent editor={editor} /></LessonVideoReads>
       </div>
+      {videoDialog && videoAuthoring ? <LessonVideoDialog authoring={videoAuthoring} file={videoDialog.file} onClose={() => setVideoDialog(null)}
+        onInsert={(video) => { insertLessonVideo(editor, video); setVideoDialog(null); }} /> : null}
 
       <style>{`
         .tiptap [data-callout="practice"] { background: var(--lesson-practice); color: var(--on-lesson-callout); }

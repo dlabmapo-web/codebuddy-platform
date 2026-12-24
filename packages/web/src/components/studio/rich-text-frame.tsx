@@ -3,6 +3,7 @@
 import { lessonProse, readingText } from './lesson-prose';
 import { lessonMarkup } from './lesson-markup';
 import * as React from 'react';
+import { LessonVideoBlock, LessonVideoReads, textAroundVideos } from '@/components/video/lesson-video';
 import { enhanceCodeExamples, codeExampleFrameStyles, type CodeExampleLabels } from '@/components/explanation/code-example-frame';
 
 import { installHorizontalScrollBoundary } from '@/lib/horizontal-scroll-boundary';
@@ -48,6 +49,20 @@ type ReaderProps = {
 /** Standard lesson prose belongs to the page so the browser can translate
  * it in place. Only the narrow, reserialized reading subset may enter it. */
 export function RichTextFrame(props: ReaderProps) {
+  const { content, padding = 16 } = props;
+  const parts = React.useMemo(() => textAroundVideos(content), [content]);
+  if (!parts) return <RichTextBody {...props} />;
+  // The sandboxed text cannot hold a player, so the text is split around it.
+  return (
+    <LessonVideoReads html={content}>
+      {parts.map((part, index) => part.kind === 'html'
+        ? <RichTextBody key={index} {...props} content={part.html} minHeight={0} fallbackHeight={60} />
+        : <div key={index} style={{ paddingInline: padding }}><LessonVideoBlock video={part} /></div>)}
+    </LessonVideoReads>
+  );
+}
+
+function RichTextBody(props: ReaderProps) {
   const { content, translateProse } = props;
   const markup = React.useMemo(() => translateProse ? lessonMarkup(content) : null, [content, translateProse]);
   if (markup === null) return <SandboxedReader {...props} />;

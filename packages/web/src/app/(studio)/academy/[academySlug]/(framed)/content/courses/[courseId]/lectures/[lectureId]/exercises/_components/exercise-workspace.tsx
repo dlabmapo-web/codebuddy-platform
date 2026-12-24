@@ -5,6 +5,7 @@ import type { ExerciseSolutionEntry } from "@cove/shared";
 import { Code2, ListChecks } from 'lucide-react';
 import * as React from 'react';
 import { ExerciseImageProvider } from '@/components/studio/lesson-image-providers';
+import { LessonVideoAuthoringProvider } from '@/components/video/lesson-video-authoring';
 import { manualApi } from '@/lib/manual-api';
 import { ChoiceSelector } from '@/components/studio/choice-selector';
 import { useSearchParams } from 'next/navigation';
@@ -87,6 +88,7 @@ export function ExerciseWorkspace({
 
   return (
     <ExerciseImageProvider academyId={academyId} materialId={authoring.savedMaterialId ?? undefined} preview local={localImages}>
+    <LessonVideoAuthoringProvider target={{ academyId, courseId, lectureId }}>
     <div className="mx-auto max-w-6xl space-y-5">
       <ExerciseHeader authoring={authoring} context={initialContext} />
 
@@ -192,6 +194,7 @@ export function ExerciseWorkspace({
         <PreviewModal draft={draft} onClose={authoring.closePreview} />
       ) : null}
     </div>
+    </LessonVideoAuthoringProvider>
     </ExerciseImageProvider>
   );
 }

@@ -6,6 +6,7 @@ import * as React from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { PrivateImageContext } from '@/components/editor/private-image-context';
+import { LessonVideoScopeProvider } from '@/components/video/lesson-video';
 import { CodeEditor } from '@/components/editor/code-editor';
 import { FontSizeControls } from '@/components/workspace/font-size-controls';
 import { LanguageTag } from '@/components/workspace/language-tag';
@@ -81,8 +82,11 @@ export function ExamItemView(props: Props) {
   if (content.type === 'CODE' && !['PYTHON', 'C', 'CPP', 'JAVA'].includes(content.language) && !(content.language === 'ARDUINO' && content.arduino?.project.fingerprint)) {
     return <p role="alert" className="p-6 text-center text-sm text-sub">{t('authoring.problems.invalid')}</p>;
   }
-  if (content.type === 'CODE') return <CodeItem {...props} content={content} />;
-  return <AnswerItem {...props} content={content} />;
+  return (
+    <LessonVideoScopeProvider scope={{ kind: 'attempt', academyId: props.academyId, id: props.item.materialId, extra: props.attemptId }}>
+      {content.type === 'CODE' ? <CodeItem {...props} content={content} /> : <AnswerItem {...props} content={content} />}
+    </LessonVideoScopeProvider>
+  );
 }
 
 /**

@@ -9,6 +9,8 @@ import type {
   VideoReadResult,
   SaveVideo,
   SaveYouTubeVideo,
+  LessonVideoRead,
+  LessonVideoScope,
 } from "@cove/shared";
 import { publicConfig } from "./config";
 import { createClient } from "./supabase/client";
@@ -18,13 +20,14 @@ export async function videoRequest<T>(
   path: string,
   method = "GET",
   data?: unknown,
+  base = endpoint,
 ): Promise<T> {
   const {
     data: { session },
   } = await createClient().auth.getSession();
   if (!session) throw new Error("Sign in to continue");
   const role = document.cookie.match(/(?:^|;\s*)cove_view_role=([^;]+)/)?.[1];
-  const response = await fetch(endpoint + path, {
+  const response = await fetch(base + path, {
     method,
     headers: {
       Authorization: `Bearer ${session.access_token}`,
@@ -187,6 +190,11 @@ export const videoApi = {
       resume: () => handle.start(),
     };
   },
+};
+/** Videos placed inside lesson text; the scope says where the text is being read. */
+export const lessonVideoApi = {
+  read: (scope: LessonVideoScope, ids: string[]) =>
+    videoRequest<LessonVideoRead[]>("?" + query({ ...scope, ids: ids.join(",") }), "GET", undefined, endpoint.replace(/\/videos$/, "/lesson-videos")),
 };
 export function videoMediaBase(
   academyId: string,

@@ -148,7 +148,7 @@ export function ChoiceFields({
                 shuffleOptions: item.id === "ORDERED" || value.shuffleOptions,
                 correctOptionIds: item.id === "ORDERED" || value.selectionMode === "ORDERED" || (item.id === "SINGLE" && value.correctOptionIds.length !== 1) ? [] : value.correctOptionIds })} />
           </div>
-          <div className="space-y-2"><p className="text-sm font-semibold">{t("problem_description")}</p><RichEditor minHeight={120} value={value.problemDescription} onChange={(problemDescription) => update({ problemDescription })} onImageUpload={uploadImage} /></div>
+          <div className="space-y-2"><p className="text-sm font-semibold">{t("problem_description")}</p><RichEditor minHeight={120} value={value.problemDescription} onChange={(problemDescription) => update({ problemDescription })} onImageUpload={uploadImage} videos /></div>
       <label className="flex items-center gap-2 text-sm">
         <input
           className="size-4 accent-brand"
@@ -174,6 +174,7 @@ export function ChoiceFields({
           value={value.explanation}
           onChange={(explanation) => update({ explanation })}
           onImageUpload={(file) => uploadImage(file, true)}
+          videos
         />
       ) : null}
           {additionalSettings}

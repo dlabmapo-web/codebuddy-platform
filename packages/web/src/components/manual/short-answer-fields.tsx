@@ -166,6 +166,7 @@ export function ShortAnswerFields({
             value={value.explanation}
             onChange={(next) => field("explanation", next)}
             onImageUpload={onImageUpload}
+            videos
             onImageUploadStateChange={onImageUploadStateChange}
           />
         </div>

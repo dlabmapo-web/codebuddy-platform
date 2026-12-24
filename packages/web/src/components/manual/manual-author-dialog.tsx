@@ -2,6 +2,7 @@
 import { FileCode2, ListChecks, PenLine, Save, X } from "lucide-react";
 import { ChoiceSelector } from "@/components/studio/choice-selector";
 import { choiceMaterialTitle } from "./choice-text";
+import { LessonVideoAuthoringProvider } from "@/components/video/lesson-video-authoring";
 import { PrivateImageContext } from "@/components/editor/private-image-context";
 import { ChoiceFields } from "./choice-fields";
 import { ShortAnswerFields } from "./short-answer-fields";
@@ -222,6 +223,7 @@ export function ManualAuthorDialog({
   }
   const ActivityIcon = kind === "MULTIPLE_CHOICE" ? ListChecks : kind === "TURTLE_EXERCISE" ? FileCode2 : PenLine;
   return (
+    <LessonVideoAuthoringProvider target={target}>
     <PrivateImageContext.Provider value={resolveImage}>
       <Modal
         open
@@ -272,6 +274,7 @@ export function ManualAuthorDialog({
                 value={config.description}
                 onChange={(value) => field("description", value)}
                 onImageUpload={(file) => uploadImage(file)}
+                videos
                 onImageUploadStateChange={setInstructionsImage}
                 editable={!busy}
               />
@@ -313,7 +316,7 @@ export function ManualAuthorDialog({
                 uploadImage={uploadImage}
                 additionalSettings={<div className="space-y-4">
                   <label className="grid gap-2 text-sm font-semibold">{mt("quiz_simple.material_name")}<input className="h-11 rounded-lg border border-border bg-card px-3 font-normal" value={title} placeholder={config.multipleChoice.question.slice(0, 128)} onChange={(e) => setTitle(e.target.value)} maxLength={128} /></label>
-                  <div className="space-y-2"><p className="text-sm font-semibold">{mt("instructions")}</p><RichEditor minHeight={100} value={config.description} onChange={(value) => field("description", value)} onImageUpload={(file) => uploadImage(file)} /></div>
+                  <div className="space-y-2"><p className="text-sm font-semibold">{mt("instructions")}</p><RichEditor minHeight={100} value={config.description} onChange={(value) => field("description", value)} onImageUpload={(file) => uploadImage(file)} videos /></div>
                   <label className="flex items-center gap-2 text-sm"><input type="checkbox" className="size-4 accent-brand" checked={config.submitEnabled} onChange={(e) => field("submitEnabled", e.target.checked)} />{mt("enable_submit")}</label>
                   <label className="flex items-center gap-2 text-sm"><input type="checkbox" className="size-4 accent-brand" checked={!config.includeInScore} onChange={(e) => field("includeInScore", !e.target.checked)} />{mt("exclude_from_score")}</label>
                   <label className="flex items-center justify-between gap-3 text-sm">{mt("maximum_score")}<input aria-label={mt("maximum_score")} type="number" min={0.01} step={0.01} className="w-28 rounded-lg border border-border bg-card p-2 text-right" value={config.maximumHundredths / 100} onChange={(e) => field("maximumHundredths", Math.round(Number(e.target.value) * 100))} /></label>
@@ -594,5 +597,6 @@ export function ManualAuthorDialog({
         </ModalContent>
       </Modal>
     </PrivateImageContext.Provider>
+    </LessonVideoAuthoringProvider>
   );
 }

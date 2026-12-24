@@ -4,6 +4,8 @@ function requiredPublicEnvironment(name: string, value: string | undefined): str
 }
 
 export const publicConfig = {
+  /** Videos inside lesson text; each source also needs its own switch. */
+  embeddedVideosEnabled: process.env.NEXT_PUBLIC_EMBEDDED_VIDEOS_ENABLED === "true",
   youtubeVideoEnabled: process.env.NEXT_PUBLIC_YOUTUBE_VIDEO_LESSONS_ENABLED === "true",
   videoEnabled:process.env.NEXT_PUBLIC_VIDEO_LESSONS_ENABLED === "true",
   multipleChoiceEnabled: process.env.NEXT_PUBLIC_MULTIPLE_CHOICE_ENABLED === 'true',

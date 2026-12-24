@@ -2,7 +2,8 @@
 import { ExplanationContent } from '@/components/explanation/explanation-content';
 import { useState, useRef, type CSSProperties } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import type { ObservedMaterial, ObservationWork } from '@cove/shared';
+import { hasLessonVideo, type ObservedMaterial, type ObservationWork } from '@cove/shared';
+import { LessonVideoScopeProvider } from '@/components/video/lesson-video';
 import { PdfReader } from '@/components/pdf/pdf-reader';
 import { VideoPlayer } from '@/components/video/video-player';
 import { YouTubePlayer } from '@/components/video/youtube-player';
@@ -27,7 +28,7 @@ export function ObservedMaterialView({ academyId, classId, material, work, live,
   work: ObservationWork | null; live: boolean; alignRevision: number; lastSeen?: boolean;
 }) {
   const state = work ?? material.saved ?? (material.type === 'TURTLE_EXERCISE' && material.files ? { files: material.files, entryPoint: material.entryPoint } : null);
-  if (material.type === 'EXPLANATION') return <div className="min-h-0 flex-1 overflow-auto px-4"><ExplanationContent title={material.title} body={material.description} sideBody={material.sideBody} images={material.explanationImages} /></div>;
+  if (material.type === 'EXPLANATION') return <div className="min-h-0 flex-1 overflow-auto px-4"><LessonVideoScopeProvider scope={{ kind: 'material', academyId, id: material.materialId }}><ExplanationContent title={material.title} body={material.description} sideBody={material.sideBody} images={material.explanationImages} /></LessonVideoScopeProvider></div>;
   if (material.type === 'PDF_DOCUMENT') return <ObservedPdf academyId={academyId} materialId={material.materialId} work={work} alignRevision={alignRevision} lastSeen={lastSeen ?? false} />;
   if (material.type === 'VIDEO_LESSON') return <ObservedVideo academyId={academyId} classId={classId} materialId={material.materialId} work={work} alignRevision={alignRevision} lastSeen={lastSeen ?? false} />;
   // Coding always uses the full LiveWorkspace, including saved previews.
@@ -66,7 +67,7 @@ function ObservedManual({ material, work, live, alignRevision, academyId, classI
 }) {
   const { t } = useObservationTranslation(); const { t: mt } = useManualTranslation();
   const drawing = material.type === 'TURTLE_EXERCISE';
-  const instructions = drawing || Boolean(material.description.replace(/<[^>]*>/g, '').trim() || /<(?:img|video|iframe)\b/i.test(material.description));
+  const instructions = drawing || Boolean(material.description.replace(/<[^>]*>/g, '').trim() || /<(?:img|video|iframe)\b/i.test(material.description) || hasLessonVideo(material.description));
   return <div className="flex min-h-0 flex-1 flex-col" data-testid="observed-manual-workspace">
     <div role="status" className="flex shrink-0 items-center gap-2 border-b border-border bg-brand-soft/40 px-4 py-1.5 text-xs font-semibold text-brand">
       <ListChecks aria-hidden className="size-4" />{mt(material.automaticallyGraded ? 'automatic_graded' : 'teacher_graded').replace(/\s*·\s*$/, '')} · {mt(material.includeInScore ? 'included_in_score' : 'excluded_from_score')}

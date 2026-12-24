@@ -141,5 +141,14 @@
   "loading_report": "Đang tải báo cáo xem…",
   "no_watch_history": "Chưa ghi nhận lịch sử xem.",
   "report_access_denied": "Bạn không có quyền xem báo cáo này.",
-  "report_unavailable": "Không thể tải báo cáo xem. Hãy thử lại."
+  "report_unavailable": "Không thể tải báo cáo xem. Hãy thử lại.",
+  "text_video": "Video",
+  "text_video_add": "Thêm video",
+  "text_video_help": "Học viên xem video ngay trong nội dung.",
+  "text_video_source": "Nguồn video",
+  "text_video_upload": "Tải tệp lên",
+  "text_video_insert": "Thêm vào nội dung",
+  "text_video_discard": "Đóng mà không thêm video này?",
+  "text_video_preparing": "Video đang được chuẩn bị. Video sẽ hiện ở đây khi sẵn sàng.",
+  "text_video_unavailable": "Không thể phát video này."
 }

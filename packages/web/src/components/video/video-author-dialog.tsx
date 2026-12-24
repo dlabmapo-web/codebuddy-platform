@@ -7,9 +7,6 @@ import { Eye, Info, Loader2, Save, X } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { useVideoTranslation } from "./use-video-translation";
 import {
-  videoMaxBytes,
-  videoExtensions,
-  type VideoAssetSummary,
   type SaveVideo,
 } from "@cove/shared";
 import { Input, Modal, ModalContent } from "@/components/studio/primitives";
@@ -17,7 +14,8 @@ import { RichEditor } from "@/components/editor/RichEditor";
 import { videoApi, type VideoTarget } from "@/lib/video-api";
 import { VideoPlayer } from "./video-player";
 import { VideoAuthorSection, videoActionClass } from "./video-author-section";
-import { VideoUploadField, formatVideoBytes } from "./video-upload-field";
+import { VideoUploadField } from "./video-upload-field";
+import { useVideoUpload } from "./use-video-upload";
 import { VideoCaptionFields } from "./video-caption-fields";
 export function VideoAuthorDialog({
   target,
@@ -39,8 +37,6 @@ export function VideoAuthorDialog({
     queryFn: videoApi.capabilities,
     retry: false,
   });
-  const [uploadPaused, setUploadPaused] = useState(false);
-  const lastFile = useRef<File | null>(null);
   const [title, setTitle] = useState(material?.title ?? ""),
     [description, setDescription] = useState(""),
     [placement, setPlacement] = useState<SaveVideo["placement"]>("MAIN"),
@@ -48,18 +44,21 @@ export function VideoAuthorDialog({
     [maximum, setMaximum] = useState(100),
     [revision, setRevision] = useState(1),
     [captions, setCaptions] = useState<SaveVideo["captions"]>([]),
-    [asset, setAsset] = useState<VideoAssetSummary | null>(null),
-    [busy, setBusy] = useState(false),
-    [percent, setPercent] = useState(0),
-    [error, setError] = useState(""),
+    [saving, setSaving] = useState(false),
     [dirty, setDirty] = useState(false),
     [preview, setPreview] = useState(false);
+  const upload = useVideoUpload(target, {
+    editable,
+    onStart: () => setDirty(true),
+    onUploaded: () => setCaptions([]),
+  });
+  const { asset, setAsset, error, setError } = upload;
+  const busy = upload.busy || saving;
   const [assets, setAssets] = useState<SaveVideo["assets"]>([]);
   const imageUrls = useRef(new Map<string, string>());
   const materialId = material?.id;
   const assetId = asset?.id;
-  const assetState = asset?.state;
-  const { academyId, courseId, lectureId } = target;
+  const { academyId } = target;
   const resolveImage = useCallback(
     async (src: string) => {
       const cached = imageUrls.current.get(src);
@@ -73,10 +72,7 @@ export function VideoAuthorDialog({
     },
     [materialId, assetId, academyId],
   );
-  const requestKey = useRef(crypto.randomUUID()),
-    upload = useRef<ReturnType<typeof videoApi.upload> | null>(null),
-    createdAsset = useRef<string | null>(null),
-    alive = useRef(true);
+  const requestKey = useRef(crypto.randomUUID());
   const query = useQuery({
     queryKey: ["video-author", target.academyId, material?.id],
     queryFn: () =>
@@ -102,13 +98,10 @@ export function VideoAuthorDialog({
       setAssets(data.config.assets);
       setAsset(data.asset);
     }
-  }, [query.data]);
+  }, [query.data, setAsset]);
   useEffect(() => {
-    alive.current = true;
     const urls = imageUrls.current;
     return () => {
-      alive.current = false;
-      void upload.current?.abort();
       for (const url of urls.values())
         if (url.startsWith("blob:")) URL.revokeObjectURL(url);
     };
@@ -121,105 +114,14 @@ export function VideoAuthorDialog({
     window.addEventListener("beforeunload", guard);
     return () => window.removeEventListener("beforeunload", guard);
   }, [dirty]);
-  useEffect(() => {
-    if (
-      !assetId ||
-      !createdAsset.current ||
-      ["READY", "FAILED", "CANCELLED"].includes(assetState ?? "")
-    )
-      return;
-    const timer = setInterval(() => {
-      void videoApi
-        .status({ academyId, courseId, lectureId, assetId })
-        .then((a) => {
-          if (alive.current) setAsset(a);
-        })
-        .catch((e) => {
-          if (alive.current) setError(e.message);
-        });
-    }, 2000);
-    return () => clearInterval(timer);
-  }, [assetId, assetState, academyId, courseId, lectureId]);
   const close = () => {
     if (dirty && !window.confirm(t("discard"))) return;
-    void upload.current?.abort();
-    if (createdAsset.current)
-      void videoApi
-        .cancel({ ...target, assetId: createdAsset.current })
-        .catch(() => undefined);
+    upload.discard();
     onClose();
   };
-  async function choose(file?: File) {
-    if (!file) return;
-    if (!editable || busy || uploadPaused) return;
-    setError("");
-    if (
-      !file.size ||
-      file.size > videoMaxBytes ||
-      !videoExtensions.includes(
-        file.name
-          .split(".")
-          .at(-1)
-          ?.toLowerCase() as (typeof videoExtensions)[number],
-      )
-    ) {
-      setError(t("invalid_file"));
-      return;
-    }
-    setBusy(true);
-    setDirty(true);
-    setUploadPaused(false);
-    lastFile.current = file;
-    setPercent(0);
-    try {
-      const limits = await videoApi.capabilities();
-      if (!limits.enabled) throw new Error(t("disabled"));
-      if (BigInt(file.size) > BigInt(limits.maxBytes))
-        throw new Error(
-          t("file_too_large", { size: formatVideoBytes(limits.maxBytes) }),
-        );
-      const key = `cove-video-upload:${target.academyId}:${target.courseId}:${target.lectureId}:${file.name}:${file.size}:${file.lastModified}`;
-      const id = localStorage.getItem(key) ?? crypto.randomUUID();
-      localStorage.setItem(key, id);
-      const grant = await videoApi.reserve({
-        ...target,
-        filename: file.name,
-        byteSize: String(file.size),
-        requestKey: id,
-      });
-      createdAsset.current = grant.assetId;
-      setAsset({
-        id: grant.assetId,
-        state: "UPLOADING",
-        filename: file.name,
-        byteSize: String(file.size),
-        durationMs: 0,
-        failureCode: null,
-        renditions: [],
-        masterPath: "",
-        mp4Path: "",
-        posterPath: "",
-      });
-      upload.current = videoApi.upload(file, grant, (n) => {
-        if (alive.current) setPercent(n);
-      });
-      await upload.current.promise;
-      await videoApi.finish({ ...target, assetId: grant.assetId });
-      localStorage.removeItem(key);
-      if (alive.current) {
-        setAsset(await videoApi.status({ ...target, assetId: grant.assetId }));
-        setCaptions([]);
-      }
-    } catch (e) {
-      if (alive.current)
-        setError(e instanceof Error ? e.message : t("upload_failed"));
-    } finally {
-      if (alive.current) setBusy(false);
-    }
-  }
   async function save() {
     if (!asset) return;
-    setBusy(true);
+    setSaving(true);
     setError("");
     try {
       const result = await videoApi.save({
@@ -237,7 +139,7 @@ export function VideoAuthorDialog({
         assetId: asset.id,
         revision,
       });
-      createdAsset.current = null;
+      upload.keep();
       setDirty(false);
       await onSaved();
       onClose();
@@ -245,14 +147,14 @@ export function VideoAuthorDialog({
     } catch (e) {
       setError(e instanceof Error ? e.message : t("save_failed"));
     } finally {
-      setBusy(false);
+      setSaving(false);
     }
   }
   const fieldsDisabled = !editable || query.isLoading || query.isError;
   const canUpload =
     !fieldsDisabled &&
     !busy &&
-    !uploadPaused &&
+    !upload.paused &&
     capability.data?.enabled === true;
   const canSave =
     !fieldsDisabled &&
@@ -370,8 +272,8 @@ export function VideoAuthorDialog({
             </fieldset>
             <VideoUploadField
               asset={asset}
-              percent={percent}
-              paused={uploadPaused}
+              percent={upload.percent}
+              paused={upload.paused}
               disabled={!canUpload}
               maxBytes={capability.data?.maxBytes}
               loadingLimit={capability.isPending}
@@ -383,49 +285,10 @@ export function VideoAuthorDialog({
                     ? t("disabled")
                     : "")
               }
-              onChoose={(file) => {
-                void choose(file);
-              }}
-              onPause={
-                editable && busy && asset?.state === "UPLOADING"
-                  ? () => {
-                      void upload.current?.abort();
-                      setBusy(false);
-                      setUploadPaused(true);
-                    }
-                  : undefined
-              }
-              onResume={
-                editable &&
-                asset?.state === "UPLOADING" &&
-                (uploadPaused || Boolean(error))
-                  ? () => {
-                      if (uploadPaused) {
-                        setUploadPaused(false);
-                        setBusy(true);
-                        upload.current?.resume();
-                      } else if (lastFile.current)
-                        void choose(lastFile.current);
-                    }
-                  : undefined
-              }
-              onRetry={
-                editable && !busy && asset?.failureCode?.startsWith("TRANSIENT")
-                  ? () => {
-                      void videoApi
-                        .retry({ ...target, assetId: asset.id })
-                        .then(() => {
-                          setError("");
-                          setAsset({
-                            ...asset,
-                            state: "VERIFYING",
-                            failureCode: null,
-                          });
-                        })
-                        .catch((cause) => setError(cause.message));
-                    }
-                  : undefined
-              }
+              onChoose={(file) => void upload.choose(file)}
+              onPause={upload.pause}
+              onResume={upload.resume}
+              onRetry={upload.retry}
             />
             {material &&
             query.data?.source !== "YOUTUBE" && query.data?.asset.state === "READY" &&

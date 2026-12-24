@@ -69,5 +69,8 @@
   "expected_result": "Expected result",
   "image_placeholder": "Upload an image of the expected result here.",
   "mission_question": "Your mission",
-  "add_file": "Add file"
+  "add_file": "Add file",
+  "add_video": "Add video",
+  "video": "Video",
+  "video_remove": "Remove video"
 }

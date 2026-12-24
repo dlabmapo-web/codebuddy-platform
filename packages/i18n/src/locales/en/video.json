@@ -142,5 +142,14 @@
   "loading_report": "Loading viewing report…",
   "no_watch_history": "No viewing history recorded yet.",
   "report_access_denied": "You do not have access to this viewing report.",
-  "report_unavailable": "The viewing report could not load. Try again."
+  "report_unavailable": "The viewing report could not load. Try again.",
+  "text_video": "Video",
+  "text_video_add": "Add a video",
+  "text_video_help": "Students watch it right here in the text.",
+  "text_video_source": "Video source",
+  "text_video_upload": "Upload a file",
+  "text_video_insert": "Add to text",
+  "text_video_discard": "Close without adding this video?",
+  "text_video_preparing": "This video is being prepared. It will appear here when it is ready.",
+  "text_video_unavailable": "This video cannot be played."
 }

@@ -1,7 +1,7 @@
 "use client";
 import { lessonProse } from '@/components/studio/lesson-prose';
 import { anchorProps } from '@/lib/monitoring/awareness/surfaces';
-import { useEffect, useState, useId } from "react";
+import { useEffect, useMemo, useState, useId } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { usePrivateImageResolver } from "@/components/editor/private-image-context";
 import DOMPurify from "dompurify";
@@ -11,6 +11,7 @@ import {
   type ManualAttempt,
 } from "@cove/shared";
 import { manualApi } from "@/lib/manual-api";
+import { LessonVideoBlock, LessonVideoReads, LessonVideoScopeProvider, manualVideoScope, textAroundVideos } from "@/components/video/lesson-video";
 import { useManualTranslation } from "./use-manual-translation";
 type ImageScope = {
   academyId: string;
@@ -19,15 +20,21 @@ type ImageScope = {
   submissionId?: string;
   preview?: boolean;
 };
-export function ChoiceRich({
-  content,
-  scope,
-  translateProse = false,
-}: {
-  translateProse?: boolean;
-  content: string;
-  scope?: ImageScope;
-}) {
+type RichProps = { translateProse?: boolean; content: string; scope?: ImageScope };
+export function ChoiceRich(props: RichProps) {
+  const { content, scope } = props;
+  const parts = useMemo(() => textAroundVideos(content), [content]);
+  if (!parts) return <ChoiceHtml {...props} />;
+  const body = (
+    <LessonVideoReads html={content}>
+      {parts.map((part, index) => part.kind === "html"
+        ? <ChoiceHtml key={index} {...props} content={part.html} />
+        : <LessonVideoBlock key={index} video={part} />)}
+    </LessonVideoReads>
+  );
+  return scope ? <LessonVideoScopeProvider scope={manualVideoScope(scope)}>{body}</LessonVideoScopeProvider> : body;
+}
+function ChoiceHtml({ content, scope, translateProse = false }: RichProps) {
   const [html, setHtml] = useState("");
   const resolvePrivate = usePrivateImageResolver();
   const scopeKey = JSON.stringify(scope);

@@ -1,4 +1,4 @@
-import { arduinoProject, isProjectLanguage, starterBundleFor, defaultEliceGradingProfile, defaultExerciseLanguage, inferSubmissionPolicy, isCompiledLanguage, type ExerciseLanguage, type SubmissionPolicy } from "@cove/shared";
+import { arduinoProject, hasLessonVideo, isProjectLanguage, starterBundleFor, defaultEliceGradingProfile, defaultExerciseLanguage, inferSubmissionPolicy, isCompiledLanguage, type ExerciseLanguage, type SubmissionPolicy } from "@cove/shared";
 
 import { starterAfterLanguageChange } from '@/lib/workspace/exercise-language';
 
@@ -297,7 +297,7 @@ export function exerciseCompleteness(draft: ExerciseDraft) {
     { id: 'difficulty', complete: Boolean(draft.difficulty), optional: false },
     {
       id: 'description',
-      complete: Boolean(!draft.quiz && draft.referencePdfMaterialId) || richTextToPlainText(draft.description).length > 0,
+      complete: Boolean(!draft.quiz && draft.referencePdfMaterialId) || (richTextToPlainText(draft.description).length > 0 || hasLessonVideo(draft.description)),
       optional: Boolean(!draft.quiz && draft.referencePdfMaterialId),
     },
     {

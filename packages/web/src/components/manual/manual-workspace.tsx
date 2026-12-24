@@ -27,7 +27,7 @@ import {
 import { useManualTranslation } from "./use-manual-translation";
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { effectiveManualResult, type ManualSession, type ManualWorkspace as ManualWorkspaceData } from "@cove/shared";
+import { effectiveManualResult, hasLessonVideo, type ManualSession, type ManualWorkspace as ManualWorkspaceData } from "@cove/shared";
 import { manualApi } from "@/lib/manual-api";
 import { claimServerRead, SERVER_READ_FRESH_MS } from "@/lib/server-read";
 import { CodeEditor } from "@/app/(studio)/academy/[academySlug]/learn/exercises/[materialId]/_components/code-editor";
@@ -458,7 +458,7 @@ export function ManualWorkspace({
   const drawing = data.type === "TURTLE_EXERCISE";
   const instructionHtml = choice ? loadedInstructions : data.config.description;
   const translateProse = !preview && !classroom && !data.practice;
-  const showInstructions = drawing || Boolean(instructionHtml.replace(/<[^>]*>/g, '').trim() || /<(?:img|video|iframe)\b/i.test(instructionHtml) || (preview && data.config.modelAnswer));
+  const showInstructions = drawing || Boolean(instructionHtml.replace(/<[^>]*>/g, '').trim() || /<(?:img|video|iframe)\b/i.test(instructionHtml) || hasLessonVideo(instructionHtml) || (preview && data.config.modelAnswer));
   const submissionPanels = <>{attempt ? (
             <section ref={resultPanel} className="mx-5 mb-5 rounded-lg border border-border bg-canvas/50 p-4 sm:mx-6">
               <h2 className="mb-3 flex items-center gap-2 text-xs font-semibold text-sub"><History aria-hidden className="size-4" />{mt("last_submission")}</h2>

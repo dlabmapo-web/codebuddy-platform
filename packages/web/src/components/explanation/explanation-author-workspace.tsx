@@ -25,6 +25,7 @@ import {
   type ExplanationDocument,
 } from '@cove/shared';
 import { RichEditor } from '@/components/editor/RichEditor';
+import { LessonVideoAuthoringProvider } from '@/components/video/lesson-video-authoring';
 import { PrivateImageContext } from '@/components/editor/private-image-context';
 import { explanationApi } from '@/lib/explanation-api';
 import { manualApi } from '@/lib/manual-api';
@@ -354,6 +355,7 @@ export function ExplanationAuthorWorkspace({
         aria-label={t(preview ? 'preview' : 'write')}
         className="min-w-0 flex-1 px-3 pb-8 sm:px-7"
       >
+        <LessonVideoAuthoringProvider target={target}>
         {preview ? (
           <>
             <p className="mx-auto mt-6 max-w-[1440px] text-sm text-sub">
@@ -405,6 +407,7 @@ export function ExplanationAuthorWorkspace({
                 value={body}
                 onChange={setBody}
                 codeExamples
+                videos
                 openLinksInNewTab
                 placeholder={t('placeholder')}
                 minHeight={480}
@@ -413,7 +416,7 @@ export function ExplanationAuthorWorkspace({
                 editable={!saving}
               />
             </div>
-            {sideEnabled ? <div className="min-w-0"><p className="mb-3 text-sm font-semibold text-sub">{t('reference')}</p><RichEditor value={sideBody} onChange={setSideBody} codeExamples openLinksInNewTab placeholder={t('reference_placeholder')} minHeight={480} onImageUpload={upload} onImageUploadStateChange={setSideImageState} editable={!saving} /></div> : null}
+            {sideEnabled ? <div className="min-w-0"><p className="mb-3 text-sm font-semibold text-sub">{t('reference')}</p><RichEditor value={sideBody} onChange={setSideBody} codeExamples videos openLinksInNewTab placeholder={t('reference_placeholder')} minHeight={480} onImageUpload={upload} onImageUploadStateChange={setSideImageState} editable={!saving} /></div> : null}
             </div>
             </PrivateImageContext.Provider>
             <p className="mt-4 text-xs leading-6 text-sub">
@@ -424,6 +427,7 @@ export function ExplanationAuthorWorkspace({
             </p>
           </div>
         )}
+        </LessonVideoAuthoringProvider>
       </div>
       <footer className="border-t border-border bg-card px-4 py-4 sm:px-7">
         <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-3 text-xs text-sub">

@@ -69,5 +69,8 @@
   "expected_result": "예상 결과",
   "image_placeholder": "여기에 예상 결과 이미지를 업로드하세요.",
   "mission_question": "미션 내용",
-  "add_file": "파일 추가"
+  "add_file": "파일 추가",
+  "add_video": "동영상 추가",
+  "video": "동영상",
+  "video_remove": "동영상 삭제"
 }

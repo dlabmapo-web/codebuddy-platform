@@ -70,6 +70,7 @@ export function BasicInformation({
             <RichEditor
               onChange={(description) => update('description', description)}
               onImageUpload={onImageUpload}
+              videos
               placeholder={t('exercise.placeholder.description')}
               value={draft.description}
             />

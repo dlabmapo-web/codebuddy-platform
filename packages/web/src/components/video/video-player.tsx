@@ -12,6 +12,11 @@ import { videoMediaBase } from "@/lib/video-api";
 import { useVideoProgress } from "./use-video-progress";
 import { VideoViewingProgress } from "./video-viewing-progress";
 import { useStudentPresence } from '@/lib/monitoring/student-presence';
+/** What playing needs. A video inside lesson text has no lesson of its own. */
+export type PlayableVideo = Pick<UploadedVideoReadResult, "materialId" | "title" | "canTrack" | "trackingAvailable" | "progress"> & {
+  asset: Pick<UploadedVideoReadResult["asset"], "id" | "durationMs" | "masterPath" | "mp4Path" | "posterPath" | "renditions">;
+  config: Pick<UploadedVideoReadResult["config"], "captions">;
+};
 export function VideoPlayer({
   data,
   academyId,
@@ -22,8 +27,15 @@ export function VideoPlayer({
   onPlayback,
   observing = false,
   alignTo,
+  embeddedBase,
 }: {
-  data: UploadedVideoReadResult;
+  /**
+   * Set for a video inside a text, with where its files are. It keeps a plain
+   * 16:9 box, so a teacher and a student see the text below it at one height,
+   * and loads only its poster until it is played: a text can hold ten.
+   */
+  embeddedBase?: string;
+  data: PlayableVideo;
   academyId: string;
   classId?: string;
   preview?: boolean;
@@ -39,7 +51,8 @@ export function VideoPlayer({
     root = useRef<HTMLDivElement>(null),
     hls = useRef<Hls | null>(null),
     nearEndSeek = useRef(false),
-    loaded = useRef(false);
+    loaded = useRef(false),
+    waitingToLoad = useRef(false);
   const [position, setPosition] = useState(0),
     [playing, setPlaying] = useState(false),
     [muted, setMuted] = useState(false),
@@ -82,7 +95,8 @@ export function VideoPlayer({
     !classId ||
     watch.ready ||
     !data.trackingAvailable;
-  const base = videoMediaBase(
+  const embedded = Boolean(embeddedBase);
+  const base = embeddedBase ?? videoMediaBase(
     academyId,
     data.materialId,
     data.asset.id,
@@ -155,7 +169,8 @@ export function VideoPlayer({
     )
       video.src = base + data.asset.masterPath;
     else if (Hls.isSupported()) {
-      const instance = new Hls({ maxBufferLength: 30, enableWorker: true });
+      const instance = new Hls({ maxBufferLength: 30, enableWorker: true, autoStartLoad: !embedded });
+      waitingToLoad.current = embedded;
       hls.current = instance;
       instance.loadSource(base + data.asset.masterPath);
       instance.attachMedia(video);
@@ -179,7 +194,7 @@ export function VideoPlayer({
       video.removeAttribute("src");
       video.load();
     };
-  }, [base, data.asset.id, data.asset.masterPath, data.asset.mp4Path]);
+  }, [base, embedded, data.asset.id, data.asset.masterPath, data.asset.mp4Path]);
   useEffect(() => {
     if (!ready || !loaded.current) return;
     if (!preview && !resource)
@@ -212,6 +227,12 @@ export function VideoPlayer({
     return () =>
       document.removeEventListener("fullscreenchange", updateFullscreen);
   }, []);
+  /** Starts an embedded video's download, at the first play or seek. */
+  const load = (at = -1) => {
+    if (!waitingToLoad.current) return;
+    waitingToLoad.current = false;
+    hls.current?.startLoad(at);
+  };
   const toggle = () => {
     const video = element.current;
     if (!video) return;
@@ -262,16 +283,18 @@ export function VideoPlayer({
           className={
             fullscreen
               ? "relative min-h-0 flex-1"
+              : embedded
+                ? "relative aspect-video w-full"
               : personalProgress
                 ? "relative aspect-video max-h-[max(8rem,calc(100dvh-22rem))] min-h-0 w-full"
                 : "relative aspect-video max-h-[max(8rem,calc(100dvh-16rem))] min-h-0 w-full"
           }
         >
-          <video {...surfaceProps('video')} {...anchorProps('video:player')}
+          <video {...(embedded ? {} : { ...surfaceProps('video'), ...anchorProps('video:player') })}
             ref={element}
             aria-label={data.title}
             playsInline
-            preload="metadata"
+            preload={embedded ? "none" : "metadata"}
             poster={base + data.asset.posterPath}
             crossOrigin="anonymous"
             className="absolute inset-0 block h-full w-full object-contain"
@@ -302,6 +325,7 @@ export function VideoPlayer({
             }}
             onRateChange={() => setRate(element.current?.playbackRate ?? 1)}
             onPlay={() => {
+              load();
               setPlaying(true);
               setEnded(false);
               setWaiting(false);
@@ -384,6 +408,7 @@ export function VideoPlayer({
           onReplay={startOver}
           onSeek={(value) => {
             if (element.current) {
+              load(value);
               element.current.currentTime = value;
               setPosition(value);
             }
@@ -457,7 +482,7 @@ export function VideoPlayer({
           }}
         />
       </div>
-      {!personalProgress &&
+      {!embedded && !personalProgress &&
       !ended &&
       (position > 0 || Boolean(watch.progress?.positionMs)) ? (
         <button

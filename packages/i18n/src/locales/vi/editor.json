@@ -69,5 +69,8 @@
   "expected_result": "Kết quả mong đợi",
   "image_placeholder": "Tải về hình ảnh của kết quả dự kiến tại đây.",
   "mission_question": "Nhiệm vụ của bạn",
-  "add_file": "thêm file"
+  "add_file": "thêm file",
+  "add_video": "Thêm video",
+  "video": "Video",
+  "video_remove": "Xóa video"
 }

@@ -261,6 +261,7 @@ export class VideoService {
       await tx.$queryRaw`SELECT id FROM video_assets WHERE id=${a.id}::uuid FOR UPDATE`;
       if (
         (await tx.videoLesson.count({ where: { assetId: a.id } })) ||
+        (await tx.materialVideo.count({ where: { assetId: a.id } })) ||
         a.consumedAt ||
         (await isAssetRetained(tx, "VIDEO", a.id))
       )

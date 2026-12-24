@@ -1,6 +1,6 @@
 import { MonitoringRevocationService } from "../monitoring/monitoring-revocation.service.js";
 import { Injectable } from "@nestjs/common";
-import { hasExplanationContent, type ExplanationDocument, type ExplanationRead, type ExplanationReadResult, type SaveExplanation } from "@cove/shared";
+import { hasExplanationContent, hasLessonVideo, type ExplanationDocument, type ExplanationRead, type ExplanationReadResult, type SaveExplanation } from "@cove/shared";
 import { PrismaService } from "../database/prisma.service.js";
 import { AcademyAccessService } from "../authorization/academy-access.service.js";
 import { AuditService } from "../academies/audit.service.js";
@@ -14,6 +14,7 @@ import { effectivelyVisibleActivityWhere } from "../learn/curriculum-visibility.
 import { withCurriculum } from "../learn/curriculum-read.js";
 import { CurriculumOutlineService } from "../learn/curriculum-outline.service.js";
 import { assertLessonImages, lessonImageIds } from "../content/lesson-images.js";
+import { assertLessonVideos, syncLessonVideos } from "../content/lesson-videos.js";
 import { bumpContentRevision, nextMaterialPosition } from "../content/content-positions.js";
 import { sanitizeExplanation } from "./explanation-html.js";
 
@@ -115,12 +116,15 @@ export class ExplanationService {
       else await assertNotArchived(tx, input.courseId, { lectureIds: [input.lectureId] });
       if (previous && input.isVisible) await assertNotArchived(tx, input.courseId, { materialIds: [previous.materialId] });
       await assertLessonImages(tx, { ...input, html: body + (sideBody ?? ""), previousHtml: (previous?.body ?? "") + (previous?.sideBody ?? "") });
+      const texts = [body, sideBody], previousTexts = [previous?.body, previous?.sideBody];
+      await assertLessonVideos(tx, { academyId: input.academyId, courseId: input.courseId, html: texts, previousHtml: previousTexts });
       const material = previous ? await tx.material.update({ where: { id: previous.materialId }, data: {
         title: input.title, isVisible: input.isVisible, explanationMaterial: { update: { body, sideBody, revision: { increment: 1 } } },
       }, select: { id: true } }) : await tx.material.create({ data: {
         lectureId: input.lectureId, type: "EXPLANATION", title: input.title, isVisible: input.isVisible, isRequired: false,
         position: await nextMaterialPosition(tx, input.lectureId), explanationMaterial: { create: { body, sideBody } },
       }, select: { id: true } });
+      if ([...texts, ...previousTexts].some((html) => html && hasLessonVideo(html))) await syncLessonVideos(tx, [material.id], { created: !previous });
       await bumpContentRevision(tx, input.courseId);
       await this.audit.write(tx, { actorUserId: actor.userId, academyId: input.academyId, action: previous ? "content.explanation.updated" : "content.explanation.created", targetType: "Material", targetId: material.id, after: { title: input.title, revision: (previous?.revision ?? 0) + 1 } });
       return { materialId: material.id, revision: (previous?.revision ?? 0) + 1 };

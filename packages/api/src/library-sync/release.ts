@@ -91,12 +91,10 @@ export async function releaseBlockers(
   for (const node of tree.nodes) {
     for (const [unitKey, value] of Object.entries(node.units)) {
       bytes += valueByteSize(value);
+      for (const ref of assetRefsOf(unitKey, value))
+        if (ref.kind === "VIDEO") videoAssets.add(ref.assetId);
       if (unitKey === "pdf.file")
         pdfAssets.add((value as { assetId: string }).assetId);
-      if (unitKey === "video.media") {
-        const assetId = (value as { assetId?: string } | null)?.assetId;
-        if (typeof assetId === "string") videoAssets.add(assetId);
-      }
       if (unitKey === "exercise.referencePdf" && value !== null) {
         const target = materials.get(value as string);
         if (!target || target.materialType !== "PDF_DOCUMENT")

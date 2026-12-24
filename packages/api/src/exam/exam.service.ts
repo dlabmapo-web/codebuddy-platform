@@ -32,6 +32,7 @@ import { AppException } from "../common/app-exception.js";
 import { PrismaService } from "../database/prisma.service.js";
 import { Prisma } from "../generated/prisma/client.js";
 import { learnerProjectView, storedExerciseProject } from "../content/exercise-project.js";
+import { manualVideoTexts } from "../content/lesson-videos.js";
 import { SubmissionService } from "../learn/submission.service.js";
 import { ManualAssetsService } from "../manual/manual-assets.service.js";
 import { choiceAssetIds } from "../manual/multiple-choice.service.js";
@@ -190,7 +191,8 @@ export class ExamService {
     return this.shell({ ...read, attempt }, last);
   }
 
-  async item(identity: SupabaseIdentity, input: { academyId: string; attemptId: string; materialId: string }): Promise<ExamItemContent> {
+  /** The rule for reading one problem of the caller's own attempt. */
+  private async openItem(identity: SupabaseIdentity, input: { academyId: string; attemptId: string; materialId: string }) {
     const { userId } = await this.access.requirePermission(identity.authUserId, input.academyId, "curriculum.read");
     const read = await this.requireOwnAttempt(input, userId);
     const open = attemptIsOpen({ ...read.attempt, now: read.serverNow });
@@ -200,6 +202,23 @@ export class ExamService {
       || resultsVisible({ resultsReleasedAt: read.schedule.resultsReleasedAt, now: read.serverNow }));
     if (!read.attempt.itemsSnapshot.some((item) => item.materialId === input.materialId))
       throw new AppException("EXAM_ITEM_NOT_IN_ATTEMPT", HttpStatus.NOT_FOUND);
+    return { userId, read, explain };
+  }
+
+  /** The texts this student may read in this attempt, which is what grants their videos. */
+  async readableTexts(identity: SupabaseIdentity, input: { academyId: string; attemptId: string; materialId: string }): Promise<string[]> {
+    const { explain } = await this.openItem(identity, input);
+    const material = await this.prisma.material.findUnique({
+      where: { id: input.materialId },
+      select: { programmingExercise: { select: { description: true } }, manualMaterial: { select: { description: true, multipleChoice: true, shortAnswer: true } } },
+    });
+    const texts = material?.manualMaterial ? manualVideoTexts(material.manualMaterial) : { public: [], private: [] };
+    return [material?.programmingExercise?.description, ...texts.public, ...(explain ? texts.private : [])]
+      .filter((html): html is string => Boolean(html));
+  }
+
+  async item(identity: SupabaseIdentity, input: { academyId: string; attemptId: string; materialId: string }): Promise<ExamItemContent> {
+    const { userId, read, explain } = await this.openItem(identity, input);
     const [material, last] = await Promise.all([
       this.prisma.material.findUnique({
         where: { id: input.materialId },

@@ -227,6 +227,7 @@ async function cleanup() {
       createdAt: { lt: new Date(Date.now() - 86400000) },
       lessons: { none: {} },
       progress: { none: {} },
+      texts: { none: {} },
     },
     take: 20,
   });
@@ -236,6 +237,7 @@ async function cleanup() {
       if (
         (await tx.videoLesson.count({ where: { assetId: a.id } })) ||
         (await tx.videoWatchProgress.count({ where: { assetId: a.id } })) ||
+        (await tx.materialVideo.count({ where: { assetId: a.id } })) ||
         // A library release, sync base or conflict may still refer to it.
         (await isAssetRetained(tx, "VIDEO", a.id))
       )

@@ -1,4 +1,6 @@
+import { hasLessonVideo } from "@cove/shared";
 import { lessonImageIds } from "../content/lesson-images.js";
+import { assertLessonVideos, manualVideoTexts, syncLessonVideos } from "../content/lesson-videos.js";
 import { videoIsMain } from "../videos/video-metadata.js";
 import { assertMaterialNotInTrash, assertNotArchived } from "../content/archived-content.js";
 import { moveMaterialToTrash } from "../content/material-trash.js";
@@ -222,7 +224,7 @@ export class ManualService {
       this.choices.assertEnabled();
       input = {
         ...input,
-        description: sanitizeChoiceHtml(input.description),
+        description: sanitizeChoiceHtml(input.description, { videos: true }),
         multipleChoice: this.choices.normalize(
           input.multipleChoice,
           input.assets.map((a) => a.assetId),
@@ -275,7 +277,7 @@ export class ManualService {
         select: {
           isVisible: true,
           manualMaterial: { select: {
-            revision: true, assets: true, solutionAssets: true, multipleChoice: true, shortAnswer: true,
+            revision: true, description: true, assets: true, solutionAssets: true, multipleChoice: true, shortAnswer: true,
           } },
         },
       }) : null;
@@ -291,6 +293,12 @@ export class ManualService {
       const imageIds = new Set([...instructions, ...explanations]);
       config.assets = retainReferencedImages(instructions, config.assets, old.assets);
       config.solutionAssets = retainReferencedImages(explanations, config.solutionAssets, old.solutionAssets);
+
+      const texts = manualVideoTexts(config);
+      const previousTexts = current?.manualMaterial ? manualVideoTexts(current.manualMaterial) : { public: [], private: [] };
+      const videoTexts = [...texts.public, ...texts.private];
+      const previousVideoTexts = [...previousTexts.public, ...previousTexts.private];
+      await assertLessonVideos(tx, { academyId, courseId, html: videoTexts, previousHtml: previousVideoTexts });
 
       const attachments = [...config.assets, ...config.solutionAssets];
       const storedAssets = attachments.length ? await tx.manualAsset.findMany({
@@ -401,6 +409,7 @@ export class ManualService {
         });
         id = row.id;
       }
+      if ([...videoTexts, ...previousVideoTexts].some((html) => html && hasLessonVideo(html))) await syncLessonVideos(tx, [id], { created: !materialId });
       await bumpContentRevision(tx, courseId);
       await this.audit.write(tx, {
         actorUserId: actor.userId,
@@ -1050,10 +1059,10 @@ export class ManualService {
       ),
     };
   }
-  async choiceImage(
+  /** The texts this reader may see now, which is what grants their pictures and videos. */
+  async readableTexts(
     identity: SupabaseIdentity,
     input: Target & {
-      assetId: string;
       classId?: string;
       submissionId?: string;
       preview?: boolean;
@@ -1128,8 +1137,15 @@ export class ManualService {
       if (input.preview && config.shortAnswer)
         privateHtml = shortAnswerSchema.parse(config.shortAnswer).explanation;
     }
+    return [...publicHtml, privateHtml];
+  }
+  async choiceImage(
+    identity: SupabaseIdentity,
+    input: Parameters<ManualService["readableTexts"]>[1] & { assetId: string },
+  ) {
+    const texts = await this.readableTexts(identity, input);
     if (
-      ![...publicHtml, privateHtml].some((html) =>
+      !texts.some((html) =>
         choiceAssetIds(html).includes(input.assetId),
       )
     )

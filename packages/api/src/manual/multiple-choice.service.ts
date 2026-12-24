@@ -6,12 +6,25 @@ import {
 import { ConfigService } from "@nestjs/config";
 import sanitizeHtml from "sanitize-html";
 import {
+  lessonVideoAttribute,
+  lessonVideoFrom,
+  lessonYouTubeAttribute,
   multipleChoiceSchema,
   evaluateMultipleChoice,
   type MultipleChoiceDefinition,
 } from "@cove/shared";
 
-export function sanitizeChoiceHtml(html: string) {
+/** A video block keeps its one reference; any other `div` is unwrapped. */
+export function lessonVideoBlock(attributes: Record<string, string>): Record<string, string> | null {
+  const video = lessonVideoFrom(attributes);
+  if (!video) return null;
+  return video.kind === "upload"
+    ? { [lessonVideoAttribute]: video.assetId }
+    : { [lessonYouTubeAttribute]: video.videoId };
+}
+
+/** Answer options and video lesson descriptions take no videos, so it is opt-in. */
+export function sanitizeChoiceHtml(html: string, { videos = false }: { videos?: boolean } = {}) {
   return sanitizeHtml(html, {
     allowedTags: [
       "p",
@@ -34,12 +47,17 @@ export function sanitizeChoiceHtml(html: string) {
       "h4",
       "a",
       "img",
+      ...(videos ? ["div"] : []),
     ],
-    allowedAttributes: { a: ["href", "target", "rel"], img: ["src", "alt"] },
+    allowedAttributes: { div: [lessonVideoAttribute, lessonYouTubeAttribute], a: ["href", "target", "rel"], img: ["src", "alt"] },
     allowedSchemes: ["https", "http", "mailto"],
     allowedSchemesByTag: { img: ["cove-asset"] },
     allowProtocolRelative: false,
     transformTags: {
+      ...(videos ? { div: (_tag: string, attributes: Record<string, string>) => {
+        const attribs = lessonVideoBlock(attributes);
+        return attribs ? { tagName: "div", attribs } : { tagName: "section", attribs: {} };
+      } } : {}),
       a: sanitizeHtml.simpleTransform("a", {
         target: "_blank",
         rel: "noopener noreferrer",
@@ -74,12 +92,12 @@ export class MultipleChoiceService {
     const parsed = multipleChoiceSchema.parse(raw);
     const normalized = multipleChoiceSchema.safeParse({
       ...parsed,
-      problemDescription: sanitizeChoiceHtml(parsed.problemDescription),
+      problemDescription: sanitizeChoiceHtml(parsed.problemDescription, { videos: true }),
       options: parsed.options.map((o) => ({
         ...o,
         content: sanitizeChoiceHtml(o.content),
       })),
-      explanation: sanitizeChoiceHtml(parsed.explanation),
+      explanation: sanitizeChoiceHtml(parsed.explanation, { videos: true }),
     });
     if (!normalized.success)
       throw new BadRequestException(

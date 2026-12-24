@@ -1,5 +1,5 @@
 import { EventEmitter } from "node:events";
-import type { Request, Response } from "express";
+import type { Response } from "express";
 import { describe, expect, it, vi } from "vitest";
 import { VideoController } from "./video.controller.js";
 
@@ -35,7 +35,6 @@ function fixture(get: (...args: unknown[]) => Promise<globalThis.Response>) {
       query,
       "Bearer test-token",
       undefined,
-      {} as Request,
       response as unknown as Response,
     );
   return { response, run };

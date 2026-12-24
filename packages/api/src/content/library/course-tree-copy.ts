@@ -2,10 +2,11 @@ import { exerciseSolutionRows, privateSolutions, prepareExerciseSolutions, solut
 import { AppException } from "../../common/app-exception.js";
 import { randomUUID } from "node:crypto";
 import { ConflictException, HttpStatus } from "@nestjs/common";
-import { multipleChoiceSchema, type MultipleChoiceDefinition } from "@cove/shared";
+import { lessonVideoIds, multipleChoiceSchema, type MultipleChoiceDefinition } from "@cove/shared";
 import { readLockedPdfAssetStates } from "../../documents/pdf-document.service.js";
 import { Prisma } from "../../generated/prisma/client.js";
 
+import { manualVideoTexts, syncLessonVideos } from "../lesson-videos.js";
 import { importMediaIssue, invalidLibraryImport, type PreparedCopyMaterial } from "./library-import-validation.js";
 
 function remapChoiceDefinition(definition: MultipleChoiceDefinition) {
@@ -76,6 +77,7 @@ export async function copyCourseTree(
   const materialIds = new Map<string, string>();
   const references: Array<{ exercise: Prisma.ProgrammingExerciseCreateManyInput; referenceId: string }> = [];
   const media: Array<{ id: string; title: string; field: "pdf" | "video"; assetId: string }> = [];
+  const withTextVideos = new Set<string>();
   const copiedSolutions: Prisma.ProgrammingExerciseSolutionCreateManyInput[] = [];
   const videos: Prisma.VideoLessonCreateManyInput[] = [];
   const manuals: Prisma.ManualMaterialCreateManyInput[] = [];
@@ -133,6 +135,13 @@ export async function copyCourseTree(
                 !material.manualMaterial?.multipleChoice,
         });
 
+        const shown = values?.manual ?? material.manualMaterial;
+        const texts = shown ? manualVideoTexts(shown) : { public: [], private: [] };
+        for (const assetId of lessonVideoIds(material.programmingExercise?.description, material.explanationMaterial?.body,
+          material.explanationMaterial?.sideBody, ...texts.public, ...texts.private)) {
+          media.push({ id: material.id, title: material.title, field: "video", assetId });
+          withTextVideos.add(materialId);
+        }
         const explanation = values?.explanation ?? material.explanationMaterial;
         if (explanation) explanations.push({ materialId, body: explanation.body, sideBody: explanation.sideBody, revision: 1 });
         if (material.videoLesson) {
@@ -334,4 +343,5 @@ export async function copyCourseTree(
     await tx.exerciseTestCase.createMany({ data: testCases });
   }
   if (hints.length) await tx.exerciseHint.createMany({ data: hints });
+  await syncLessonVideos(tx, [...withTextVideos], { created: true });
 }

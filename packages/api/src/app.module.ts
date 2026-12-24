@@ -5,6 +5,7 @@ import { TurtleTrialModule } from './turtle-trial/trial.module.js';
 import { ManualModule } from "./manual/manual.module.js";
 import { ExamModule } from "./exam/exam.module.js";
 import { VideosModule } from "./videos/videos.module.js";
+import { LessonVideosModule } from "./videos/lesson-videos.module.js";
 import { DocumentsModule } from "./documents/documents.module.js";
 import { Module } from "@nestjs/common";
 import { ConfigModule } from "@nestjs/config";
@@ -43,6 +44,7 @@ import { TeachModule } from "./teach/teach.module.js";
     DocumentsModule,
     ExplanationsModule,
     VideosModule,
+    LessonVideosModule,
     ManualModule,
     ExamModule,
     TurtleTrialModule,

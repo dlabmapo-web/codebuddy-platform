@@ -1,3 +1,4 @@
+import { lessonVideoIds } from "@cove/shared";
 import type { Prisma } from "../generated/prisma/client.js";
 import { isBig, type CanonicalValue } from "./canonical.js";
 
@@ -55,6 +56,7 @@ export function assetRefsOf(
   const scanText = (text: string) => {
     for (const match of text.matchAll(LESSON_IMAGE))
       refs.push({ kind: "LESSON_IMAGE", assetId: match[1]!.toLowerCase() });
+    for (const assetId of lessonVideoIds(text)) refs.push({ kind: "VIDEO", assetId });
   };
   const walk = (node: CanonicalValue) => {
     if (node === null || node === undefined) return;

@@ -17,6 +17,7 @@ import { AuditService } from "../academies/audit.service.js";
 import type { SupabaseIdentity } from "../auth/auth.types.js";
 import { AcademyAccessService } from "../authorization/academy-access.service.js";
 import { AppException } from "../common/app-exception.js";
+import { assertLessonVideos } from "../content/lesson-videos.js";
 import { PrismaService } from "../database/prisma.service.js";
 import { sanitizeExplanation } from "../explanations/explanation-html.js";
 import type { Prisma } from "../generated/prisma/client.js";
@@ -1238,7 +1239,7 @@ export class AcademyLibrarySyncService {
     if (input.unitKey.startsWith("explanation."))
       text = sanitizeExplanation(text);
     else if (html && input.unitKey.startsWith("mc."))
-      text = sanitizeChoiceHtml(text);
+      text = sanitizeChoiceHtml(text, { videos: !input.unitKey.startsWith("mc.option:") });
     await assertMergedImages(
       tx,
       input.academyId,
@@ -1353,11 +1354,14 @@ async function assertMergedImages(
   sources: Array<CanonicalValue | undefined>,
 ) {
   const allowed = new Set<string>();
+  const previous: string[] = [];
   const scan = (node: CanonicalValue | undefined) => {
     if (node === null || node === undefined) return;
-    if (typeof node === "string")
+    if (typeof node === "string") {
+      previous.push(node);
       for (const match of node.matchAll(LESSON_IMAGE))
         allowed.add(match[1]!.toLowerCase());
+    }
     else if (typeof node === "object") {
       if (Array.isArray(node)) node.forEach(scan);
       else if (isBig(node)) scan("$t" in node ? node.$t : null);
@@ -1365,6 +1369,7 @@ async function assertMergedImages(
     }
   };
   sources.forEach(scan);
+  await assertLessonVideos(tx, { academyId, courseId, html: [text], previousHtml: previous });
   const added = [...text.matchAll(LESSON_IMAGE)]
     .map((match) => match[1]!.toLowerCase())
     .filter((id) => !allowed.has(id));

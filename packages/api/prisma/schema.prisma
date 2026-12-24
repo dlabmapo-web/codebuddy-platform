@@ -1710,6 +1710,7 @@ model Material {
   staffPracticeDrafts StaffPracticeDraft[]
   staffPracticeAttempts StaffPracticeAttempt[]
   videoLesson       VideoLesson?
+  textVideos        MaterialVideo[]
   videoProgress     VideoWatchProgress[]
   manualMaterial    ManualMaterial?
   manualDrafts      ManualDraft[]
@@ -2792,6 +2793,7 @@ model VideoAsset {
   progress       VideoWatchProgress[]
   job            VideoProcessingJob?
   captions       VideoCaption[]
+  texts          MaterialVideo[]
 
   @@index([state, createdAt])
   @@map("video_assets")
@@ -2815,6 +2817,24 @@ model VideoLesson {
 
   @@index([assetId])
   @@map("video_lessons")
+}
+
+/// An uploaded video shown inside a material's own text. Rebuilt from the text
+/// on every write (lesson-videos.ts); keeps the file from cleanup.
+model MaterialVideo {
+  materialId String     @map("material_id") @db.Uuid
+  assetId    String     @map("asset_id") @db.Uuid
+  /// PRIVATE for an answer explanation, which only a completed attempt shows.
+  audience   String
+  /// False once the text no longer shows it but past submissions still do.
+  isCurrent  Boolean    @default(true) @map("is_current")
+  createdAt  DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
+  material   Material   @relation(fields: [materialId], references: [id], onDelete: Cascade)
+  asset      VideoAsset @relation(fields: [assetId], references: [id], onDelete: Restrict)
+
+  @@id([materialId, assetId, audience])
+  @@index([assetId])
+  @@map("material_videos")
 }
 
 model VideoCaption {

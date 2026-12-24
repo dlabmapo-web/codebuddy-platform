@@ -8,12 +8,10 @@ import {
   Headers,
   Post,
   Query,
-  Req,
   Res,
   UnauthorizedException,
 } from "@nestjs/common";
-import type { Request, Response } from "express";
-import { Readable } from "node:stream";
+import type { Response } from "express";
 import { z } from "zod";
 import {
   reserveVideoSchema,
@@ -28,6 +26,7 @@ import { SupabaseAuthService } from "../auth/supabase-auth.service.js";
 import { RateLimitService } from "../academies/rate-limit.service.js";
 import { VideoService } from "./video.service.js";
 import { VideoStorage } from "./video-storage.js";
+import { sendVideoMedia } from "./video-media.js";
 const uploadTarget = videoTargetSchema.extend({ assetId: z.uuid() });
 const querySchema = videoReadSchema.extend({
   preview: z
@@ -230,7 +229,6 @@ export class VideoController {
     @Query() query: unknown,
     @Headers("authorization") auth: string | undefined,
     @Headers("range") range: string | undefined,
-    @Req() req: Request,
     @Res() res: Response,
   ) {
     const identity = await this.identify(auth, true);
@@ -242,43 +240,6 @@ export class VideoController {
       query,
     );
     const key = await this.videos.mediaKey(identity, input);
-    if (range && !/^bytes=\d*-\d*$/.test(range))
-      throw new BadRequestException("Only one valid byte range is supported");
-    const abort = new AbortController();
-    res.on("close", () => abort.abort());
-    let upstream: Awaited<ReturnType<VideoStorage["get"]>>;
-    try {
-      upstream = await this.storage.get(key.key, range, abort.signal, key.bucket);
-    } catch (error) {
-      // Leaving a lesson cancels its media request while Storage may still be
-      // sending headers. The disconnected client needs no error response.
-      if (abort.signal.aborted) return;
-      throw error;
-    }
-    if (abort.signal.aborted) {
-      await upstream.body?.cancel();
-      return;
-    }
-    res.status(upstream.status);
-    res.setHeader("Cache-Control", "private, no-store");
-    res.setHeader("Cross-Origin-Resource-Policy", "same-origin");
-    res.setHeader("X-Content-Type-Options", "nosniff");
-    for (const h of [
-      "content-type",
-      "content-length",
-      "content-range",
-      "accept-ranges",
-    ])
-      if (upstream.headers.has(h)) res.setHeader(h, upstream.headers.get(h)!);
-    if (!upstream.ok && upstream.status !== 416) {
-      await upstream.body?.cancel();
-      res.status(502).end();
-      return;
-    }
-    if (upstream.body)
-      Readable.fromWeb(upstream.body as never)
-        .on("error", () => res.destroy())
-        .pipe(res);
-    else res.end();
+    await sendVideoMedia(this.storage, key, range, res);
   }
 }

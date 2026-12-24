@@ -1,3 +1,4 @@
+import { syncLessonVideos } from "../content/lesson-videos.js";
 import { randomUUID } from "node:crypto";
 import { semanticVersionForMode } from "@cove/shared";
 
@@ -162,6 +163,8 @@ export async function applyPlan(
 
   // Ids first, so every level of an addition knows its parent.
   for (const key of plan.adds) result.addedIds.set(key, randomUUID());
+  /** Materials whose own text this run writes: their video rows follow it. */
+  const writtenTexts = { created: [] as string[], updated: [] as string[] };
   const localOf = (key: string | null): string | null => {
     if (key === null) return null;
     if (key === input.courseKey) return input.copyCourseId;
@@ -334,6 +337,9 @@ export async function applyPlan(
       applied.some((unitKey) =>
         /^exercise\.(testCase|hint|solution)[:s]/.test(unitKey),
       );
+
+    if (type !== "VIDEO_LESSON" && type !== "PDF_DOCUMENT")
+      writtenTexts[isNew ? "created" : "updated"].push(id);
 
     if (type === "EXPLANATION") {
       const row = composeExplanation(merged);
@@ -934,6 +940,9 @@ export async function applyPlan(
   if (hints.length) await tx.exerciseHint.createMany({ data: hints });
   if (solutions.length)
     await tx.programmingExerciseSolution.createMany({ data: solutions });
+
+  await syncLessonVideos(tx, writtenTexts.created, { created: true });
+  await syncLessonVideos(tx, writtenTexts.updated);
 
   // D2: progress rolls forward to the new revision and is never reset.
   if (result.gradingChanged.length) {

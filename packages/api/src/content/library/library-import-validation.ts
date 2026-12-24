@@ -5,6 +5,7 @@ import {
   gradingSemanticVersionSchema,
   hasExplanationContent,
   isProjectLanguage,
+  lessonVideoIds,
   multipleChoiceSchema,
   quizDefinitionSchema,
   saveManualSchema,
@@ -27,6 +28,7 @@ import type { Prisma } from "../../generated/prisma/client.js";
 import { sanitizeChoiceHtml } from "../../manual/multiple-choice.service.js";
 import { privateSolutions } from "../exercise-solutions.js";
 import { lessonImageIds } from "../lesson-images.js";
+import { manualVideoTexts } from "../lesson-videos.js";
 import { starterDigest, type CourseImportPreviewSource } from "./course-import-preview.js";
 import type { CourseCopySource } from "./course-tree-copy.js";
 
@@ -96,16 +98,16 @@ function prepareManual(source: Source, material: Material, report: Report): Prep
   const definition = choice.data;
   const sanitized = multipleChoiceSchema.safeParse({
     ...definition,
-    problemDescription: sanitizeChoiceHtml(definition.problemDescription),
+    problemDescription: sanitizeChoiceHtml(definition.problemDescription, { videos: true }),
     options: definition.options.map((option) => ({ ...option, content: sanitizeChoiceHtml(option.content) })),
-    explanation: sanitizeChoiceHtml(definition.explanation),
+    explanation: sanitizeChoiceHtml(definition.explanation, { videos: true }),
   });
   if (!sanitized.success) {
     for (const issue of sanitized.error.issues)
       report("INVALID_DEFINITION", manualField(["multipleChoice", ...issue.path]));
     return;
   }
-  return { ...config, description: sanitizeChoiceHtml(config.description), multipleChoice: sanitized.data };
+  return { ...config, description: sanitizeChoiceHtml(config.description, { videos: true }), multipleChoice: sanitized.data };
 }
 
 function mediaState(state: string): LibraryImportBlocker["mediaState"] {
@@ -136,7 +138,7 @@ export function invalidLibraryImport(blockers: LibraryImportBlocker[]) {
 
 /** Validates the exact representations used for the write. Only diagnostics leave the server. */
 export async function validateLibraryImport(
-  tx: Pick<Prisma.TransactionClient, "manualAsset" | "videoCaption">,
+  tx: Pick<Prisma.TransactionClient, "manualAsset" | "videoCaption" | "videoAsset">,
   source: Source,
 ) {
   const entries = source.modules.flatMap((module) =>
@@ -153,6 +155,7 @@ export async function validateLibraryImport(
   const detachedIds = new Set<string>();
   const captionIds = new Set<string>();
   const assetChecks: Array<{ id: string; asset?: Asset; image: boolean; check: Report; field: LibraryImportField }> = [];
+  const textVideoChecks: Array<{ id: string; material: Material; check: Report }> = [];
   const captionChecks: Array<{ asset: { id: string; academyId: string }; captions: SaveVideo["captions"]; check: Report }> = [];
 
   for (const { material, visible } of entries) {
@@ -181,6 +184,10 @@ export async function validateLibraryImport(
         assetIds.add(id);
         assetChecks.push({ id, image: true, check: report, field });
       }
+    };
+
+    const addVideos = (...texts: (string | null | undefined)[]) => {
+      for (const id of lessonVideoIds(...texts)) textVideoChecks.push({ id, material, check: report });
     };
 
     const values: PreparedCopyMaterial = {};
@@ -250,6 +257,7 @@ export async function validateLibraryImport(
           report("INVALID_DEFINITION", "starter_bundle");
       }
       addImages(exercise.description, "instructions");
+      addVideos(exercise.description);
       if (exercise.referencePdfMaterialId) {
         const target = materialsById.get(exercise.referencePdfMaterialId);
         const pdf = target?.material.pdfDocument;
@@ -271,6 +279,8 @@ export async function validateLibraryImport(
         addManifest(config.assets, "public_assets");
         addManifest(config.solutionAssets, "solution_assets");
         addImages(config.description, "instructions", config.assets);
+        const texts = manualVideoTexts(config);
+        addVideos(...texts.public, ...texts.private);
         const choice = config.multipleChoice;
         if (choice) {
           addImages(choice.problemDescription, "choice", config.assets);
@@ -287,6 +297,7 @@ export async function validateLibraryImport(
         try {
           const body = sanitizeExplanation(html);
           addImages(body, field);
+          addVideos(body);
           return body;
         } catch (error) {
           if (!(error instanceof AppException) || error.code !== "CONTENT_VALIDATION_FAILED")
@@ -332,7 +343,8 @@ export async function validateLibraryImport(
     }
   }
 
-  const [assets, captions] = await Promise.all([
+  const textVideoIds = [...new Set(textVideoChecks.map(({ id }) => id))];
+  const [assets, captions, textVideos] = await Promise.all([
     assetIds.size || detachedIds.size ? tx.manualAsset.findMany({
       // Inherited attachments may belong to an upstream course. Only the
       // source course's own images can be considered for a new attachment.
@@ -347,7 +359,15 @@ export async function validateLibraryImport(
       where: { id: { in: [...captionIds] } },
       select: { id: true, assetId: true, language: true, label: true, objectKey: true },
     }) : [],
+    textVideoIds.length ? tx.videoAsset.findMany({
+      where: { id: { in: textVideoIds } }, select: { id: true, state: true },
+    }) : [],
   ]);
+  const videoStates = new Map(textVideos.map((video) => [video.id, video.state]));
+  for (const { id, material, check } of textVideoChecks) {
+    const issue = importMediaIssue(material, "video", videoStates.get(id));
+    if (issue) check(issue.reason, "video", issue.mediaState);
+  }
   const assetsById = new Map(assets.map((asset) => [asset.id, asset]));
   const captionsById = new Map(captions.map((caption) => [caption.id, caption]));
   for (const { id, asset, image, check, field } of assetChecks) {

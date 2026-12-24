@@ -2,7 +2,7 @@ import { requireLanguageAuthoring } from "./language-authoring.js";
 import { courseCounts, emptyCourseCounts } from "./course-counts.js";
 import { materialTypes, type CourseContentCounts, type CourseTrashCursor, type DeleteImpact, type DeleteImpactInput, type MaterialType } from "@cove/shared";
 import { defaultExerciseLanguage, defaultExerciseTimeLimitMs, exerciseLanguagesFor, inferSubmissionPolicy, isCompiledLanguage, isProjectLanguage, type CourseLanguage, type ExerciseLanguage, type SubmissionPolicy } from "@cove/shared";
-import { rolesHavePermission } from "@cove/shared";
+import { hasLessonVideo, rolesHavePermission } from "@cove/shared";
 import { taughtMaterialWhere } from "../classes/assigned-course-access.js";
 import { effectivelyVisibleMaterialWhere } from "../learn/curriculum-visibility.js";
 import { privateSolutions, replaceExerciseSolutions, solutionOrder } from "./exercise-solutions.js";
@@ -14,6 +14,7 @@ import { validatePdfReference, assertPublishedPdfReferences, detachSubtreePdfRef
 import { archivedRows, assertMaterialNotInTrash, assertNotArchived } from "./archived-content.js";
 import { assertNoTrashedMaterials, moveMaterialToTrash, readCourseTrash, readTrashedMaterial, restoreCourseTrash, rewriteLessonMaterialOrders } from "./material-trash.js";
 import { assertLessonImages } from "./lesson-images.js";
+import { assertLessonVideos, syncLessonVideos } from "./lesson-videos.js";
 import { countStudentWork, deleteStudentWork } from "./student-work.js";
 import { lockLibraryTitles, assertLibraryTitleAvailable } from "./library/library-title-lock.js";
 import {videoMetadata} from "../videos/video-metadata.js";
@@ -1423,6 +1424,7 @@ export class CourseService {
       // needs a visible reference PDF, exactly as when it is edited.
       await validatePdfReference(tx, input, input.referencePdfMaterialId, input.isVisible);
       await assertLessonImages(tx, { academyId: input.academyId, courseId: input.courseId, html: input.description });
+      await assertLessonVideos(tx, { academyId: input.academyId, courseId: input.courseId, html: [input.description] });
       const position = await nextMaterialPosition(tx, input.lectureId);
       const material = await tx.material.create({
         data: {
@@ -1465,6 +1467,7 @@ export class CourseService {
         },
         include: exerciseAuthoringInclude,
       });
+      if (hasLessonVideo(input.description)) await syncLessonVideos(tx, [material.id], { created: true });
       await replaceExerciseSolutions(tx, material.id, input.solutions);
       // Learned right after Create when its AI is on (the campus courses design, §5).
       await queueLibraries(tx, { materialIds: [material.id] });
@@ -1540,6 +1543,7 @@ export class CourseService {
       const latest = await tx.programmingExercise.findUniqueOrThrow({ where: { materialId: current.id } });
       await validatePdfReference(tx, input, input.referencePdfMaterialId === undefined ? latest.referencePdfMaterialId : input.referencePdfMaterialId, input.isVisible);
       await assertLessonImages(tx, { academyId: input.academyId, courseId: input.courseId, html: input.description, previousHtml: latest.description });
+      await assertLessonVideos(tx, { academyId: input.academyId, courseId: input.courseId, html: [input.description], previousHtml: [latest.description] });
       const claimed = await tx.programmingExercise.updateMany({
         where: {
           materialId: current.id,
@@ -1579,6 +1583,7 @@ export class CourseService {
         where: { id: current.id },
         data: { title: input.title.trim(), isVisible: input.isVisible },
       });
+      if (hasLessonVideo(input.description) || hasLessonVideo(latest.description)) await syncLessonVideos(tx, [current.id]);
       await replaceExerciseSolutions(tx, current.id, input.solutions, exercise.solutions);
       await tx.exerciseTestCase.deleteMany({
         where: { exerciseMaterialId: current.id },

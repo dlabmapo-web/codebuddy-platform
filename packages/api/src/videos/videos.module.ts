@@ -9,6 +9,6 @@ import { VideoController } from "./video.controller.js";
   imports: [AcademiesModule, AuthModule, AuthorizationModule],
   controllers: [VideoController],
   providers: [VideoService, VideoStorage],
-  exports: [VideoService],
+  exports: [VideoService, VideoStorage],
 })
 export class VideosModule {}

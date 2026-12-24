@@ -12,6 +12,16 @@ Run the browser tests against a disposable local database with `pnpm test:materi
 
 The PostgreSQL fixture measures five statements for an enrolled student's YouTube lesson and six for an uploaded lesson, down from twelve for the original uploaded lesson read. The course outline stays at seven statements before and after adding YouTube materials. The count is unchanged when the fixture adds 52 YouTube materials.
 
+## Videos inside lesson text
+
+Authors can add an uploaded or YouTube video to the text of coding problems, quizzes, written and short answers, turtle exercises and explanations. Watching has no effect on progress or score. See the [design](../superpowers/specs/2026-12-24-videos-in-lesson-text-design.md).
+
+- **Turning it on.** Apply migration `20261224090000_lesson_text_videos`, release once with the flag off, then set the GitHub variable `NEXT_PUBLIC_EMBEDDED_VIDEOS_ENABLED=true` **before** creating the next tag. It enables the button in the Studio build and sets `EMBEDDED_VIDEOS_ENABLED=true` for the API. The Upload tab also needs the video lesson flag, and the YouTube tab the YouTube flag.
+- **Turning it off** hides the button and refuses new videos. Videos already in a text keep playing, and their text can still be saved.
+- **File retention.** `material_videos` records which uploaded videos a text uses. The worker's 24-hour cleanup keeps those files, including videos removed from a text that past submissions still show.
+- **Rollback.** `check-text-video-floor.sh` refuses a rollback to an API without this feature while any text holds a video. That API would delete the files and drop the videos from texts that are saved. Turn the flag off and roll forward. If the count cannot be read, check that no text holds a video before setting `COVE_ROLLBACK_PAST_TEXT_VIDEOS=yes-I-checked`.
+- **Local test.** `pnpm test:material-loading:local lesson-text-videos.spec.ts`. Add `COVE_E2E_REAL_YOUTUBE=1` to use the public YouTube player.
+
 ## Uploaded video lessons
 
 Video lessons are implemented on `feat/lecture-pdf-materials`. Production enablement is separate from merging the code. No production settings were changed during implementation.

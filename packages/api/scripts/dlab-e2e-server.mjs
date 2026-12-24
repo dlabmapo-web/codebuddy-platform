@@ -7,7 +7,8 @@ import { Redis } from 'ioredis';
 import { ConfigService } from '@nestjs/config';
 const apiBuild = new URL(process.env.COVE_DLAB_API_BUILD_DIR ? process.env.COVE_DLAB_API_BUILD_DIR.replace(/\/$/, '') + '/' : '../dist/', import.meta.url);
 const { PrismaService } = await import(new URL('src/database/prisma.service.js', apiBuild));
-import { readFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 const dbUrl = process.env.COVE_DLAB_TEST_DATABASE_URL;
@@ -33,6 +34,7 @@ Object.assign(process.env, {
   DLAB_INBOUND_SERVER_KEY: 'local-e2e-inbound-key-only-never-production', DLAB_REDIRECT_URI: studio + '/sso/callback',
   GUI_ENABLED: process.env.COVE_OBSERVATION_E2E === '1' ? 'true' : 'false', VIDEO_LESSONS_ENABLED: 'true', SHORT_ANSWER_ENABLED: 'true', MULTIPLE_CHOICE_ENABLED: 'true',
   YOUTUBE_VIDEO_LESSONS_ENABLED: process.env.COVE_YOUTUBE_VIDEO_E2E === '1' ? 'true' : 'false',
+  EMBEDDED_VIDEOS_ENABLED: process.env.COVE_YOUTUBE_VIDEO_E2E === '1' ? 'true' : 'false',
   ...(process.env.COVE_OBSERVATION_E2E === '1' ? { GUI_SERVICE_URL: 'http://127.0.0.1:4029', GUI_PUBLIC_WS_URL: 'ws://127.0.0.1:4029', GUI_SERVICE_SECRET: 'local-observation-runtime-secret-never-production' } : {}),
 });
 // The AI assistant runs unchanged; only OpenAI's address is answered here. A
@@ -182,14 +184,40 @@ const aiLibrary = {
   ],
 };
 const explanationAssets = new Map();
+/** Videos a test uploads: the private bucket, and its resumable (TUS) uploads. */
+const videoObjects = new Map(), videoUploads = new Map();
+const videoTypes = { m3u8: 'application/vnd.apple.mpegurl', mp4: 'video/mp4', jpg: 'image/jpeg', ts: 'video/mp2t' };
+async function bytesOf(req) { const chunks = []; for await (const chunk of req) chunks.push(chunk); return Buffer.concat(chunks); }
+/** Answers with the whole file or one byte range. */
+function sendMedia(req, res, bytes, mime) {
+  const range = /^bytes=(\d+)-(\d*)$/.exec(req.headers.range ?? '');
+  if (range) { const from = Number(range[1]), to = range[2] ? Math.min(Number(range[2]), bytes.length - 1) : bytes.length - 1;
+    res.writeHead(206, { 'content-type': mime, 'content-range': `bytes ${from}-${to}/${bytes.length}`, 'content-length': to - from + 1, 'accept-ranges': 'bytes' }); return res.end(bytes.subarray(from, to + 1)); }
+  res.writeHead(200, { 'content-type': mime, 'content-length': bytes.length, 'accept-ranges': 'bytes' }); return res.end(bytes);
+}
+/** The video worker's work for one upload, with its real encoder, without its queue. */
+async function processVideo(assetId) {
+  const { encodeVideo } = await import(new URL('src/videos/video-encoder.js', apiBuild));
+  const asset = await db.videoAsset.findUniqueOrThrow({ where: { id: assetId } });
+  const folder = await mkdtemp(join(tmpdir(), 'cove-e2e-video-'));
+  try {
+    await writeFile(join(folder, 'source'), videoObjects.get(asset.objectKey));
+    const encoded = await encodeVideo(join(folder, 'source'), join(folder, 'output'), new AbortController().signal);
+    const prefix = 'encoded/' + randomUUID() + '/';
+    for (const file of encoded.files) videoObjects.set(`${asset.academyId}/${assetId}/${prefix}${file.path}`, await readFile(join(folder, 'output', file.path)));
+    await db.videoAsset.update({ where: { id: assetId }, data: { state: 'READY', durationMs: encoded.durationMs, outputs: encoded.files.map(file => prefix + file.path),
+      renditions: encoded.renditions.map(rendition => ({ ...rendition, path: prefix + rendition.path })) } });
+  } finally { await rm(folder, { recursive: true, force: true }); }
+}
 let materialReadFault = null;
 const server = createServer(async (req, res) => {
   try {
     const url = new URL(req.url, origin), path = url.pathname;
     // Local tests only. Cross-origin browser provider calls receive normal CORS.
     res.setHeader('Access-Control-Allow-Origin', studio);
-    res.setHeader('Access-Control-Allow-Headers', 'authorization, apikey, content-type, x-client-info, x-supabase-api-version');
-    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'authorization, apikey, content-type, x-client-info, x-supabase-api-version, x-signature, tus-resumable, upload-length, upload-metadata, upload-offset');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, HEAD, POST, PUT, PATCH, OPTIONS');
+    res.setHeader('Access-Control-Expose-Headers', 'location, tus-resumable, upload-length, upload-offset');
     if (req.method === 'OPTIONS') return res.end();
     // Faults live only in this isolated provider, never in the deployed API.
     if (process.env.COVE_MATERIAL_LOADING_E2E === '1' && path === '/testing/failure' && req.method === 'POST') {
@@ -209,15 +237,36 @@ const server = createServer(async (req, res) => {
       return res.end(Buffer.from(await forwarded.arrayBuffer()));
     }
 
+    if (process.env.COVE_WEB_COURSES_E2E === '1') {
+      const bucket = '/course-videos/';
+      if (path === '/testing/videos/process' && req.method === 'POST') { await processVideo((await body(req)).assetId); return json(res, { ok: true }); }
+      if (path.startsWith('/storage/v1/object/upload/sign' + bucket)) return json(res, { url: path.slice('/storage/v1'.length) + '?token=local-upload-only' });
+      if (path.startsWith('/storage/v1/object/info' + bucket)) {
+        const stored = videoObjects.get(path.split(bucket)[1]);
+        return stored ? json(res, { name: path.split(bucket)[1], size: stored.length }) : json(res, { error: 'missing' }, 404);
+      }
+      if (path.startsWith('/storage/v1/upload/resumable')) {
+        res.setHeader('tus-resumable', '1.0.0');
+        if (req.method === 'POST') {
+          const metadata = Object.fromEntries(req.headers['upload-metadata'].split(',').map(entry => { const [name, value] = entry.split(' '); return [name, Buffer.from(value, 'base64').toString()]; }));
+          const id = randomUUID();
+          videoUploads.set(id, { key: metadata.objectName, size: Number(req.headers['upload-length']), bytes: Buffer.alloc(0) });
+          res.writeHead(201, { location: path + '/' + id }); return res.end();
+        }
+        const upload = videoUploads.get(path.split('/').at(-1));
+        if (!upload) return json(res, {}, 404);
+        if (req.method === 'PATCH') upload.bytes = Buffer.concat([upload.bytes, await bytesOf(req)]);
+        if (upload.bytes.length === upload.size) videoObjects.set(upload.key, upload.bytes);
+        res.writeHead(req.method === 'PATCH' ? 204 : 200, { 'upload-offset': upload.bytes.length, 'upload-length': upload.size }); return res.end();
+      }
+      const stored = path.startsWith('/storage/v1/object/authenticated' + bucket) && videoObjects.get(path.split(bucket)[1]);
+      if (stored) return sendMedia(req, res, stored, videoTypes[path.split('.').at(-1)] ?? 'application/octet-stream');
+    }
     if ((process.env.COVE_OBSERVATION_E2E === '1' || process.env.COVE_WEB_COURSES_E2E === '1') && path.startsWith('/storage/v1/object/authenticated/course-videos/')) {
       const name = path.split('/').at(-1);
       if (!/^(master\.m3u8|playback\.mp4|poster\.jpg|segment-\d{3}\.ts)$/.test(name)) return json(res, {}, 404);
       const bytes = await readFile(join(process.env.COVE_OBSERVATION_MEDIA_DIR, name === 'playback.mp4' ? 'video.mp4' : name));
-      const mime = name.endsWith('.m3u8') ? 'application/vnd.apple.mpegurl' : name.endsWith('.mp4') ? 'video/mp4' : name.endsWith('.jpg') ? 'image/jpeg' : 'video/mp2t';
-      const range = /^bytes=(\d+)-(\d*)$/.exec(req.headers.range ?? '');
-      if (range) { const from = Number(range[1]), to = range[2] ? Math.min(Number(range[2]), bytes.length - 1) : bytes.length - 1;
-        res.writeHead(206, { 'content-type': mime, 'content-range': `bytes ${from}-${to}/${bytes.length}`, 'content-length': to - from + 1, 'accept-ranges': 'bytes' }); return res.end(bytes.subarray(from, to + 1)); }
-      res.writeHead(200, { 'content-type': mime, 'content-length': bytes.length, 'accept-ranges': 'bytes' }); return res.end(bytes);
+      return sendMedia(req, res, bytes, videoTypes[name.split('.').at(-1)]);
     }
     if (path.startsWith('/storage/v1/object/turtle-assets/') || path.startsWith('/storage/v1/object/authenticated/turtle-assets/')) {
       if (req.headers.authorization !== 'Bearer local-e2e-admin-key') return json(res, { error: 'forbidden' }, 403);
@@ -473,14 +522,14 @@ const server = createServer(async (req, res) => {
         } });
         explanationMaterialId = explanation.id;
       }
-      let contrastTestId;
+      let contrastTestId, contrastTestQuestionId;
       if (input.readingContrast && input.includeExplanation) {
         await db.academyFeatureFlag.upsert({
           where: { academyId_feature: { academyId: fixture.academy.id, feature: 'EXAMS' } },
           create: { academyId: fixture.academy.id, feature: 'EXAMS', isEnabled: true },
           update: { isEnabled: true },
         });
-        const testLecture = await db.lecture.create({ data: {
+        const testLecture = await db.lecture.create({ include: { materials: { select: { id: true } } }, data: {
           courseModuleId: module.id, title: 'Addition test', externalKey: randomUUID(), kind: 'TEST',
           position: 3, isVisible: true, test: { create: { usePreparation: false } },
           materials: { create: {
@@ -493,6 +542,7 @@ const server = createServer(async (req, res) => {
           } },
         } });
         contrastTestId = testLecture.id;
+        contrastTestQuestionId = testLecture.materials[0].id;
       }
       const classes = [];
       for (const name of ['Assigned Python class', 'Other Python class']) {
@@ -545,7 +595,7 @@ const server = createServer(async (req, res) => {
         await db.courseModule.update({ where: { id: module.id }, data: { title: 'HTML and CSS' } });
         await db.lecture.update({ where: { id: lecture.id }, data: { title: '1주차 · HTML basics' } });
       }
-      return json(res, { imageMaterialIds, explanationMaterialId, contrastTestId, secondProgrammingMaterialId, reviewStudentMembershipId, turtleMaterialId, pdfMaterialId, videoMaterialId, courseId: course.id, lectureId: lecture.id, materialId: material.id, writtenMaterialId: written.id, shortMaterialId: short.id, quizMaterialId: quiz.id, studentMembershipId: student.id, classes });
+      return json(res, { imageMaterialIds, explanationMaterialId, contrastTestId, contrastTestQuestionId, secondProgrammingMaterialId, reviewStudentMembershipId, turtleMaterialId, pdfMaterialId, videoMaterialId, courseId: course.id, lectureId: lecture.id, materialId: material.id, writtenMaterialId: written.id, shortMaterialId: short.id, quizMaterialId: quiz.id, studentMembershipId: student.id, classes });
     }
     // A ready academy for a person to click through, with password accounts.
     if (aiE2e && path === '/testing/ai-playground' && req.method === 'POST') {

@@ -8,9 +8,9 @@
 
 | Release | Tasks | Result |
 | --- | --- | --- |
-| A. Reliable | 0–6 | Alerts, self-recovery, fair slots, one retry |
+| A. Reliable | 0–6 | Alerts, self-recovery, fair slots, a limit on long work, one retry |
 | B. Fast around the grader | 7–9 | Less waiting on the database, browser and polling |
-| C. Fast grader | 10–12 | One jail per submission, then the class test |
+| C. Fast grader | 10–12 | One jail per submission, then the class test. Start only if the check after Release B says it is needed |
 
 Release A comes first because Release C changes the sandbox. If C has a problem, alerts and recovery must already work. Each release can be deployed and rolled back alone.
 
@@ -42,10 +42,14 @@ The amd64 proof is the manual run of `.github/workflows/native-grading-qualifica
 
 ## Task 0. Record the starting point
 
-**Files:** `packages/api/scripts/benchmark-native-classroom.mjs` and its test, `docs/qa/`
+**Files:** `packages/api/scripts/benchmark-native-classroom.mjs` and its test, `deploy/native/application-fixture.mjs`, `execution-telemetry.ts`, `docs/qa/`
 
 - [ ] Add `--assert-class`: real browser mode, 10 or 20 clients, ten cases, five bursts, clicks within 250 ms, every result under 2,000 ms. Keep `--assert-slo` unchanged.
-- [ ] Report these stages separately: click to accepted, queue wait, slot wait, jail start, execution, comparison, save, save to visible.
+- [ ] Allow 30 clients in both the benchmark and the fixture. Each has its own list of allowed sizes.
+- [ ] Report these stages for each submission: click to accepted, queue wait, slot wait, jail start, execution, comparison, save, save to visible. The fixture returns no stages today, and worker telemetry keeps only totals. Return them from the fixture's `/commit` response, only in the isolated fixture. Add a `slot_wait` stage.
+- [ ] Let the load generator run on another machine. Today both sides require `127.0.0.1`, and the benchmark checks the fixture's process id on its own machine. Keep the loopback rule by using an SSH tunnel, and replace the process check with a signed `/ready` answer in this mode only. Never accept a production address.
+- [ ] Measure times that cross machines with a clock offset check, or report them only as click to visible.
+- [ ] Allow a longer run. The fixture's authority ends after 15 minutes and one run is limited to 10, but the acceptance list needs 30 minutes of traffic.
 - [ ] Run 1, 10 and 20 students on the amd64 runner with today's code. Save the result in `docs/qa/2026-12-24-grading-speed.md`.
 - [ ] Ask the operator for read-only production numbers: `/metrics` on port 4102, and `created_at`, `started_at`, `graded_at` aggregates for native Python by case count. Store no student code or names.
 
@@ -67,10 +71,13 @@ cove_native_family_unready_seconds{engine}
 cove_native_queue_waiting{engine,kind}
 cove_native_queue_oldest_wait_seconds{engine,kind}
 cove_native_slots{state="active|draining|quarantined"}
+cove_native_gate_waiting{engine,lane}
+cove_native_gate_oldest_wait_seconds{engine,lane}
 cove_native_recovery_exit_total
 ```
 
 - [ ] Reuse `JudgeQueue.diagnostics()` for the queue numbers. Do not start a new census while one is running.
+- [ ] Report the gate's own waiting jobs and longest wait. After Task 4, Redis counts them as active and would show no queue at all.
 
 **Tests:** Python healthy and GCC broken gives 503 and names GCC. Installed but disabled Java does not affect `/ready`. Student admission still depends only on that language's Redis readiness key.
 
@@ -91,7 +98,7 @@ cove_native_recovery_exit_total
 | --- | --- | --- |
 | `NativeGraderDown` | target down or metrics absent for 1 minute | critical |
 | `NativeLanguageUnavailable` | enabled and not ready for 1 minute | critical |
-| `NativeQueueWaitHigh` | official wait above 5 s for 1 minute | warning |
+| `NativeQueueWaitHigh` | official wait above 5 s for 1 minute, in Redis or at the gate | warning |
 | `NativeRecoveryStopped` | recovery limit reached | critical |
 
 - [ ] Do not rely on `ContainerRecentlyMissing`. When a container disappears its metric usually disappears too, so the rule may never fire. Check it with `promtool test rules`; use `absent()` for the graders.
@@ -120,6 +127,10 @@ cove_native_recovery_exit_total
 
 ## Task 4. Share slots fairly
 
+Build 4a first. Build 4b after Task 5, because a worker can now stop while a submission is paused.
+
+### 4a. One slot per student
+
 **Files:** `packages/api/src/judge/native-job-gate.ts`, `native-worker.ts`, `packages/api/src/judge/native-job-gate.spec.ts` (new)
 
 - [ ] Change the gate call to `run({ memoryMb, lane, engine, ownerId }, action)`. Use the student's user id for official work.
@@ -135,7 +146,28 @@ cove_native_recovery_exit_total
 - [ ] A worker stopped while jobs wait at the gate leaves every row `QUEUED` and recoverable.
 - [ ] A connection failure with 24 fetched jobs loses none of them.
 
-The limit on long work is in Task 11, because it needs jail sessions.
+- [ ] With 3 running and 21 waiting at the gate, the metrics show 21 waiting and the correct longest wait.
+
+### 4b. Limit long work
+
+**Files:** `native-job-gate.ts`, `grading.service.ts`, `native-worker.ts`
+
+This uses today's one-jail-per-test path. It does not need Release C.
+
+- [ ] Track slot time per submission. Above 3 seconds it is long.
+- [ ] Allow at most two long submissions at once.
+- [ ] At a test boundary, a long submission returns its slot if others wait and joins the end of the line. It then continues with the next test.
+- [ ] Add its waiting time to the wall deadline. Never add it to the student's execution budget.
+- [ ] For C, C++ and Java, release the program's lease when pausing and call `compile` again after getting a slot. The cache normally answers without compiling. Exclude any new compile from the student's time. Do not keep the lease through the pause: it could expire, and leased programs cannot be removed when the store is full.
+- [ ] Keep the row `RUNNING` and the BullMQ job active while it waits, so recovery does not take it for lost.
+
+**Tests:**
+
+- [ ] Three students with loops and one with a short program: the short one starts after at most one running test.
+- [ ] Two long jobs cannot starve each other.
+- [ ] Total budget and scores match an uninterrupted run.
+- [ ] A C++ and a Java submission paused beyond their original lease finish correctly, both when the program is cached and when it was removed.
+- [ ] Killing the worker during a pause follows Task 5.
 
 ## Task 5. Retry once after a crash
 
@@ -151,10 +183,12 @@ ALTER TABLE submissions
 
 - [ ] Claim in one statement: `QUEUED` to `RUNNING`, a new `execution_id`, and `execution_attempt + 1`.
 - [ ] Add `execution_id` to the `where` of `finalize`, `abort` and `fail`. If no row changes, write no cases, progress or points.
-- [ ] On `WORKER_LOST` or `ENGINE_FAILURE` with `execution_attempt < 2`, set the row to `QUEUED`, clear `execution_id`, then queue it again. Otherwise keep `ERRORED`.
-- [ ] Add `JudgeQueue.requeue()`: read the job by id, leave it alone when waiting, active or delayed, remove it when completed or failed, then add it with the same id. The live stream listens for that id. Follow `redispatchLibraryCheck`.
-- [ ] The failing job must finish before its own id can be reused. If it is still active, leave the row `QUEUED` and let the sweep requeue it.
-- [ ] In the sweep, `if (job) continue` must skip only live jobs. Requeue a `QUEUED` row whose job is already completed.
+- [ ] On `ENGINE_FAILURE` with `execution_attempt < 2`: set the row to `QUEUED`, clear `execution_id`, then throw so the BullMQ job fails. The queue already allows two attempts, so BullMQ runs the same job again after about 2 seconds. If its attempts are used up, the sweep's existing `job.retry()` handles it.
+- [ ] On `WORKER_LOST` with `execution_attempt < 2`: remove the finished job first, then set the row to `QUEUED`, then add the job. A stop between any two steps leaves a state that the sweep can repair.
+- [ ] Otherwise keep `ERRORED`.
+- [ ] Put the job removal and add in `JudgeQueue`, following `redispatchLibraryCheck`: leave a waiting, active or delayed job alone. Keep the same id, because the live stream listens for it.
+- [ ] Never leave a `QUEUED` row with a completed job. Older code skips such a row until the finished job is cleaned up, usually about an hour.
+- [ ] As a second safety net, `if (job) continue` in the sweep must skip only live jobs. Requeue a `QUEUED` row whose job is already completed.
 - [ ] Do not send the student a final "error" event for the first failure. Show "Checking again".
 - [ ] Apply the same rules to regrades without counting the run twice.
 
@@ -167,7 +201,11 @@ ALTER TABLE submissions
 - [ ] An exam submission keeps its attempt link and gives no points.
 - [ ] A lost Redis job after the row returns to `QUEUED` is recovered.
 
-**Rollback:** older code ignores both columns, so the migration is safe to keep.
+**Rollback:** the migration is safe to keep, because older code ignores both columns. The waiting work also needs care:
+
+- [ ] Before stopping the old version in any release or rollback, count `QUEUED` and `RUNNING` rows by `execution_queue`. Stop if any belong to a queue the target version does not read. No deploy or rollback script checks this today. Add it to `deploy.sh` and `rollback.sh`.
+- [ ] Rehearse a rollback to v2.0.95 with: a retry waiting for its delay, a retry whose job was removed but not added, a `RUNNING` row whose worker was killed, and a normal waiting row. Every row must reach a final state within 3 minutes, with one attempt and at most one award. Older code may show `WORKER_LOST` for the killed one.
+- [ ] Repeat with a target that has a different runtime identity. The new check must stop the rollback.
 
 ## Task 6. Recover every waiting submission
 
@@ -183,7 +221,7 @@ ALTER TABLE submissions
 
 - [ ] All judge, learn and grading-runtime tests pass.
 - [ ] amd64 qualification passes on the exact commit.
-- [ ] Failure rehearsal on a disposable host: break GCC, quarantine the node, kill the worker during grading.
+- [ ] Failure rehearsal on a disposable host: break GCC, quarantine the node, kill the worker during grading, and roll back with retries waiting.
 - [ ] The 10- and 20-student times are no worse than Task 0.
 
 ---
@@ -217,18 +255,33 @@ ALTER TABLE submissions
 
 ## Task 9. Poll less
 
-**Files:** `submission.controller.ts`, `use-submission.ts`, `_lib/submission-fallback.ts`
+**Files:** `submission.controller.ts`, `use-submission.ts`, `_lib/submission-fallback.ts`, `packages/web/src/components/workspace/use-submission-status.ts`, `use-latest-submission.ts`
 
 - [ ] Change the stream check from 2 to 10 seconds. Keep the check on open and on every completed or failed event.
 - [ ] Combine ownership and status into one read, so a check costs 2 statements instead of 3.
 - [ ] Repeat the page fallback every 10 seconds. Reduce its limit from 120 to 24 reads, which keeps the 4-minute window. Pause it while the tab is hidden and check on return.
+- [ ] Stop the summary's one-second poll while a student's stream is open. It calls `getLatestSubmission`, which makes four separate reads. Set the summary from the accepted submission and then from the final event.
+- [ ] When the page opens with a submission still in progress, open its stream. If the stream fails, read every 10 seconds.
+- [ ] Keep the current timing for staff practice and written-response pages. They share this hook but have no such stream. Change them separately if the counts show a need.
 - [ ] Correct the comment in `use-submission.ts` that says the fallback is not a loop.
 
-**Tests:** a missed queue event still shows the result within 10 seconds. `WORKER_LOST` reaches the page. Count statements for one waiting student over 30 seconds.
+**Tests:** a missed queue event still shows the result within 10 seconds. `WORKER_LOST` reaches the page. A reload during grading still shows the result. The summary changes together with the result.
+
+**Measure:** all statements from one complete student page, from click to result and for 30 seconds of waiting, before and after. Count every request, not only the stream.
 
 ### Release B gate
 
 - [ ] Browser runs for 1, 10 and 20 students show lower "save to visible" and slot-wait times than Task 0.
+- [ ] Run the design's full speed acceptance list on a temporary AWS server equal to production. It costs money, so get the operator's approval first and delete it afterwards.
+- [ ] Decide on Release C from the result:
+
+| Result for 10 and 20 Python students | Decision |
+| --- | --- |
+| Every result under 2 seconds, also after 30 minutes of traffic | Postpone Release C |
+| Slower, and execution or jail start is the largest stage | Start Task 10a |
+| Slower for another reason | Fix that stage first |
+
+The estimate says Release C will be needed, but the measurement decides.
 
 ---
 
@@ -247,7 +300,8 @@ This is the main speed change and the main security change. Get a separate secur
 
 **Files:** `packages/grading-runtime/guest/bootstrap.py`, a small C extension beside it, `python.*.policy`, `build-rootfs.py`, `exec-gate.c`, `gcc-run.*.policy`
 
-- [ ] Add a session loop to the bootstrap. For each test: receive one input, fork, wait, report the ending, empty `/tmp`, signal ready.
+- [ ] Add a session loop to the bootstrap. For each test: fork, let the child read its input, wait, report the ending, empty `/tmp`, signal ready.
+- [ ] The parent must never read a test input. The launcher sends the next input only after it has confirmed the new child. The child reads the exact length without buffering ahead, then closes the channel.
 - [ ] Use a C extension for the child: fork, close descriptors from 3 up, set the CPU limit, set no-new-privileges, install the filter.
 - [ ] The jail policy must now allow the parent to fork and install a filter. The child's filter denies fork, clone, `memfd_create`, `seccomp` and `prctl`. Copy the approach in `gcc-run.amd64.policy`, including `pid == 0` for `prlimit64` and `sched_getaffinity`.
 - [ ] Give each child its own output pipes. The launcher must know which test each byte belongs to.
@@ -260,6 +314,7 @@ This is the main speed change and the main security change. Get a separate secur
 
 - [ ] Add a `session` operation: open, run a test, close. One session holds one slot and one memory reservation. Keep `run`.
 - [ ] Before each test, set its memory limit and read it back from the kernel. Confirm the child's filter count, CPU limit and user before it starts.
+- [ ] Account for memory per test. In 10a, compare a separate cgroup for each child with a shared one that must return to its starting level. Choose the shared one only if near-limit verdicts match today's.
 - [ ] Measure each test's CPU as a difference in the cgroup counter, and its wall time from GO. Enforce output limits per test.
 - [ ] On timeout, memory kill, excess output, protocol error or unexpected ending: destroy the jail and use a new one for the next test. A student's failure must never mark the node unhealthy.
 - [ ] A prepared jail lives for 40 seconds at most. Allow a test in it only while used time plus the test's limit is within 10 seconds; otherwise take a new jail.
@@ -279,11 +334,12 @@ This is the main speed change and the main security change. Get a separate secur
 Add to `deploy/native/kernel-qualification.mjs` and `gcc-qualification.mjs`. A test program must fail to:
 
 - [ ] read a file or variable left by an earlier test
-- [ ] read an earlier test's input or any control descriptor
+- [ ] find an earlier test's input anywhere in its own memory, including freed memory, using a unique marker in each input
+- [ ] read any control descriptor or the next test's input
 - [ ] fork, start a thread, or stay alive after its test
 - [ ] signal the parent, or change its limits or scheduling
 - [ ] write a fake result to the control channel
-- [ ] use the output or memory allowance of another test
+- [ ] use the output or memory allowance of another test, or fail because an earlier test used a lot of memory
 - [ ] predict `random` values from an earlier test
 
 Also:
@@ -292,21 +348,20 @@ Also:
 - [ ] Repeat the launcher-crash test in the middle of a session.
 - [ ] Run 1,000 sessions and check for leftover cgroups, processes and memory growth.
 
-## Task 11. Limit long work
+## Task 11. Join sessions with the long-work limit
 
 **Files:** `native-job-gate.ts`, `grading.service.ts`, `native-worker.ts`
 
-- [ ] Track slot time per submission. Above 3 seconds it is long.
-- [ ] Allow at most two long submissions at once.
-- [ ] At a test boundary, a long submission closes its session, returns its slot if others wait, and joins the end of the line. It then continues with the next test in a new jail.
-- [ ] Add its waiting time to the wall deadline. Never add it to the student's execution budget.
-- [ ] Keep the row `RUNNING` and the BullMQ job active while it waits, so recovery does not take it for lost.
+Task 4b already limits long work. A session adds one new case: the jail is still open when the submission pauses.
 
-**Tests:** three students with loops and one with a short program: the short one starts after at most one running test. Two long jobs cannot starve each other. Total budget and scores match an uninterrupted run. Killing the worker during a pause follows Task 5.
+- [ ] Close the session and prove its cleanup before returning the slot. Open a new one after the pause.
+- [ ] Never keep a paused jail. It would hold memory that the gate believes is free.
+
+**Tests:** repeat all of Task 4b's tests with sessions on. A paused submission holds no jail, slot or memory reservation.
 
 ## Task 12. Prove it with a class
 
-- [ ] Get the operator's approval for a temporary AWS server with the same plan as production. It costs money while it exists; delete it afterwards.
+- [ ] Use the same kind of temporary AWS server as the check after Release B, with the operator's approval. Delete it afterwards.
 - [ ] Use synthetic students and a disposable database. Run the load generator on another machine.
 - [ ] Run the design's acceptance list with sessions off, then on.
 - [ ] Also run C and C++ with 10 and 20 different programs, and a mixed-language burst.
@@ -323,13 +378,14 @@ Also:
 ### Rollout
 
 - [ ] Deploy with `NATIVE_JAIL_SESSIONS=false`. The new bootstrap changes the runtime identity and its queue name, so the old queues must be empty before the old image stops.
+- [ ] Keep sessions off until 10e passes on amd64, verdicts match on the whole corpus, and the separate security review is signed off.
 - [ ] Turn sessions on for one small class outside lesson hours, then for everyone after two normal teaching days.
 - [ ] Turn sessions off if verdicts differ, the node becomes unready, cleanup fails or the error rate rises.
 - [ ] Update `deploy/native/README.md`, `docs/operations/runtime-performance.md` and the isolation comments in `compose.production.yml`. They all say every case has a new jail.
 
 ## Finished when
 
-- [ ] Every student in five bursts of 10 and five bursts of 20 sees the Python result in under 2 seconds.
+- [ ] Every student in five bursts of 10 and five bursts of 20 sees the Python result in under 2 seconds, with or without Release C.
 - [ ] No submission is lost, graded wrongly or paid twice in any test.
 - [ ] Each language failure raises an alert and recovers, or stops safely.
 - [ ] One student cannot occupy more than one slot.

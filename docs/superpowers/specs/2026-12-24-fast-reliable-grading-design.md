@@ -72,7 +72,7 @@ These are estimates, not results. With burst capacity used up, the total is abou
 | P7 | One student, or three slow programs, can hold all three slots | `NativeJobGate` has no owner and no limit on long work |
 | P8 | A crash while grading makes the student submit again | `runtime-recovery.ts` marks the row `WORKER_LOST` |
 | P9 | Recovery reads only the oldest 100 waiting rows | `take: 100` with no cursor for `QUEUED` |
-| P10 | Waiting pages read the database every 2 seconds | The stream runs 3 statements per tick; after 15 quiet seconds the page also polls every 2 seconds |
+| P10 | Waiting pages read the database every 1–2 seconds | The stream runs 3 statements every 2 seconds. The page's summary (`use-submission-status.ts`) also calls `getLatestSubmission` every second for up to 2 minutes. After 15 quiet seconds a third loop starts, every 2 seconds |
 
 ## 4. Design
 
@@ -87,7 +87,7 @@ After:  [jail+Python] → fork test 1 → fork test 2 → … ×10
 
 1. The launcher claims one prepared jail for the submission.
 2. The trusted Python bootstrap stays as the parent and never runs student code.
-3. For each test it forks a child. The child gets that test's input, a stricter system-call filter and its own CPU limit, then runs the program.
+3. For each test it forks a child. The child applies its own CPU limit, reads that test's input itself, installs a stricter system-call filter, then runs the program.
 4. The parent reports how the child ended. The launcher records output, time and outcome.
 5. After a timeout, memory kill or any unclear ending, the launcher destroys the jail. Remaining tests use a new one.
 
@@ -97,11 +97,16 @@ C and C++ use the same idea: `exec-gate` already forks the program under a secon
 
 - A jail never serves two submissions, even from the same student.
 - The filesystem, network, user, namespace and memory limits stay as they are.
-- The parent receives one test's input at a time. Expected outputs never enter the jail.
+- **The parent never reads a test input.** A forked child inherits the parent's memory, so anything the parent has read, even if freed, could be found by a later test. The launcher sends an input only after that test's child exists, and the child reads exactly its own bytes. Expected outputs never enter the jail.
+- **Each test gets its full memory limit.** Memory left by an earlier test must not count against a later one, and a memory kill must be charged to the test that caused it. If memory use does not return to the jail's starting level, use a new jail.
 - The child closes every descriptor except its own input, output and error before student code runs.
 - The child cannot create processes, install filters, signal the parent or change the parent's limits. The Python policy allows `prlimit64` on any process today; it must be limited to the caller, as `gcc-run` already does.
 - `/tmp` is emptied between tests.
 - The parent must not import `random` or other modules that keep state. Otherwise every test would see the same random sequence.
+
+**One accepted difference:** Python picks a random hash seed at startup. Tests of one submission will share it, so the order of a set of strings can repeat between tests. Today it can differ in every test. No seed is shared between submissions.
+
+**Off until proven:** sessions stay disabled until the containment tests, the old/new verdict comparison and a separate security review have all passed.
 
 **Unchanged behaviour:** test order, verdicts, time and memory limits, total budget, stop rules, weights, hidden-test privacy and whole-millisecond runtimes.
 
@@ -125,7 +130,11 @@ The stream's final event carries the same student-safe result as `getSubmission`
 
 **Known limit:** a running test is not interrupted. Three programs that start together can still hold all slots until their current test ends. With 1–2 second test limits this is short. Exercises with long test limits can still delay others.
 
-**Trap:** BullMQ runs only three jobs per language today. If two of them wait at the gate for the same student, classmates stay in Redis. Fetch more jobs than there are slots, and let the gate decide what runs.
+**These rules do not need Release C.** Today each test already has its own jail, so a submission can pause between tests now.
+
+**Compiled programs:** a C, C++ or Java submission holds a lease on its compiled program, and that lease can expire during a pause. Release it when pausing and ask for the program again after getting a slot. Normally it is still cached. If it was removed, compile again without using the student's time.
+
+**Trap:** BullMQ runs only three jobs per language today. If two of them wait at the gate for the same student, classmates stay in Redis. Fetch more jobs than there are slots, and let the gate decide what runs. Redis then calls those fetched jobs "active", so the gate must report its own waiting count and longest wait.
 
 ### 4.5 Health, alerts and recovery (P4, P5, P6)
 
@@ -149,15 +158,21 @@ Every claim gets an execution id. Every write of a final result must match it, s
 - Do not retry wrong answers, timeouts, memory limits, compile errors, `TOTAL_DEADLINE` or version mismatches.
 - A retry is the same submission: no new attempt, no extra rate-limit use, no double points.
 
-**Trap:** the queue job id is the submission id, and BullMQ ignores a second job while a finished one with that id still exists. Remove the finished job before adding it again. The recovery sweep must also stop treating a *completed* job as proof that a `QUEUED` row is safe.
+**The queue must never look finished while a retry is due.** The queue job id is the submission id. Today's code leaves a `QUEUED` row alone when a finished job with that id exists, so after a rollback the student could wait until that job is cleaned up, usually about an hour. Two rules prevent this:
+
+- After an engine failure, the row returns to `QUEUED` and the job **fails** instead of completing. BullMQ then retries the same job, and older code can also handle it.
+- After a lost worker, remove the finished job **before** the row returns to `QUEUED`. A `QUEUED` row with no job is repaired by old and new code.
+
+A release or rollback that changes the runtime also changes the queue name, and the other version does not read that queue. Check for unfinished rows before stopping the old version.
 
 ### 4.7 Recovery and polling (P9, P10)
 
 - Recovery walks all waiting rows in pages of 100 and remembers its place.
 - The stream checks the database every 10 seconds instead of 2. The check stays, because a lost worker sends no queue event.
 - The page's fallback starts after 15 quiet seconds and then repeats every 10 seconds.
+- The summary does not poll while the stream is open. It updates from the final event. After a page reload during grading, the page opens the stream again.
 
-For 50 waiting students, the stream falls from about 75 to about 10 statements per second.
+For 50 waiting students, the stream falls from about 75 to about 10 statements per second. The summary makes four separate reads per second for each student, so it is probably the larger load: at least 200 statements per second if each read is one statement. Task 9 counts both.
 
 ## 5. Rejected options
 
@@ -186,4 +201,6 @@ Reliability:
 - Breaking one language raises an alert within 2 minutes, and the other languages keep working.
 - One student with three looping programs does not delay a classmate's short program by more than one running test.
 
-If the 20-student gate fails after this work, Task 0's measurements show whether the missing time is CPU. Only then compare a compute-optimized grading server.
+**Decision after Release B:** run the same speed test before starting the jail change. If every result is under 2 seconds, including after 30 minutes of traffic, postpone Release C. The estimate in section 2 suggests it will still be needed, because the grader alone takes about 2.8 seconds for 20 students today.
+
+If the 20-student gate fails after Release C, the stage measurements show whether the missing time is CPU. Only then compare a compute-optimized grading server.

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { hasLessonVideo } from "./lesson-video.js";
 
 export const choiceOptionSchema = z
   .object({ id: z.uuid(), content: z.string().max(10000) })
@@ -18,7 +19,7 @@ export const meaningfulChoiceHtml = (html: string) =>
     html
       .replace(/<[^>]*>/g, "")
       .replace(/&nbsp;|&#160;|&#x[aA]0;/g, " ")
-      .trim() || /<img\b/i.test(html),
+      .trim() || /<img\b/i.test(html) || hasLessonVideo(html),
   );
 export const multipleChoiceSchema = publicChoiceSchema
   .extend({

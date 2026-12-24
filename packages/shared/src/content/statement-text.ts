@@ -17,6 +17,7 @@ export function statementText(html: string): string {
       const label = (alt?.[1] ?? alt?.[2] ?? "").trim();
       return label ? ` [image: ${label}] ` : " [image] ";
     })
+    .replace(/<div\b[^>]*\bdata-lesson-(?:video|youtube)\s*=[^>]*>/gi, "\n[video]\n")
     .replace(/<br\s*\/?>/gi, "\n")
     .replace(/<li\b[^>]*>/gi, "\n- ")
     .replace(/<\/(?:td|th)\s*>/gi, " | ")

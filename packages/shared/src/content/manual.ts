@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { hasLessonVideo } from "./lesson-video.js";
 import type { LatestSubmission } from './latest-submission.js';
 import {
   multipleChoiceSchema,
@@ -162,7 +163,8 @@ export const saveManualSchema = manualConfigSchema
       if (
         x.shortAnswer.explanationEnabled &&
         !x.shortAnswer.explanation.replace(/<[^>]*>/g, "").trim() &&
-        !/<img\b/i.test(x.shortAnswer.explanation)
+        !/<img\b/i.test(x.shortAnswer.explanation) &&
+        !hasLessonVideo(x.shortAnswer.explanation)
       )
         ctx.addIssue({ code: "custom", message: "Enter an explanation", path: ["shortAnswer", "explanation"] });
     }

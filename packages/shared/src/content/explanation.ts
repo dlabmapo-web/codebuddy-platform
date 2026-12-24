@@ -1,10 +1,11 @@
 import { z } from "zod";
 import type { LearnCourseOutline } from "./learn.js";
+import { hasLessonVideo } from "./lesson-video.js";
 
 export const explanationBodyMaxLength = 500_000;
-/** A private picture counts as content; empty editor paragraphs do not. */
+/** A private picture or a video counts as content; empty editor paragraphs do not. */
 export function hasExplanationContent(html: string): boolean {
-  return /<img\b[^>]*\bsrc=["']cove-asset:[0-9a-f-]{36}["']/i.test(html) ||
+  return /<img\b[^>]*\bsrc=["']cove-asset:[0-9a-f-]{36}["']/i.test(html) || hasLessonVideo(html) ||
     Boolean(html.replace(/<[^>]*>/g, "").replace(/&(?:nbsp|#160|#x0*a0);/gi, " ").trim());
 }
 export const explanationTargetSchema = z.object({ academyId: z.uuid(), courseId: z.uuid(), lectureId: z.uuid() });

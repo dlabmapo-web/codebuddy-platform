@@ -10,6 +10,8 @@ require_file "$previous"
 # Nor one that would compile a multi-file C/C++ program as a single main.c.
 "$script_dir/check-project-floor.sh" "$previous"
 "$script_dir/check-arduino-floor.sh" "$previous"
+# Nor one that would drop videos inside lesson text and delete their files.
+"$script_dir/check-text-video-floor.sh" "$previous"
 # An older API cannot read unsupported academy feature enum values.
 "$script_dir/clear-ai-gates.sh" "$previous"
 

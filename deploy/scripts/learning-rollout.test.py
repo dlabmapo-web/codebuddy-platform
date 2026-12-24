@@ -114,6 +114,22 @@ class LearningRolloutTests(unittest.TestCase):
         self.assertNotEqual(self.run_script("set-v2-release.sh", *args, "*", check=False).returncode, 0)
         self.assertEqual(self.manifest.read_text(), previous)
 
+    def test_videos_in_text_are_selected_only_in_the_candidate(self):
+        deploy = self.root / "scripts" / "deploy.sh"
+        deploy.write_text('#!/bin/sh\ncp "$1" "$COVE_DEPLOY_ROOT/candidate.env"\n')
+        deploy.chmod(0o700)
+        previous = self.manifest.read_text()
+        release = ("ghcr.io/acme", "sha-" + SHA, "true", "true", "true", "true", "true", "", "true", "true", "false")
+        for flag, expected in (((), "false"), (("true",), "true"), (("false",), "false")):
+            self.run_script("set-v2-release.sh", *release, *flag)
+            candidate = (self.root / "candidate.env").read_text()
+            self.assertEqual(candidate.count("EMBEDDED_VIDEOS_ENABLED="), 1)
+            self.assertIn(f"EMBEDDED_VIDEOS_ENABLED={expected}\n", candidate)
+        result = self.run_script("set-v2-release.sh", *release, "*", check=False)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("EMBEDDED_VIDEOS_ENABLED must be true or false", result.stderr)
+        self.assertEqual(self.manifest.read_text(), previous)
+
     def test_invalid_flag_does_not_deploy_or_replace_active_manifest(self):
         previous = self.manifest.read_text()
         result = self.run_script("set-v2-release.sh", "ghcr.io/acme", "sha-" + SHA, "not-a-boolean", check=False)
@@ -205,7 +221,7 @@ class LearningRolloutTests(unittest.TestCase):
         # Browser hooks have their own real-script ordering/Redis suites, and
         # the C/C++ rollback floor has language-floor.test.py. These fixtures
         # exercise the pre-existing API-before-web release contract.
-        for name in ("render-monitoring-config.sh", "preflight.sh", "wait-healthy.sh", "smoke.sh", "publish-turtle-browser.sh", "drain-turtle-browser.sh", "check-language-floor.sh", "check-project-floor.sh", "check-arduino-floor.sh", "clear-ai-gates.sh"):
+        for name in ("render-monitoring-config.sh", "preflight.sh", "wait-healthy.sh", "smoke.sh", "publish-turtle-browser.sh", "drain-turtle-browser.sh", "check-language-floor.sh", "check-project-floor.sh", "check-arduino-floor.sh", "check-text-video-floor.sh", "clear-ai-gates.sh"):
             script = self.root / "scripts" / name
             script.write_text("#!/bin/sh\nexit 0\n")
             script.chmod(0o700)

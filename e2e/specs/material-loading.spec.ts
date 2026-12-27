@@ -192,7 +192,6 @@ test('Dark Learn text reaches readable contrast', async ({ page, browser, reques
   await setCookie('i18next', 'ko');
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(routes.academyLearnMaterial(slug, room.writtenMaterialId, 'WRITTEN_RESPONSE', query));
-  await page.getByRole('button', { name: '코스 목차 닫기' }).click();
   await expect(answer).toHaveAttribute('placeholder', /[가-힣]/);
   await readable(answer, true);
   await answer.scrollIntoViewIfNeeded();
@@ -532,15 +531,19 @@ test('PDF programming, mixed materials and recovery on localhost',async({page,br
     await expect(student.getByRole('alert').filter({hasText:/could not be loaded|불러오지 못/})).toHaveCount(0);
     if(type==='WRITTEN_RESPONSE') await expect(student.getByRole('textbox').first()).toBeVisible();
     if(type==='PDF_DOCUMENT') await expect(student.locator('.react-pdf__Page__canvas').first()).toBeVisible({timeout:60_000});
-    if(type==='VIDEO_LESSON') await expect(student.locator('video')).toBeVisible();
+    if(type==='VIDEO_LESSON'){
+      // The streamed copy leaves once the page takes over; one player must remain.
+      await expect(student.locator('video')).toHaveCount(1);
+      await expect(student.locator('video')).toBeVisible();
+    }
     if(type==='TURTLE_EXERCISE') await expect(student.locator('.monaco-editor').first()).toBeVisible();
     await student.screenshot({path:resolve(shots,`material-${type}-${id===room.shortMaterialId?'short':type==='PROGRAMMING_EXERCISE'?'plain':'lesson'}.png`),animations:'disabled'});
     if(type==='MULTIPLE_CHOICE') await student.screenshot({path:resolve(shots,'02-quiz.png'),animations:'disabled'});
   }
   await student.goto(material(room.pdfMaterialId,'PDF_DOCUMENT'));
-  await student.locator('footer').getByText(/^(Next|다음)$/).click();
+  await student.locator('footer:visible').getByText(/^(Next|다음)$/).click();
   await expect(student.getByRole('heading',{name:'Name the language',exact:true})).toBeVisible();
-  await student.locator('footer').getByText(/^(Next|다음)$/).click();
+  await student.locator('footer:visible').getByText(/^(Next|다음)$/).click();
   await expect(student.getByRole('heading',{name:'Choose the operator',exact:true})).toBeVisible();
   await student.getByRole('complementary').getByRole('button',{name:/Lesson reference PDF/}).click();
   await expect(student.getByRole('heading',{name:'Lesson reference PDF',exact:true})).toBeVisible();
@@ -601,11 +604,14 @@ test('PDF programming, mixed materials and recovery on localhost',async({page,br
   await expect(student.getByRole('heading',{name:/activity is not available|이용할 수 없/})).toBeVisible();
   await expect(student.getByText('This academy is not available')).toHaveCount(0);
   await context.addCookies([{name:'i18next',value:'ko',url:'http://127.0.0.1:3309'}]);
+  // The server reads the PDF first, so both reads must fail to reach recovery.
   await context.route('**/api/documents?**',route=>route.fulfill({status:502,contentType:'application/json',body:'{}'}));
+  await request.post(provider+'/testing/failure',{data:{enabled:true,operation:'/documents',materialId:room.pdfMaterialId}});
   await student.goto(material(room.pdfMaterialId,'PDF_DOCUMENT'));
   await expect(student.getByRole('heading',{name:'학습 자료를 불러오지 못했습니다'})).toBeVisible();
   await student.evaluate(()=>document.documentElement.classList.add('dark'));
   await student.screenshot({path:resolve(shots,'05-korean-dark-recovery.png'),animations:'disabled'});
+  await request.post(provider+'/testing/failure',{data:{enabled:false}});
   await context.unroute('**/api/documents?**');
   await context.close();
 });
@@ -790,10 +796,9 @@ test('Chrome translation DOM changes preserve the student workspace and answers'
     }
   };
   page.on('pageerror', error => {
-    // WebKit reports the outgoing page's canceled notifications request
-    // as an access check during full navigation in the localhost harness.
-    if (browserName === 'webkit' && navigating && error.name === 'Fetch API cannot load http'
-      && error.message.endsWith('/api/rpc/notifications/list due to access control checks.')) return;
+    // WebKit reports the outgoing page's cancelled requests, such as its
+    // notifications and early downloads, as access checks during navigation.
+    if (browserName === 'webkit' && navigating && error.message.endsWith('due to access control checks.')) return;
     errors.push(error.message);
   });
   try {

@@ -10,6 +10,7 @@ const { PrismaService } = await import(new URL('src/database/prisma.service.js',
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const dbUrl = process.env.COVE_DLAB_TEST_DATABASE_URL;
 const parsed = new URL(dbUrl ?? 'http://invalid');
@@ -230,10 +231,10 @@ const server = createServer(async (req, res) => {
       if (materialReadFault?.enabled && path.endsWith(materialReadFault.operation) && (bytes.toString().includes(materialReadFault.materialId) || url.search.includes(materialReadFault.materialId)))
         return json(res, {error:'Injected local upstream failure'}, 500);
       const forwarded = await fetch(api + '/api/' + path.slice('/testing-api/'.length) + url.search, {
-        method:req.method, headers: {'content-type':req.headers['content-type'] ?? 'application/json', authorization:req.headers.authorization ?? '', 'x-cove-bff-secret':req.headers['x-cove-bff-secret'] ?? '', 'x-cove-view-role':req.headers['x-cove-view-role'] ?? ''},
+        method:req.method, headers: {'content-type':req.headers['content-type'] ?? 'application/json', authorization:req.headers.authorization ?? '', 'x-cove-bff-secret':req.headers['x-cove-bff-secret'] ?? '', 'x-cove-view-role':req.headers['x-cove-view-role'] ?? '', ...(req.headers['if-none-match'] ? {'if-none-match':req.headers['if-none-match']} : {})},
         ...(bytes.length ? {body:bytes} : {}),
       });
-      res.writeHead(forwarded.status, {'content-type':forwarded.headers.get('content-type') ?? 'application/json'});
+      res.writeHead(forwarded.status, {'content-type':forwarded.headers.get('content-type') ?? 'application/json', ...(forwarded.headers.has('etag') ? {etag:forwarded.headers.get('etag')} : {})});
       return res.end(Buffer.from(await forwarded.arrayBuffer()));
     }
 
@@ -280,7 +281,8 @@ const server = createServer(async (req, res) => {
       if (!asset) return json(res, { error: 'missing_asset' }, 404);
       res.writeHead(200, { 'content-type': asset.mime }); return res.end(asset.bytes);
     }
-    if (path.startsWith('/storage/v1/object/sign/') && req.method === 'POST') return json(res, { signedURL: '/object/sign/fixture.pdf?token=local-test-only' });
+    // Every real signature differs, so each one is a new address to a browser.
+    if (path.startsWith('/storage/v1/object/sign/') && req.method === 'POST') return json(res, { signedURL: '/object/sign/fixture.pdf?token=local-test-only-' + randomUUID() });
     if (path === '/health') return json(res, { ok: true });
     if (path === '/fixtures' && req.method === 'POST') {
       const input = await body(req), id = randomUUID();
@@ -463,9 +465,12 @@ const server = createServer(async (req, res) => {
         // Move from the end first to preserve the unique lecture/position index.
         await db.material.update({ where: { id: quiz.id }, data: { position: 5 } });
         await db.material.update({ where: { id: short.id }, data: { position: 4 } });
+        const opening = input.includeFirstPage && await (await import(new URL('src/documents/pdf-files.js', apiBuild)))
+          .renderPdfOpening(fileURLToPath(new URL('../../../e2e/fixtures/lecture-material.pdf', import.meta.url)));
         const asset = await db.pdfAsset.create({ data: {
+          ...(opening && { firstPage: { create: opening } }),
           objectKey: 'fixture-' + randomUUID() + '.pdf', originalFilename: 'lecture-material.pdf',
-          byteSize: 880, checksumSha256: 'fixture-checksum', pageCount: input.pdfPageCount ?? 1, state: 'READY',
+          byteSize: 880, checksumSha256: 'fixture-checksum', pageCount: input.pdfPageCount ?? (input.includeFirstPage ? 2 : 1), state: 'READY',
           uploaderUserId: owner.userId, academyId: fixture.academy.id, courseId: course.id, lectureId: lecture.id,
         } });
         const document = await db.material.create({ data: { lectureId: lecture.id, title: 'Lesson reference PDF', type: 'PDF_DOCUMENT', position: 3,

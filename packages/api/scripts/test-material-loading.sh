@@ -44,11 +44,28 @@ SQL
 pnpm --filter @cove/shared --filter @cove/i18n --filter @cove/grading-runtime build
 pnpm --filter @cove/api db:generate
 pnpm --filter @cove/api db:migrate:deploy
-pnpm --filter @cove/api exec vitest run src/learn/material-loading.integration.spec.ts src/learn/curriculum-read.integration.spec.ts src/learn/learn.service.spec.ts src/videos/youtube-video.integration.spec.ts src/videos/lesson-video.integration.spec.ts src/documents/pdf-reference.spec.ts src/content/navigation-performance.integration.spec.ts --maxWorkers=1 --testTimeout=30000
+pnpm --filter @cove/api exec vitest run \
+  src/learn/material-loading.integration.spec.ts \
+  src/learn/curriculum-read.integration.spec.ts \
+  src/learn/learn.service.spec.ts \
+  src/videos/youtube-video.integration.spec.ts \
+  src/videos/lesson-video.integration.spec.ts \
+  src/documents/pdf-reference.spec.ts \
+  src/documents/pdf-reference.integration.spec.ts \
+  src/documents/pdf-files.spec.ts \
+  src/documents/pdf-document.service.spec.ts \
+  src/lesson-images/lesson-image.spec.ts \
+  src/content/navigation-performance.integration.spec.ts \
+  --maxWorkers=1 --testTimeout=30000
 pnpm --filter @cove/api exec vitest run src/library-sync/library-sync.integration.spec.ts -t 'YouTube lesson' --maxWorkers=1 --testTimeout=30000
 ffmpeg -hide_banner -loglevel error -f lavfi -i color=c=0x1b64da:s=640x360:r=24 -vf "drawbox=x=60:y=70:w=520:h=220:color=white:t=fill,drawbox=x=90:y=110:w=300:h=30:color=0xfc5004:t=fill" -t 10 -c:v libx264 -pix_fmt yuv420p -movflags +faststart -y "$web_media/video.mp4"
 ffmpeg -hide_banner -loglevel error -i "$web_media/video.mp4" -c copy -hls_time 2 -hls_list_size 0 -hls_segment_filename "$web_media/segment-%03d.ts" -y "$web_media/master.m3u8"
 ffmpeg -hide_banner -loglevel error -i "$web_media/video.mp4" -frames:v 1 -y "$web_media/poster.jpg"
+if [[ -n "${COVE_LOADING_RESULTS:-}" ]]; then
+  # A phone-photo-sized picture, so loading times mean something.
+  ffmpeg -hide_banner -loglevel error -f lavfi -i "testsrc2=s=2400x1600,noise=alls=40:allf=t" -frames:v 1 -q:v 4 -y "$web_media/poster.jpg"
+  ls -l "$web_media/poster.jpg"
+fi
 pnpm --filter @cove/api exec tsc -p tsconfig.build.json --outDir "$web_build" --incremental false --declaration false --sourceMap false
 if [[ "${COVE_WEB_COURSES_PRODUCTION:-0}" == "1" ]]; then
   export COVE_DLAB_E2E=1 DLAB_SSO_ENABLED=true BFF_SHARED_SECRET=local-e2e-bff-secret-only-never-production

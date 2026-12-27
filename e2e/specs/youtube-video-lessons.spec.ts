@@ -85,7 +85,10 @@ for (const realPlayer of playerModes) test(`YouTube material previews, publishes
     await expect(page.locator('iframe[src*="youtube-nocookie"]')).toHaveCount(0);
     const visibility = author.getByRole('switch', { name: `Show “${title}” to students` });
     await expect(visibility).not.toBeChecked();
+    // The switch moves before the server has saved it.
+    const shown = author.waitForResponse((r) => r.request().method() === 'POST' && /isibility$/.test(r.url()));
     await visibility.click();
+    expect((await shown).ok()).toBe(true);
     await expect(visibility).toBeChecked();
 
     await page.goto(routes.academyLearnCourse(slug, room.courseId, { classId }), { waitUntil: 'domcontentloaded' });

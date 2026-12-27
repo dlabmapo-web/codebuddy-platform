@@ -1,6 +1,9 @@
 import { test, expect, type Page, type APIRequestContext } from '@playwright/test';
+import { openOutline } from '../support/outline';
 import { routes } from '../../packages/web/src/lib/routes';
 const provider = 'http://127.0.0.1:4320', api = 'http://127.0.0.1:4319/api';
+// macOS has no Cmd+End: the caret would stay where the click put it.
+const textEnd = process.platform === 'darwin' ? 'Meta+ArrowDown' : 'Control+End';
 type Fixture = { id: string; academy: { id: string; slug: string } };
 async function fixture(request: APIRequestContext, role: string, parentFixtureId?: string): Promise<Fixture> {
   const response = await request.post(provider + '/fixtures', { data: { role, parentFixtureId } });
@@ -26,6 +29,7 @@ test('author creates an illustrated explanation; student reads without coding to
   expect(seeded.ok(), await seeded.text()).toBe(true);
   const room = await seeded.json(); const academyId = author.academy.id;
   await page.goto(routes.academyCourse(author.academy.slug, room.courseId));
+  await openOutline(page);
   await page.getByRole('button', { name: /^New material$|^새 자료$/ }).first().click();
   await page.getByRole('dialog').getByText(/^Explanation$|^설명 자료$/).click();
   await page.getByRole('button', { name: /^Next$|^다음$/ }).click();
@@ -42,7 +46,10 @@ test('author creates an illustrated explanation; student reads without coding to
   await dialog.locator('input[type=file]').setInputFiles({ name: 'repeat-pattern.svg', mimeType: 'image/svg+xml', buffer: Buffer.from(diagram) });
   await expect(editor.locator('img')).toHaveCount(2);
   const source = 'for i in range(3):\n    print(i)';
-  await editor.click(); await page.keyboard.press('ControlOrMeta+End'); await page.keyboard.press('Enter');
+  await editor.click(); await page.keyboard.press(textEnd);
+  // The click can select a picture. Enter would replace it until the caret has moved.
+  await expect.poll(() => editor.evaluate(el => (el as unknown as { editor: { state: { selection: { empty: boolean } } } }).editor.state.selection.empty)).toBe(true);
+  await page.keyboard.press('Enter');
   await dialog.getByRole('button', { name: /^Code example$|^코드 예제$/ }).click();
   await expect.poll(() => editor.evaluate(el => el.querySelector('[data-node-view-content]')?.contains(window.getSelection()?.anchorNode ?? null))).toBe(true);
   await page.keyboard.insertText('for i in range(3):');
@@ -57,7 +64,7 @@ test('author creates an illustrated explanation; student reads without coding to
   await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(source);
   await editor.getByRole('combobox', { name: /Code language|코드 언어/ }).selectOption('cpp');
   await editor.getByRole('combobox', { name: /Code language|코드 언어/ }).selectOption('python');
-  await editor.locator('[data-node-view-content]').click(); await page.keyboard.press('ControlOrMeta+End');
+  await editor.locator('[data-node-view-content]').click(); await page.keyboard.press(textEnd);
   await page.keyboard.press('ControlOrMeta+Enter'); await page.keyboard.insertText('Read the output: 0, 1, 2.');
   await expect(editor.locator('[data-node-view-content]')).toHaveText(source);
   await expect(editor.locator('p').filter({ hasText: 'Read the output: 0, 1, 2.' })).toBeVisible();

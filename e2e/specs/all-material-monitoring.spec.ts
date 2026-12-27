@@ -279,7 +279,8 @@ for (const role of ['lab_head', 'instructor', 'tutor'] as const) {
       const learn = (kind: string, id: string) => `${root}/learn/${kind}/${id}?classId=${classId}`;
       const scope = { academyId: manager.academy.id, classId, membershipId: classroom.studentMembershipId };
       const navigateStudent = async (kind: string, id: string, title: string) => {
-        if (!learner.url().includes(root + '/learn/')) await navigation(learner, () => learner.goto(learn(kind, id)));
+        // Students start on My classes, which is under /learn/ but has no outline.
+        if (!new RegExp(root + '/learn/(?!classes)').test(learner.url())) await navigation(learner, () => learner.goto(learn(kind, id)));
         else {
           const outline = learner.getByRole('complementary', { name: 'Course', exact: true });
           if (!await outline.isVisible()) await learner.getByRole('button', { name: 'Show or hide the course outline', exact: true }).click();

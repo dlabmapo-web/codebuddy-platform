@@ -7,7 +7,7 @@ import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import type { Request } from "express";
-import { pdfMaxUploadBytes } from "@cove/shared";
+import { pdfMaxUploadBytes, type PdfOpeningPage } from "@cove/shared";
 import { AppException } from "../common/app-exception.js";
 
 export function safePdfFilename(name: string) {
@@ -74,6 +74,70 @@ try {
 } catch { process.exit(2); }
 `;
 
+// Rendering is best effort and runs in a different child from validation.
+// A page with huge images may exceed the budget without invalidating its PDF.
+const renderer = String.raw`
+import { fileURLToPath } from 'node:url';
+const { getDocument, Util } = await import(process.argv[2]);
+const resource = name => fileURLToPath(new URL('../../' + name + '/', process.argv[2]));
+const task = getDocument({
+  url: process.argv[1], isEvalSupported: false, stopAtErrors: true, verbosity: 0,
+  useSystemFonts: false, disableFontFace: true, enableXfa: false,
+  standardFontDataUrl: resource('standard_fonts'), cMapUrl: resource('cmaps'),
+  cMapPacked: true, wasmUrl: resource('wasm')
+});
+const doc = await task.promise;
+const pages = [];
+const round = n => Math.round(n * 100) / 100;
+async function render(n) {
+  const page = await doc.getPage(n);
+  const view = page.getViewport({ scale: 1 });
+  const { width, height } = view;
+  if (!(width > 0 && height > 0 && Number.isFinite(width + height))) return;
+  let webp;
+  for (const edge of [1120, 800]) {
+    const viewport = page.getViewport({ scale: edge / Math.max(width, height) });
+    const target = doc.canvasFactory.create(Math.ceil(viewport.width), Math.ceil(viewport.height));
+    await page.render({ canvasContext: target.context, viewport }).promise;
+    // Keep fine print at 1120 px on compact pages. A large image in the
+    // streamed HTML can delay React's first reveal by another 300 ms.
+    let bytes = target.canvas.toBuffer('image/webp', edge === 1120 ? 78 : 70);
+    if (edge === 800 && bytes.length > 32768) bytes = target.canvas.toBuffer('image/webp', 62);
+    // A photo-heavy cover can otherwise disqualify the entire opening.
+    // Only the temporary first image gets this last, lower-quality pass.
+    if (n === 1 && edge === 800 && bytes.length > 32768) bytes = target.canvas.toBuffer('image/webp', 40);
+    doc.canvasFactory.destroy(target);
+    if (bytes.length <= (edge === 1120 ? 18432 : 32768)) {
+      webp = bytes.toString('base64');
+      break;
+    }
+  }
+  if (!webp) return;
+  const text = [];
+  const content = await page.getTextContent().catch(() => ({ items: [] }));
+  for (const item of content.items) {
+    if (!item.str || !item.str.trim() || !item.width) continue;
+    // PostgreSQL JSONB does not accept NUL or unpaired UTF-16 surrogates.
+    const value = item.str.toWellFormed().replaceAll(String.fromCharCode(0), '').replaceAll('\r', ' ');
+    const [a,b,c,d,x,y] = Util.transform(view.transform, item.transform);
+    const values = [x,y,item.width * view.scale * page.userUnit,Math.hypot(c,d),Math.atan2(b,a)*180/Math.PI];
+    if (values.every(Number.isFinite)) text.push([...values.map(round), value]);
+    if (text.length > 240) break;
+  }
+  page.cleanup();
+  // Bound both the amount of JSON and the number of DOM nodes in the initial page.
+  if (text.length > 240 || Buffer.byteLength(JSON.stringify(text)) > 16384) text.length = 0;
+  return { width, height, webp, text };
+}
+for (let n=1; n<=Math.min(3,doc.numPages); n++) {
+  const page = await render(n).catch(() => undefined);
+  if (!page || Buffer.byteLength(JSON.stringify([...pages,page])) > 65536) break;
+  pages.push(page);
+}
+process.stdout.write(JSON.stringify(pages));
+await task.destroy();
+`;
+
 const MB = 1024 * 1024;
 /** The checker's memory ceiling grows with the file it holds, up to 1 GB. */
 export function pdfValidationLimits(byteSize: number) {
@@ -96,12 +160,36 @@ let validationQueue: Promise<unknown> = Promise.resolve();
  * ceiling (QA-002: 11–27 MB decks peaked at 317–333 MB, 135–184 MB without).
  */
 export function validatePdf(path: string): Promise<number> {
-  const run = validationQueue.then(() => validatePdfNow(path));
+  const run = validationQueue.then(async () => {
+    const output = await runPdfChild(path, parser, 4096, 30_000);
+    try {
+      const { pages } = JSON.parse(output.toString()) as { pages: number };
+      if (Number.isSafeInteger(pages) && pages > 0) return pages;
+    } catch { /* Invalid parser output. */ }
+    throw new AppException("PDF_INVALID", 422);
+  });
   validationQueue = run.catch(() => undefined);
   return run;
 }
 
-async function validatePdfNow(path: string): Promise<number> {
+/** Prepare a bounded opening spread independently of the original PDF. */
+export function renderPdfOpening(path: string) {
+  const run = validationQueue.then(async () => {
+    const bytes = await runPdfChild(path, renderer, 65536, 8_000);
+    const pages = JSON.parse(bytes.toString()) as PdfOpeningPage[];
+    const first = pages[0];
+    if (!first?.webp) return undefined;
+    const webp = Buffer.from(first.webp, "base64");
+    if (webp.toString("ascii", 0, 4) !== "RIFF" || webp.toString("ascii", 8, 12) !== "WEBP")
+      return undefined;
+    delete first.webp;
+    return { webp: new Uint8Array(webp), layout: pages };
+  }).catch(() => undefined);
+  validationQueue = run;
+  return run;
+}
+
+async function runPdfChild(path: string, script: string, maxBytes: number, timeoutMs: number): Promise<Buffer> {
   const limits = pdfValidationLimits((await stat(path)).size);
   return new Promise((resolve, reject) => {
     const child = spawn(
@@ -110,7 +198,7 @@ async function validatePdfNow(path: string): Promise<number> {
         `--max-old-space-size=${limits.heapMb}`,
         "--input-type=module",
         "-e",
-        parser,
+        script,
         path,
         pathToFileURL(
           createRequire(import.meta.url).resolve(
@@ -120,13 +208,14 @@ async function validatePdfNow(path: string): Promise<number> {
       ],
       { stdio: ["ignore", "pipe", "ignore"] },
     );
-    let output = "";
+    const chunks: Buffer[] = [];
+    let length = 0;
     let limited = false;
     const kill = () => {
       limited = true;
       child.kill("SIGKILL");
     };
-    const timeout = setTimeout(kill, 30_000);
+    const timeout = setTimeout(kill, timeoutMs);
     let checking = false;
     const memory = setInterval(() => {
       if (checking || !child.pid) return;
@@ -163,8 +252,9 @@ async function validatePdfNow(path: string): Promise<number> {
       clearInterval(memory);
     };
     child.stdout.on("data", (chunk: Buffer) => {
-      output += chunk.toString();
-      if (output.length > 4096) kill();
+      length += chunk.length;
+      if (length > maxBytes) kill();
+      else chunks.push(chunk);
     });
     child.on("error", () => {
       finish();
@@ -173,18 +263,8 @@ async function validatePdfNow(path: string): Promise<number> {
     child.on("close", (code) => {
       finish();
       if (limited) return reject(new AppException("PDF_VALIDATION_LIMIT", 422));
-      try {
-        const parsed = JSON.parse(output) as { pages: number };
-        if (
-          code !== 0 ||
-          !Number.isSafeInteger(parsed.pages) ||
-          parsed.pages < 1
-        )
-          throw new Error();
-        resolve(parsed.pages);
-      } catch {
-        reject(new AppException("PDF_INVALID", 422));
-      }
+      if (code !== 0) return reject(new AppException("PDF_INVALID", 422));
+      resolve(Buffer.concat(chunks));
     });
   });
 }

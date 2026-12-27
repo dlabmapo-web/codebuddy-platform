@@ -37,8 +37,18 @@ export const pdfReadSchema = z.object({
     .optional()
     .transform((value) => value === "true"),
 });
+/** PDF points in the rotated, top-left-origin page viewport. Page one uses firstPageWebp. */
+export type PdfOpeningPage = {
+  width: number;
+  height: number;
+  text: [x: number, y: number, width: number, height: number, angle: number, value: string][];
+  webp?: string;
+};
 export type PdfReadResult = {
   materialId: string;
+  /** Base64 WebP of page one, when available. Only for the authorized reader. */
+  firstPageWebp?: string;
+  openingPages?: PdfOpeningPage[];
   title: string;
   pdf: PdfMetadata;
   url: string;

@@ -6,17 +6,19 @@ import { PassThrough } from "node:stream";
 import { deflateSync } from "node:zlib";
 import type { Request } from "express";
 import { pdfMaxUploadBytes } from "@cove/shared";
-import { pdfValidationLimits, safePdfFilename, validatePdf, receivePdf } from "./pdf-files.js";
+import { pdfValidationLimits, renderPdfOpening, safePdfFilename, validatePdf, receivePdf } from "./pdf-files.js";
+import sharp from "sharp";
 
 /**
  * A one-page PDF holding `images` large greyscale pictures. Deflated zeros keep
  * the file small; decoding them would take `width × height × 4` bytes each.
  */
-function imageHeavyPdf(images: number, width: number, height: number) {
-  const pixels = deflateSync(Buffer.alloc(width * height));
+function imageHeavyPdf(images: number, width: number, height: number, cover?: Buffer) {
+  const pixels = deflateSync(cover ?? Buffer.alloc(width * height));
   const objects: Buffer[] = [];
   const names = Array.from({ length: images }, (_, i) => `/Im${i} ${4 + i} 0 R`).join(" ");
-  const draw = Array.from({ length: images }, (_, i) => `q 100 0 0 100 0 ${i * 100} cm /Im${i} Do Q`).join("\n");
+  const draw = cover ? "q 600 0 0 800 0 0 cm /Im0 Do Q" :
+    Array.from({ length: images }, (_, i) => `q 100 0 0 100 0 ${i * 100} cm /Im${i} Do Q`).join("\n");
   objects.push(Buffer.from("<< /Type /Catalog /Pages 2 0 R >>"));
   objects.push(Buffer.from("<< /Type /Pages /Kids [3 0 R] /Count 1 >>"));
   objects.push(Buffer.from(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 600 800] /Resources << /XObject << ${names} >> >> /Contents ${4 + images} 0 R >>`));
@@ -64,6 +66,40 @@ describe("PDF processing boundary", () => {
     expect(
       await validatePdf(resolve("../../e2e/fixtures/lecture-material.pdf")),
     ).toBe(2);
+  }, 30_000);
+  it("renders a bounded first page independently of validation and tolerates unavailable previews", async () => {
+    const opening = await renderPdfOpening(resolve("../../e2e/fixtures/lecture-material.pdf"));
+    expect(opening?.layout).toHaveLength(2);
+    expect(opening?.layout[0]?.text[0]?.[5]).toContain("Cove PDF lesson");
+    expect(opening?.layout[0]?.webp).toBeUndefined();
+    expect(opening?.layout[1]?.webp).toBeTruthy();
+    const page = opening?.webp;
+    expect(page?.length).toBeLessThanOrEqual(32768);
+    const image = sharp(page);
+    const meta = await image.metadata();
+    expect(meta.format).toBe("webp");
+    expect(Math.max(meta.width!, meta.height!)).toBeLessThanOrEqual(1120);
+    expect((await image.stats()).channels[0]!.stdev).toBeGreaterThan(1);
+    await expect(renderPdfOpening(resolve("missing.pdf"))).resolves.toBeUndefined();
+  }, 30_000);
+  it("keeps a dense cover within the opening budget without shrinking its dimensions again", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "pdf-cover-"));
+    try {
+      // Reproducible fine grain that exceeds 32 KiB at the normal WebP quality.
+      const pixels = Buffer.alloc(600 * 800);
+      let seed = 7;
+      for (let i = 0; i < pixels.length; i++) {
+        seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+        pixels[i] = 120 + Math.floor(seed * 26 / 2 ** 32);
+      }
+      const path = join(dir, "cover.pdf");
+      await writeFile(path, imageHeavyPdf(1, 600, 800, pixels));
+      const opening = await renderPdfOpening(path);
+      expect(opening?.webp.length).toBeLessThanOrEqual(32768);
+      expect(await sharp(opening!.webp).metadata()).toMatchObject({ format: "webp", width: 600, height: 800 });
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
   }, 30_000);
   it("accepts image-heavy PDFs without decoding their pictures (QA-002)", async () => {
     const dir = await mkdtemp(join(tmpdir(), "pdf-test-"));

@@ -2615,9 +2615,20 @@ model PdfAsset {
   createdAt        DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
   uploader         User          @relation(fields: [uploaderUserId], references: [id], onDelete: Restrict)
   documents        PdfDocument[]
+  firstPage        PdfFirstPage?
 
   @@index([state, createdAt])
   @@map("pdf_assets")
+}
+
+// Kept out of asset metadata reads, course outlines and library exports.
+model PdfFirstPage {
+  assetId String   @id @map("asset_id") @db.Uuid
+  webp    Bytes
+  layout  Json?
+  asset   PdfAsset @relation(fields: [assetId], references: [id], onDelete: Cascade)
+
+  @@map("pdf_first_pages")
 }
 
 model PdfDocument {

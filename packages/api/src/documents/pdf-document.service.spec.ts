@@ -14,8 +14,7 @@ const target = {
 };
 function setup() {
   const prisma = {
-    material: { findFirst: vi.fn() },
-    course: { findUnique: vi.fn() },
+    course: { findFirst: vi.fn() },
     pdfAsset: { findUnique: vi.fn(), findMany: vi.fn(), update: vi.fn() },
     $queryRaw: vi.fn(),
   };
@@ -40,36 +39,38 @@ function setup() {
 describe("PDF authorization and asset lifecycle", () => {
   it("signs an embedded same-course PDF after its exercise moves to another lecture", async () => {
     const { service, prisma, storage } = setup();
-    prisma.material.findFirst.mockResolvedValueOnce({ id: 'exercise', lecture: { courseModule: { courseId: 'course' } } })
-      .mockResolvedValueOnce({ id: 'pdf', title: 'Instructions', lectureId: 'source-lecture',
-        lecture: { courseModule: { course: { id: 'course' } } },
-        pdfDocument: { revision: 1, placement: 'BOTH', asset: { state: 'READY', objectKey: 'private-pdf', originalFilename: 'instructions.pdf', byteSize: 100, pageCount: 1 } } });
+    prisma.course.findFirst.mockResolvedValue({ id: 'course', title: 'Course' });
+    prisma.$queryRaw.mockResolvedValue([{ title: 'Instructions', lectureId: 'source-lecture', lectureTitle: 'Theory',
+      revision: 1, placement: 'BOTH', objectKey: 'private-pdf', originalFilename: 'instructions.pdf', byteSize: 100, pageCount: 1 }]);
     const result = await service.read(identity, { ...target, exerciseMaterialId: 'exercise' });
     expect(result.url).toBe('signed'); expect(storage.sign).toHaveBeenCalled();
-    expect(prisma.course.findUnique).not.toHaveBeenCalled();
+    expect(result.pdf).not.toHaveProperty('objectKey');
+    expect(prisma.$queryRaw).toHaveBeenCalledOnce();
   });
 
   it("never signs an embedded PDF from a different course even if both materials are accessible", async () => {
     const { service, prisma, storage } = setup();
-    prisma.material.findFirst.mockResolvedValueOnce({ id: 'exercise', lecture: { courseModule: { courseId: 'course' } } })
-      .mockResolvedValueOnce({ id: 'pdf', lecture: { courseModule: { course: { id: 'other-course' } } }, pdfDocument: { placement: 'BOTH' } });
+    prisma.course.findFirst.mockResolvedValue(null);
     await expect(service.read(identity, { ...target, exerciseMaterialId: 'exercise' })).rejects.toMatchObject({ code: 'PDF_NOT_AVAILABLE' });
     expect(storage.sign).not.toHaveBeenCalled();
   });
 
   it("requires an accessible exercise with the exact persisted PDF link before embedded signing", async () => {
     const { service, prisma, storage } = setup();
-    prisma.material.findFirst.mockResolvedValue(null);
+    prisma.course.findFirst.mockResolvedValue(null);
     await expect(service.read(identity, { ...target, exerciseMaterialId: "wrong-exercise" })).rejects.toMatchObject({ code: "PDF_NOT_AVAILABLE" });
-    expect(prisma.material.findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: { AND: [expect.anything(), expect.objectContaining({
-      id: "wrong-exercise", type: "PROGRAMMING_EXERCISE", programmingExercise: expect.objectContaining({ referencePdfMaterialId: target.materialId }),
-    })] } }));
+    const conditions = prisma.course.findFirst.mock.calls[0]![0].where.AND;
+    expect(conditions).toHaveLength(2);
+    expect(conditions[1].modules.some.lectures.some.materials.some.AND[1]).toMatchObject({
+      id: "wrong-exercise", type: "PROGRAMMING_EXERCISE", programmingExercise: { referencePdfMaterialId: target.materialId },
+    });
+    expect(prisma.$queryRaw).not.toHaveBeenCalled();
     expect(storage.sign).not.toHaveBeenCalled();
   });
 
   it("checks every visibility ancestor and active enrollment before signing", async () => {
     const { service, prisma, storage, access } = setup();
-    prisma.material.findFirst.mockResolvedValue(null);
+    prisma.course.findFirst.mockResolvedValue(null);
     await expect(service.read(identity, target)).rejects.toMatchObject({
       code: "PDF_NOT_AVAILABLE",
     });
@@ -78,7 +79,7 @@ describe("PDF authorization and asset lifecycle", () => {
       "academy",
       "curriculum.read",
     );
-    const query = JSON.stringify(prisma.material.findFirst.mock.calls[0]);
+    const query = JSON.stringify(prisma.course.findFirst.mock.calls[0]);
     expect(query).toContain('"isVisible":true');
     expect(query).toContain('"classAssignments"');
     expect(query).toContain('"enrollments"');
@@ -98,7 +99,7 @@ describe("PDF authorization and asset lifecycle", () => {
       "academy",
       "curriculum.review",
     );
-    expect(prisma.material.findFirst).not.toHaveBeenCalled();
+    expect(prisma.course.findFirst).not.toHaveBeenCalled();
     expect(storage.sign).not.toHaveBeenCalled();
   });
   it("refuses assets claimed for deletion under the same row lock used by adoption", async () => {

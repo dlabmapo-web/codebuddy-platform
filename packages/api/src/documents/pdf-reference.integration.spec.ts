@@ -1,25 +1,30 @@
-import 'dotenv/config';
 import { randomUUID } from 'node:crypto';
-import { ConfigService } from '@nestjs/config';
+import { PrismaPg } from '@prisma/adapter-pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { PrismaService } from '../database/prisma.service.js';
+import { PrismaClient } from '../generated/prisma/client.js';
 import { validatePdfReference } from './pdf-reference.js';
 
-describe.skipIf(process.env.COVE_PDF_INTEGRATION !== '1')('PDF reference database integrity', () => {
+const url = process.env.COVE_INTEGRATION_DATABASE_URL;
+describe.skipIf(!url)('PDF reference database integrity', () => {
   const courseId = randomUUID(), moduleId = randomUUID(), lectureId = randomUUID();
   const otherLectureId = randomUUID(), assetId = randomUUID(), pdfId = randomUUID(), exerciseId = randomUUID();
-  const academyId = '20000000-0000-4000-8000-000000000001';
-  let prisma: PrismaService;
+  const academyId = randomUUID(), organizationId = randomUUID(), authorId = randomUUID();
+  let prisma: PrismaClient;
   beforeAll(async () => {
-    if (new URL(process.env.SUPABASE_URL ?? '').hostname !== 'lnrmxjxsjxymgphgatwn.supabase.co') throw new Error('Development database only');
-    prisma = new PrismaService(new ConfigService({ DATABASE_URL: process.env.DATABASE_URL }));
-    const author = await prisma.user.findUniqueOrThrow({ where: { username: 'cove-teamlead' } });
-    await prisma.course.create({ data: { id: courseId, academyId, title: 'PDF reference integration ' + courseId, createdByUserId: author.id, isVisible: true,
+    if (!['localhost', '127.0.0.1'].includes(new URL(url!).hostname)) throw new Error('Disposable local PostgreSQL required');
+    prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: url! }) });
+    const name = 'PDF reference', slug = 'pdf-' + academyId;
+    await Promise.all([
+      prisma.organization.create({ data: { id: organizationId, name, slug } }),
+      prisma.user.create({ data: { id: authorId, authUserId: randomUUID(), displayName: 'Author', status: 'ACTIVE' } }),
+    ]);
+    await prisma.academy.create({ data: { id: academyId, organizationId, name, slug } });
+    await prisma.course.create({ data: { id: courseId, academyId, title: 'PDF reference integration ' + courseId, createdByUserId: authorId, isVisible: true,
       modules: { create: { id: moduleId, title: 'Chapter', externalKey: 'chapter', position: 1, isVisible: true,
         lectures: { create: [{ id: lectureId, title: 'Lecture', externalKey: 'lecture', position: 1, isVisible: true },
           { id: otherLectureId, title: 'Other', externalKey: 'other', position: 2, isVisible: true }] } } } } });
     await prisma.pdfAsset.create({ data: { id: assetId, academyId, courseId, lectureId, objectKey: 'integration/' + assetId,
-      originalFilename: 'reference.pdf', byteSize: 123, pageCount: 3, checksumSha256: 'fixture', uploaderUserId: author.id, state: 'READY' } });
+      originalFilename: 'reference.pdf', byteSize: 123, pageCount: 3, checksumSha256: 'fixture', uploaderUserId: authorId, state: 'READY' } });
     await prisma.material.create({ data: { id: pdfId, lectureId, title: 'Theory', position: 2, type: 'PDF_DOCUMENT', isVisible: true,
       pdfDocument: { create: { assetId, placement: 'BOTH' } } } });
     await prisma.material.create({ data: { id: exerciseId, lectureId, title: 'Practice', position: 1, type: 'PROGRAMMING_EXERCISE', isVisible: true,
@@ -27,10 +32,18 @@ describe.skipIf(process.env.COVE_PDF_INTEGRATION !== '1')('PDF reference databas
   }, 30_000);
   afterAll(async () => {
     if (!prisma) return;
-    await prisma.programmingExercise.updateMany({ where: { materialId: exerciseId }, data: { referencePdfMaterialId: null } });
-    await prisma.course.deleteMany({ where: { id: courseId } });
-    await prisma.pdfAsset.deleteMany({ where: { id: assetId } });
-    await prisma.$disconnect();
+    try {
+      await prisma.$transaction([
+        prisma.programmingExercise.updateMany({ where: { materialId: exerciseId }, data: { referencePdfMaterialId: null } }),
+        prisma.course.deleteMany({ where: { id: courseId } }),
+        prisma.pdfAsset.deleteMany({ where: { id: assetId } }),
+        prisma.academy.deleteMany({ where: { id: academyId } }),
+        prisma.organization.deleteMany({ where: { id: organizationId } }),
+        prisma.user.deleteMany({ where: { id: authorId } }),
+      ]);
+    } finally {
+      await prisma.$disconnect();
+    }
   });
 
   it('accepts a same-lecture supplementary reference', async () => {
@@ -40,9 +53,8 @@ describe.skipIf(process.env.COVE_PDF_INTEGRATION !== '1')('PDF reference databas
     await prisma.$transaction(tx => validatePdfReference(tx, { academyId, courseId, lectureId: otherLectureId }, pdfId, true));
   });
   it('refuses a cross-course, cross-academy, or missing document', async () => {
-    for (const input of [{ academyId, courseId: randomUUID(), lectureId: otherLectureId }, { academyId: randomUUID(), courseId, lectureId }]) {
-      await expect(prisma.$transaction(tx => validatePdfReference(tx, input, pdfId))).rejects.toMatchObject({ code: 'PDF_REFERENCE_INVALID' });
-    }
+    await expect(prisma.$transaction(tx => validatePdfReference(tx, { academyId, courseId: randomUUID(), lectureId }, pdfId))).rejects.toMatchObject({ code: 'PDF_REFERENCE_INVALID' });
+    await expect(prisma.$transaction(tx => validatePdfReference(tx, { academyId: randomUUID(), courseId, lectureId }, pdfId))).rejects.toMatchObject({ code: 'PDF_REFERENCE_INVALID' });
     await expect(prisma.$transaction(tx => validatePdfReference(tx, { academyId, courseId, lectureId }, randomUUID()))).rejects.toMatchObject({ code: 'PDF_REFERENCE_INVALID' });
   });
   it('restricts deleting a referenced PDF at the database boundary', async () => {

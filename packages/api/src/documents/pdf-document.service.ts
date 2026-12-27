@@ -1,7 +1,6 @@
 import { videoIsMain } from "../videos/video-metadata.js";
 import { assertMaterialNotInTrash, assertNotArchived } from "../content/archived-content.js";
 import { moveMaterialToTrash } from "../content/material-trash.js";
-import { pdfMetadata } from "./pdf-metadata.js";
 import { isAssetRetained } from "../library-sync/asset-retention.js";
 import { randomUUID } from "node:crypto";
 import {
@@ -28,7 +27,7 @@ import {
   nextMaterialPosition,
 } from "../content/content-positions.js";
 import { PdfStorageService } from "./pdf-storage.service.js";
-import { receivePdf, safePdfFilename, validatePdf } from "./pdf-files.js";
+import { receivePdf, renderPdfOpening, safePdfFilename, validatePdf } from "./pdf-files.js";
 import { convertPresentation, documentKind } from "./presentation-converter.js";
 import { ConfigService } from "@nestjs/config";
 import { createHash } from "node:crypto";
@@ -137,10 +136,17 @@ export class PdfDocumentService implements OnModuleInit, OnModuleDestroy {
           ...target,
         },
       });
-      await this.storage.upload(objectKey, file.path, file.byteSize);
+      // The optional rendering has its own process budget. Keep the upload
+      // file alive until both readers have finished, even on a storage error.
+      const [uploaded, page] = await Promise.allSettled([
+        this.storage.upload(objectKey, file.path, file.byteSize),
+        renderPdfOpening(file.path),
+      ]);
+      if (uploaded.status === "rejected") throw uploaded.reason;
+      const opening = page.status === "fulfilled" ? page.value : undefined;
       await this.prisma.pdfAsset.update({
         where: { id },
-        data: { state: "READY" },
+        data: { state: "READY", ...(opening && { firstPage: { create: opening } }) },
       });
       return {
         assetId: id,
@@ -330,40 +336,33 @@ export class PdfDocumentService implements OnModuleInit, OnModuleDestroy {
             },
           ],
         };
-    let exerciseCourseId: string | undefined;
-    if (input.exerciseMaterialId) {
-      const exercise = await this.prisma.material.findFirst({
-        where: { AND: [where, { id: input.exerciseMaterialId, type: "PROGRAMMING_EXERCISE", programmingExercise: { referencePdfMaterialId: input.materialId, quiz: { equals: PrismaValues.DbNull } } }] },
-        select: { id: true, lecture: { select: { courseModule: { select: { courseId: true } } } } },
-      });
-      if (!exercise) throw new AppException("PDF_NOT_AVAILABLE", 404);
-      exerciseCourseId = exercise.lecture.courseModule.courseId;
-    }
-    const material = await this.prisma.material.findFirst({
-      where: {
-        AND: [
-          where,
-          {
-            id: input.materialId,
-            type: "PDF_DOCUMENT",
-            pdfDocument: { asset: { state: "READY" } },
-          },
-        ],
-      },
-      include: {
-        pdfDocument: { include: { asset: true } },
-        lecture: { include: { courseModule: { include: { course: true } } } },
-      },
+    // Both materials must be accessible within the same course. Express the
+    // two predicates on one course row so different lectures are allowed.
+    const contains = (target: Prisma.MaterialWhereInput): Prisma.CourseWhereInput => ({
+      modules: { some: { lectures: { some: { materials: { some: { AND: [where, target] } } } } } },
     });
-    if (!material?.pdfDocument)
-      throw new AppException("PDF_NOT_AVAILABLE", 404);
-    const course = material.lecture.courseModule.course;
-    if (exerciseCourseId && course.id !== exerciseCourseId) throw new AppException("PDF_NOT_AVAILABLE", 404);
-    if (input.exerciseMaterialId && material.pdfDocument.placement === "MAIN") throw new AppException("PDF_NOT_AVAILABLE", 404);
-    const found = input.exerciseMaterialId ? null : await this.prisma.course.findUnique({
-      where: { id: course.id },
+    const conditions = [contains({
+      id: input.materialId,
+      type: "PDF_DOCUMENT",
+      pdfDocument: { asset: { state: "READY" }, ...(input.exerciseMaterialId ? { placement: { not: "MAIN" } } : {}) },
+    })];
+    if (input.exerciseMaterialId) conditions.push(contains({
+      id: input.exerciseMaterialId,
+      type: "PROGRAMMING_EXERCISE",
+      programmingExercise: { referencePdfMaterialId: input.materialId, quiz: { equals: PrismaValues.DbNull } },
+    }));
+    const course = await this.prisma.course.findFirst({
+      where: { academyId: input.academyId, AND: conditions },
+      select: { id: true, title: true },
     });
-    const outline = found && await withCurriculum(this.prisma, found);
+    if (!course) throw new AppException("PDF_NOT_AVAILABLE", 404);
+
+    // One narrow projection after the access check. Recheck the course and
+    // asset state in case the document moved while this request was running.
+    const [document, outline] = await Promise.all([
+      this.readSignedDocument(input, course.id),
+      input.exerciseMaterialId ? null : withCurriculum(this.prisma, course),
+    ]);
     const materials: PdfReadResult["materials"] = [];
     for (const module of outline?.modules ?? [])
       for (const lecture of module.lectures)
@@ -382,20 +381,38 @@ export class PdfDocumentService implements OnModuleInit, OnModuleDestroy {
             });
         }
     return {
-      materialId: material.id,
-      title: material.title,
-      pdf: pdfMetadata(material.pdfDocument),
-      url: await this.storage.sign(
-        material.pdfDocument.asset.objectKey,
-        input.download
-          ? material.pdfDocument.asset.originalFilename
-          : undefined,
-      ),
-      course: { id: course.id, title: course.title },
-      lecture: { id: material.lectureId, title: material.lecture.title },
+      ...document,
+      course,
       materials,
     };
   }
+
+  private async readSignedDocument(input: { materialId: string; download?: boolean; exerciseMaterialId?: string }, courseId: string) {
+    type Row = PdfReadResult["pdf"] & { title: string; lectureId: string; lectureTitle: string; objectKey: string; webp: Uint8Array | null; layout: PdfReadResult["openingPages"] | null };
+    const [row] = await this.prisma.$queryRaw<Row[]>`
+      SELECT m.title, l.id AS "lectureId", l.title AS "lectureTitle", d.placement, d.revision,
+             a.object_key AS "objectKey", a.original_filename AS "originalFilename",
+             a.byte_size AS "byteSize", a.page_count AS "pageCount", p.webp, p.layout
+      FROM pdf_documents d
+      JOIN pdf_assets a ON a.id = d.asset_id AND a.state = 'READY'
+      LEFT JOIN pdf_first_pages p ON p.asset_id = a.id AND ${!input.download}
+      JOIN materials m ON m.id = d.material_id
+      JOIN lectures l ON l.id = m.lecture_id
+      JOIN course_modules cm ON cm.id = l.course_module_id
+      WHERE d.material_id = ${input.materialId}::uuid AND cm.course_id = ${courseId}::uuid
+    `;
+    if (!row || (input.exerciseMaterialId && row.placement === "MAIN"))
+      throw new AppException("PDF_NOT_AVAILABLE", 404);
+    const { title, lectureId, lectureTitle, objectKey, webp, layout, ...pdf } = row;
+    return {
+      materialId: input.materialId, title, pdf,
+      ...(webp && { firstPageWebp: Buffer.from(webp).toString("base64") }),
+      ...(layout && { openingPages: layout }),
+      lecture: { id: lectureId, title: lectureTitle },
+      url: await this.storage.sign(objectKey, input.download ? pdf.originalFilename : undefined),
+    };
+  }
+
   async cleanup() {
     if (this.sweeping) return;
     this.sweeping = true;
@@ -413,6 +430,7 @@ export class PdfDocumentService implements OnModuleInit, OnModuleDestroy {
         },
         take: 100,
       });
+      const removed: string[] = [];
       for (const candidate of candidates) {
         const claimed = await this.prisma.$transaction(async (tx) => {
           await tx.$queryRaw`SELECT id FROM pdf_assets WHERE id = ${candidate.id}::uuid FOR UPDATE`;
@@ -435,12 +453,13 @@ export class PdfDocumentService implements OnModuleInit, OnModuleDestroy {
           });
           return true;
         });
-        if (claimed && (await this.storage.remove(candidate.objectKey)))
-          await this.prisma.pdfAsset.update({
-            where: { id: candidate.id },
-            data: { state: "DELETED" },
-          });
+        if (claimed && (await this.storage.remove(candidate.objectKey))) removed.push(candidate.id);
       }
+      // Assets are soft-deleted, so the foreign key cascade alone is insufficient.
+      if (removed.length) await this.prisma.$transaction([
+        this.prisma.pdfAsset.updateMany({ where: { id: { in: removed }, state: "DELETING" }, data: { state: "DELETED" } }),
+        this.prisma.pdfFirstPage.deleteMany({ where: { assetId: { in: removed }, asset: { state: "DELETED" } } }),
+      ]);
     } finally {
       this.sweeping = false;
     }

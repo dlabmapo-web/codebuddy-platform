@@ -84,10 +84,35 @@ const noop: StudentPresence = {
   markActive: () => undefined,
 };
 
-const StudentPresenceContext = React.createContext<StudentPresence>(noop);
+/**
+ * Handed out as a store that never changes itself. The connection opens while
+ * the page's own code is still downloading, and a changed context value above
+ * a page in that state makes React drop the lesson the server already drew and
+ * draw it again. Only the components that read the presence follow the store.
+ */
+function createPresenceStore(initial: StudentPresence) {
+  let current = initial;
+  const listeners = new Set<() => void>();
+  return {
+    initial: () => initial,
+    get: () => current,
+    set: (next: StudentPresence) => {
+      if (next === current) return;
+      current = next;
+      for (const listener of listeners) listener();
+    },
+    subscribe: (listener: () => void) => {
+      listeners.add(listener);
+      return () => { listeners.delete(listener); };
+    },
+  };
+}
+
+const StudentPresenceContext = React.createContext(createPresenceStore(noop));
 
 export function useStudentPresence(): StudentPresence {
-  return React.useContext(StudentPresenceContext);
+  const store = React.useContext(StudentPresenceContext);
+  return React.useSyncExternalStore(store.subscribe, store.get, store.initial);
 }
 
 /**
@@ -370,8 +395,13 @@ export function StudentPresenceProvider({
     [academyId, markActive, report, setOpenMaterial, socket, state, watching, publishObservation, source],
   );
 
+  // The value only carries callbacks that use refs later; none is read here.
+  // eslint-disable-next-line react-hooks/refs
+  const [store] = React.useState(() => createPresenceStore(value));
+  React.useLayoutEffect(() => { store.set(value); }, [store, value]);
+
   return (
-    <StudentPresenceContext.Provider value={value}>
+    <StudentPresenceContext.Provider value={store}>
       {children}
       {refreshRequired ? <MonitoringRefreshNotice /> : null}
     </StudentPresenceContext.Provider>

@@ -4,9 +4,12 @@ import { useQuery } from "@tanstack/react-query";
 import { useVideoTranslation } from "./use-video-translation";
 import { Modal, ModalContent } from "@/components/studio/primitives";
 import { videoApi } from "@/lib/video-api";
-import { VideoPlayer } from "./video-player";
-import { YouTubePlayer } from "./youtube-player";
+import dynamic from "next/dynamic";
 import { retryVideoRead, videoReadRetryDelay } from "./video-read-recovery";
+// An optional video should not put the streaming library on every lesson's critical path.
+const VideoPlayer = dynamic(() => import("./video-player").then((module) => module.VideoPlayer), { ssr: false });
+const YouTubePlayer = dynamic(() => import("./youtube-player").then((module) => module.YouTubePlayer), { ssr: false });
+
 export function VideoResource({
   academyId,
   materialId,

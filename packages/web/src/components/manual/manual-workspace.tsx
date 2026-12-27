@@ -1,4 +1,5 @@
 'use client';
+import { MaterialLoading } from '@/components/workspace/material-loading';
 import { MaterialReadFailure } from '@/components/workspace/material-read-failure';
 
 import { ClassroomWorkspaceActions, useClassroom, useClassroomNavigationGuard } from '@/components/classroom/classroom-context';
@@ -29,7 +30,7 @@ import { useState, useEffect, useRef, useCallback } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { effectiveManualResult, hasLessonVideo, type ManualSession, type ManualWorkspace as ManualWorkspaceData } from "@cove/shared";
 import { manualApi } from "@/lib/manual-api";
-import { claimServerRead, SERVER_READ_FRESH_MS } from "@/lib/server-read";
+import { useLessonServerRead, SERVER_READ_FRESH_MS } from "@/lib/server-read";
 import { CodeEditor } from "@/app/(studio)/academy/[academySlug]/learn/exercises/[materialId]/_components/code-editor";
 import { RichTextFrame } from "@/components/studio/rich-text-frame";
 import { ManualImageProvider } from "@/components/studio/lesson-image-providers";
@@ -57,7 +58,7 @@ export function ManualWorkspace({
   userId: string;
   classId?: string;
   preview?: boolean;
-  /** The server render's read of this activity, used once (see claimServerRead). */
+  /** The server render's read of this activity, used once (see useLessonServerRead). */
   initialWorkspace?: { workspace: ManualWorkspaceData; token: string } | null;
 }) {
   const { t: mt } = useManualTranslation();
@@ -65,8 +66,7 @@ export function ManualWorkspace({
   const { t: pt } = usePracticeTranslation();
   const router = useRouter();
   const [deliveryClass, setDeliveryClass] = useState(classId);
-  const [serverRead] = useState(() =>
-    initialWorkspace && claimServerRead(initialWorkspace.token) ? initialWorkspace.workspace : undefined);
+  const serverRead = useLessonServerRead(initialWorkspace)?.workspace;
   const target = { academyId, materialId };
   const cache = useQueryClient();
   const query = useQuery({
@@ -85,13 +85,13 @@ export function ManualWorkspace({
   const choice = data?.config.multipleChoice;
   const explicit = Boolean(short || choice);
   const [choiceSelected, setChoiceSelected] = useState<string[]>([]);
-  const [loadedChoice, setLoadedChoice] = useState<typeof choice>(null);
-  const [loadedInstructions, setLoadedInstructions] = useState("");
-  const [files, setFiles] = useState<Record<string, string>>({});
-  const [answer, setAnswer] = useState("");
+  const [loadedChoice, setLoadedChoice] = useState<typeof choice>(choice ?? null);
+  const [loadedInstructions, setLoadedInstructions] = useState(data?.config.description ?? "");
+  const [files, setFiles] = useState<Record<string, string>>(() => data?.draft?.files ?? data?.config.files ?? {});
+  const [answer, setAnswer] = useState(() => short ? "" : (data?.draft?.answer ?? ""));
   const [observedDrawing, setObservedDrawing] = useState<string | null>(null);
   const onObservedFrame = useCallback((frame: string) => setObservedDrawing(frame.length <= 700000 ? frame : null), []);
-  const [selected, setSelected] = useState("main.py");
+  const [selected, setSelected] = useState(data?.config.entryPoint ?? "main.py");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState("");
@@ -109,9 +109,9 @@ export function ManualWorkspace({
   const pendingSubmit = useRef<{ key: string; content: string } | null>(null);
   const resultPanel = useRef<HTMLElement | null>(null);
   const saving = useRef<Promise<boolean> | null>(null);
-  const draftRevision = useRef(0);
-  const loaded = useRef(false);
-  const loadedContentRevision = useRef<number | undefined>(undefined);
+  const draftRevision = useRef(data?.draft?.revision ?? 0);
+  const loaded = useRef(Boolean(data));
+  const loadedContentRevision = useRef(data?.config.revision);
   const active = useRef<string | null>(null);
   const connectionFailed = useRef(false);
   const latest = useRef({ files, answer });
@@ -451,7 +451,7 @@ export function ManualWorkspace({
   };
   if (!data) return query.isError
     ? <MaterialReadFailure error={query.error} retry={() => void query.refetch()} retrying={query.isFetching} backHref={navigation.courseHref} />
-    : <main className="p-6" role="status">{mt("loading_activity")}</main>;
+    : <MaterialLoading kind="question" />;
   const attempts = data.practice ? data.attempts : data.attempts.filter((a) => a.classId === selectedClass);
   const attempt = attempts[0],
     review = attempt?.reviews[0];

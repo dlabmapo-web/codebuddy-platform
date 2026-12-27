@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { cachedImageResolver, lessonAssetName, LessonImageError, prepareLessonImage, privateImageIds, withPrivateImages } from './lesson-images';
+import { lessonAssetName, lessonImageResolver, LessonImageError, prepareLessonImage, privateImageIds, withPrivateImages } from './lesson-images';
 
 const id = '11111111-1111-4111-8111-111111111111';
 const other = '22222222-2222-4222-8222-222222222222';
@@ -28,6 +28,14 @@ describe('lessonAssetName', () => {
   });
 });
 
+function encodeSmall() {
+  vi.stubGlobal('createImageBitmap', vi.fn(async () => ({ width: 100, height: 100, close: vi.fn() })));
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ drawImage: vi.fn() } as never);
+  vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation(function (this: HTMLCanvasElement, done: BlobCallback, type?: string) {
+    done(new Blob([new Uint8Array(1000)], { type }));
+  });
+}
+
 describe('prepareLessonImage', () => {
   it('uploads a picture that fits byte for byte, renaming it only when needed', async () => {
     const fits = fileOf(1024, 'diagram.png', 'image/png');
@@ -35,6 +43,28 @@ describe('prepareLessonImage', () => {
     const renamed = await prepareLessonImage(fileOf(1024, '그림.png', 'image/png'));
     expect(renamed.name).toMatch(/^image-[0-9a-f]{6}\.png$/);
     expect(renamed.size).toBe(1024);
+  });
+
+  it('uploads a lighter copy of a heavy screenshot, and the original when redrawing does not help', async () => {
+    vi.stubGlobal('createImageBitmap', vi.fn(async () => ({ width: 1920, height: 1080, close: vi.fn() })));
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ drawImage: vi.fn() } as never);
+    const encode = (size: number, only?: string) => vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation(function (this: HTMLCanvasElement, done: BlobCallback, type?: string) {
+      done(new Blob([new Uint8Array(size)], { type: only ?? type }));
+    });
+    const heavy = fileOf(3 * 1024 * 1024, 'screen.png', 'image/png');
+    encode(200_000);
+    expect(await prepareLessonImage(heavy)).toMatchObject({ name: 'screen.webp', type: 'image/webp', size: 200_000 });
+    encode(3 * 1024 * 1024);
+    expect(await prepareLessonImage(heavy)).toBe(heavy);
+    // No WebP here: a JPEG would lose the PNG's transparency.
+    encode(200_000, 'image/png');
+    expect(await prepareLessonImage(heavy)).toBe(heavy);
+  });
+
+  it('never flattens an animated PNG', async () => {
+    encodeSmall();
+    const animated = new File(['\x89PNG....IHDR....acTL....IDAT', new Uint8Array(900_000)], 'moving.png', { type: 'image/png' });
+    expect(await prepareLessonImage(animated)).toBe(animated);
   });
 
   it('refuses a GIF or SVG over 5 MB instead of flattening it', async () => {
@@ -85,13 +115,12 @@ describe('private images in statements', () => {
     expect(withPrivateImages(html, new Map())).not.toContain('cove-asset:');
   });
 
-  it('asks the server once per image and retries one that failed', async () => {
-    const read = vi.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValue('data:image/png;base64,AAAA');
-    const resolve = cachedImageResolver(read);
-    await expect(resolve(`cove-asset:${id}`)).rejects.toThrow('offline');
-    await expect(resolve(`cove-asset:${id.toUpperCase()}`)).resolves.toBe('data:image/png;base64,AAAA');
-    await resolve(`cove-asset:${id}`);
-    expect(read).toHaveBeenCalledTimes(2);
+  it('answers with an address the browser can cache, for lesson pictures only', async () => {
+    const material = '33333333-3333-4333-8333-333333333333';
+    const resolve = lessonImageResolver({ kind: 'exercise', academyId: other, materialId: material, staff: 'true' });
+    await expect(resolve(`cove-asset:${id.toUpperCase()}`)).resolves
+      .toBe(`/api/learn/lesson-images/${id}?kind=exercise&academyId=${other}&materialId=${material}&staff=true`);
     await expect(resolve('https://example.com/a.png')).rejects.toThrow();
+    await expect(lessonImageResolver(null)(`cove-asset:${id}`)).rejects.toThrow();
   });
 });

@@ -3,6 +3,7 @@
 import { lessonProse, readingText } from './lesson-prose';
 import { lessonMarkup } from './lesson-markup';
 import * as React from 'react';
+import { preload } from 'react-dom';
 import { LessonVideoBlock, LessonVideoReads, textAroundVideos } from '@/components/video/lesson-video';
 import { enhanceCodeExamples, codeExampleFrameStyles, type CodeExampleLabels } from '@/components/explanation/code-example-frame';
 
@@ -14,6 +15,7 @@ import { useTheme } from '@/lib/theme/theme-provider';
 import { usePrivateImageResolver } from '@/components/editor/private-image-context';
 import { useLayoutTranslation } from '@/i18n';
 import { privateImageIds, withPrivateImages } from '@/lib/lesson-images';
+import { lessonImageRoute, lessonImageUrl } from '@cove/shared';
 
 import { protectLessonLiterals, withAnonymousImageCors } from './rich-text-html';
 import { enhanceRichTextContrast } from './rich-text-contrast';
@@ -25,13 +27,44 @@ function useImageUrls(content: string) {
   const key = ids.join(',');
   const [urls, setUrls] = React.useState<ReadonlyMap<string, string | null>>(new Map());
   React.useEffect(() => {
-    if (!key || !resolve) return;
+    if (!key || !resolve || resolve.lessonScope) return;
     let active = true;
     void Promise.all(key.split(',').map(async (id) => [id, await resolve(`cove-asset:${id}`).catch(() => null)] as const))
       .then((entries) => { if (active) setUrls(new Map(entries)); });
     return () => { active = false; };
   }, [key, resolve]);
-  return React.useMemo(() => resolve ? urls : new Map(ids.map((id) => [id, null] as const)), [ids, resolve, urls]);
+  return React.useMemo(() => {
+    const scope = resolve?.lessonScope;
+    if (resolve && !scope) return urls;
+    return new Map(ids.map((id) => [id, scope ? lessonImageUrl(id, scope) : null] as const));
+  }, [ids, resolve, urls]);
+}
+
+/** A picture that could not be read leaves its alt text in a neutral box, never a broken icon. */
+function showMissing(image: HTMLImageElement) {
+  const missing = image.ownerDocument.createElement('span');
+  missing.className = 'cove-image-missing';
+  missing.textContent = image.alt;
+  image.replaceWith(missing);
+}
+
+/** Watches the lesson's own pictures; one may have finished before this runs. */
+function watchLessonImages(root: HTMLElement) {
+  const settle = (image: HTMLImageElement, loaded: boolean) => {
+    if (loaded) image.dataset.loaded = 'true';
+    else if (image.getAttribute('src')?.startsWith(lessonImageRoute)) showMissing(image);
+  };
+  const onEvent = (event: Event) => {
+    const image = event.target as HTMLElement;
+    if (image.tagName === 'IMG') settle(image as HTMLImageElement, event.type === 'load');
+  };
+  root.addEventListener('load', onEvent, true);
+  root.addEventListener('error', onEvent, true);
+  for (const image of root.querySelectorAll('img')) if (image.complete && image.getAttribute('src')) settle(image, image.naturalWidth > 0);
+  return () => {
+    root.removeEventListener('load', onEvent, true);
+    root.removeEventListener('error', onEvent, true);
+  };
 }
 
 type ReaderProps = {
@@ -64,7 +97,8 @@ export function RichTextFrame(props: ReaderProps) {
 
 function RichTextBody(props: ReaderProps) {
   const { content, translateProse } = props;
-  const markup = React.useMemo(() => translateProse ? lessonMarkup(content) : null, [content, translateProse]);
+  const images = usePrivateImageResolver()?.lessonScope;
+  const markup = React.useMemo(() => translateProse ? lessonMarkup(content, { images }) : null, [content, translateProse, images]);
   if (markup === null) return <SandboxedReader {...props} />;
   return <LessonBody key={markup} {...props} markup={markup} />;
 }
@@ -73,20 +107,21 @@ function LessonBody({ content, markup, codeExamples, minHeight = 60, padding = 1
   const { theme } = useTheme();
   const ref = React.useRef<HTMLDivElement>(null);
   const urls = useImageUrls(content);
+  const first = urls.values().next().value;
+  if (first?.startsWith(lessonImageRoute)) {
+    preload(first, { as: 'image', crossOrigin: 'anonymous', fetchPriority: 'high' });
+  }
   // Keep React out of Chrome's translated text nodes and the enhanced code
   // controls when images resolve or the surrounding workspace rerenders.
   const html = React.useMemo(() => ({ __html: markup }), [markup]);
+  React.useEffect(() => ref.current ? watchLessonImages(ref.current) : undefined, [theme]);
   React.useEffect(() => {
     const root = ref.current;
     if (!root) return;
     for (const image of root.querySelectorAll<HTMLImageElement>('img[data-lesson-image]')) {
       const url = urls.get(image.dataset.lessonImage!);
-      if (url === null) {
-        const missing = document.createElement('span');
-        missing.className = 'cove-image-missing';
-        missing.textContent = image.alt;
-        image.replaceWith(missing);
-      } else if (url && image.getAttribute('src') !== url) {
+      if (url === null) showMissing(image);
+      else if (url && image.getAttribute('src') !== url) {
         image.crossOrigin = 'anonymous';
         image.src = url;
       }
@@ -149,6 +184,7 @@ function SandboxedReader({
 
     let observer: ResizeObserver | undefined;
     const disposeCode: Array<() => void> = [];
+    let disposeImages = () => {};
     let cancelled = false;
     let detachPointerBridge: () => void = () => undefined;
 
@@ -209,6 +245,8 @@ function SandboxedReader({
           link.rel = 'noopener noreferrer';
         }
       }
+      disposeImages();
+      disposeImages = watchLessonImages(body);
       if (codeExamples) disposeCode.push(enhanceCodeExamples(innerDocument, codeExamples));
       if (theme === 'dark') enhanceRichTextContrast(frame, body);
       measure();
@@ -237,6 +275,7 @@ function SandboxedReader({
       frame.removeEventListener('load', attach);
       observer?.disconnect();
       disposeCode.forEach(dispose => dispose());
+      disposeImages();
       detachPointerBridge();
     };
   }, [srcDoc, minHeight, theme, codeExamples, openLinksInNewTab]);
@@ -351,6 +390,8 @@ function lessonStyles(theme: FrameTheme, codeExamples: boolean) {
   return `[data-lesson-body="${theme}"]{
     ${variables};${typography};display:flow-root;min-width:0;overflow-wrap:anywhere;
     img{display:inline}
+    img[data-lesson-image]:not([data-loaded]){display:block;width:min(100%,420px);height:180px;object-fit:contain;color:transparent;background:linear-gradient(90deg,transparent 20%,var(--lesson-shimmer) 50%,transparent 80%) var(--lesson-placeholder);background-size:200% 100%;animation:cove-skeleton-sweep 1600ms linear infinite}
+    @media (prefers-reduced-motion:reduce){img[data-lesson-image]:not([data-loaded]){animation:none}}
     ul,ol{list-style:revert}
     ${rules}
     &>:first-child{margin-top:0!important}
@@ -360,7 +401,7 @@ function lessonStyles(theme: FrameTheme, codeExamples: boolean) {
 
 function readingStyles(theme: FrameTheme, codeExamples: boolean) {
   const palette = framePalettes[theme];
-  const variables = `color-scheme:${palette.scheme};--lesson-practice:#fc5004;--lesson-mission:#f6cc44;--on-lesson-callout:#0b1017;--warning:${palette.warning}`;
+  const variables = `color-scheme:${palette.scheme};--lesson-placeholder:${palette.codeBackground};--lesson-shimmer:${palette.rule};--lesson-practice:#fc5004;--lesson-mission:#f6cc44;--on-lesson-callout:#0b1017;--warning:${palette.warning}`;
   const typography = `font-family:"Pretendard Variable",Pretendard,system-ui,sans-serif;color:${palette.text};font-size:16px;line-height:1.75;letter-spacing:-0.006em;word-break:break-word`;
   const rules = `
 div[data-callout]{margin:1em 0;padding:6px 16px;border-radius:6px;text-align:center;font-size:1.125em;font-weight:500;line-height:1.5}

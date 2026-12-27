@@ -1,8 +1,13 @@
 "use client";
 import { createContext, useContext } from "react";
-export const PrivateImageContext = createContext<
-  ((src: string) => Promise<string>) | null
->(null);
+import type { LessonImageQuery } from "@cove/shared";
+
+type PrivateImageResolver = {
+  (src: string): Promise<string>;
+  /** Only saved lessons can name their authenticated image URLs during render. */
+  lessonScope?: LessonImageQuery | null;
+};
+export const PrivateImageContext = createContext<PrivateImageResolver | null>(null);
 export function usePrivateImageResolver() {
   return useContext(PrivateImageContext);
 }

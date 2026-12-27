@@ -2,6 +2,7 @@
  * Private lesson pictures: preparing what an author picks from their own
  * computer, and showing `cove-asset:` images to whoever may read them.
  */
+import { lessonImageUrl, type LessonImageQuery } from '@cove/shared';
 
 /** The stored-name rule the manual schema and the Turtle runtime enforce. */
 const safeName = /^[a-zA-Z0-9_-][a-zA-Z0-9_. -]{0,100}$/;
@@ -50,14 +51,41 @@ async function redraw(file: File, longest: number, type: string): Promise<Blob |
   return new Promise((resolve) => canvas.toBlob(resolve, type, 0.85));
 }
 
+/** Above this a photo or screenshot is worth redrawing for the students who will download it. */
+const comfortableBytes = 500 * 1024;
+
+/** An animated PNG names its frames before the first picture data. */
+async function isAnimatedPng(file: File) {
+  const head = new TextDecoder('latin1').decode(await file.slice(0, 65_536).arrayBuffer());
+  const frames = head.indexOf('acTL');
+  return frames >= 0 && (head.indexOf('IDAT') < 0 || frames < head.indexOf('IDAT'));
+}
+
+/** A lighter copy of an acceptable PNG or JPEG, or null when the original is the better upload. */
+async function smaller(file: File, name: string): Promise<File | null> {
+  if (file.size <= comfortableBytes || !['image/png', 'image/jpeg'].includes(file.type)) return null;
+  try {
+    if (file.type === 'image/png' && await isAnimatedPng(file)) return null;
+    // JPEG has no transparency, so a PNG becomes WebP or stays as it is.
+    for (const type of file.type === 'image/png' ? ['image/webp'] : ['image/webp', 'image/jpeg']) {
+      const blob = await redraw(file, 2560, type);
+      if (blob && blob.type === type && blob.size < file.size * 0.9)
+        return new File([blob], withExtension(name, extensions[type]!), { type });
+    }
+  } catch { /* A picture this browser cannot decode is uploaded as it is. */ }
+  return null;
+}
+
 /**
- * The file to upload for a picked image: unchanged when it fits, otherwise a
- * still picture redrawn at most 2560 px (then 1600 px) on its longest side,
- * as WebP where the browser can encode it and JPEG where it cannot.
+ * The file to upload for a picked image: unchanged when it is small, or a
+ * lighter copy when that saves the reader a download. Over the limit it is
+ * redrawn at most 2560 px (then 1600 px) on its longest side, as WebP where
+ * the browser can encode it and JPEG where it cannot.
  */
 export async function prepareLessonImage(file: File): Promise<File> {
   const name = lessonAssetName(file.name, file.type);
-  if (file.size <= lessonImageMaxBytes) return name === file.name ? file : new File([file], name, { type: file.type });
+  if (file.size <= lessonImageMaxBytes)
+    return await smaller(file, name) ?? (name === file.name ? file : new File([file], name, { type: file.type }));
   if (!redrawable.has(file.type)) throw new LessonImageError('too-large-unshrinkable');
   for (const longest of [2560, 1600]) {
     for (const type of ['image/webp', 'image/jpeg']) {
@@ -109,19 +137,15 @@ export function withPrivateImages(html: string, urls: ReadonlyMap<string, string
 }
 
 /**
- * A resolver for `PrivateImageContext` that asks the server once per image
- * and page. A failed read is forgotten, so a later render can try again.
+ * A resolver for `PrivateImageContext`. It answers with the picture's own
+ * address, so the browser downloads and caches it like any other picture. One
+ * that may not be read fails there; the reader then shows its alt text.
  */
-export function cachedImageResolver(read: (assetId: string) => Promise<string>) {
-  const cache = new Map<string, Promise<string>>();
-  return (src: string) => {
+export function lessonImageResolver(query: LessonImageQuery | null) {
+  const resolve = (src: string): Promise<string> => {
     const id = src.match(reference)?.[1]?.toLowerCase();
-    if (!id) return Promise.reject(new Error('Not a lesson image'));
-    let pending = cache.get(id);
-    if (!pending) {
-      pending = read(id).catch((error: unknown) => { cache.delete(id); throw error; });
-      cache.set(id, pending);
-    }
-    return pending;
+    if (!id || !query) return Promise.reject(new Error('Not a readable lesson image'));
+    return Promise.resolve(lessonImageUrl(id, query));
   };
+  return Object.assign(resolve, { lessonScope: query });
 }

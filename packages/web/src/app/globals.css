@@ -642,6 +642,53 @@ h1, h2, h3, h4 {
     cove-skeleton-sweep 1600ms linear 120ms infinite;
 }
 
+/* The code editor is dark in both themes, so its placeholder lines are too. */
+.cove-code-loading {
+  --accent: rgb(255 255 255 / 0.08);
+  --card: rgb(255 255 255 / 0.45);
+}
+
+/*
+ * A learner material on its way.
+ *
+ * The outline shimmers like every other skeleton. One bar travels along the
+ * top and one icon floats in the middle, so the wait reads as progress rather
+ * than as a page that has stopped. All three share the 120ms anti-flash delay.
+ */
+@keyframes cove-loading-travel {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(350%); }
+}
+@keyframes cove-loading-float { 50% { transform: translateY(-6px); } }
+.cove-loading-bar {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 10;
+  height: 3px;
+  overflow: hidden;
+}
+.cove-loading-bar::before {
+  content: '';
+  display: block;
+  width: 30%;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--brand);
+  transform: translateX(-100%);
+  animation: cove-loading-travel 1200ms ease-in-out 120ms infinite;
+}
+/* Even a screen-reader-only loading label can start multiple font downloads
+ * before the lesson HTML arrives. Reserve the web fonts for actual content. */
+[aria-busy="true"] > .sr-only[role="status"],
+.cove-loading-badge {
+  font-family: system-ui, sans-serif;
+}
+.cove-loading-badge {
+  opacity: 0;
+  animation: cove-skeleton-in 200ms ease-out 120ms forwards;
+}
+.cove-loading-float { animation: cove-loading-float 1400ms ease-in-out infinite; }
+
 /*
  * The nav item that was clicked, while its destination is on the wire.
  *
@@ -778,6 +825,10 @@ h1, h2, h3, h4 {
     background-image: none;
     opacity: 1;
   }
+  /* The bar stays as a steady line and the icon stands still. */
+  .cove-loading-bar::before { animation: none !important; width: 100%; transform: none; opacity: 0.5; }
+  .cove-loading-badge { animation: none !important; opacity: 1; }
+  .cove-loading-float { animation: none !important; }
   /* The hint still has to appear — it is the only feedback a slow navigation
      gets — so reduced motion drops the pulse and keeps a steady dot. */
   .cove-link-hint[data-pending='true'] {

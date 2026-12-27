@@ -1,4 +1,5 @@
 "use client";
+import { lessonMarkup } from '@/components/studio/lesson-markup';
 import { lessonProse } from '@/components/studio/lesson-prose';
 import { anchorProps } from '@/lib/monitoring/awareness/surfaces';
 import { useEffect, useMemo, useState, useId } from "react";
@@ -7,6 +8,7 @@ import { usePrivateImageResolver } from "@/components/editor/private-image-conte
 import DOMPurify from "dompurify";
 import {
   effectiveManualResult,
+  lessonImageUrl,
   type PublicChoiceDefinition,
   type ManualAttempt,
 } from "@cove/shared";
@@ -34,8 +36,23 @@ export function ChoiceRich(props: RichProps) {
   );
   return scope ? <LessonVideoScopeProvider scope={manualVideoScope(scope)}>{body}</LessonVideoScopeProvider> : body;
 }
-function ChoiceHtml({ content, scope, translateProse = false }: RichProps) {
-  const [html, setHtml] = useState("");
+function choiceImages({ academyId, materialId, classId, submissionId, preview }: ImageScope) {
+  return { kind: 'manual' as const, academyId, materialId, classId, submissionId, ...(preview ? { preview: 'true' as const } : {}) };
+}
+
+const richClass = "choice-rich min-w-0 break-words [&_img]:max-w-full [&_pre]:overflow-auto [&_a]:text-brand";
+
+function ChoiceHtml(props: RichProps) {
+  const { content, scope, translateProse } = props;
+  const html = useMemo(() => translateProse && scope
+    ? lessonMarkup(content, { choice: true, images: choiceImages(scope) })
+    : null, [content, scope, translateProse]);
+  if (html === null) return <BrowserChoiceHtml {...props} />;
+  return <div {...lessonProse(true)} className={richClass} dangerouslySetInnerHTML={{ __html: html }} />;
+}
+
+function BrowserChoiceHtml({ content, scope, translateProse = false }: RichProps) {
+  const [html, setHtml] = useState<string | null>(null);
   const resolvePrivate = usePrivateImageResolver();
   const scopeKey = JSON.stringify(scope);
   useEffect(() => {
@@ -68,23 +85,22 @@ function ChoiceHtml({ content, scope, translateProse = false }: RichProps) {
     });
     const doc = new DOMParser().parseFromString(safe, "text/html");
     for (const literal of doc.querySelectorAll("code, pre, img")) literal.setAttribute("translate", "no");
-    const images = Array.from(doc.querySelectorAll("img"));
-    for (const image of images) image.removeAttribute("src");
+    const images = Array.from(doc.querySelectorAll("img"), image => {
+      const original = image.getAttribute("src");
+      image.removeAttribute("src");
+      return { image, original };
+    });
     // DOMParser exists only in the browser, so sanitised HTML is set after mount.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setHtml(doc.body.innerHTML);
     if (scope || resolvePrivate)
       void Promise.all(
-        images.map(async (image, index) => {
-          const original = new DOMParser()
-            .parseFromString(safe, "text/html")
-            .querySelectorAll("img")
-            [index]?.getAttribute("src");
+        images.map(async ({ image, original }) => {
           const id = original?.match(/^cove-asset:([0-9a-f-]{36})$/i)?.[1];
           if (id) {
             try {
               const url = scope
-                ? (await manualApi.choiceImage({ ...scope, assetId: id })).url
+                ? lessonImageUrl(id.toLowerCase(), choiceImages(scope))
                 : await resolvePrivate!("cove-asset:" + id);
               image.setAttribute("src", url);
             } catch {
@@ -102,12 +118,14 @@ function ChoiceHtml({ content, scope, translateProse = false }: RichProps) {
   return (
     <div
       {...lessonProse(translateProse)}
-      className="choice-rich min-w-0 break-words [&_img]:max-w-full [&_pre]:overflow-auto [&_a]:text-brand"
-      dangerouslySetInnerHTML={{ __html: html }}
+      data-choice-loading={html === null || undefined}
+      className={richClass}
+      dangerouslySetInnerHTML={{ __html: html ?? "" }}
     />
   );
 }
-export function OrderedOptions({ options, selected, onChange, disabled, scope }: {
+export function OrderedOptions({ options, selected, onChange, disabled, scope, translateProse }: {
+  translateProse?: boolean;
   options: PublicChoiceDefinition["options"];
   selected: string[];
   onChange: (ids: string[]) => void;
@@ -141,7 +159,7 @@ export function OrderedOptions({ options, selected, onChange, disabled, scope }:
               }}
               className="flex items-center gap-3 rounded-lg border border-border bg-surface p-3 [&[draggable=true]]:cursor-grab">
               <span className="font-bold text-brand">{index + 1}</span>
-              <div className="min-w-0 flex-1"><ChoiceRich content={option.content} scope={scope} /></div>
+              <div className="min-w-0 flex-1"><ChoiceRich content={option.content} translateProse={translateProse} scope={scope} /></div>
               {!disabled && ([-1, 1] as const).map(step => (
                 <button key={step} type="button" className="size-9 rounded border border-border bg-card disabled:opacity-30"
                   aria-label={`${t(step < 0 ? 'move_up' : 'move_down')} ${index + 1}`}
@@ -184,7 +202,7 @@ export function ChoiceOptions({
         <ChoiceRich translateProse={translateProse} content={definition.problemDescription} scope={scope} />
       ) : null}
       {definition.selectionMode === 'ORDERED' ? (
-        <OrderedOptions options={definition.options} selected={selected} onChange={onChange} disabled={disabled} scope={scope} />
+        <OrderedOptions translateProse={translateProse} options={definition.options} selected={selected} onChange={onChange} disabled={disabled} scope={scope} />
       ) : <>
       <p className="mb-1 text-xs text-sub">
         {t(definition.selectionMode === "SINGLE" ? "select_one" : "select_all")}

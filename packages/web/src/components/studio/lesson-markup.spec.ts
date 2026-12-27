@@ -28,6 +28,14 @@ it('emits only inert asset handles and safe image attributes', () => {
   expect(safe).not.toMatch(/ src=|srcset|onerror|javascript|cove-asset:/);
 });
 
+it('prioritizes only the first private picture in each lesson body', () => {
+  const id = '11111111-1111-4111-8111-111111111111';
+  const html = lessonMarkup(`<img src="cove-asset:${id}"><img src="cove-asset:${id}" fetchpriority="high">`, {
+    images: { kind: 'exercise', academyId: id, materialId: id },
+  });
+  expect(html?.match(/fetchpriority="high"/g)).toHaveLength(1);
+});
+
 it.each(['png', 'jpeg', 'gif', 'webp', 'avif', 'bmp', 'svg+xml'])('keeps resolved %s lesson images', type => {
   const url = `data:image/${type};base64,AAAA`;
   expect(lessonMarkup(`<img src="${url}" alt="diagram">`)).toContain(`src="${url}"`);

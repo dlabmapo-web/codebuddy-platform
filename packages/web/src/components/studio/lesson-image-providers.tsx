@@ -4,9 +4,7 @@ import * as React from 'react';
 
 import { LessonVideoScopeProvider, manualVideoScope } from '@/components/video/lesson-video';
 import { PrivateImageContext } from '@/components/editor/private-image-context';
-import { cachedImageResolver } from '@/lib/lesson-images';
-import { manualApi } from '@/lib/manual-api';
-import { orpc } from '@/lib/orpc';
+import { lessonImageResolver } from '@/lib/lesson-images';
 
 /**
  * Lets every statement below show a programming problem's private pictures and videos.
@@ -25,14 +23,12 @@ export function ExerciseImageProvider({ academyId, materialId, preview = false, 
   local?: ReadonlyMap<string, string>;
   children: React.ReactNode;
 }) {
-  const server = React.useMemo(() => cachedImageResolver(async (assetId) => {
-    if (!materialId) throw new Error('Unsaved problem');
-    const read = (asPreview: boolean) => orpc.learn.getExerciseImage({ academyId, materialId, assetId, ...(asPreview ? { preview: true } : {}) });
-    return (await (preview ? read(true) : staff ? read(false).catch(() => read(true)) : read(false))).url;
-  }), [academyId, materialId, preview, staff]);
+  const server = React.useMemo(() => lessonImageResolver(materialId ? {
+    kind: 'exercise', academyId, materialId, ...(preview ? { preview: 'true' } : staff ? { staff: 'true' } : {}),
+  } : null), [academyId, materialId, preview, staff]);
   const resolve = React.useCallback((src: string) => local?.get(src) ? Promise.resolve(local.get(src)!) : server(src), [local, server]);
   const videos = React.useMemo(() => materialId ? { kind: 'material' as const, academyId, id: materialId } : null, [academyId, materialId]);
-  return <LessonVideoScopeProvider scope={videos}><PrivateImageContext.Provider value={resolve}>{children}</PrivateImageContext.Provider></LessonVideoScopeProvider>;
+  return <LessonVideoScopeProvider scope={videos}><PrivateImageContext.Provider value={local ? resolve : server}>{children}</PrivateImageContext.Provider></LessonVideoScopeProvider>;
 }
 
 /** The same for a quiz, written-answer, Turtle or short-answer material, through its own scope. */
@@ -41,9 +37,9 @@ export function ManualImageProvider({ scope, children }: {
   children: React.ReactNode;
 }) {
   const { academyId, materialId, classId, submissionId, preview } = scope;
-  const resolve = React.useMemo(() => cachedImageResolver(async (assetId) =>
-    (await manualApi.choiceImage({ academyId, materialId, assetId, classId, submissionId, preview })).url,
-  ), [academyId, materialId, classId, submissionId, preview]);
+  const resolve = React.useMemo(() => lessonImageResolver({
+    kind: 'manual', academyId, materialId, classId, submissionId, ...(preview ? { preview: 'true' } : {}),
+  }), [academyId, materialId, classId, submissionId, preview]);
   const videos = React.useMemo(() => manualVideoScope({ academyId, materialId, classId, submissionId }), [academyId, materialId, classId, submissionId]);
   return <LessonVideoScopeProvider scope={videos}><PrivateImageContext.Provider value={resolve}>{children}</PrivateImageContext.Provider></LessonVideoScopeProvider>;
 }

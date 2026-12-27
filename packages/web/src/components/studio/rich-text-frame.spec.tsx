@@ -8,6 +8,7 @@ import { PrivateImageContext } from '@/components/editor/private-image-context';
 
 vi.mock('@/lib/theme/theme-provider', () => ({ useTheme: () => ({ theme: 'light' }) }));
 vi.mock('@/i18n', () => ({ useLayoutTranslation: () => ({ t: () => 'View text for translation' }) }));
+import { ExerciseImageProvider, ManualImageProvider } from './lesson-image-providers';
 import { RichTextFrame } from './rich-text-frame';
 
 const id = '11111111-1111-4111-8111-111111111111';
@@ -21,6 +22,26 @@ beforeEach(() => {
   host = document.createElement('div'); document.body.append(host); root = createRoot(host);
 });
 afterEach(async () => { await act(() => root.unmount()); host.remove(); vi.unstubAllGlobals(); });
+
+it('puts scoped picture URLs in the initial HTML for saved exercises and written responses', () => {
+  const body = <RichTextFrame content={content} title="Problem" translateProse />;
+  const scope = { academyId: 'a', materialId: 'm', classId: 'c' };
+  const exercise = renderToString(<ExerciseImageProvider academyId="a" materialId="m">{body}</ExerciseImageProvider>);
+  expect(exercise).toContain(`src="/api/learn/lesson-images/${id}?kind=exercise&amp;academyId=a&amp;materialId=m"`);
+  const manual = renderToString(<ManualImageProvider scope={scope}>{body}</ManualImageProvider>);
+  expect(manual).toContain(`src="/api/learn/lesson-images/${id}?kind=manual&amp;academyId=a&amp;materialId=m&amp;classId=c"`);
+  expect(manual).toContain('crossorigin="anonymous"');
+  expect(manual).not.toContain('cove-asset:');
+});
+
+it('keeps an unsaved local picture out of the signed-in file route', async () => {
+  const view = <ExerciseImageProvider academyId="a" materialId="m" local={new Map([[`cove-asset:${id}`, 'blob:local']])}>
+    <RichTextFrame content={content} title="Problem" translateProse />
+  </ExerciseImageProvider>;
+  expect(renderToString(view)).not.toContain('/api/learn/lesson-images/');
+  await act(async () => root.render(view));
+  expect(host.querySelector('img')?.getAttribute('src')).toBe('blob:local');
+});
 
 it('shows a private picture once the page resolver returns it', async () => {
   const resolve = vi.fn(async () => 'data:image/png;base64,AAAA');
@@ -98,6 +119,19 @@ it('keeps translated text intact when private pictures arrive and replaces it on
   expect(resolve).toHaveBeenCalledTimes(1);
   await act(async () => root.render(view('<p>Next question</p>')));
   expect(host.querySelector('p')?.textContent).toBe('Next question');
+});
+
+it('holds a place for a private picture until it loads, and shows alt text when its address is refused', async () => {
+  const url = `/api/learn/lesson-images/${id}?kind=exercise`;
+  const view = <PrivateImageContext.Provider value={async () => url}><RichTextFrame title="Problem" content={content} translateProse /></PrivateImageContext.Provider>;
+  await act(async () => root.render(view));
+  const image = host.querySelector('img')!;
+  expect(image.getAttribute('src')).toBe(url);
+  expect(image.dataset.loaded).toBeUndefined();
+  image.dispatchEvent(new Event('load'));
+  expect(image.dataset.loaded).toBe('true');
+  image.dispatchEvent(new Event('error'));
+  expect(host.querySelector('.cove-image-missing')?.textContent).toBe('map.png');
 });
 
 it('keeps the browser translation when Chrome translates before hydration', async () => {

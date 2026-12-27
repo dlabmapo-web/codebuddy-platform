@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 vi.mock('./use-manual-translation', () => ({ useManualTranslation: () => ({ t: (key: string) => key }) }));
 vi.mock('@/lib/manual-api', () => ({ manualApi: {} }));
 import { AssessmentStatus, ReviewGradingPanel, WrittenAnswerCard } from './assessment-ui';
-import { ChoiceOptions } from './choice-options';
+import { ChoiceOptions, ChoiceRich } from './choice-options';
 
 describe('assessment answer and review surfaces', () => {
   it.each([true, false, null])('keeps result text alongside its status icon (%s)', completed => {
@@ -44,6 +44,18 @@ describe('assessment answer and review surfaces', () => {
     const invalid = renderToStaticMarkup(<ReviewGradingPanel {...props} score={101} />);
     expect(invalid).toMatch(/<button[^>]*disabled=""/);
     expect(renderToStaticMarkup(<ReviewGradingPanel {...props} busy />)).toContain('ui.publishing');
+  });
+
+  it('renders quiz text and scoped lesson pictures before hydration without external image URLs or unsafe attributes', () => {
+    const id = '11111111-1111-4111-8111-111111111111';
+    const content = `<p style="color:red">Pick one <code>+</code></p><img src="cove-asset:${id}" onerror="bad()"><img src="https://example.com/tracker"><a href="javascript:bad()">link</a>`;
+    const render = (html: string) => renderToStaticMarkup(<ChoiceRich translateProse content={html}
+      scope={{ academyId: 'a', materialId: 'm', classId: 'c' }} />);
+    const result = render(content);
+    expect(result).toContain('Pick one <code translate="no">+</code>');
+    expect(result).toContain(`src="/api/learn/lesson-images/${id}?kind=manual&amp;academyId=a&amp;materialId=m&amp;classId=c"`);
+    expect(result).not.toMatch(/onerror|bad\(|javascript|tracker|style=|cove-asset:/);
+    expect(render('<script>alert(1)</script>')).not.toContain('alert(1)');
   });
 
   it.each(['SINGLE', 'MULTIPLE'] as const)('renders accessible %s choices with a visible selected state', selectionMode => {

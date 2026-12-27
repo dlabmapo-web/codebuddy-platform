@@ -1,15 +1,16 @@
 'use client';
+import { MaterialLoading } from '@/components/workspace/material-loading';
 import { MaterialReadFailure } from '@/components/workspace/material-read-failure';
 import { useReadingView } from '@/components/workspace/use-reading-view';
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import Link from 'next/link';
 import { createContentPaths } from '@/components/studio/content-paths';
 import { useAcademySlug } from '@/components/studio/academy-route-provider';
 import { useQuery } from '@tanstack/react-query';
-import { BookOpen, PencilLine } from 'lucide-react';
+import { PencilLine } from 'lucide-react';
 import type { ExplanationReadResult } from '@cove/shared';
 import { explanationApi } from '@/lib/explanation-api';
-import { claimServerRead, SERVER_READ_FRESH_MS } from '@/lib/server-read';
+import { useLessonServerRead, SERVER_READ_FRESH_MS } from '@/lib/server-read';
 import { useMaterialObservation, StudentObservationIndicator } from '@/lib/monitoring/use-material-observation';
 import { CurriculumTrigger } from '@/components/workspace/curriculum-trigger';
 import { WorkspaceCurriculumNavigator } from '@/components/workspace/curriculum-navigator';
@@ -25,7 +26,7 @@ export function ExplanationLesson({ academyId, materialId, classId, preview, can
   initial?: { data: ExplanationReadResult; token: string } | null;
 }) {
   const { t } = useExplanationTranslation();
-  const [seed] = useState(() => claimServerRead(initial?.token) ? initial?.data : undefined);
+  const seed = useLessonServerRead(initial)?.data;
   const slug = useAcademySlug();
   const query = useQuery({ queryKey: ['explanation', academyId, materialId, classId, Boolean(preview)], queryFn: () => explanationApi.read({ academyId, materialId, classId, preview }), initialData: seed, staleTime: SERVER_READ_FRESH_MS, retry: false, refetchOnWindowFocus: false });
   const data = query.data;
@@ -41,7 +42,7 @@ export function ExplanationLesson({ academyId, materialId, classId, preview, can
   }, [close]);
   if (!data) return query.isError
     ? <MaterialReadFailure error={query.error} retry={() => void query.refetch()} retrying={query.isFetching} backHref={navigation.courseHref} />
-    : <main className="grid min-h-dvh place-content-center gap-4 bg-canvas p-6 text-center text-ink"><BookOpen aria-hidden className="mx-auto size-9 text-brand" /><p role="status">{t('loading')}</p></main>;
+    : <MaterialLoading kind="reading" />;
   return <main className="relative flex h-dvh flex-col overflow-hidden bg-canvas text-ink">
     <LessonHeader courseTitle={data.course.title} lectureTitle={data.lecture.title} title={data.title} leaveHref={navigation.courseHref} badge={preview ? <span className="rounded-full bg-brand-soft px-2 py-1 text-xs font-semibold text-brand">{t('preview')}</span> : undefined}
       curriculum={<CurriculumTrigger compact ref={triggerRef} open={open} panelId={panelId} onToggle={toggle} path={navigation.context?.path ?? null} />}>

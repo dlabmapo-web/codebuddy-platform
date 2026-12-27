@@ -1,8 +1,9 @@
 "use client";
+import { MaterialLoading } from '@/components/workspace/material-loading';
 import { MaterialReadFailure } from '@/components/workspace/material-read-failure';
 import { useClassroom } from '@/components/classroom/classroom-context';
 import type { VideoReadResult } from '@cove/shared';
-import { claimServerRead, SERVER_READ_FRESH_MS } from '@/lib/server-read';
+import { useLessonServerRead, SERVER_READ_FRESH_MS } from '@/lib/server-read';
 import { LessonHeader, LessonFooter, lessonAction } from '@/components/workspace/lesson-chrome';
 import { CurriculumTrigger } from '@/components/workspace/curriculum-trigger';
 import { WorkspaceCurriculumNavigator } from '@/components/workspace/curriculum-navigator';
@@ -50,7 +51,7 @@ export function VideoLesson({
     [showHistory, setShowHistory] = useState(false),
     [countdown, setCountdown] = useState<number | null>(null);
   const classroom = useClassroom();
-  const [seed] = useState(() => claimServerRead(initial?.token) ? initial?.data : undefined);
+  const seed = useLessonServerRead(initial)?.data;
   const query = useQuery({
     queryKey: ["video", academyId, materialId, chosen, preview],
     queryFn: () =>
@@ -97,7 +98,7 @@ export function VideoLesson({
   }, [countdown, next, path, router, classroom]);
   if (!data) return query.isError
     ? <MaterialReadFailure error={query.error} unavailable={toApiError(query.error).status === 404} retry={() => void query.refetch()} retrying={query.isFetching} backHref={navigation.courseHref} />
-    : <main role="status" className="p-6">{t("loading")}</main>;
+    : <MaterialLoading kind="video" />;
 
   return (
     <main className="relative flex h-dvh flex-col overflow-hidden bg-canvas text-ink">

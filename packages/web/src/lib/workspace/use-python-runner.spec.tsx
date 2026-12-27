@@ -145,3 +145,35 @@ it('ends a C/C++ program\'s input with Ctrl+D, and Stop ends the wait', async ()
   expect(runner.awaitingInput).toBe(false);
   await act(async () => { runner.releaseInput(); });
 });
+
+it('downloads the runtime after the editor and pictures, and not later than ten seconds', async () => {
+  vi.useFakeTimers();
+  const mount = async () => {
+    const root = createRoot(document.createElement('div')); roots.push(root);
+    await act(() => root.render(<Probe onRender={(state) => { runner = state; }} />));
+  };
+  try {
+    document.body.innerHTML = '<div class="cove-code-loading"></div><img data-lesson-image="a">';
+    const before = program();
+    await mount();
+    document.querySelector('.cove-code-loading')!.remove();
+    await act(() => vi.advanceTimersByTimeAsync(500));
+    expect(program()).toBe(before);
+    expect(runner.ready).toBe(false);
+    document.querySelector('img')!.dataset.loaded = 'true';
+    await act(() => vi.advanceTimersByTimeAsync(100));
+    expect(program()).not.toBe(before);
+    expect(runner.ready).toBe(true);
+
+    document.body.innerHTML = '<div class="cove-code-loading"></div>';
+    const earlier = program();
+    await mount();
+    await act(() => vi.advanceTimersByTimeAsync(9_800));
+    expect(program()).toBe(earlier);
+    await act(() => vi.advanceTimersByTimeAsync(300));
+    expect(program()).not.toBe(earlier);
+  } finally {
+    document.body.innerHTML = '';
+    vi.useRealTimers();
+  }
+});

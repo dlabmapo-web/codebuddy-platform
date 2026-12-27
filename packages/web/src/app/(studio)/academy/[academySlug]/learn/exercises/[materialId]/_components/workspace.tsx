@@ -3,6 +3,7 @@ import { useCompileFeedback } from '../_hooks/use-compile-feedback';
 import { isPdfRunOnly } from '@/components/pdf/pdf-practice-mode';
 import { trackSharedSketch } from '@/lib/arduino/sketch';
 import { GradingNotice } from '@/components/pdf/grading-notice';
+import type { InitialReference } from '@/components/pdf/pdf-query';
 import { ExerciseReferencePane } from '@/components/pdf/exercise-reference-pane';
 import {VideoResourceLinks} from '@/components/video/video-resource-links';
 
@@ -32,6 +33,7 @@ import { markErrorLine } from '@/lib/workspace/error-line-decoration';
 import { runCommandFor } from '@/lib/workspace/exercise-language';
 import { createRunId, runSampleSequence } from '@/lib/workspace/sample-run';
 import { examplesAreWrong, readRun, runIsWrong, type AiHelpTarget, type RunReading } from '@/lib/workspace/ai-help-target';
+import { useNextMaterialAhead } from '@/lib/workspace/use-load-ahead';
 import { usePythonRunner } from '@/lib/workspace/use-python-runner';
 import { useSampleRunner, type SampleRun } from '@/lib/workspace/use-sample-runner';
 import { STATEMENT_PANE } from '@/lib/workspace/statement-canvas';
@@ -71,6 +73,7 @@ export function Workspace(props: React.ComponentProps<typeof ProgrammingWorkspac
 function ProgrammingWorkspace({
   academyId,
   bootstrap,
+  initialReference,
   classId,
   returnTo,
   submissionRequested = false,
@@ -78,6 +81,7 @@ function ProgrammingWorkspace({
 }: {
   academyId: string;
   bootstrap: LearnExerciseBootstrap;
+  initialReference?: InitialReference;
   classId: string;
   /**
    * The signed-in learner.
@@ -162,6 +166,13 @@ function ProgrammingWorkspace({
 
   const { exercise } = workspace;
   const compiled = isCompiledLanguage(exercise.language);
+  const sequence = workspaceMaterialSequence(navigation.navigator);
+  const nextId = workspace.neighbors.next?.materialId;
+  // After Python, which this page's own Run button waits for.
+  useNextMaterialAhead(sequence.find((item) => item.materialId === nextId), { academyId, classId }, {
+    enabled: runner.ready,
+    problem: () => nextId ? navigation.prefetched(nextId)?.exercise : undefined,
+  });
   // A transition inside the workspace leaves the reviewed attempt behind: it
   // described the problem the student entered on, not the one they moved to.
   const selected =
@@ -807,6 +818,7 @@ function ProgrammingWorkspace({
             style={{ flexBasis: `${statementWidth}%` }}
           >
             <ExerciseReferencePane key={exercise.materialId} academyId={academyId} exercise={exercise}
+              initialReference={exercise.materialId === bootstrap.workspace.exercise.materialId ? initialReference : undefined}
               notice={<GradingNotice exercise={exercise} />}>
               <ProblemStatement
                 translateProse={!selected}
@@ -932,8 +944,8 @@ function ProgrammingWorkspace({
       </div>
       <LessonFooter previous={workspace.neighbors.previous ? { onClick: () => handleNavigate(workspace.neighbors.previous!.materialId) } : null}
         next={workspace.neighbors.next ? { onClick: () => handleNavigate(workspace.neighbors.next!.materialId) } : null}
-        index={workspaceMaterialSequence(navigation.navigator).findIndex(item => item.materialId === exercise.materialId) + 1}
-        total={workspaceMaterialSequence(navigation.navigator).length} disabled={busy} />
+        index={sequence.findIndex(item => item.materialId === exercise.materialId) + 1}
+        total={sequence.length} disabled={busy} />
     </div>
     </ExerciseImageProvider>
   );

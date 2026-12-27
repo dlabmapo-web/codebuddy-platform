@@ -3,9 +3,10 @@ import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
-const model = vi.hoisted(() => ({ value: '', mounted: false }));
+const model = vi.hoisted(() => ({ value: '', mounted: false, loading: false }));
 vi.mock('next/dynamic', () => ({
-  default: () => function Monaco({ defaultValue, value }: { defaultValue: string; value?: string }) {
+  default: () => function Monaco({ defaultValue, value, loading }: { defaultValue: string; value?: string; loading: React.ReactNode }) {
+    if (model.loading) return loading;
     // A defined value replaces Monaco text; undefined leaves ownership with
     // the external document binding. Initialization happens only once.
     if (!model.mounted) { model.value = defaultValue; model.mounted = true; }
@@ -23,7 +24,7 @@ let host: HTMLDivElement;
 beforeEach(() => {
   vi.stubGlobal('React', React);
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
-  model.value = ''; model.mounted = false;
+  model.value = ''; model.mounted = false; model.loading = false;
   host = document.createElement('div'); document.body.append(host);
   root = createRoot(host);
 });
@@ -52,4 +53,13 @@ it('does not replay lagging React snapshots over shared-document edits', async (
 it('initializes a newly mounted shared editor without a controlled value', async () => {
   await render('# saved work', true);
   expect(model.value).toBe('# saved work');
+});
+
+it('shows existing code as inert text during loading, except when a shared document owns it', async () => {
+  model.loading = true;
+  await render('print("<img src=x>")');
+  expect(host.querySelector('pre')?.textContent).toBe('print("<img src=x>")');
+  expect(host.querySelector('img')).toBeNull();
+  await render('lagging snapshot', true);
+  expect(host.textContent).not.toContain('lagging snapshot');
 });

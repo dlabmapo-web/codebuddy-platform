@@ -23,15 +23,24 @@ const MonacoEditor = dynamic(() => import('@/lib/monaco/editor'), {
  * "Loading editor…" forever.
  */
 const EDITOR_LOAD_DEADLINE_MS = 15_000;
+const OpeningCode = React.createContext('');
 
 function EditorFallback() {
   const { t } = useLayoutTranslation('learn');
   const [overdue, setOverdue] = React.useState(false);
+  const code = React.useContext(OpeningCode);
 
   React.useEffect(() => {
     const timer = setTimeout(() => setOverdue(true), EDITOR_LOAD_DEADLINE_MS);
     return () => clearTimeout(timer);
   }, []);
+
+  if (!overdue && code) return (
+    <div className="cove-code-loading flex h-full min-h-0 w-full flex-col bg-editor-bg">
+      <pre translate="no" className="min-h-0 flex-1 overflow-auto px-6 py-3 font-mono text-sm text-white/90">{code}</pre>
+      <span role="status" className="px-6 py-2 text-xs text-white/70">{t('workspace.editor_loading')}</span>
+    </div>
+  );
 
   return (
     <div className="flex h-full flex-1 flex-col items-center justify-center gap-3 bg-editor-bg px-6 text-center">
@@ -49,9 +58,14 @@ function EditorFallback() {
           </button>
         </>
       ) : (
-        <span className="text-[13px] text-white/50">
-          {t('workspace.editor_loading')}
-        </span>
+        <>
+          <div aria-hidden className="cove-code-loading flex w-full max-w-sm flex-col gap-2.5">
+            {['w-2/5', 'w-4/5', 'w-3/5', 'w-1/2'].map((width) => <div className={`cove-skeleton h-3 rounded ${width}`} key={width} />)}
+          </div>
+          <span className="text-[13px] text-white/50">
+            {t('workspace.editor_loading')}
+          </span>
+        </>
       )}
     </div>
   );
@@ -82,35 +96,37 @@ export function CodeEditor({
 
   return (
     <div className="min-h-0 flex-1 bg-editor-bg">
-      <MonacoEditor
-        beforeMount={registerPaircodeTheme}
-        defaultValue={code}
-        height="100%"
-        language={language}
-        // The dynamic import above covers the React wrapper; this covers
-        // Monaco itself, which is fetched separately and is the slow half.
-        loading={<EditorFallback />}
-        onChange={(next) => onChange(next ?? '')}
-        onMount={handleMount}
-        options={{
-          automaticLayout: true,
-          readOnly,
-          fontFamily: EDITOR_FONT_FAMILY,
-          fontSize,
-          // Reserved so the failing-line dot has a gutter to sit in; without
-          // it the margin appears only when a decoration arrives and the code
-          // jumps sideways mid-read.
-          glyphMargin: true,
-          lineNumbers: 'on',
-          minimap: { enabled: false },
-          padding: { bottom: 12, top: 12 },
-          scrollBeyondLastLine: false,
-          tabSize: 4,
-          wordWrap: 'off',
-        }}
-        theme={theme}
-        value={documentManaged ? undefined : code}
-      />
+      <OpeningCode.Provider value={documentManaged ? '' : code}>
+        <MonacoEditor
+          beforeMount={registerPaircodeTheme}
+          defaultValue={code}
+          height="100%"
+          language={language}
+          // The dynamic import above covers the React wrapper; this covers
+          // Monaco itself, which is fetched separately and is the slow half.
+          loading={<EditorFallback />}
+          onChange={(next) => onChange(next ?? '')}
+          onMount={handleMount}
+          options={{
+            automaticLayout: true,
+            readOnly,
+            fontFamily: EDITOR_FONT_FAMILY,
+            fontSize,
+            // Reserved so the failing-line dot has a gutter to sit in; without
+            // it the margin appears only when a decoration arrives and the code
+            // jumps sideways mid-read.
+            glyphMargin: true,
+            lineNumbers: 'on',
+            minimap: { enabled: false },
+            padding: { bottom: 12, top: 12 },
+            scrollBeyondLastLine: false,
+            tabSize: 4,
+            wordWrap: 'off',
+          }}
+          theme={theme}
+          value={documentManaged ? undefined : code}
+        />
+      </OpeningCode.Provider>
     </div>
   );
 }

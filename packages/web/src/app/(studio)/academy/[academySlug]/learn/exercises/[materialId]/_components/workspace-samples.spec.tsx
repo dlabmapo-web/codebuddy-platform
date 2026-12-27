@@ -14,6 +14,7 @@ vi.mock('@/i18n', () => ({ useLocale: () => 'en', useLayoutTranslation: () => ({
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 vi.mock('@/lib/workspace/use-sample-runner', () => ({ useSampleRunner: () => ({ runSample: mocks.runSample, serverCheck: {} }) }));
 vi.mock('@/lib/workspace/use-python-runner', () => ({ usePythonRunner: () => ({ ready: true, lines: [] }) }));
+vi.mock('@/lib/workspace/use-load-ahead', () => ({ useNextMaterialAhead() {} }));
 vi.mock('@/lib/workspace/use-editor-preferences', () => ({ useEditorPreferences: () => ({ fontSize: 13 }) }));
 vi.mock('@/lib/workspace/use-split-pane', () => ({ useSplitPane: () => ({ size: 260 }) }));
 vi.mock('@/lib/workspace/use-navigator-panel', () => ({ useNavigatorPanel: () => ({}) }));

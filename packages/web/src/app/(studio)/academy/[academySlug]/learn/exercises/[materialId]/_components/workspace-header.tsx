@@ -111,7 +111,7 @@ export function WorkspaceHeader({
       {participationSwitch}
 
       <ExerciseTimer startedAt={solveStartedAt} />
-      {leaveHref ? <Link href={leaveHref} className={lessonAction}><LogOut className="size-3.5" />{tp('leave')}</Link> : null}
+      {leaveHref ? <Link prefetch={false} href={leaveHref} className={lessonAction}><LogOut className="size-3.5" />{tp('leave')}</Link> : null}
 
       {saveState === 'idle' ? null : (
         <span

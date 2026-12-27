@@ -19,6 +19,7 @@ import { Workspace } from './_components/workspace';
 import { LearningClassChoice } from '@/app/(studio)/academy/[academySlug]/(framed)/learn/_components/learning-class-choice';
 import type { Metadata } from 'next';
 import { titleFrom } from '@/lib/page-title';
+import { readLessonMedia } from '@/lib/lesson-media-server';
 import { readExerciseBootstrap } from '@/lib/page-reads';
 import { lessonMetadata } from '../../lesson-metadata';
 
@@ -96,6 +97,13 @@ export default async function ExerciseWorkspacePage({
     );
   }
 
+  // Start the authorized reference read alongside translations. Only the PDF
+  // pane waits for it, so signing never delays the statement or code editor.
+  const { exercise } = bootstrap.workspace;
+  const reference = !staffPractice && !exercise.quiz && exercise.referencePdf
+    ? readLessonMedia('documents', academyId, exercise.referencePdf.materialId, { exerciseMaterialId: materialId })
+    : undefined;
+
   // The monitoring indicator and the terminal's error explanations: neither is
   // on screen when the page loads, and both have to render without a fetch the
   // moment a teacher joins or a run raises.
@@ -115,6 +123,7 @@ export default async function ExerciseWorkspacePage({
         {staffPractice ? <StaffWorkspace key={materialId} academyId={academyId} bootstrap={bootstrap} userId={user.id} /> : <Workspace
           academyId={academyId}
           bootstrap={bootstrap}
+          initialReference={reference}
           classId={bootstrap.classContext.classId!}
           returnTo={returnTo}
           submissionRequested={Boolean(submissionId)}

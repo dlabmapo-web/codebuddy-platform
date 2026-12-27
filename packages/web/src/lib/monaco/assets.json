@@ -1,1 +1,4 @@
-{ "revision": 1 }
+{
+  "revision": 1,
+  "firstFiles": ["loader.js", "editor/editor.main.js", "editor/editor.main.css", "editor.api-CalNCsUg.js"]
+}

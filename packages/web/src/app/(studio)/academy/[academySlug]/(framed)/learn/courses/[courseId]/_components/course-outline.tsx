@@ -19,6 +19,7 @@ import { Input } from '@/components/studio/primitives';
 import { ResponsiveSelector } from '@/components/studio/selector';
 import { useStudentPresence } from '@/lib/monitoring/student-presence';
 
+import { useLessonToolsAhead } from '@/lib/workspace/use-load-ahead';
 import { useCourseOutline } from '../_hooks/use-course-outline';
 import { ModuleSection } from './module-section';
 
@@ -44,6 +45,7 @@ export function CourseOutline({
   // No class means staff are previewing rather than learning: there is no
   // enrollment to report progress or presence against.
   const isPreview = classContext.classes.length === 0;
+  useLessonToolsAhead(initialOutline, !isPreview);
   const outline = useCourseOutline({
     academyId,
     classId: classContext.classId,

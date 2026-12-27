@@ -10,6 +10,7 @@ import {
   toNavigatorContext,
   workspaceMaterialSequence,
   type LearnExerciseBootstrap,
+  type LearnExerciseWorkspace,
   type WorkspaceNavigatorContext,
 } from '@cove/shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -378,6 +379,12 @@ export function useExerciseNavigation({
     workspace.neighbors,
   ]);
 
+  /** What was loaded ahead for another problem, if it has arrived. */
+  const prefetched = React.useCallback(
+    (materialId: string) => queryClient.getQueryData<LearnExerciseWorkspace>(workspaceQueryKey(academyId, classId, materialId)),
+    [academyId, classId, queryClient],
+  );
+
   /* --------------------------------------------------------------- history */
 
   React.useEffect(() => {
@@ -483,6 +490,7 @@ export function useExerciseNavigation({
     loadCourse,
     navigate,
     exit,
+    prefetched,
     refreshProgress,
     retry,
   };

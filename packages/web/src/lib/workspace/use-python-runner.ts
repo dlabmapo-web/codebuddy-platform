@@ -6,6 +6,7 @@ import {
   InteractiveRunner,
   isInteractiveSupported,
 } from '@/lib/pyodide/interactiveRunner';
+import { afterVisibleContent } from './visible-content';
 import type { PythonExecutionError } from '@/lib/pyodide/pythonError';
 
 import {
@@ -86,6 +87,9 @@ export type PythonErrorFormatter = (
   /** The source that was run, so the failing line can be quoted. */
   code: string,
 ) => TerminalLine[];
+
+/** On a very slow connection the runtime still starts, so Run is not held back for long. */
+const PRELOAD_LATEST_MS = 10_000;
 
 export function usePythonRunner(options?: {
   formatError?: PythonErrorFormatter;
@@ -323,8 +327,9 @@ export function usePythonRunner(options?: {
 
   /**
    * Pyodide is ~13 MB. v1 began loading it on the first Run click, leaving the
-   * student watching a spinner; starting on mount uses the time they spend
-   * reading the problem instead.
+   * student watching a spinner; starting on its own uses the time they spend
+   * reading the problem instead. It is the largest download on the page, so it
+   * waits for the editor, PDF and pictures rather than slowing them down.
    *
    * Preloaded whether or not the page is cross-origin isolated: without it the
    * runner works in buffered mode, and a Run button left on "Preparing…"
@@ -332,13 +337,14 @@ export function usePythonRunner(options?: {
    */
   React.useEffect(() => {
     if (!browserRuntime) return;
-    if (preload) {
+    const cancelPreload = preload ? afterVisibleContent(() => {
       const runner = ensureRunner();
       void runner.whenReady().then(() => {
         if (runnerRef.current === runner) setReady(true);
       });
-    }
+    }, PRELOAD_LATEST_MS) : undefined;
     return () => {
+      cancelPreload?.();
       runnerRef.current?.dispose();
       runnerRef.current = null;
       if (flushTimerRef.current) clearTimeout(flushTimerRef.current);

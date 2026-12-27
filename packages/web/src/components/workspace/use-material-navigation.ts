@@ -5,6 +5,8 @@ import { useQuery } from '@tanstack/react-query';
 import { toNavigatorContext, workspaceMaterialSequence, type LearnCourseOutline } from '@cove/shared';
 import { useRouter } from 'next/navigation';
 import { orpc } from '@/lib/orpc';
+import type { NextMaterial } from '@/lib/workspace/load-ahead';
+import { useNextMaterialAhead } from '@/lib/workspace/use-load-ahead';
 import { routes } from '@/lib/routes';
 import { useAcademySlug } from '@/components/studio/academy-route-provider';
 
@@ -22,6 +24,10 @@ export function useMaterialNavigation({ academyId, courseId, materialId, classId
     initialData: initialOutline,
     enabled: !classroom && Boolean(courseId), retry: false, staleTime: 30_000,
   });
+  const context = query.data ? toNavigatorContext(query.data, materialId) : null;
+  const sequence = context ? workspaceMaterialSequence(context) : materials;
+  const index = sequence.findIndex(item => item.materialId === materialId);
+  useNextMaterialAhead(index >= 0 ? sequence[index + 1] as NextMaterial | undefined : null, { academyId, classId }, { enabled: !classroom && !preview });
   if (classroom) {
     const index = classroom.materials.findIndex(item => item.id === materialId);
     return { context: null, failed: false, unavailable: false, retry: () => undefined,
@@ -32,10 +38,7 @@ export function useMaterialNavigation({ academyId, courseId, materialId, classId
       navigate: (id: string) => { if (classroom.materials.some(item => item.id === id)) void classroom.navigate(classroom.materialHref(id)); },
     };
   }
-  const context = query.data ? toNavigatorContext(query.data, materialId) : null;
   const unavailable = Boolean(query.data && !context);
-  const sequence = context ? workspaceMaterialSequence(context) : materials;
-  const index = sequence.findIndex(item => item.materialId === materialId);
   const href = (item: { materialId: string; type: string }) => routes.academyLearnMaterial(slug, item.materialId, item.type, { classId, preview: preview || undefined });
   return {
     context, failed: query.isError || unavailable, unavailable, retry: () => void query.refetch(),

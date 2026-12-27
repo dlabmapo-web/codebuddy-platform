@@ -1,11 +1,11 @@
-import { cp, mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
+import { access, cp, mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 
 const require = createRequire(import.meta.url);
 const packageRoot = dirname(require.resolve('monaco-editor/package.json'));
 const { version } = require('monaco-editor/package.json');
-const { revision } = JSON.parse(await readFile(new URL('../src/lib/monaco/assets.json', import.meta.url), 'utf8'));
+const { revision, firstFiles } = JSON.parse(await readFile(new URL('../src/lib/monaco/assets.json', import.meta.url), 'utf8'));
 const destination = new URL(`../public/monaco/${version}-r${revision}/`, import.meta.url);
 
 // Include language chunks, fonts, and module workers together: editor.main.js
@@ -13,6 +13,9 @@ const destination = new URL(`../public/monaco/${version}-r${revision}/`, import.
 await mkdir(destination, { recursive: true });
 await cp(join(packageRoot, 'min', 'vs'), new URL('vs/', destination), { recursive: true });
 await cp(join(packageRoot, 'LICENSE'), new URL('LICENSE', destination));
+
+// The app downloads these before a lesson needs the editor.
+for (const file of firstFiles) await access(new URL(`vs/${file}`, destination));
 
 // Monaco 0.55.1 ignores promises returned by three word-highlighter Delayers.
 // Disposing an editor can cancel one and produce an unhandled rejection. Route

@@ -1,19 +1,23 @@
 'use client';
 
-import { useState, type KeyboardEvent, type ReactNode } from 'react';
+import { Suspense, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { FileText, Info, ListChecks } from 'lucide-react';
 import type { LearnExercise } from '@cove/shared';
 import { useTranslation } from 'react-i18next';
 import { Tooltip, TooltipProvider } from '@/components/studio/primitives';
 import { surfaceProps } from '@/lib/monitoring/awareness/surfaces';
+import { PdfLoading } from './pdf-loading';
+import { PdfOpeningScript } from './pdf-opening';
 import { PdfReader } from './pdf-reader';
+import type { InitialReference } from './pdf-query';
 
 const views = ['pdf', 'statement'] as const;
 type ReferenceView = typeof views[number];
 
 /** Switching materials preserves the reader, statement scroll, and surrounding editor. */
-export function ExerciseReferencePane({ academyId, exercise, notice, children, teacher = false, preview = false }: {
+export function ExerciseReferencePane({ academyId, exercise, initialReference, notice, children, teacher = false, preview = false }: {
   academyId: string; exercise: Pick<LearnExercise, 'materialId' | 'referencePdf' | 'hasReferencePdf'> & Partial<Pick<LearnExercise, 'description' | 'inputFormat' | 'outputFormat' | 'constraints' | 'sampleTestCases'>>;
+  initialReference?: InitialReference;
   notice?: ReactNode; children: ReactNode; teacher?: boolean; preview?: boolean;
 }) {
   const { t } = useTranslation(['content', 'pdf-practice']);
@@ -36,6 +40,8 @@ export function ExerciseReferencePane({ academyId, exercise, notice, children, t
     event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[next]?.focus();
   }
   return <div className="flex h-full min-h-0 flex-col" data-testid="exercise-reference-pane">
+    {/* Start the controls with the exercise HTML while the signed PDF read is pending. */}
+    {initialReference && pdf ? <PdfOpeningScript /> : null}
     {/* Count the grading notice in the available height so the PDF controls stay in view. */}
     {notice}
     <div className="z-10 shrink-0 border-b border-border bg-card px-4 py-3">
@@ -61,8 +67,8 @@ export function ExerciseReferencePane({ academyId, exercise, notice, children, t
     </div>
     <div role="tabpanel" tabIndex={0} id={`${exercise.materialId}-pdf-panel`} aria-labelledby={`${exercise.materialId}-pdf-tab`}
       hidden={tab !== 'pdf'} className={`min-h-0 flex-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand/40 ${tab === 'pdf' ? 'block' : 'hidden'}`}>
-      {pdf ? <PdfReader key={`${exercise.materialId}:${pdf.materialId}`} academyId={academyId}
-        materialId={pdf.materialId} exerciseMaterialId={exercise.materialId} preview={preview} />
+      {pdf ? <Suspense fallback={<PdfLoading />}><PdfReader initial={initialReference} key={`${exercise.materialId}:${pdf.materialId}`} academyId={academyId}
+        materialId={pdf.materialId} exerciseMaterialId={exercise.materialId} preview={preview} /></Suspense>
         : <div className="space-y-3 p-5"><p role="status" className="text-sm text-sub">{t('pdf-practice:unavailable')}</p><button type="button" onClick={() => { setTab('statement'); document.getElementById(`${exercise.materialId}-statement-tab`)?.focus(); }} className="rounded-lg bg-brand-soft px-3 py-2 text-sm font-semibold text-brand hover:bg-brand/15">{t('pdf-practice:open_statement')}</button></div>}
     </div>
     <div role="tabpanel" tabIndex={0} id={`${exercise.materialId}-statement-panel`}

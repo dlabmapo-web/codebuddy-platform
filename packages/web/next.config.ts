@@ -33,6 +33,8 @@ const deploymentId = process.env.DEPLOYMENT_VERSION?.replace(
 
 const nextConfig: NextConfig = {
   output: "standalone",
+  // Let streamed lesson HTML paint without waiting for the Tailwind stylesheet.
+  experimental: { inlineCss: true },
   // Floating development controls must not intercept real mobile workspace actions in E2E.
   ...(process.env.COVE_DLAB_E2E === '1' ? { devIndicators: false as const } : {}),
   // The isolated SSO suite must not stop or reuse a developer's normal server.
@@ -47,6 +49,11 @@ const nextConfig: NextConfig = {
   transpilePackages: ["@cove/shared", "@cove/i18n"],
   async redirects() {
     return [...compatibilityRedirects];
+  },
+  async rewrites() {
+    // With inlineCss, webpack emits /static/media URLs for the font subsets.
+    // Serve the same hashed files that Next packages under /_next/static.
+    return [{ source: '/static/media/:name.woff2', destination: '/_next/static/media/:name.woff2' }];
   },
   async headers() {
     return [
@@ -84,6 +91,10 @@ const nextConfig: NextConfig = {
       },
       {
         source: "/monaco/:path*",
+        headers: workerAssetHeaders,
+      },
+      {
+        source: "/pdfjs/:version/pdf.worker.min.mjs",
         headers: workerAssetHeaders,
       },
       // 워커/파이오다이드 자원은 같은 출처 하위 리소스로 로드되도록 CORP 추가

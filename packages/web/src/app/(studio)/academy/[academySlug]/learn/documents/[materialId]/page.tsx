@@ -4,8 +4,11 @@ import { PageTranslationsProvider } from '@/i18n';
 import { initTranslations } from '@/i18n/init-translations';
 import { getLocale } from '@/i18n/server/get-locale';
 import { PdfLesson } from '@/components/pdf/pdf-lesson';
-import { pageTitle } from '@/lib/page-title';
-export const generateMetadata = pageTitle('content', 'pdf.badge');
+import { readLessonMedia } from '@/lib/lesson-media-server';
+import { titledLessonMetadata } from '../../lesson-metadata';
+
+export const generateMetadata = titledLessonMetadata(async (academyId, materialId) =>
+  (await readLessonMedia('documents', academyId, materialId))?.data.title);
 
 export default async function PdfLessonPage({
   params,
@@ -19,7 +22,11 @@ export default async function PdfLessonPage({
   const { academyId } = identity;
   const locale = await getLocale();
   const namespaces = ['content', 'errors', 'practice', 'manual', 'learn', 'pdf-practice'] as const;
-  const { resources } = await initTranslations(locale, namespaces);
+  // Read during the render, so the reader starts with the PDF's link in hand.
+  const [{ resources }, initial] = await Promise.all([
+    initTranslations(locale, namespaces),
+    readLessonMedia('documents', academyId, materialId),
+  ]);
   return (
     <PageTranslationsProvider
       locale={locale}
@@ -27,7 +34,9 @@ export default async function PdfLessonPage({
       resources={resources}
     >
       <PdfLesson
+        key={materialId}
         academyId={academyId}
+        initial={initial ?? undefined}
         permissions={{ canAuthor: identity.via !== 'platform' && rolesHavePermission(identity.roles, 'curriculum.manage'), canTutor: identity.via === 'membership' && identity.roles.some(roleCanMonitor) }}
         materialId={materialId}
         classId={(await searchParams).classId}

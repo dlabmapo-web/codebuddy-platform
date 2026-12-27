@@ -15,8 +15,9 @@
     "routes:lint": "node scripts/check-canonical-routes.mjs",
     "theme:lint": "node scripts/check-theme.mjs",
     "build:novnc": "node scripts/build-novnc.mjs",
-    "predev": "pnpm build:novnc && pnpm build:monaco",
-    "prebuild": "pnpm build:novnc && pnpm build:monaco",
+    "predev": "pnpm build:novnc && pnpm build:monaco && pnpm build:pdf",
+    "prebuild": "pnpm build:novnc && pnpm build:monaco && pnpm build:pdf",
+    "build:pdf": "node scripts/build-pdf.mjs",
     "build:monaco": "node scripts/build-monaco.mjs"
   },
   "dependencies": {

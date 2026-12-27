@@ -3,7 +3,8 @@ import React, { act, Component, useEffect, useRef } from 'react';
 import { createRoot } from 'react-dom/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, expect, it, vi } from 'vitest';
-import { PdfCanvas } from './pdf-canvas';
+import { PdfCanvas as Canvas } from './pdf-canvas';
+import { usePdf } from './pdf-query';
 import { pdfApi } from '@/lib/pdf-api';
 
 vi.mock('@/i18n', () => ({useLayoutTranslation:()=>({t:(key:string)=>key})}));
@@ -12,6 +13,10 @@ vi.mock('@/components/classroom/classroom-context',()=>({useClassroom:()=>null})
 vi.mock('@/lib/pdf-api', () => ({ pdfApi: { read: vi.fn() } }));
 const publishObservation = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/monitoring/student-presence', () => ({ useStudentPresence: () => ({ publishObservation }) }));
+vi.mock('next/dynamic', async () => {
+  const { PdfEngine } = await import('./pdf-engine');
+  return { default: () => PdfEngine };
+});
 vi.mock('react-pdf', () => ({
   pdfjs: { GlobalWorkerOptions: {} },
   // React-PDF's Suspense mode propagates failed loads to the page boundary.
@@ -34,6 +39,11 @@ vi.mock('react-pdf', () => ({
   },
   Page: ({ pageNumber }: { pageNumber: number }) => <div>PDF page {pageNumber}</div>,
 }));
+
+function PdfCanvas(props: Omit<React.ComponentProps<typeof Canvas>, 'query'>) {
+  const query = usePdf(props);
+  return <Canvas {...props} query={query} />;
+}
 
 class WorkspaceBoundary extends Component<{ children: React.ReactNode }, { failed: boolean }> {
   state = { failed: false };

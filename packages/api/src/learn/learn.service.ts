@@ -148,6 +148,21 @@ export class LearnService {
    * grants it, which is also how a copied course keeps its source's pictures.
    */
   async getExerciseImage(identity: SupabaseIdentity, input: { academyId: string; materialId: string; assetId: string; preview?: boolean }) {
+    await this.authorizeExerciseImage(identity, input);
+    if (!this.lessonImages) throw new AppException('EXERCISE_NOT_AVAILABLE', HttpStatus.SERVICE_UNAVAILABLE);
+    const url = await this.lessonImages.imageDataUrl(input.assetId);
+    if (!url) throw new AppException('EXERCISE_NOT_AVAILABLE', HttpStatus.NOT_FOUND);
+    return { url };
+  }
+
+  /** Refuses unless this reader's view of the problem shows the picture. */
+  async authorizeExerciseImage(identity: SupabaseIdentity, input: { academyId: string; materialId: string; assetId: string; preview?: boolean }) {
+    if (!(await this.exerciseImageIds(identity, input)).includes(input.assetId.toLowerCase()))
+      throw new AppException('EXERCISE_NOT_AVAILABLE', HttpStatus.NOT_FOUND);
+  }
+
+  /** The pictures this reader's view of the problem shows. */
+  async exerciseImageIds(identity: SupabaseIdentity, input: { academyId: string; materialId: string; preview?: boolean }): Promise<string[]> {
     const { scope, role, roles } = await this.requireLearner(identity, input.academyId);
     if (input.preview && !rolesHavePermission(roles ?? [role], 'curriculum.review'))
       throw new AppException('PERMISSION_DENIED', HttpStatus.FORBIDDEN);
@@ -158,12 +173,8 @@ export class LearnService {
       },
       select: { programmingExercise: { select: { description: true } } },
     });
-    if (!row?.programmingExercise || !lessonImageIds(row.programmingExercise.description).includes(input.assetId.toLowerCase()))
-      throw new AppException('EXERCISE_NOT_AVAILABLE', HttpStatus.NOT_FOUND);
-    if (!this.lessonImages) throw new AppException('EXERCISE_NOT_AVAILABLE', HttpStatus.SERVICE_UNAVAILABLE);
-    const url = await this.lessonImages.imageDataUrl(input.assetId);
-    if (!url) throw new AppException('EXERCISE_NOT_AVAILABLE', HttpStatus.NOT_FOUND);
-    return { url };
+    if (!row?.programmingExercise) throw new AppException('EXERCISE_NOT_AVAILABLE', HttpStatus.NOT_FOUND);
+    return lessonImageIds(row.programmingExercise.description);
   }
 
   async getLatestSubmission(identity: SupabaseIdentity, input: {

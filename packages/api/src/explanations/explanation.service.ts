@@ -1,6 +1,6 @@
 import { MonitoringRevocationService } from "../monitoring/monitoring-revocation.service.js";
 import { Injectable } from "@nestjs/common";
-import { hasExplanationContent, hasLessonVideo, type ExplanationDocument, type ExplanationRead, type ExplanationReadResult, type SaveExplanation } from "@cove/shared";
+import { hasExplanationContent, hasLessonVideo, lessonImageUrl, type ExplanationDocument, type ExplanationRead, type ExplanationReadResult, type SaveExplanation } from "@cove/shared";
 import { PrismaService } from "../database/prisma.service.js";
 import { AcademyAccessService } from "../authorization/academy-access.service.js";
 import { AuditService } from "../academies/audit.service.js";
@@ -54,7 +54,8 @@ export class ExplanationService {
     return { materialId: row.materialId, title: row.title, body: row.body, sideBody: row.sideBody, revision: row.revision, isVisible: row.isVisible,
       course: { id: row.courseId, title: row.courseTitle }, lecture: { id: row.lectureId, title: row.lectureTitle }, images };
   }
-  async read(identity: SupabaseIdentity, input: ExplanationRead): Promise<ExplanationReadResult> {
+  /** The explanation row this reader may open, or a refusal. */
+  private async readable(identity: SupabaseIdentity, input: ExplanationRead) {
     const actor = await this.access.requirePermission(identity.authUserId, input.academyId, input.preview ? "curriculum.review" : "curriculum.read");
     const scope = learningScopeFor(input.academyId, actor);
     const roles = actor.roles ?? [actor.role];
@@ -72,9 +73,28 @@ export class ExplanationService {
         : { AND: [effectivelyVisibleActivityWhere(input.academyId), scope.material, classScope] },
     ] }, select: { id: true } });
     if (!allowed) throw new AppException("EXERCISE_NOT_AVAILABLE", 404);
-    const row = await this.readDocumentRow(input.academyId, allowed.id);
+    return { actor, roles, row: await this.readDocumentRow(input.academyId, allowed.id) };
+  }
+  /** Refuses unless this reader's view of the explanation shows the picture. */
+  async authorizeImage(identity: SupabaseIdentity, input: ExplanationRead & { assetId: string }) {
+    if (!(await this.shownImageIds(identity, input)).includes(input.assetId.toLowerCase())) throw new AppException("EXERCISE_NOT_AVAILABLE", 404);
+  }
+  /** The pictures this reader's view of the explanation shows. */
+  async shownImageIds(identity: SupabaseIdentity, input: ExplanationRead): Promise<string[]> {
+    const { row } = await this.readable(identity, input);
+    return lessonImageIds(row.body, row.sideBody);
+  }
+  /** Pictures are sent as addresses the browser can cache, not inside the page. */
+  private async imageUrls(input: ExplanationRead, ids: string[]): Promise<Record<string, string | null>> {
+    const stored = await this.images.imageIds(ids);
+    return Object.fromEntries(ids.map((id) => [id, stored.has(id) ? lessonImageUrl(id, {
+      kind: "explanation", academyId: input.academyId, materialId: input.materialId, ...(input.preview ? { preview: "true" } : {}),
+    }) : null]));
+  }
+  async read(identity: SupabaseIdentity, input: ExplanationRead): Promise<ExplanationReadResult> {
+    const { actor, roles, row } = await this.readable(identity, input);
     const [images, outline] = await Promise.all([
-      this.images.imageDataUrls(lessonImageIds(row.body, row.sideBody)),
+      this.imageUrls(input, lessonImageIds(row.body, row.sideBody)),
       this.readOutline(row.courseId, actor.userId, input.classId, Boolean(input.preview), !roles.includes("STUDENT")),
     ]);
     return { materialId: row.materialId, title: row.title, body: row.body, sideBody: row.sideBody, revision: row.revision, isVisible: row.isVisible,

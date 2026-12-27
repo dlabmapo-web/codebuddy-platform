@@ -7,5 +7,5 @@ import { LearnModule } from "../learn/learn.module.js";
 import { ManualAssetsService } from "../manual/manual-assets.service.js";
 import { ExplanationController } from "./explanation.controller.js";
 import { ExplanationService } from "./explanation.service.js";
-@Module({ imports: [AcademiesModule, AuthModule, AuthorizationModule, LearnModule, MonitoringRevocationModule], controllers: [ExplanationController], providers: [ExplanationService, ManualAssetsService] })
+@Module({ imports: [AcademiesModule, AuthModule, AuthorizationModule, LearnModule, MonitoringRevocationModule], controllers: [ExplanationController], providers: [ExplanationService, ManualAssetsService], exports: [ExplanationService] })
 export class ExplanationsModule {}

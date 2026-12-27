@@ -158,6 +158,8 @@ export function lessonAssetMime(name: string, bytes: Buffer): string {
     throw new BadRequestException(`The file is not a valid ${extension.toUpperCase()} image`);
   return image.mime;
 }
+export type LessonImageFile = { mimeType: string; byteSize: number; sha256: string; read: () => Promise<Buffer> };
+
 @Injectable()
 export class ManualAssetsService {
   private readonly client;
@@ -327,12 +329,32 @@ export class ManualAssetsService {
     if (!row?.mimeType.startsWith("image/")) return null;
     return `data:${row.mimeType};base64,${await this.download(row)}`;
   }
+  /** Which of these are stored pictures. One statement, no download. */
+  async imageIds(assetIds: readonly string[]): Promise<Set<string>> {
+    if (!assetIds.length) return new Set();
+    const rows = await this.db.manualAsset.findMany({ where: { id: { in: [...new Set(assetIds)] }, mimeType: { startsWith: "image/" } }, select: { id: true } });
+    return new Set(rows.map((row) => row.id));
+  }
+  /** One metadata read for the requested pictures. Bytes are read only after the ETag check. */
+  async imageFiles(ids: string[]) {
+    if (!ids.length) return new Map<string, LessonImageFile>();
+    const rows = await this.db.manualAsset.findMany({
+      where: { id: { in: ids }, mimeType: { startsWith: "image/" } },
+      select: { id: true, mimeType: true, objectKey: true, byteSize: true, sha256: true },
+    });
+    return new Map(rows.map(row => [row.id, {
+      mimeType: row.mimeType, byteSize: row.byteSize, sha256: row.sha256, read: () => this.downloadBytes(row),
+    }]));
+  }
   async bytes(assetId: string) {
     return this.download(
       await this.db.manualAsset.findUniqueOrThrow({ where: { id: assetId } }),
     );
   }
   private async download(row: { objectKey: string; byteSize: number; sha256: string }) {
+    return (await this.downloadBytes(row)).toString("base64");
+  }
+  private async downloadBytes(row: { objectKey: string; byteSize: number; sha256: string }) {
     const { data, error } = await this.client.storage
       .from(bucket)
       .download(row.objectKey);
@@ -344,6 +366,6 @@ export class ManualAssetsService {
       createHash("sha256").update(bytes).digest("hex") !== row.sha256
     )
       throw new ServiceUnavailableException("Lesson asset verification failed");
-    return bytes.toString("base64");
+    return bytes;
   }
 }

@@ -1143,16 +1143,26 @@ export class ManualService {
     identity: SupabaseIdentity,
     input: Parameters<ManualService["readableTexts"]>[1] & { assetId: string },
   ) {
-    const texts = await this.readableTexts(identity, input);
-    if (
-      !texts.some((html) =>
-        choiceAssetIds(html).includes(input.assetId),
-      )
-    )
-      throw new NotFoundException();
+    await this.authorizeImage(identity, input);
     const url = await this.assets.imageDataUrl(input.assetId);
     if (!url) throw new NotFoundException();
     return { url };
+  }
+  /** Refuses unless a text this reader may see now shows the picture. */
+  async authorizeImage(
+    identity: SupabaseIdentity,
+    input: Parameters<ManualService["readableTexts"]>[1] & { assetId: string },
+  ) {
+    if (!(await this.shownImageIds(identity, input)).includes(input.assetId))
+      throw new NotFoundException();
+  }
+  /** The pictures in the texts this reader may see now. */
+  async shownImageIds(
+    identity: SupabaseIdentity,
+    input: Parameters<ManualService["readableTexts"]>[1],
+  ): Promise<string[]> {
+    const texts = await this.readableTexts(identity, input);
+    return [...new Set(texts.flatMap((html) => choiceAssetIds(html)))];
   }
   async matchingPreview(
     identity: SupabaseIdentity,

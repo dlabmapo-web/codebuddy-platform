@@ -4,12 +4,14 @@ import { FileText } from 'lucide-react';
 import { ChoiceSelector } from '@/components/studio/choice-selector';
 import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import type { CourseOutline } from '@cove/shared';
 import { useTranslation } from 'react-i18next';
 import { orpc } from '@/lib/orpc';
 import { courseOutlineQueryKey } from '@/app/(studio)/academy/[academySlug]/(framed)/content/courses/[courseId]/_lib/course-tree';
 import { PdfAuthorDialog } from './pdf-author-dialog';
 
-export function ReferencePdfPicker({ target, value, disabled, onChange, onTitleAvailable }: {
+export function ReferencePdfPicker({ target, initialOutline, value, disabled, onChange, onTitleAvailable }: {
+  initialOutline?: CourseOutline;
   target: { academyId: string; courseId: string; lectureId: string };
   value?: string | null; disabled: boolean; onChange: (id: string | null) => void;
   onTitleAvailable?: (title: string) => void;
@@ -19,6 +21,8 @@ export function ReferencePdfPicker({ target, value, disabled, onChange, onTitleA
   const [retained, setRetained] = useState(false);
   const [editing, setEditing] = useState<string>();
   const query = useQuery({ queryKey: courseOutlineQueryKey(target.academyId, target.courseId),
+    initialData: initialOutline,
+    staleTime: 30_000,
     queryFn: () => orpc.academyCourses.getOutline({ academyId: target.academyId, courseId: target.courseId }) });
   const materials = query.data?.modules.flatMap(module => module.lectures.flatMap(lecture =>
     lecture.materials.map(material => ({ ...material, lectureId: lecture.id,

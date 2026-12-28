@@ -1,6 +1,6 @@
 
 import type { ExerciseSolutionEntry } from "@cove/shared";
-import type { ExerciseAuthoringContext } from '@cove/shared';
+import type { CourseOutline, ExerciseAuthoringContext } from '@cove/shared';
 import { notFound } from 'next/navigation';
 
 import { PlatformShell } from '@/app/(platform)/admin/_components/platform-shell';
@@ -35,6 +35,7 @@ export default async function LibraryExercisePage({
   const client = createPlatformServerORPCClient();
 
   let context: ExerciseAuthoringContext;
+  let initialOutline: CourseOutline | undefined;
   let solutions: ExerciseSolutionEntry[] = [];
   if (materialId === 'new') {
     // A failed load and a missing lecture are different answers and used to
@@ -68,6 +69,7 @@ export default async function LibraryExercisePage({
       });
       notFound();
     }
+    initialOutline = tree;
     context = {
       course: { id: tree.course.id, title: tree.course.title, language: tree.course.language, aiTeacherEnabled: tree.course.aiTeacherEnabled },
       module: { id: courseModule.id, title: courseModule.title },
@@ -113,6 +115,8 @@ export default async function LibraryExercisePage({
       <ExerciseWorkspace
         academyId={academyId}
         canEdit
+        canManageReferences
+        initialOutline={initialOutline}
         courseId={courseId}
         initialContext={context}
         initialSolutions={solutions}

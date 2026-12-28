@@ -52,6 +52,8 @@ it('shows the attached PDF after moving even in read-only authoring', async () =
   expect(document.body.textContent).toContain('Loops lesson');
   expect(document.body.textContent).toContain('loops.pdf');
   expect(document.body.textContent).not.toContain('pdf-practice:unavailable');
+  expect(mocks.choice).not.toHaveBeenCalled();
+  expect(document.body.textContent).not.toContain('pdf-practice:add');
 });
 
 it('uploads a new PDF into the current lecture after a move', async () => {

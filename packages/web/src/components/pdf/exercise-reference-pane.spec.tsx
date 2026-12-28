@@ -96,10 +96,14 @@ it('supports arrow, Home and End keys with one tab stop and matching focus', asy
   }
 });
 
-it.each(['', 'Written instructions'])('guides PDF-only practice back to the reader while retaining authored instructions (%s)', async (description) => {
+it.each([
+  { language: 'PYTHON', description: '' },
+  { language: 'ARDUINO', description: '' },
+  { language: 'PYTHON', description: 'Written instructions' },
+] as const)('guides $language PDF practice back to the reader while retaining authored instructions ($description)', async ({ language, description }) => {
   const host = document.createElement('div'); document.body.append(host);
   const root = createRoot(host); roots.push(root);
-  await act(() => root.render(<ExerciseReferencePane academyId="academy" exercise={{ materialId: 'exercise', hasReferencePdf: true, description,
+  await act(() => root.render(<ExerciseReferencePane academyId="academy" exercise={{ materialId: 'exercise', hasReferencePdf: true, language, description,
     referencePdf: { materialId: 'pdf', title: 'Lesson', revision: 1, originalFilename: 'lesson.pdf', pageCount: 3, byteSize: 123 } }}><p>{description}</p></ExerciseReferencePane>));
   const tabs = host.querySelectorAll<HTMLButtonElement>('[role=tab]');
   await act(() => host.querySelector<HTMLButtonElement>('[data-testid="mock-pdf-page"]')!.click());
@@ -109,7 +113,9 @@ it.each(['', 'Written instructions'])('guides PDF-only practice back to the read
     expect(action).toBeUndefined();
     expect(host.querySelector('#exercise-statement-panel')?.textContent).toContain(description);
   } else {
-    expect(host.querySelector('#exercise-statement-panel')?.textContent).toContain('pdf-practice:statement_in_pdf');
+    const text = host.querySelector('#exercise-statement-panel')?.textContent;
+    expect(text).toContain('pdf-practice:statement_in_pdf');
+    expect(text).toContain(language === 'ARDUINO' ? 'pdf-practice:arduino_statement_in_pdf_help' : 'pdf-practice:statement_in_pdf_help');
     await act(() => action!.click());
     expect(tabs[0]!.getAttribute('aria-selected')).toBe('true');
     expect(document.activeElement).toBe(tabs[0]);

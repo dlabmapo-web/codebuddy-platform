@@ -3,7 +3,7 @@ import { useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { Modal, ModalContent, ModalTrigger } from '@/components/studio/primitives';
-import type { MaterialCreationKind } from '../_lib/material-creation';
+import { materialLabel, type MaterialCreationKind } from '../_lib/material-creation';
 
 const icons = {
   explanation: BookOpen,
@@ -76,8 +76,8 @@ export function NewMaterialDialog({ kinds, arduino = false, lectureTitle, onChoo
           <legend className="sr-only">{t('choose')}</legend>
           <div className={`grid grid-cols-2 gap-3 ${kinds.length > 4 ? 'sm:grid-cols-3' : ''}`}>
             {kinds.map((kind) => {
-              const label = arduino && kind === 'python' ? 'arduino' : kind;
-              const Icon = label === 'arduino' ? CircuitBoard : icons[label];
+              const label = materialLabel(kind, arduino);
+              const Icon = label === 'arduino' ? CircuitBoard : icons[kind];
               const active = validSelection === kind;
               const off = unavailable.includes(kind);
               return (

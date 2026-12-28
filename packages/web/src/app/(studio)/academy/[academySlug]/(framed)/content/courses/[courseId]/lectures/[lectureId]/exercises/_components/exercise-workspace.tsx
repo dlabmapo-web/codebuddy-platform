@@ -1,6 +1,6 @@
 'use client';
 
-import type { ExerciseSolutionEntry } from "@cove/shared";
+import type { CourseOutline, ExerciseSolutionEntry } from "@cove/shared";
 
 import { Code2, ListChecks } from 'lucide-react';
 import * as React from 'react';
@@ -37,6 +37,8 @@ export function ExerciseWorkspace({
   lectureId,
   initialContext,
   canEdit,
+  canManageReferences,
+  initialOutline,
   initialSolutions,
 }: {
   academyId: string;
@@ -44,12 +46,16 @@ export function ExerciseWorkspace({
   lectureId: string;
   initialContext: ExerciseAuthoringContext;
   canEdit: boolean;
+  canManageReferences: boolean;
+  initialOutline?: CourseOutline;
   initialSolutions: ExerciseSolutionEntry[];
 }) {
   const { t: tq } = useTranslation('quiz');
   const { t: tf } = useTranslation('exercise-files');
   const { t } = useTranslation(['content', 'pdf-practice']);
-  const requireReferencePdf = useSearchParams().get('referencePdf') === 'required' && !initialContext.material;
+  const arduinoTest = initialContext.course.language === 'ARDUINO' && initialContext.lecture.kind === 'TEST';
+  const requireReferencePdf = useSearchParams().get('referencePdf') === 'required'
+    && !initialContext.material && !arduinoTest && canManageReferences;
   const authoring = useExerciseAuthoring({
     target: { academyId, courseId, lectureId },
     initialContext,
@@ -58,6 +64,7 @@ export function ExerciseWorkspace({
     requireReferencePdf,
   });
   const { draft, editable, update } = authoring;
+  const showReferencePicker = !draft.quiz && !arduinoTest && (canManageReferences || draft.referencePdfMaterialId);
   const programmingLabel = draft.language === 'ARDUINO' ? tf('arduino.title') : tq('programming');
   // Pictures uploaded in this session show from memory until the problem is saved.
   const [localImages] = React.useState(() => new Map<string, string>());
@@ -95,7 +102,7 @@ export function ExerciseWorkspace({
       <main className="min-w-0 space-y-5">
         <div className="max-w-sm space-y-2">
           <p className="text-sm font-semibold text-sub">{tq('type')}</p>
-          {!editable || initialContext.material ? <div className="flex min-h-11 items-center gap-2.5 rounded-lg border border-border bg-card px-3 py-2 text-sm font-semibold">
+          {!editable || initialContext.material || requireReferencePdf ? <div className="flex min-h-11 items-center gap-2.5 rounded-lg border border-border bg-card px-3 py-2 text-sm font-semibold">
             {draft.quiz ? <ListChecks aria-hidden className="size-4 text-brand" /> : <Code2 aria-hidden className="size-4 text-brand" />}
             {draft.quiz ? tq('single_answer') : programmingLabel}
           </div> : <ChoiceSelector label={tq('type')} selectedId={draft.quiz ? 'quiz' : 'python'}
@@ -104,10 +111,19 @@ export function ExerciseWorkspace({
               ? { choices: Array.from({ length: 4 }, () => ({ id: crypto.randomUUID(), text: '' })), correctChoiceId: '', explanation: '' }
               : null)} />}
         </div>
-        {!draft.quiz && draft.language !== 'ARDUINO' ? <ReferencePdfPicker target={{ academyId, courseId, lectureId }} value={draft.referencePdfMaterialId} disabled={!editable} onChange={id => update("referencePdfMaterialId", id)} onTitleAvailable={title => {
-          if (!initialContext.material && !draft.title.trim()) update("title", title.slice(0, 200));
-        }} /> : null}
-        {requireReferencePdf && !draft.referencePdfMaterialId ? <p role="status" className="text-sm text-sub">{t("pdf-practice:required")}</p> : null}
+        {showReferencePicker ? <ReferencePdfPicker
+          target={{ academyId, courseId, lectureId }}
+          initialOutline={initialOutline}
+          value={draft.referencePdfMaterialId}
+          disabled={!editable || !canManageReferences}
+          onChange={id => update("referencePdfMaterialId", id)}
+          onTitleAvailable={title => {
+            if (!initialContext.material && !draft.title.trim()) update("title", title.slice(0, 200));
+          }}
+        /> : null}
+        {requireReferencePdf && !draft.referencePdfMaterialId ? <p role="status" className="text-sm text-sub">
+          {t(draft.language === 'ARDUINO' ? 'pdf-practice:arduino_required' : 'pdf-practice:required')}
+        </p> : null}
         <BasicInformation
           authoring={authoring}
           draft={draft}

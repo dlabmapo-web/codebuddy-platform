@@ -1,7 +1,7 @@
 
 import type { ExerciseSolutionEntry } from "@cove/shared";
 import { contentNamespaces } from '@/i18n/namespaces';
-import type { ExerciseAuthoringContext } from '@cove/shared';
+import type { CourseOutline, ExerciseAuthoringContext } from '@cove/shared';
 import { notFound } from 'next/navigation';
 
 import { PlatformShell } from '@/app/(platform)/admin/_components/platform-shell';
@@ -38,6 +38,7 @@ export default async function PlatformExercisePage({
   if (!academy) notFound();
 
   let context: ExerciseAuthoringContext;
+  let initialOutline: CourseOutline | undefined;
   let solutions: ExerciseSolutionEntry[] = [];
   if (materialId === 'new') {
     const tree = await readOrAbsent(
@@ -50,6 +51,7 @@ export default async function PlatformExercisePage({
       (item) => item.id === lectureId,
     );
     if (!tree || !courseModule || !lecture) notFound();
+    initialOutline = tree;
     context = {
       course: { id: tree.course.id, title: tree.course.title, language: tree.course.language, aiTeacherEnabled: tree.course.aiTeacherEnabled },
       module: { id: courseModule.id, title: courseModule.title },
@@ -102,6 +104,8 @@ export default async function PlatformExercisePage({
       <ExerciseWorkspace
         academyId={academyId}
         canEdit
+        canManageReferences
+        initialOutline={initialOutline}
         courseId={courseId}
         initialContext={context}
         initialSolutions={solutions}

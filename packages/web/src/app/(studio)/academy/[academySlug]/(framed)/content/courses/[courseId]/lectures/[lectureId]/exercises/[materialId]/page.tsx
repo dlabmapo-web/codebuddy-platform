@@ -5,6 +5,7 @@ import { notFound } from 'next/navigation';
 
 import { StudioPage } from '@/app/(studio)/academy/[academySlug]/(framed)/_components/studio-page';
 import {
+  canManageContent,
   canManageExercises,
 } from '@/lib/academy-access-state';
 import { createServerORPCClient } from '@/lib/orpc-server';
@@ -76,6 +77,7 @@ export default async function ExercisePage({
       <ExerciseWorkspace
         academyId={academyId}
         canEdit={canEdit}
+        canManageReferences={canManageContent(roles)}
         courseId={courseId}
         initialContext={context}
         initialSolutions={solutions}

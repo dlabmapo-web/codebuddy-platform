@@ -1,4 +1,6 @@
 {
+  "arduino_required": "Chọn tài liệu PDF tham khảo để tạo bài thực hành Arduino kèm PDF.",
+  "arduino_statement_in_pdf_help": "Làm theo tài liệu PDF để viết, biên dịch và nạp chương trình vào bo mạch.",
   "label": "Đánh giá PDF",
   "none": "Không đề cập PDF",
   "practice": "PDF + thực hành mã hóa",

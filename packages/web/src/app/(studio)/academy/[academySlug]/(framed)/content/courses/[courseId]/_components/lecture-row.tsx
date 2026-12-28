@@ -26,7 +26,7 @@ import { RenameModal } from './rename-modal';
 import { RowMenu } from './row-menu';
 import { TestRowBadge, useConvertToTest } from './test-builder';
 import { NewMaterialDialog } from './new-material-dialog';
-import { availableMaterialKinds, unavailableMaterialKinds, type MaterialCreationKind } from '../_lib/material-creation';
+import { availableMaterialKinds, materialLabel, unavailableMaterialKinds, type MaterialCreationKind } from '../_lib/material-creation';
 
 function formatMaterialSize(bytes: number) {
   if (bytes < 1024) return `${bytes} B`;
@@ -194,6 +194,7 @@ function ExerciseRow({
     : material.type === 'MULTIPLE_CHOICE' ? 'multipleChoice'
     : material.type === 'WRITTEN_RESPONSE' ? 'written'
     : exercise?.referencePdfMaterialId ? 'pdfPractice' : 'python';
+  const label = materialLabel(materialKind, builder.tree.course.language === 'ARDUINO');
   const MaterialIcon = {
     explanation: BookOpen, pdf: FileText, video: Video, youtube: SquarePlay, turtle: Turtle, multipleChoice: ListChecks,
     written: PenLine, shortAnswer: PenLine, pdfPractice: FileCode2, python: Braces,
@@ -235,7 +236,7 @@ function ExerciseRow({
             {material.pdfDocument.originalFilename} ·{' '}
             {formatMaterialSize(material.pdfDocument.byteSize)}
           </span>
-        ) : <span className="mt-0.5 block text-xs text-sub">{t(`material-picker:types.${materialKind}.title`)}</span>}
+        ) : <span className="mt-0.5 block text-xs text-sub">{t(`material-picker:types.${label}.title`)}</span>}
         {surface === 'academy' && builder.editable && pending.length > 0 ? (
           <Link href={routes.academyCourseLibraryReview(academySlug, builder.target.courseId, pending[0].nodeKey)}
             className="mt-1.5 inline-flex flex-wrap items-center gap-x-2 gap-y-1 rounded-md border border-draft/20 bg-draft-soft px-2 py-1 text-[12px] font-semibold text-draft hover:underline focus-visible:ring-2 focus-visible:ring-brand">

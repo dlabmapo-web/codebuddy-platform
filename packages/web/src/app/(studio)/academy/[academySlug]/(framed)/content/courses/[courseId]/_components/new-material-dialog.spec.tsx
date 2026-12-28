@@ -11,11 +11,11 @@ afterEach(async () => {
   for (const root of roots.splice(0)) await act(() => root.unmount());
   document.body.innerHTML = '';
 });
-async function renderPicker() {
+async function renderPicker(arduino = false) {
   const host = document.createElement('div'); document.body.append(host);
   const root = createRoot(host); roots.push(root);
   const onChoose = vi.fn();
-  await act(() => root.render(<NewMaterialDialog kinds={['python', 'pdf']} lectureTitle="Lesson" onChoose={onChoose} />));
+  await act(() => root.render(<NewMaterialDialog arduino={arduino} kinds={arduino ? ['python', 'pdfPractice', 'pdf'] : ['python', 'pdf']} lectureTitle="Lesson" onChoose={onChoose} />));
   const trigger = host.querySelector<HTMLButtonElement>('button')!;
   await act(() => trigger.click());
   return { onChoose, trigger };
@@ -23,6 +23,15 @@ async function renderPicker() {
 function button(key: string) {
   return [...document.querySelectorAll<HTMLButtonElement>('button')].find(node => node.textContent === key)!;
 }
+it('labels the two Arduino choices distinctly and routes the combined choice to PDF practice', async () => {
+  const { onChoose } = await renderPicker(true);
+  const combined = document.querySelector<HTMLInputElement>('input[value=pdfPractice]')!;
+  expect(combined.closest('label')!.textContent).toContain('types.arduinoPdfPractice.title');
+  expect(document.querySelector('input[value=python]')!.closest('label')!.textContent).toContain('types.arduino.title');
+  await act(() => combined.click());
+  await act(() => button('next').click());
+  await vi.waitFor(() => expect(onChoose).toHaveBeenCalledExactlyOnceWith('pdfPractice'));
+});
 it('requires a choice and hands the selected kind to the existing authoring flow once', async () => {
   const { onChoose } = await renderPicker();
   expect(button('next').disabled).toBe(true);

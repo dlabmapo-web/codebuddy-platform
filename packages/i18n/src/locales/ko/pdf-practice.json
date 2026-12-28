@@ -1,4 +1,6 @@
 {
+  "arduino_required": "PDF + 아두이노 실습을 만들려면 참고 PDF를 선택해 주세요.",
+  "arduino_statement_in_pdf_help": "참고 PDF를 보며 스케치를 작성하고 컴파일한 뒤 보드에 업로드하세요.",
   "label": "참고 PDF",
   "none": "참고 PDF 없음",
   "practice": "PDF + 코딩 실습",

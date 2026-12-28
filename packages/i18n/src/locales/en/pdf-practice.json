@@ -1,4 +1,6 @@
 {
+  "arduino_required": "Select a reference PDF to create PDF + Arduino Practice.",
+  "arduino_statement_in_pdf_help": "Follow the reference PDF to write, compile and upload your sketch.",
   "label": "Reference PDF",
   "none": "No reference PDF",
   "practice": "PDF + coding practice",

@@ -11,7 +11,8 @@ describe('material creation permissions', () => {
   it('offers a sketch alongside standard reading and quiz materials in Arduino courses', () => {
     expect(availableMaterialKinds({
       ...options, editable: true, exerciseEditable: true, courseLanguage: 'ARDUINO', guiEnabled: true, multipleChoiceEnabled: true,
-    })).toEqual(['python', 'explanation', 'pdf', 'written', 'multipleChoice']);
+    })).toEqual(['python', 'explanation', 'pdfPractice', 'pdf', 'written', 'multipleChoice']);
+    expect(availableMaterialKinds({ ...options, courseLanguage: 'ARDUINO', exerciseEditable: true })).toEqual(['python']);
   });
   it('offers no creation actions to read-only staff', () => {
     expect(availableMaterialKinds(options)).toEqual([]);

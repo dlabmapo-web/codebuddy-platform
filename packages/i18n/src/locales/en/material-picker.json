@@ -15,6 +15,10 @@
       "title": "Coding practice",
       "description": "Write and run Python code."
     },
+    "arduinoPdfPractice": {
+      "title": "PDF + Arduino Practice",
+      "description": "Read a PDF while writing and uploading a sketch."
+    },
     "pdfPractice": {
       "title": "PDF + coding practice",
       "description": "Read a reference beside the editor."

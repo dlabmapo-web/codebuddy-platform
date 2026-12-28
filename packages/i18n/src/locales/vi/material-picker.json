@@ -15,6 +15,10 @@
       "title": "Thực hành lập trình",
       "description": "Viết và chạy mã Python."
     },
+    "arduinoPdfPractice": {
+      "title": "PDF + Thực hành Arduino",
+      "description": "Vừa xem PDF vừa viết và nạp chương trình vào bo mạch."
+    },
     "pdfPractice": {
       "title": "PDF và thực hành lập trình",
       "description": "Đọc tài liệu tham khảo bên cạnh trình soạn mã."

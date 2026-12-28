@@ -410,6 +410,19 @@ describe('a new problem', () => {
     expect(draftGradingIssues(practice)).toEqual([]);
   });
 
+  it('keeps Arduino review settings when attaching a PDF and needs a statement when detaching it', () => {
+    const linked = { ...contextToDraft(context('ARDUINO')), title: 'Blink',
+      referencePdfMaterialId: '10000000-0000-4000-8000-000000000001' };
+    const stored = exerciseDraftFieldsSchema.parse(draftToPayload(linked));
+    expect(stored).toMatchObject({ referencePdfMaterialId: linked.referencePdfMaterialId,
+      submissionPolicy: 'MANUAL_REVIEW', manualAssessment: linked.manualAssessment, sourceProject: linked.sourceProject });
+    const detached = { ...linked, referencePdfMaterialId: null };
+    expect(exerciseCompleteness(detached).filter(item => !item.optional && !item.complete).map(item => item.id)).toEqual(['description']);
+    const withText = { ...detached, description: 'Blink the built-in LED.' };
+    expect(exerciseCompleteness(withText).every(item => item.optional || item.complete)).toBe(true);
+    expect(draftToPayload(withText).referencePdfMaterialId).toBeNull();
+  });
+
   it('preserves a header, file flags and scoring options and clears them when making a quiz', () => {
     const fresh = contextToDraft(context('ARDUINO'));
     const header = { path: 'config.h', content: '#define LED 13', readOnly: true, hidden: false, openByDefault: false };

@@ -25,10 +25,11 @@ const context = {
   material: null,
 } as unknown as ExerciseAuthoringContext;
 
-function Form() {
+function Form({ arduinoPdf = false }: { arduinoPdf?: boolean }) {
   const authoring = useExerciseAuthoring({
     target: { academyId: 'a', courseId: 'c', lectureId: 'l' },
-    initialContext: context, initialSolutions: [], canEdit: true,
+    initialContext: arduinoPdf ? { ...context, course: { ...context.course, language: 'ARDUINO' } } : context,
+    initialSolutions: [], canEdit: true, requireReferencePdf: arduinoPdf,
   });
   useEffect(() => publish(authoring));
   return null;
@@ -39,6 +40,20 @@ beforeEach(async () => {
   await act(() => root.render(<QueryClientProvider client={new QueryClient()}><Form /></QueryClientProvider>));
 });
 afterEach(() => act(() => root.unmount()));
+
+it('requires a linked PDF for the Arduino practice entry even if a statement is present', async () => {
+  await act(() => root.render(<QueryClientProvider client={new QueryClient()}><Form key="arduino" arduinoPdf /></QueryClientProvider>));
+  expect(form.draft).toMatchObject({ language: 'ARDUINO', submissionPolicy: 'PRACTICE_ONLY', testCases: [],
+    sourceProject: { sources: ['sketch.ino'] } });
+  await act(() => form.update('title', 'Blink'));
+  await act(() => form.update('description', 'Try Blink'));
+  expect(form.saveReady).toBe(false);
+  await act(() => form.update('description', ''));
+  await act(() => form.update('referencePdfMaterialId', '10000000-0000-4000-8000-000000000001'));
+  expect(form.saveReady).toBe(true);
+  await act(() => form.update('referencePdfMaterialId', null));
+  expect(form.saveReady).toBe(false);
+});
 
 it('is not touched by the empty paragraph the editor reports when it mounts', async () => {
   await act(() => form.update('description', '<p></p>'));

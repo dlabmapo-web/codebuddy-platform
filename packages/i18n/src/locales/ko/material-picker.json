@@ -15,6 +15,10 @@
       "title": "코딩 실습",
       "description": "Python 코드를 작성하고 실행합니다."
     },
+    "arduinoPdfPractice": {
+      "title": "PDF + 아두이노 실습",
+      "description": "참고 PDF를 보며 스케치를 작성하고 보드에 업로드해요."
+    },
     "pdfPractice": {
       "title": "PDF + 코딩 실습",
       "description": "참고 자료를 보며 코딩합니다."

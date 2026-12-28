@@ -16,7 +16,7 @@ type ReferenceView = typeof views[number];
 
 /** Switching materials preserves the reader, statement scroll, and surrounding editor. */
 export function ExerciseReferencePane({ academyId, exercise, initialReference, notice, children, teacher = false, preview = false }: {
-  academyId: string; exercise: Pick<LearnExercise, 'materialId' | 'referencePdf' | 'hasReferencePdf'> & Partial<Pick<LearnExercise, 'description' | 'inputFormat' | 'outputFormat' | 'constraints' | 'sampleTestCases'>>;
+  academyId: string; exercise: Pick<LearnExercise, 'materialId' | 'referencePdf' | 'hasReferencePdf'> & Partial<Pick<LearnExercise, 'language' | 'description' | 'inputFormat' | 'outputFormat' | 'constraints' | 'sampleTestCases'>>;
   initialReference?: InitialReference;
   notice?: ReactNode; children: ReactNode; teacher?: boolean; preview?: boolean;
 }) {
@@ -78,7 +78,7 @@ export function ExerciseReferencePane({ academyId, exercise, initialReference, n
       {pdfOnly ? <div className="m-5 rounded-xl border border-brand/15 bg-brand-soft/40 p-6">
         <span className="mb-4 grid size-11 place-items-center rounded-xl bg-brand-soft text-brand"><FileText aria-hidden className="size-5" /></span>
         <h2 className="text-base font-bold text-ink">{t('pdf-practice:statement_in_pdf')}</h2>
-        <p className="mt-2 max-w-md text-sm leading-6 text-sub">{t('pdf-practice:statement_in_pdf_help')}</p>
+        <p className="mt-2 max-w-md text-sm leading-6 text-sub">{t(exercise.language === 'ARDUINO' ? 'pdf-practice:arduino_statement_in_pdf_help' : 'pdf-practice:statement_in_pdf_help')}</p>
         <button type="button" onClick={() => { setTab('pdf'); document.getElementById(`${exercise.materialId}-pdf-tab`)?.focus(); }} className="mt-5 inline-flex min-h-10 items-center gap-2 rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-on-brand transition-colors hover:bg-brand-deep focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:ring-offset-2"><FileText aria-hidden className="size-4" />{t('pdf-practice:open_pdf')}</button>
       </div> : null}
       {children}

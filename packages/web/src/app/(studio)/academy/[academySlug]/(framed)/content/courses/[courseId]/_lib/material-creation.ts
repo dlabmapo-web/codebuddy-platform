@@ -9,6 +9,12 @@ export type MaterialCreationKind = 'explanation' | 'python' | 'pdfPractice' | 'p
  */
 const codingKinds: readonly MaterialCreationKind[] = ['python', 'pdfPractice', 'turtle'];
 
+export function materialLabel(kind: MaterialCreationKind, arduino: boolean) {
+  if (arduino && kind === 'python') return 'arduino';
+  if (arduino && kind === 'pdfPractice') return 'arduinoPdfPractice';
+  return kind;
+}
+
 /** The offered kinds a course of this type cannot hold. */
 export function unavailableMaterialKinds(courseLanguage: CourseLanguage | undefined): readonly MaterialCreationKind[] {
   return courseLanguage === 'WEB' ? codingKinds : [];
@@ -28,8 +34,8 @@ export function availableMaterialKinds(options: {
   const kinds: MaterialCreationKind[] = [];
   if (options.exerciseEditable) kinds.push('python');
   if (options.editable) {
-    if (options.courseLanguage === 'ARDUINO') kinds.push('explanation', 'pdf', 'written');
-    else kinds.push('explanation', 'pdfPractice', 'pdf', options.guiEnabled ? 'turtle' : 'written');
+    const turtle = options.guiEnabled && options.courseLanguage !== 'ARDUINO';
+    kinds.push('explanation', 'pdfPractice', 'pdf', turtle ? 'turtle' : 'written');
     // Turtle stands in for the written response elsewhere. A web course
     // cannot use Turtle, so it keeps the written response beside it.
     if (web && options.guiEnabled) kinds.push('written');

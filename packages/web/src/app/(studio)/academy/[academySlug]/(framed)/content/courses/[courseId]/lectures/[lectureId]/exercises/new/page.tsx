@@ -5,6 +5,7 @@ import type { ExerciseAuthoringContext } from '@cove/shared';
 
 import { StudioPage } from '@/app/(studio)/academy/[academySlug]/(framed)/_components/studio-page';
 import {
+  canManageContent,
   canManageExercises,
 } from '@/lib/academy-access-state';
 import { createServerORPCClient } from '@/lib/orpc-server';
@@ -50,6 +51,8 @@ export default async function NewExercisePage({
       <ExerciseWorkspace
         academyId={academyId}
         canEdit
+        canManageReferences={canManageContent(roles)}
+        initialOutline={tree}
         courseId={courseId}
         initialContext={context}
         initialSolutions={[]}

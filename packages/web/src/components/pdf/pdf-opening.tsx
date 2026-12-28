@@ -78,7 +78,7 @@ export function OpeningSheets({ pages, image, title, page, fit, zoom, onError }:
       const fitPage = `min(100cqw, ${100 * width / height}cqh)`;
       return (
         <div key={i} translate="no" hidden={page !== i + 1} data-pdf-sheet={i + 1} data-width={width} data-fit-page={fitPage}
-          className="relative mx-auto bg-white shadow-sm" data-pdf-loading suppressHydrationWarning
+          className="relative mx-auto bg-card shadow-sm" data-pdf-loading suppressHydrationWarning
           style={{ aspectRatio: `${width} / ${height}`, width: fit === 'page' ? fitPage : fit === 'width' ? '100%' : width * zoom / 100 }}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img data-pdf-first-page={i === 0 ? '' : undefined} className="absolute inset-0 size-full select-none"

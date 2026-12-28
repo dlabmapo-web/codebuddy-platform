@@ -5,14 +5,14 @@ const scenario = process.env.COVE_LIBRARY_SYNC_SCENARIO;
 export default defineConfig({
   testDir: "./specs",
   testMatch:
-    scenario === "legacy-setup" ? "legacy-library-setup.spec.ts" : scenario === "academy-copy"
+    scenario === "visibility" ? "library-visibility.spec.ts" : scenario === "legacy-setup" ? "legacy-library-setup.spec.ts" : scenario === "academy-copy"
       ? "academy-library-copy.spec.ts"
       : scenario === "ten-problems" ? "library-sync-ten-problems.spec.ts"
       : scenario === "test-case-review" ? "library-sync-test-case-review.spec.ts"
       : scenario === "course-trash" ? "course-trash.spec.ts" : "library-sync.spec.ts",
   workers: 1,
   fullyParallel: false,
-  timeout: scenario === "ten-problems" ? 600_000 : scenario === "academy-copy" ? 360_000 : 180_000,
+  timeout: scenario === "visibility" ? 360_000 : scenario === "ten-problems" ? 600_000 : scenario === "academy-copy" ? 360_000 : 180_000,
   expect: { timeout: 30_000 },
   reporter: "list",
   use: {
@@ -25,7 +25,7 @@ export default defineConfig({
     trace: "retain-on-failure",
   },
   outputDir:
-    process.env.COVE_LIBRARY_SYNC_SCENARIO === "ten-problems"
+    scenario === "visibility" ? "../test-results/library-visibility" : process.env.COVE_LIBRARY_SYNC_SCENARIO === "ten-problems"
       ? "../test-results/library-sync-ten-problems/run"
       : scenario === "test-case-review" ? "../test-results/library-sync-test-case-review/run"
       : scenario === "course-trash" ? "../test-results/course-trash/run" : "../test-results/library-sync",

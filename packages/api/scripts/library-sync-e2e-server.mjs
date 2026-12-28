@@ -14,6 +14,7 @@ const academyCopy = process.env.COVE_LIBRARY_SYNC_SCENARIO === "academy-copy";
 const legacySetup = process.env.COVE_LIBRARY_SYNC_SCENARIO === "legacy-setup";
 const tenProblems = process.env.COVE_LIBRARY_SYNC_SCENARIO === "ten-problems";
 const caseReview = process.env.COVE_LIBRARY_SYNC_SCENARIO === "test-case-review";
+const visibility = process.env.COVE_LIBRARY_SYNC_SCENARIO === "visibility";
 const courseTrash = process.env.COVE_LIBRARY_SYNC_SCENARIO === "course-trash";
 const fixtureCases = [
   { label: "Small numbers", input: "1", expectedOutput: "2", visibility: "SAMPLE" },
@@ -121,7 +122,7 @@ const auth = Object.fromEntries(
 const slug = academyCopy ? "cove" : tenProblems
   ? "cove-development"
   : "sync-browser-" + ids.academy.slice(0, 8);
-let copyId, explanationId, exerciseId;
+let copyId, explanationId, exerciseId, visibilityCopies;
 const create = NestFactory.create.bind(NestFactory);
 NestFactory.create = async (...args) => {
   const app = await create(...args);
@@ -153,7 +154,7 @@ NestFactory.create = async (...args) => {
       {
         id: ids.academy,
         organizationId: ids.org,
-        name: courseTrash ? "Mapo Demo Campus" : tenProblems ? "Cove Development" : "Sync academy",
+        name: visibility ? "Gangnam Campus" : courseTrash ? "Mapo Demo Campus" : tenProblems ? "Cove Development" : "Sync academy",
         slug,
       },
     ],
@@ -163,7 +164,7 @@ NestFactory.create = async (...args) => {
       {
         academyId: ids.academy,
         userId: ids.manager,
-        role: academyCopy || caseReview || courseTrash ? "MANAGER" : "TEAM_LEAD",
+        role: academyCopy || caseReview || courseTrash || visibility ? "MANAGER" : "TEAM_LEAD",
         status: "ACTIVE",
       },
       {
@@ -256,8 +257,8 @@ NestFactory.create = async (...args) => {
     data: {
       id: ids.master,
       academyId: ids.library,
-      title: courseTrash ? "Python Track" : "Sync acceptance",
-      description: courseTrash ? "Learn Python with short lessons and hands-on practice." : "Library browser acceptance",
+      title: visibility ? "Python Foundations" : courseTrash ? "Python Track" : "Sync acceptance",
+      description: visibility ? "Weekly lessons and programming practice" : courseTrash ? "Learn Python with short lessons and hands-on practice." : "Library browser acceptance",
       isVisible: true,
       createdByUserId: ids.admin,
     },
@@ -267,7 +268,8 @@ NestFactory.create = async (...args) => {
       id: ids.module,
       courseId: ids.master,
       externalKey: "m",
-      title: courseTrash ? "Python basics" : "Module",
+      ...(visibility ? { libraryDefaultVisible: false } : {}),
+      title: visibility ? "Week 2 · Expressions" : courseTrash ? "Python basics" : "Module",
       position: 1,
       isVisible: true,
     },
@@ -277,7 +279,7 @@ NestFactory.create = async (...args) => {
       id: ids.lecture,
       courseModuleId: ids.module,
       externalKey: "l",
-      title: courseTrash ? "CH01 · Getting started" : "Lecture",
+      title: visibility ? "Working with numbers" : courseTrash ? "CH01 · Getting started" : "Lecture",
       position: 1,
       isVisible: true,
     },
@@ -287,7 +289,7 @@ NestFactory.create = async (...args) => {
       id: ids.explanation,
       lectureId: ids.lecture,
       type: "EXPLANATION",
-      title: courseTrash ? "Introduction to Python" : "Explanation",
+      title: visibility ? "Arithmetic operators" : courseTrash ? "Introduction to Python" : "Explanation",
       position: 1,
       isVisible: true,
       explanationMaterial: { create: { body: "<p>Original library text</p>" } },
@@ -298,7 +300,7 @@ NestFactory.create = async (...args) => {
       id: ids.exercise,
       lectureId: ids.lecture,
       type: "PROGRAMMING_EXERCISE",
-      title: courseTrash ? "Print practice" : caseReview ? "Calculate batch totals" : "Solved problem",
+      title: visibility ? "Double a number" : courseTrash ? "Print practice" : caseReview ? "Calculate batch totals" : "Solved problem",
       position: 2,
       isVisible: true,
       programmingExercise: {
@@ -328,7 +330,7 @@ NestFactory.create = async (...args) => {
   });
   await db.material.create({
     data: {
-      id: ids.choice, lectureId: ids.lecture, type: "MULTIPLE_CHOICE", title: courseTrash ? "Warm-up quiz" : "Quiz options", position: 3, isVisible: true,
+      id: ids.choice, lectureId: ids.lecture, type: "MULTIPLE_CHOICE", title: visibility ? "Check your understanding" : courseTrash ? "Warm-up quiz" : "Quiz options", position: 3, isVisible: true,
       manualMaterial: { create: { files: {}, multipleChoice: {
         version: 1, question: "What is double 4?", selectionMode: "SINGLE", problemDescription: "",
         options: [4, 8, 16].map((value, index) => ({ id: `${ids.choice.slice(0, -1)}${index}`, content: `<p>${value}</p>` })),
@@ -336,6 +338,16 @@ NestFactory.create = async (...args) => {
       } } },
     },
   });
+  if (visibility) {
+    await db.courseModule.update({ where: { id: ids.module }, data: { position: 2 } });
+    await db.courseModule.create({ data: {
+      courseId: ids.master, externalKey: "intro", title: "Week 1 · First steps", position: 1, isVisible: true,
+      lectures: { create: { externalKey: "first", title: "Your first program", position: 1, isVisible: true,
+        materials: { create: { type: "EXPLANATION", title: "Hello, Python", position: 1, isVisible: true,
+          explanationMaterial: { create: { body: "<p>Use print() to display a greeting.</p>" } } } },
+      } },
+    } });
+  }
   await db.$transaction((tx) =>
     publishRelease(tx, audit, {
       libraryCourseId: ids.master,
@@ -381,7 +393,7 @@ NestFactory.create = async (...args) => {
         {
           academyId: ids.academy,
           libraryCourseId: ids.master,
-          title: courseTrash ? "Python Track" : "Sync acceptance",
+          title: visibility ? "Python Foundations" : courseTrash ? "Python Track" : "Sync acceptance",
         },
       )
     ).id;
@@ -390,6 +402,28 @@ NestFactory.create = async (...args) => {
     });
     explanationId = links.find((l) => l.nodeKey === ids.explanation).localId;
     exerciseId = links.find((l) => l.nodeKey === ids.exercise).localId;
+  }
+  if (visibility) {
+    const mapo = { id: randomUUID(), slug: "mapo-" + slug, name: "Mapo Campus" };
+    const bundang = { id: randomUUID(), slug: "bundang-" + slug, name: "Bundang Campus" };
+    const campuses = [mapo, bundang];
+    await db.academy.createMany({ data: campuses.map(c => ({ ...c, organizationId: ids.org })) });
+    await Promise.all([
+      db.academyMembership.createMany({ data: campuses.map(c => ({
+        academyId: c.id, userId: ids.manager, role: "MANAGER", status: "ACTIVE",
+      })) }),
+      db.academyFeatureFlag.createMany({ data: campuses.map(c => ({
+        academyId: c.id, feature: "LIBRARY_COURSE_SYNC", isEnabled: true,
+      })) }),
+    ]);
+    const library = new AcademyLibraryService(db, access, audit);
+    const adopt = async c => ({
+      slug: c.slug,
+      copyId: (await library.adopt({ authUserId: identities.manager.authId },
+        { academyId: c.id, libraryCourseId: ids.master, title: "Python Foundations" })).id,
+    });
+    const [second, third] = await Promise.all([adopt(mapo), adopt(bundang)]);
+    visibilityCopies = { mapo: second, bundang: third };
   }
   if (caseReview) {
     const update = (label, data) => db.exerciseTestCase.updateMany({ where: { exerciseMaterialId: exerciseId, label }, data });
@@ -469,7 +503,7 @@ NestFactory.create = async (...args) => {
       where: { materialId: ids.exercise },
       data: { submissionPolicy: "AUTOMATIC" },
     });
-  } else if (!courseTrash) {
+  } else if (!courseTrash && !visibility) {
     await db.explanationMaterial.update({
       where: { materialId: ids.explanation },
       data: {
@@ -492,14 +526,14 @@ NestFactory.create = async (...args) => {
       });
     }
   }
-  if (!courseTrash) await db.course.update({
+  if (!courseTrash && !visibility) await db.course.update({
     where: { id: ids.master },
     data: { contentRevision: { increment: 1 } },
   });
   return loopbackApplication(app, async () => {
     await writeFile(
       resolve(directory, "browser.json"),
-      JSON.stringify({ ids, slug, auth, copyId, explanationId, exerciseId }),
+      JSON.stringify({ ids, slug, auth, copyId, explanationId, exerciseId, visibilityCopies }),
       { mode: 0o600 },
     );
     console.log("Library sync acceptance ready");

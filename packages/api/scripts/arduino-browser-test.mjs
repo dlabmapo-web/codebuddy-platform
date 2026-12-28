@@ -1,5 +1,6 @@
 // Only use the synthetic identity and serial ports in the disposable local suite.
 import { exam, responses, weights } from './arduino-midterm.mjs';
+import { checkPdfPractice } from './arduino-pdf-practice.mjs';
 import { chromium, expect } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
@@ -193,9 +194,13 @@ try {
     sample.remove();
     return color;
   });
-  await expect(connect).toHaveCSS('background-color', brand);
-  await expect(upload).toHaveCSS('background-color', brand);
-  await expect(run).toHaveCSS('background-color', brand);
+  // Submit is the only primary action. Board controls share Reset's background.
+  const secondary = await reset.evaluate(button => getComputedStyle(button).backgroundColor);
+  expect(secondary).not.toBe(brand);
+  await expect(submit).toHaveCSS('background-color', brand);
+  await expect(connect).toHaveCSS('background-color', secondary);
+  await expect(upload).toHaveCSS('background-color', secondary);
+  await expect(run).toHaveCSS('background-color', secondary);
   const board = await panel.getByText('Arduino board not connected').boundingBox();
   const usb = await connect.boundingBox();
   expect(usb.x).toBeGreaterThan(board.x);
@@ -558,6 +563,7 @@ try {
   await expect(student.getByText('Score 91 / 100 pts')).toBeVisible({ timeout: 15000 });
   await snap(student, 'midterm-score');
   console.log('Verified weighted midterm score on both screens');
+  await checkPdfPractice({ academy, ids, open, snap, installSerialFixture });
   console.log(
     'Browser: compile, access isolation, receipt, diagnostics, simulated USB, stale edit and review passed',
   );

@@ -245,7 +245,35 @@ const provider = nextAuthFixture(studio);
 const auth = Object.fromEntries(
   Object.entries(identities).map(([role, u]) => [role, provider.storageState(u, providerOrigin)]),
 );
+// Keep uploaded teaching documents inside this disposable classroom. The API
+// still validates the PDF, stores the reference and authorizes each signed read.
+const documents = new Map();
+const signedReads = new Map();
 const server = createServer((request, response) => {
+  const { pathname, searchParams } = new URL(request.url, providerOrigin);
+  const upload = '/storage/v1/object/course-documents/';
+  const sign = '/storage/v1/object/sign/course-documents/';
+  if (request.method === 'POST' && pathname.startsWith(upload)) {
+    const chunks = [];
+    request.on('data', chunk => chunks.push(chunk));
+    request.on('end', () => {
+      documents.set(pathname.slice(upload.length), Buffer.concat(chunks));
+      response.writeHead(200).end('{}');
+    });
+    return;
+  }
+  if (pathname.startsWith(sign)) {
+    const key = pathname.slice(sign.length);
+    if (!documents.has(key)) return response.writeHead(404).end();
+    if (request.method === 'POST') {
+      const token = randomUUID();
+      signedReads.set(token, key);
+      return response.writeHead(200, { 'Content-Type': 'application/json' })
+        .end(JSON.stringify({ signedURL: pathname.slice('/storage/v1'.length) + '?token=' + token }));
+    }
+    if (signedReads.get(searchParams.get('token')) !== key) return response.writeHead(403).end();
+    return response.writeHead(200, { 'Content-Type': 'application/pdf', 'Access-Control-Allow-Origin': studio }).end(documents.get(key));
+  }
   if (request.url.split('?')[0] === '/storage/v1/object/turtle-assets/' + boardId) {
     response.writeHead(200, { 'Content-Type': 'image/png' }).end(board);
     return;

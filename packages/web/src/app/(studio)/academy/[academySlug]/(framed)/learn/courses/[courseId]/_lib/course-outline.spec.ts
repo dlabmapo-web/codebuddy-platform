@@ -133,7 +133,7 @@ describe('where a student continues', () => {
     expect(nextStep(outline(['NOT_STARTED', 'NOT_STARTED'], ['NOT_STARTED']))?.material.id).toBe('e1-1');
   });
 
-  it('continues at the first unsolved problem, with the outline closed', () => {
+  it('continues at the first unsolved problem without opening its lecture', () => {
     const half = outline(['SOLVED', 'SOLVED'], ['SOLVED', 'IN_PROGRESS']);
     expect(nextStep(half)?.material).toEqual({ id: 'e2-2', type: 'PROGRAMMING_EXERCISE' });
     expect(openOnArrival(half, null)).toEqual({ moduleId: undefined, lectureId: undefined });

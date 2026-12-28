@@ -155,10 +155,7 @@ export function nextStep(outline: Pick<LearnCourseOutline, 'modules'>): NextStep
   return null;
 }
 
-/**
- * What is open on arrival: nothing, except the way to the lecture the link
- * asked for, or to the one the student has just come back from.
- */
+/** All modules start open. Only a linked or just-visited lecture opens with them. */
 export function openOnArrival(
   outline: Pick<LearnCourseOutline, 'modules'>,
   requestedLectureId: string | null,

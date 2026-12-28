@@ -116,7 +116,7 @@ for (const method of ['move', 'moveFromDrag'] as const) {
   });
 }
 
-it('opens with every module and lecture closed, and leaves rows added afterwards open', async () => {
+it('opens modules with lectures closed and preserves a manual collapse when rows are added', async () => {
   const lecture = (id: string) => ({ id, title: id, position: 1, isVisible: true, materials: [] });
   const initialTree = { course: { id: 'course', title: 'Course', isVisible: true }, modules: [
     { id: 'one', title: 'One', position: 1, isVisible: true, lectures: [lecture('first')] },
@@ -126,12 +126,17 @@ it('opens with every module and lecture closed, and leaves rows added afterwards
   function Probe() { state = useCourseBuilder({ target: { academyId: 'academy', courseId: 'course' }, initialTree, canEditCurriculum: true, canEditExercises: true }); return null; }
   const host = document.createElement('div'); document.body.append(host); const root = createRoot(host); roots.push(root);
   await act(() => root.render(<QueryClientProvider client={client}><Probe /></QueryClientProvider>));
-  expect(['one', 'first'].map((id) => state!.isCollapsed(id))).toEqual([true, true]);
+  expect(state!.isCollapsed('one')).toBe(false);
+  expect(state!.isCollapsed('first')).toBe(true);
+  await act(() => state!.toggleCollapsed('one'));
   getOutline.mockResolvedValue({ ...initialTree, modules: [...initialTree.modules,
     { id: 'two', title: 'Two', position: 2, isVisible: true, lectures: [lecture('second')] }] });
   await act(async () => { await state!.refresh(); await new Promise((resolve) => setTimeout(resolve, 20)); });
   expect(state!.tree.modules).toHaveLength(2);
   expect(['one', 'first', 'two', 'second'].map((id) => state!.isCollapsed(id))).toEqual([true, true, false, false]);
+  await act(() => state!.toggleCollapsed('one'));
+  expect(state!.isCollapsed('one')).toBe(false);
+  expect(state!.isCollapsed('first')).toBe(true);
   await act(() => state!.expand('first'));
   expect(state!.isCollapsed('first')).toBe(false);
 });
@@ -154,17 +159,17 @@ it('reopens the lecture just worked in, and only when coming straight from it', 
 
   await visit('/learn/exercises/problem');
   await visit('/course');
-  expect(open()).toEqual(['one', 'first']);
+  expect(open()).toEqual(['one', 'first', 'two']);
   expect(state!.revealId).toBe('problem');
 
   await visit('/lectures/second/exercises/new');
   await visit('/course');
-  expect(open()).toEqual(['two', 'second']);
+  expect(open()).toEqual(['one', 'two', 'second']);
 
   await visit('/lectures/second/exercises/new');
   await visit('/courses');
   await visit('/course');
-  expect(open()).toEqual([]);
+  expect(open()).toEqual(['one', 'two']);
   expect(state!.revealId).toBeNull();
   navigation.pathname = '/course';
 });

@@ -60,11 +60,8 @@ type BuilderTarget = {
   courseId: string;
 };
 
-function outlineIds(tree: CourseTree) {
-  return tree.modules.flatMap((courseModule) => [
-    courseModule.id,
-    ...courseModule.lectures.map((lecture) => lecture.id),
-  ]);
+function lectureIds(tree: CourseTree) {
+  return tree.modules.flatMap((module) => module.lectures.map((lecture) => lecture.id));
 }
 
 export function useCourseBuilder({
@@ -336,14 +333,11 @@ export function useCourseBuilder({
     reorderModulesMutation.isPending ||
     moveLectureMutation.isPending ||
     moveExerciseMutation.isPending;
-  // Otherwise the page opens as a list of modules. Collapsed ids only, so anything
-  // added while it is open starts open. Both trees, because the cached one may
-  // be older than the server's, which replaces it after the first render.
+  // Show every module. Collapse existing lectures in both the cached and
+  // server trees, except the one the author just visited. New rows stay open.
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(
     () => new Set(
-      [...outlineIds(initialTree), ...outlineIds(tree)].filter(
-        (id) => id !== arrival?.moduleId && id !== arrival?.lectureId,
-      ),
+      [...lectureIds(initialTree), ...lectureIds(tree)].filter((id) => id !== arrival?.lectureId),
     ),
   );
   // Library sync archived these: hidden, kept for student work. They and

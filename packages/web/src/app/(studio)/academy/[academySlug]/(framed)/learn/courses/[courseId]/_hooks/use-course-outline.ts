@@ -53,10 +53,7 @@ export function useCourseOutline({
 
   const outline = outlineQuery.data;
 
-  const [collapsedIds, setCollapsedIds] = useState<Set<string>>(
-    // Modules closed, so a long course is scannable.
-    () => new Set(outline.modules.map((module) => module.id).filter((id) => id !== arrival.moduleId)),
-  );
+  const [collapsedModuleIds, setCollapsedModuleIds] = useState<Set<string>>(() => new Set());
 
   const modules = useMemo(
     // The whole visible tree is already in memory, so searching must not cost
@@ -83,12 +80,12 @@ export function useCourseOutline({
     // overrides the collapsed set rather than fighting it.
     isExpanded: (moduleId: string) =>
       isOutlineItemExpanded({
-        collapsedIds,
+        collapsedIds: collapsedModuleIds,
         forceExpanded: searching,
         id: moduleId,
       }),
     toggleModule: (moduleId: string) =>
-      setCollapsedIds((current) => toggleCollapsedId(current, moduleId)),
+      setCollapsedModuleIds((current) => toggleCollapsedId(current, moduleId)),
     isLectureExpanded: (lectureId: string) =>
       isOutlineItemExpanded({
         collapsedIds: collapsedLectureIds,

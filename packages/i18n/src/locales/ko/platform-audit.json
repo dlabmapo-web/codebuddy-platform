@@ -180,6 +180,10 @@
         "moved": "설명 자료 이동",
         "visibility": "설명 자료 공개 설정 변경"
       },
+      "library": {
+        "visibility_draft": "라이브러리 초안 공개 설정 변경",
+        "visibility_override": "라이브러리 항목의 학원별 공개 설정 변경"
+      },
       "library_release": {
         "published": "라이브러리 업데이트 게시"
       },

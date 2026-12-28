@@ -178,6 +178,10 @@
         "moved": "giải thích chuyển",
         "visibility": "Giải thích hiển thị hoặc ẩn"
       },
+      "library": {
+        "visibility_draft": "Đã thay đổi chế độ hiển thị của bản nháp trong thư viện",
+        "visibility_override": "Đã thay đổi chế độ hiển thị của mục thư viện tại học viện"
+      },
       "library_release": {
         "published": "Bản cập nhật thư viện được công bố"
       },

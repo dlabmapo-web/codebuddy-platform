@@ -204,6 +204,8 @@ export const auditActionLabels: Record<
   'class.updated': 'action.class.updated',
   'content.course.adopted_from_library':
     'action.content.course.adopted_from_library',
+  'content.library.visibility_draft': 'action.content.library.visibility_draft',
+  'content.library.visibility_override': 'action.content.library.visibility_override',
   'content.library_release.published': 'action.content.library_release.published',
   'content.library_sync.legacy_linked': 'action.content.library_sync.legacy_linked',
   'content.library_sync.link_resolved': 'action.content.library_sync.link_resolved',

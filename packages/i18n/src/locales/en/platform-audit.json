@@ -180,6 +180,10 @@
         "moved": "Explanation moved",
         "visibility": "Explanation shown or hidden"
       },
+      "library": {
+        "visibility_draft": "Library draft visibility changed",
+        "visibility_override": "Campus visibility changed for a Library item"
+      },
       "library_release": {
         "published": "Library update published"
       },

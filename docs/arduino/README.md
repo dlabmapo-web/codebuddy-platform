@@ -12,6 +12,7 @@ The goal is for an enrolled student to complete all eleven weeks and the midterm
 4. [Previous bench evidence](../qa/2026-12-14-arduino-results.md) covers local builds, real USB and device checks. The [runtime guide](../operations/arduino-exercises.md) lists the nine academy libraries and feature flags.
 5. [Full rehearsal](rehearsal.md) covers the private text transfer, ten-question test, scoring and remaining hardware checks.
 6. [Live Arduino help](live-monitoring.md) records the 17 December teacher and student checks. The [engineering plan](live-monitoring-plan.md) and [two-browser rehearsal](live-monitoring-qa.md) cover teacher editing, following files and exercises, and sharing results.
+7. [PDF + Arduino practice](../superpowers/specs/2026-12-28-arduino-pdf-practice-design.md) describes how to pair a PDF with a sketch and practice alongside it. The [implementation plan](pdf-practice-plan.md) covers the changes and verification steps.
 
 ## What works locally on 16 December
 

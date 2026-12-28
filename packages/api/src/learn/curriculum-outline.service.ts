@@ -32,14 +32,17 @@ import { withCurriculum } from "./curriculum-read.js";
 /** The one student-visible hierarchy. Every read applies all ancestor flags. */
 export const visibleCurriculumInclude = {
   modules: {
+    omit: { libraryDefaultVisible: true },
     where: { isVisible: true },
     orderBy: [{ position: "asc" }, { id: "asc" }],
     include: {
       lectures: {
+        omit: { libraryDefaultVisible: true },
         where: { isVisible: true },
         orderBy: [{ position: "asc" }, { id: "asc" }],
         include: {
           materials: {
+            omit: { libraryDefaultVisible: true },
             where: { isVisible: true },
             orderBy: [{ position: "asc" }, { id: "asc" }],
             // Only what outlines, summaries and progress read. Exercise text,

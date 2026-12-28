@@ -41,8 +41,6 @@ type TestUnit = ProjectedTest;
 
 type Tx = Prisma.TransactionClient;
 
-export type VisibilityPolicy = "SYNC_ADDITION" | "ADOPTION";
-
 export type WriteInput = {
   copyCourseId: string;
   courseKey: string;
@@ -62,7 +60,6 @@ export type WriteInput = {
     lectures: Set<string>;
     exercises: Set<string>;
   };
-  visibility: VisibilityPolicy;
 };
 
 export type WriteResult = {
@@ -76,8 +73,6 @@ export type WriteResult = {
   archivedLocalIds: string[];
 };
 
-const PRESERVED_VISIBILITY_FOR_ADOPTION = new Set(["VIDEO_LESSON"]);
-
 /** Each material type's own row, the one its editor's stale-save check reads. */
 const VERSIONED_TYPE_TABLES: Record<string, string> = {
   EXPLANATION: "explanation_materials",
@@ -88,24 +83,6 @@ const VERSIONED_TYPE_TABLES: Record<string, string> = {
   WRITTEN_RESPONSE: "manual_materials",
   MULTIPLE_CHOICE: "manual_materials",
 };
-
-/** Whether a newly arriving node is visible (D3 for sync; unchanged policy for adoption). */
-function arrivesVisible(
-  policy: VisibilityPolicy,
-  kind: NodeKind,
-  materialType: string | null,
-  merged: Merged,
-) {
-  if (policy === "SYNC_ADDITION") return true;
-  if (kind !== "MATERIAL") return true;
-  // `copyCourseTree`'s ACADEMY_ADOPTION rule: video, short-answer and multiple
-  // choice materials arrive hidden.
-  if (PRESERVED_VISIBILITY_FOR_ADOPTION.has(materialType ?? "")) return false;
-  if (materialType === "MULTIPLE_CHOICE") return false;
-  if (materialType === "WRITTEN_RESPONSE")
-    return !(merged["sa.rule"] as { present?: boolean } | null)?.present;
-  return true;
-}
 
 export function mergedUnitsFor(
   input: Pick<WriteInput, "theirs" | "oursFull" | "values" | "plan">,
@@ -224,12 +201,7 @@ export async function applyPlan(
     const id = result.addedIds.get(key)!;
     const parentId = localOf(theirs.parentKey)!;
     const merged = mergedUnitsFor(input, key, decisions, true);
-    const isVisible = arrivesVisible(
-      input.visibility,
-      theirs.kind,
-      theirs.materialType,
-      merged,
-    );
+    const isVisible = theirs.defaultVisible ?? true;
     if (theirs.kind === "MODULE") {
       modules.push({
         id,

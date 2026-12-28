@@ -1,3 +1,4 @@
+import { adoptionDefault } from "./visibility.js";
 import {
   courseTreeSchema,
   pdfMetadataSchema,
@@ -39,6 +40,7 @@ type Node = {
   parent: string;
   ordinal: number;
   values: OutlineValues;
+  defaultVisible: boolean | null;
   shortAnswer: boolean;
   pdf: unknown;
   video: unknown;
@@ -113,7 +115,7 @@ export async function readLibraryCoursePreview(
   const [row] = await db.$queryRaw<Array<PublishedCourse & { nodes: Node[] }>>(Prisma.sql`
     SELECT c.*, CASE WHEN c."releaseId" IS NOT NULL THEN
       coalesce((SELECT json_agg(json_build_object(
-        'id', n.node_key, 'kind', n.kind, 'type', n.material_type, 'parent', n.parent_key, 'ordinal', n.ordinal,
+        'defaultVisible', n.default_visible, 'id', n.node_key, 'kind', n.kind, 'type', n.material_type, 'parent', n.parent_key, 'ordinal', n.ordinal,
         'values', coalesce((SELECT json_object_agg(h.key, v.value) FROM jsonb_each_text(n.unit_hashes) h JOIN library_sync_values v ON v.hash=h.value
           WHERE h.key IN ('module.title','module.description','lecture.title','lecture.description','material.title','material.required','manual.scoring','video.placement','video.scoring')), '{}'::json),
         'shortAnswer', coalesce((SELECT (v.value->>'present')::boolean FROM library_sync_values v WHERE v.hash=n.unit_hashes->>'sa.rule'),false),
@@ -183,13 +185,13 @@ function toLibraryCoursePreview(row: PublishedCourse & { nodes: Node[] }): Cours
     title: m.values["module.title"],
     description: m.values["module.description"],
     position: m.ordinal + 1,
-    isVisible: true,
+    isVisible: m.defaultVisible ?? true,
     lectures: children(m.id).map((l) => ({
       id: l.id,
       title: l.values["lecture.title"],
       description: l.values["lecture.description"],
       position: l.ordinal + 1,
-      isVisible: true,
+      isVisible: l.defaultVisible ?? true,
       materials: children(l.id).map((n) => {
         // Asset metadata is optional in an outline. An incomplete older
         // asset record must not stop the rest of the course from loading.
@@ -204,10 +206,7 @@ function toLibraryCoursePreview(row: PublishedCourse & { nodes: Node[] }): Cours
             n.values["manual.scoring"]?.isRequired ??
             n.values["material.required"] ??
             false,
-          isVisible:
-            n.type !== "VIDEO_LESSON" &&
-            n.type !== "MULTIPLE_CHOICE" &&
-            !n.shortAnswer,
+          isVisible: n.defaultVisible ?? adoptionDefault(n.type, n.shortAnswer),
           programmingExercise: null,
           pdfDocument: pdf?.success ? pdf.data : null,
           videoLesson: video?.success ? video.data : null,
@@ -233,7 +232,9 @@ function toLibraryCoursePreview(row: PublishedCourse & { nodes: Node[] }): Cours
         lectures: row.nodes.filter((n) => n.kind === "LECTURE").length,
         exercises: problems.length,
         problems: problems.length,
-        visibleExercises: problems.filter((n) => n.isVisible).length,
+        visibleExercises: modules.filter(m => m.isVisible).flatMap(m => m.lectures)
+          .filter(l => l.isVisible).flatMap(l => l.materials)
+          .filter(n => n.type === "PROGRAMMING_EXERCISE" && n.isVisible).length,
       },
       provenance: null,
       createdAt: row.updatedAt.toISOString(),

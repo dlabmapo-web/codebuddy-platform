@@ -11,6 +11,8 @@ import type { ExerciseProject, ExerciseSolutionEntry } from "@cove/shared";
 import { exerciseProjectIssues, starterBundleFor } from "@cove/shared";
 import { storedExerciseProject } from "./exercise-project.js";
 import { validatePdfReference, assertPublishedPdfReferences, detachSubtreePdfReferences } from "../documents/pdf-reference.js";
+import { readVisibility, writeVisibility, recordLocalVisibility, activeTestAffected } from "./course-visibility.js";
+import { latestOrInitialRelease } from "../library-sync/release-access.js";
 import { archivedRows, assertMaterialNotInTrash, assertNotArchived } from "./archived-content.js";
 import { assertNoTrashedMaterials, moveMaterialToTrash, readCourseTrash, readTrashedMaterial, restoreCourseTrash, rewriteLessonMaterialOrders } from "./material-trash.js";
 import { assertLessonImages } from "./lesson-images.js";
@@ -172,8 +174,7 @@ const treeInclude = {
 const outlineInclude = {
   ...sourceCourseInclude,
   syncState: { select: { ...sourceCourseInclude.syncState.select, reviewItems: true } },
-  // The builder disables showing and moving archived rows (archived-content.ts).
-  syncLinks: archivedLinkProjection,
+  // readVisibility returns archive markers with the linked row settings.
   modules: {
     orderBy: [{ position: "asc" }, { id: "asc" }],
     select: {
@@ -452,7 +453,10 @@ export class CourseService {
         data: { isVisible: input.isVisible },
         include: courseSummaryInclude,
       });
-      if (input.isVisible) await assertPublishedPdfReferences(tx, input.courseId);
+      if (input.isVisible && actor.library) await latestOrInitialRelease(tx, current.id, this.audit);
+      else if (input.isVisible) await assertPublishedPdfReferences(tx, input.courseId);
+      else if (!actor.library && await activeTestAffected(tx, current.id, null))
+        throw new AppException("CONTENT_VALIDATION_FAILED", 409, "A test is in progress.");
       await this.audit.write(tx, {
         actorUserId: actor.userId,
         academyId: input.academyId,
@@ -502,9 +506,10 @@ export class CourseService {
       await lockCourse(tx, input.courseId);
       // Showing everything leaves library-archived rows, and what sits under
       // them, hidden: they are kept for student work, not for teaching.
-      const archived = input.isVisible
-        ? await archivedRows(tx, course.id)
-        : { modules: [], lectures: [], materials: [] };
+      const archived = await archivedRows(tx, course.id);
+      await recordLocalVisibility(tx, course.id, null, input.isVisible, [
+        ...archived.modules, ...archived.lectures, ...archived.materials,
+      ]);
       const modules = await tx.courseModule.updateMany({
         where: { courseId: course.id, ...(archived.modules.length ? { id: { notIn: archived.modules } } : {}) },
         data: { isVisible: input.isVisible },
@@ -543,18 +548,48 @@ export class CourseService {
     return this.currentTree(input);
   }
 
+  async changeLibraryVisibility(identity: SupabaseIdentity, input: import("@cove/shared").ChangeLibraryVisibility) {
+    const actor = await this.requireCurriculumManager(identity, input.academyId);
+    const master = !!actor.library;
+    const hidden = await this.prisma.$transaction(async tx => {
+      await lockCourse(tx, input.courseId);
+      return writeVisibility(tx, this.audit, actor.userId, master, input);
+    }, { timeout: 30_000 });
+    if (hidden) await this.revokeCourseMonitoring(input.courseId);
+    return this.readOutline(input, master);
+  }
+
   async getOutline(
     identity: SupabaseIdentity,
     input: { academyId: string; courseId: string },
   ) {
-    await this.access.requirePermission(identity.authUserId, input.academyId, "curriculum.review");
+    const actor = await this.access.requirePermission(identity.authUserId, input.academyId, "curriculum.review");
+    return this.readOutline(input, !!actor.library);
+  }
+
+  private async readOutline(input: { academyId: string; courseId: string }, master: boolean) {
     const found = await this.prisma.course.findFirst({
       where: { id: input.courseId, academyId: input.academyId },
       include: outlineInclude,
     });
     if (!found) throw new AppException("COURSE_NOT_FOUND", HttpStatus.NOT_FOUND);
-    const course = activeBuilderTree(found);
+    const delivery = master || found.syncState ? await readVisibility(this.prisma, input, master) : undefined;
+    const course = activeBuilderTree({ ...found, syncLinks: delivery?.archives ?? [] });
+    const visibility = delivery?.settings;
+    if (delivery) {
+      const apply = (row: { id: string; isVisible: boolean }) => {
+        row.isVisible = delivery.all.get(row.id)?.visible ?? row.isVisible;
+      };
+      for (const mod of course.modules) {
+        apply(mod);
+        for (const lecture of mod.lectures) {
+          apply(lecture);
+          lecture.materials.forEach(apply);
+        }
+      }
+    }
     return {
+      visibility,
       course: toCourseSummary(course),
       modules: course.modules.map((module) => ({
         ...module,
@@ -689,6 +724,7 @@ export class CourseService {
     await this.prisma.$transaction(async (tx) => {
       await lockCourse(tx, input.courseId);
       if (input.isVisible) await assertNotArchived(tx, input.courseId, { moduleIds: [current.id] });
+      if (input.isVisible !== undefined) await recordLocalVisibility(tx, input.courseId, [current.id], input.isVisible);
       const updated = await tx.courseModule.update({
         where: { id: current.id },
         data: {
@@ -701,7 +737,7 @@ export class CourseService {
             : { isVisible: input.isVisible }),
         },
       });
-      if (input.isVisible) await assertPublishedPdfReferences(tx, input.courseId);
+      if (input.isVisible !== undefined) await assertPublishedPdfReferences(tx, input.courseId);
       await this.audit.write(tx, {
         actorUserId: actor.userId,
         academyId: input.academyId,
@@ -947,6 +983,7 @@ export class CourseService {
     await this.prisma.$transaction(async (tx) => {
       await lockCourse(tx, input.courseId);
       if (input.isVisible) await assertNotArchived(tx, input.courseId, { lectureIds: [current.id] });
+      if (input.isVisible !== undefined) await recordLocalVisibility(tx, input.courseId, [current.id], input.isVisible);
       const updated = await tx.lecture.update({
         where: { id: current.id },
         data: {
@@ -959,7 +996,7 @@ export class CourseService {
             : { isVisible: input.isVisible }),
         },
       });
-      if (input.isVisible) await assertPublishedPdfReferences(tx, input.courseId);
+      if (input.isVisible !== undefined) await assertPublishedPdfReferences(tx, input.courseId);
       await this.audit.write(tx, {
         actorUserId: actor.userId,
         academyId: input.academyId,
@@ -1494,6 +1531,7 @@ export class CourseService {
     input: ExerciseWriteInput & {
       materialId: string;
       expectedUpdatedAt: string;
+      expectedVisibility?: boolean;
     },
     context: ContentRequestContext = {},
   ) {
@@ -1506,7 +1544,8 @@ export class CourseService {
     if (Boolean(exercise.quiz) !== Boolean(input.quiz)) {
       throw new AppException("CONTENT_EDIT_CONFLICT", HttpStatus.CONFLICT);
     }
-    if (exercise.updatedAt.toISOString() !== input.expectedUpdatedAt) {
+    if (exercise.updatedAt.toISOString() !== input.expectedUpdatedAt ||
+        (input.expectedVisibility !== undefined && input.expectedVisibility !== current.isVisible)) {
       throw new AppException("CONTENT_EDIT_CONFLICT", HttpStatus.CONFLICT);
     }
     input = await this.withCopiedImages(input);
@@ -1540,6 +1579,8 @@ export class CourseService {
       await lockCourse(tx, input.courseId);
       await assertMaterialNotInTrash(tx, input.courseId, current.id);
       if (input.isVisible) await assertNotArchived(tx, input.courseId, { materialIds: [current.id] });
+      if (current.isVisible !== input.isVisible)
+        await recordLocalVisibility(tx, input.courseId, [current.id], input.isVisible);
       const latest = await tx.programmingExercise.findUniqueOrThrow({ where: { materialId: current.id } });
       await validatePdfReference(tx, input, input.referencePdfMaterialId === undefined ? latest.referencePdfMaterialId : input.referencePdfMaterialId, input.isVisible);
       await assertLessonImages(tx, { academyId: input.academyId, courseId: input.courseId, html: input.description, previousHtml: latest.description });
@@ -1581,7 +1622,7 @@ export class CourseService {
       }
       await tx.material.update({
         where: { id: current.id },
-        data: { title: input.title.trim(), isVisible: input.isVisible },
+        data: { title: input.title.trim(), ...(current.isVisible !== input.isVisible ? { isVisible: input.isVisible } : {}) },
       });
       if (hasLessonVideo(input.description) || hasLessonVideo(latest.description)) await syncLessonVideos(tx, [current.id]);
       await replaceExerciseSolutions(tx, current.id, input.solutions, exercise.solutions);
@@ -1651,6 +1692,7 @@ export class CourseService {
       return updated;
     });
     if (input.aiFeedbackEnabled) wakeLibraryJob();
+    if (current.isVisible && !input.isVisible) await this.revokeCourseMonitoring(input.courseId);
     return toExerciseAuthoringContext(record);
   }
 
@@ -1670,6 +1712,7 @@ export class CourseService {
     await this.prisma.$transaction(async (tx) => {
       await lockCourse(tx, input.courseId);
       if (input.isVisible) await assertNotArchived(tx, input.courseId, { materialIds: [current.id] });
+      await recordLocalVisibility(tx, input.courseId, [current.id], input.isVisible);
       await tx.material.update({
         where: { id: current.id },
         data: { isVisible: input.isVisible },

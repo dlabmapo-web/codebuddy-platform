@@ -143,7 +143,7 @@ export async function readStudentTest(db: Db, input: { academyId: string; classI
       ) AS enrolled,
       (SELECT to_jsonb(a) FROM test_attempts a WHERE a.class_id = ${input.classId}::uuid AND a.lecture_id = l.id
         AND a.user_id = ${input.userId}::uuid ORDER BY a.attempt_no DESC LIMIT 1) AS latest,
-      now() AS server_now
+      statement_timestamp() AS server_now
     FROM lectures l
     JOIN lecture_tests lt ON lt.lecture_id = l.id
     JOIN course_modules cm ON cm.id = l.course_module_id

@@ -135,25 +135,32 @@ export class ExamService {
     context: { requestId?: string } = {},
   ): Promise<{ attemptId: string }> {
     const { userId } = await this.access.requirePermission(identity.authUserId, input.academyId, "submissions.own.create");
-    const row = await this.requireStudentTest(input, userId);
-    const now = row.serverNow;
-    let latest = row.latest;
-    if (latest) latest = await this.closeIfExpired(latest, row.schedule, now);
-    if (latest && attemptIsOpen({ ...latest, now })) return { attemptId: latest.id };
-    const period = periodState({ ...row.schedule, now });
-    if (period === "BEFORE") throw new AppException("EXAM_PERIOD_NOT_OPEN", HttpStatus.FORBIDDEN);
-    if (period === "AFTER") throw new AppException("EXAM_PERIOD_CLOSED", HttpStatus.FORBIDDEN);
-    if (!entryOpen({ entryClosesAt: row.schedule.entryClosesAt, now })) throw new AppException("EXAM_ENTRY_CLOSED", HttpStatus.FORBIDDEN);
-    if (latest && !row.settings.allowSelfRetake && !latest.retakeGrantedAt)
-      throw new AppException("EXAM_RETAKE_NOT_ALLOWED", HttpStatus.FORBIDDEN);
-    const items = examItems(row.items, row.settings.points);
-    if (!items.length) throw new AppException("EXAM_NOT_FOUND", HttpStatus.NOT_FOUND);
-    const snapshot: ExamItemSnapshot[] = items.map((item, position) => ({
-      materialId: item.materialId, pointsHundredths: item.pointsHundredths, position,
-    }));
-    const deadlineAt = computeDeadline({ startedAt: now, timeLimitMinutes: row.settings.timeLimitMinutes, closesAt: row.schedule.closesAt });
     try {
       return await this.prisma.$transaction(async (tx) => {
+        // Serialize the test snapshot with visibility changes. Concurrent
+        // students can start together, while a course update waits for them.
+        const [course] = await tx.$queryRaw<{ id: string }[]>`
+          SELECT c.id FROM courses c JOIN course_modules cm ON cm.course_id=c.id
+          JOIN lectures l ON l.course_module_id=cm.id
+          WHERE l.id=${input.lectureId}::uuid AND c.academy_id=${input.academyId}::uuid FOR SHARE OF c`;
+        if (!course) throw new AppException("EXAM_NOT_FOUND", HttpStatus.NOT_FOUND);
+        const row = await this.requireStudentTest(input, userId, tx);
+        const now = row.serverNow;
+        let latest = row.latest;
+        if (latest) latest = await this.closeIfExpired(latest, row.schedule, now, tx);
+        if (latest && attemptIsOpen({ ...latest, now })) return { attemptId: latest.id };
+        const period = periodState({ ...row.schedule, now });
+        if (period === "BEFORE") throw new AppException("EXAM_PERIOD_NOT_OPEN", HttpStatus.FORBIDDEN);
+        if (period === "AFTER") throw new AppException("EXAM_PERIOD_CLOSED", HttpStatus.FORBIDDEN);
+        if (!entryOpen({ entryClosesAt: row.schedule.entryClosesAt, now })) throw new AppException("EXAM_ENTRY_CLOSED", HttpStatus.FORBIDDEN);
+        if (latest && !row.settings.allowSelfRetake && !latest.retakeGrantedAt)
+          throw new AppException("EXAM_RETAKE_NOT_ALLOWED", HttpStatus.FORBIDDEN);
+        const items = examItems(row.items, row.settings.points);
+        if (!items.length) throw new AppException("EXAM_NOT_FOUND", HttpStatus.NOT_FOUND);
+        const snapshot: ExamItemSnapshot[] = items.map((item, position) => ({
+          materialId: item.materialId, pointsHundredths: item.pointsHundredths, position,
+        }));
+        const deadlineAt = computeDeadline({ startedAt: now, timeLimitMinutes: row.settings.timeLimitMinutes, closesAt: row.schedule.closesAt });
         const created = await tx.testAttempt.create({
           data: {
             lectureId: input.lectureId, classId: input.classId, userId,
@@ -380,8 +387,8 @@ export class ExamService {
 
   // --- helpers ---------------------------------------------------------------
 
-  private async requireStudentTest(input: { academyId: string; classId: string; lectureId: string }, userId: string) {
-    const row = await readStudentTest(this.prisma, { ...input, userId });
+  private async requireStudentTest(input: { academyId: string; classId: string; lectureId: string }, userId: string, db: Pick<Prisma.TransactionClient, "$queryRaw"> = this.prisma) {
+    const row = await readStudentTest(db, { ...input, userId });
     if (!row || !row.visible || !row.enrolled) throw new AppException("EXAM_NOT_FOUND", HttpStatus.NOT_FOUND);
     if (!row.featureOn) throw new AppException("EXAM_FEATURE_OFF", HttpStatus.FORBIDDEN);
     return row;
@@ -394,10 +401,10 @@ export class ExamService {
   }
 
   /** Writes the end of an attempt whose deadline passed while nobody was looking. */
-  private async closeIfExpired(attempt: AttemptRow, schedule: ScheduleRow, now: Date): Promise<AttemptRow> {
+  private async closeIfExpired(attempt: AttemptRow, schedule: ScheduleRow, now: Date, db: Pick<Prisma.TransactionClient, "testAttempt"> = this.prisma): Promise<AttemptRow> {
     if (attempt.endedAt || !attempt.deadlineAt || now < attempt.deadlineAt) return attempt;
     const endReason = deadlineEndReason({ deadlineAt: attempt.deadlineAt, closesAt: schedule.closesAt });
-    await this.prisma.testAttempt.updateMany({
+    await db.testAttempt.updateMany({
       where: { id: attempt.id, endedAt: null },
       data: { endedAt: attempt.deadlineAt, endReason },
     });

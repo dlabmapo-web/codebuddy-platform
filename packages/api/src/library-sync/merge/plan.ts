@@ -31,6 +31,7 @@ import {
  */
 
 export type ReleaseNodeView = {
+  defaultVisible?: boolean | null;
   key: string;
   kind: NodeKind;
   materialType: string | null;

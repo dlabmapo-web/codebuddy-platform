@@ -1,3 +1,7 @@
+import { activeTestAffected } from "../content/course-visibility.js";
+import { assertPublishedPdfReferences } from "../documents/pdf-reference.js";
+import { AppException } from "../common/app-exception.js";
+import { resolveVisibility } from "./visibility.js";
 import { requireLanguageAuthoring } from "../content/language-authoring.js";
 import { randomUUID } from "node:crypto";
 
@@ -34,7 +38,6 @@ import {
   decisionsByNode,
   mergedUnitsFor,
   SyncWriteError,
-  type VisibilityPolicy,
 } from "./writer.js";
 
 /**
@@ -67,6 +70,7 @@ export type RunResult =
       status: "APPLIED";
       summary: Record<string, number>;
       archivedLocalIds: string[];
+      visibilityHidden: boolean;
       academyId: string;
       releaseNumber: number;
       reviewChanged: boolean;
@@ -144,14 +148,16 @@ export async function runCopySync(
       material_type: string | null;
       parent_key: string | null;
       ordinal: number;
+      default_visible: boolean | null;
       unit_hashes: unknown;
     }>
   >`
-    SELECT release_id, node_key, kind::text AS kind, material_type::text AS material_type, parent_key, ordinal, unit_hashes
+    SELECT release_id, node_key, kind::text AS kind, material_type::text AS material_type, parent_key, ordinal, default_visible, unit_hashes
     FROM library_release_nodes WHERE release_id = ANY(${releaseIds}::uuid[])`;
   const toView = (row: (typeof nodeRows)[number]) =>
     storedReleaseView({
       nodeKey: row.node_key,
+      defaultVisible: row.default_visible,
       kind: row.kind,
       materialType: row.material_type,
       parentKey: row.parent_key,
@@ -411,8 +417,10 @@ export async function runCopySync(
   }
 
   const oursUnits = new Map(oursNodes.map((node) => [node.key, node.units]));
-  const restoredVisibility = (key: string) => ours.get(key)?.directTrash?.previousVisibility ??
-    linkByKey.get(key)?.archivedVisibility ?? true;
+  const resolved = (key: string, local: boolean) =>
+    resolveVisibility(linkByKey.get(key)?.visibilityMode, theirs.get(key)?.defaultVisible, local);
+  const restoredVisibility = (key: string) => resolved(key, ours.get(key)?.directTrash?.previousVisibility ??
+    linkByKey.get(key)?.archivedVisibility ?? true);
   const invalid = await validatePlan(tx, {
     plan,
     theirs,
@@ -424,7 +432,7 @@ export async function runCopySync(
     copyCourseId: input.copyCourseId,
     courseLanguage: course[0].language,
     retainRestoreBase: (key) => keepNodeBase(plan, planInput, key, base.get(key)),
-    restoredVisibility,
+    restoredVisibility, resolved,
   });
 
   // Keep the true pre-removal parent as well as the content hashes. A campus
@@ -484,9 +492,6 @@ export async function runCopySync(
     linked,
     optionMaps,
     existingKeys: existingKeysOf(copy),
-    visibility: (input.adoption
-      ? "ADOPTION"
-      : "SYNC_ADDITION") satisfies VisibilityPolicy,
   });
 
   // ---------------------------------------------------------------- links
@@ -497,6 +502,7 @@ export async function runCopySync(
     localId,
     state: "LINKED" as const,
     evidence: "ADOPTED" as const,
+    visibilityMode: "FOLLOW_LIBRARY",
     meta: (write.optionMaps.has(nodeKey)
       ? { optionMap: write.optionMaps.get(nodeKey) }
       : {}) as Prisma.InputJsonValue,
@@ -527,6 +533,15 @@ export async function runCopySync(
     id: string;
     visible: boolean;
   }> = [];
+  // Follow the target release even when no content units changed. Local and
+  // archived rows retain their settings until a deliberate reset or restore.
+  const excluded = new Set([...plan.archives, ...plan.restores]);
+  for (const [key, view] of ours) {
+    if (excluded.has(key) || view.linkState !== "LINKED" || view.directTrash || !theirs.has(key)) continue;
+    const visible = resolved(key, view.isVisible);
+    if (visible !== view.isVisible)
+      visibilityRestores.push({ id: view.localId, kind: view.kind, visible });
+  }
   const restoredDirectIds: string[] = [];
   for (const key of plan.archives) {
     const view = ours.get(key)!;
@@ -622,6 +637,21 @@ export async function runCopySync(
       UPDATE ${Prisma.raw(table)} AS t SET is_visible = v.visible
       FROM jsonb_to_recordset(${JSON.stringify(rows)}::jsonb) AS v(id uuid, visible boolean)
       WHERE t.id = v.id`);
+  }
+
+  if (visibilityRestores.length || write.archivedLocalIds.length) {
+    const ids = [...visibilityRestores.map(row => row.id), ...write.archivedLocalIds];
+    if (await activeTestAffected(tx, input.copyCourseId, ids)) throw new SyncWriteError("ACTIVE_TEST");
+  }
+  if (visibilityRestores.length || write.wroteContent) {
+    try {
+      // The actual merged tree includes local-only exercises and moved parents.
+      await assertPublishedPdfReferences(tx, input.copyCourseId);
+    } catch (error) {
+      if (error instanceof AppException && error.code === "PDF_REFERENCE_NOT_READY")
+        throw new SyncWriteError("PDF_REFERENCE_NOT_READY");
+      throw error;
+    }
   }
 
   // --------------------------------------------------------------- conflicts
@@ -749,6 +779,7 @@ export async function runCopySync(
     added: write.addedIds.size,
     archived: plan.archives.length,
     restored: plan.restores.length,
+    visibilityChanged: visibilityRestores.length,
     moved: [...plan.parents.keys()].filter((key) => !write.addedIds.has(key))
       .length,
     gradingChanged: write.gradingChanged.length,
@@ -769,6 +800,7 @@ export async function runCopySync(
     status: "APPLIED",
     summary,
     archivedLocalIds: write.archivedLocalIds,
+    visibilityHidden: visibilityRestores.some(row => !row.visible),
     academyId,
     releaseNumber: release!.number,
     reviewChanged: conflictsResult.hasNewAdminChange || conflictsResult.openCount !== state.open_conflict_count,
@@ -817,6 +849,7 @@ async function validatePlan(
     copyCourseId: string;
     retainRestoreBase(key: string): void;
     restoredVisibility(key: string): boolean;
+    resolved(key: string, local: boolean): boolean;
   },
 ): Promise<InvalidGroup[]> {
   const { plan } = context;
@@ -866,10 +899,11 @@ async function validatePlan(
   };
   const visibleAfter = (key: string) => {
     for (let cursor: string | null | undefined = key; cursor; cursor = parentOf(cursor)) {
-      if (plan.adds.includes(cursor)) continue; // New sync additions arrive visible.
-      const visible = plan.restores.includes(cursor)
-        ? context.restoredVisibility(cursor)
-        : context.ours.get(cursor)?.isVisible;
+      const visible = plan.adds.includes(cursor)
+        ? context.theirs.get(cursor)?.defaultVisible
+        : plan.restores.includes(cursor)
+          ? context.restoredVisibility(cursor)
+          : context.resolved(cursor, context.ours.get(cursor)?.isVisible ?? false);
       if (!visible) return false;
     }
     return true;

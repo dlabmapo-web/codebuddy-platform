@@ -9,6 +9,7 @@ import { AuditService } from "../academies/audit.service.js";
 import type { SupabaseIdentity } from "../auth/auth.types.js";
 import { AcademyAccessService } from "../authorization/academy-access.service.js";
 import { SupportGrantResolver } from "../authorization/support-grant.resolver.js";
+import { CourseService } from "../content/course.service.js";
 import { AcademyLibraryService } from "../content/library/academy-library.service.js";
 import type { PrismaService } from "../database/prisma.service.js";
 import { PrismaClient } from "../generated/prisma/client.js";
@@ -994,6 +995,9 @@ describe.skipIf(!databaseUrl)("library course sync (PostgreSQL)", () => {
     const admin = { authUserId: adminAuth } as SupabaseIdentity;
     const copyChoice = await local(ids.choice);
     const copyWritten = await local(ids.written);
+    // These two campus activities were explicitly opened before recording attempts.
+    await client.librarySyncLink.updateMany({ where: { copyCourseId: copyId, localId: { in: [copyChoice, copyWritten] } },
+      data: { visibilityMode: "ALWAYS_VISIBLE" } });
     await client.material.updateMany({ where: { id: { in: [ids.choice, ids.written, copyChoice, copyWritten] } }, data: { isVisible: true } });
     const frozen = await client.multipleChoiceAssessment.findMany({ where: { submission: { materialId: copyChoice } } });
     expect(frozen.length).toBeGreaterThan(0);
@@ -1044,7 +1048,9 @@ describe.skipIf(!databaseUrl)("library course sync (PostgreSQL)", () => {
       shortAnswer: { ...academyWritten.config.shortAnswer, expectedAnswer: "Different local key" } }))).rejects.toThrow("answer definitions are locked");
   });
 
-  it("remaps Arduino practice to the academy PDF and keeps its sketch through a PDF replacement", async () => {
+  it("remaps Arduino practice to the academy PDF and keeps its sketch through a PDF replacement", async ({ onTestFinished }) => {
+    vi.stubEnv("ARDUINO_AUTHORING_ALL_ACADEMIES", "true");
+    onTestFinished(() => { vi.unstubAllEnvs(); });
     const master = randomUUID(), lectureId = randomUUID(), pdf = randomUUID(), exercise = randomUUID();
     const project = arduinoProject("void setup() {}\nvoid loop() { delay(500); }");
     await client.course.create({ data: {
@@ -1087,6 +1093,34 @@ describe.skipIf(!databaseUrl)("library course sync (PostgreSQL)", () => {
     await release("New wiring diagram");
     expect(await jobs.drain()).toBeGreaterThanOrEqual(1);
     expect(await read()).toEqual({ ...adopted, referencePdf: { ...adopted.referencePdf, assetId: next, revision: adopted.referencePdf!.revision + 1 } });
+
+    // A pin on the campus exercise must never expose a broken reference.
+    const courses = new CourseService(db, new AcademyAccessService(db, new SupportGrantResolver(db)), audit,
+      { revokeClass: vi.fn() } as never);
+    const scope = { academyId: ids.academy, courseId: copy };
+    const localTree = await courses.getOutline(identity, scope);
+    const localExercise = localTree.modules[0]!.lectures[0]!.materials[1]!.id;
+    await expect(courses.changeLibraryVisibility(identity, { ...scope, ids: [adopted.referencePdf!.materialId],
+      isVisible: false, expectedVersion: localTree.visibility!.version })).rejects.toMatchObject({ code: "PDF_REFERENCE_NOT_READY" });
+    const hidden = await courses.changeLibraryVisibility(identity, { ...scope, ids: [localExercise],
+      isVisible: false, expectedVersion: localTree.visibility!.version });
+    await courses.changeLibraryVisibility(identity, { ...scope, ids: [localExercise],
+      isVisible: true, expectedVersion: hidden.visibility!.version });
+    await client.material.update({ where: { id: pdf }, data: { libraryDefaultVisible: false } });
+    await expect(release("Invalid PDF only")).rejects.toMatchObject({ code: "CONTENT_VALIDATION_FAILED" });
+    await client.material.update({ where: { id: exercise }, data: { libraryDefaultVisible: false } });
+    await release("Hide both");
+    await jobs.drain();
+    const status = () => client.courseSyncState.findUniqueOrThrow({ where: { courseId: copy } });
+    expect(await status()).toMatchObject({ appliedReleaseNumber: 2, lastErrorCode: "PDF_REFERENCE_NOT_READY" });
+    const blocked = await courses.getOutline(identity, scope);
+    expect(blocked.modules[0]!.lectures[0]!.materials.every(m => m.isVisible)).toBe(true);
+    await courses.changeLibraryVisibility(identity, { ...scope, ids: [localExercise],
+      isVisible: false, expectedVersion: blocked.visibility!.version });
+    await client.librarySyncJob.updateMany({ where: { copyCourseId: copy, status: "PENDING" }, data: { nextAttemptAt: new Date(0) } });
+    await jobs.drain();
+    expect(await status()).toMatchObject({ appliedReleaseNumber: 3, lastErrorCode: null });
+    expect((await courses.getOutline(identity, scope)).modules[0]!.lectures[0]!.materials.every(m => !m.isVisible)).toBe(true);
   });
 
   it.each(["CPP", "JAVA"] as const)("adopts and updates a multi-file %s library problem, files and flags included", async (language) => {
@@ -1159,7 +1193,7 @@ describe.skipIf(!databaseUrl)("library course sync (PostgreSQL)", () => {
     await client.course.create({ data: { id: master, academyId: ids.library, title: `Video ${master.slice(0, 8)}`, isVisible: true, createdByUserId: ids.admin } });
     await client.courseModule.create({ data: { id: moduleId, courseId: master, externalKey: "m1", title: "Embed", position: 1, isVisible: true } });
     await client.lecture.create({ data: { id: lectureId, courseModuleId: moduleId, externalKey: "l1", title: "Embed", position: 1, isVisible: true } });
-    await client.material.create({ data: { id: videoId, lectureId, type: "VIDEO_LESSON", title: "YouTube fixture", position: 1, isRequired: false, isVisible: true,
+    await client.material.create({ data: { id: videoId, lectureId, type: "VIDEO_LESSON", title: "YouTube fixture", position: 1, isRequired: false, isVisible: true, libraryDefaultVisible: true,
       videoLesson: { create: { youtubeVideoId: "M7lc1UVf-VE", requestKey: randomUUID(), placement: "MAIN" } },
     } });
     const release = (note: string, requireChanges = true) => client.$transaction(async (tx) => {
@@ -1170,6 +1204,7 @@ describe.skipIf(!databaseUrl)("library course sync (PostgreSQL)", () => {
     const library = new AcademyLibraryService(db, new AcademyAccessService(db, new SupportGrantResolver(db)), audit);
     const copy = (await library.adopt(identity, { academyId: ids.academy, libraryCourseId: master, title: "YouTube copy" })).id;
     const localId = (await client.librarySyncLink.findFirstOrThrow({ where: { copyCourseId: copy, nodeKey: videoId } })).localId!;
+    expect((await client.material.findUniqueOrThrow({ where: { id: localId } })).isVisible).toBe(true);
     const readCopy = () => client.videoLesson.findUniqueOrThrow({ where: { materialId: localId }, select: { assetId: true, youtubeVideoId: true, placement: true, includeInScore: true } });
     expect(await readCopy()).toEqual({ assetId: null, youtubeVideoId: "M7lc1UVf-VE", placement: "MAIN", includeInScore: false });
     await client.videoLesson.update({ where: { materialId: videoId }, data: { youtubeVideoId: "jNQXAC9IVRw", placement: "BOTH" } });
@@ -1238,6 +1273,32 @@ describe.skipIf(!databaseUrl)("library course sync (PostgreSQL)", () => {
     const synced = await client.lectureTest.findUniqueOrThrow({ where: { lectureId: copyLecture } });
     expect(synced.timeLimitMinutes).toBe(30);
     expect(synced.points).toEqual({ [copyProblem]: 7000 });
+
+    const attempt = await client.testAttempt.create({ data: {
+      lectureId: copyLecture, classId: ids.classId, userId: ids.student, consentedAt: new Date(),
+      attemptNo: 1, itemsSnapshot: [{ materialId: copyProblem, pointsHundredths: 7000, position: 0 }],
+    } });
+    try {
+      const courses = new CourseService(db, new AcademyAccessService(db, new SupportGrantResolver(db)), audit,
+        { revokeClass: vi.fn() } as never);
+      const scope = { academyId: ids.academy, courseId: copy };
+      const current = await courses.getOutline(identity, scope);
+      await expect(courses.changeLibraryVisibility(identity, { ...scope, isVisible: false,
+        ids: [current.modules[0]!.id], expectedVersion: current.visibility!.version })).rejects.toMatchObject({ code: "CONTENT_VALIDATION_FAILED" });
+      await client.courseModule.update({ where: { id: moduleId }, data: { libraryDefaultVisible: false } });
+      await release("Hide after exam");
+      await jobs.drain();
+      const pending = await client.librarySyncJob.findFirstOrThrow({ where: { copyCourseId: copy, status: "PENDING" } });
+      expect(pending).toMatchObject({ attempts: 0, lastErrorCode: "ACTIVE_TEST" });
+      expect((await courses.getOutline(identity, scope)).modules[0]!.isVisible).toBe(true);
+      await client.testAttempt.update({ where: { id: attempt.id }, data: { endedAt: new Date(), endReason: "STUDENT", endedByUserId: ids.student } });
+      await client.librarySyncJob.update({ where: { id: pending.id }, data: { nextAttemptAt: new Date(0) } });
+      await jobs.drain();
+      expect((await courses.getOutline(identity, scope)).modules[0]!.isVisible).toBe(false);
+      expect((await client.testAttempt.findUniqueOrThrow({ where: { id: attempt.id } })).itemsSnapshot).toEqual(attempt.itemsSnapshot);
+    } finally {
+      await client.testAttempt.delete({ where: { id: attempt.id } });
+    }
     expect((await client.courseSyncState.findUniqueOrThrow({ where: { courseId: copy } })).openConflictCount).toBe(0);
   });
 });

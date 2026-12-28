@@ -2,6 +2,7 @@ import { oc } from "@orpc/contract";
 import { z } from "zod";
 
 import {
+  changeLibraryVisibilitySchema,
   courseTreeSchema,
   courseOutlineSchema,
   courseIdInputSchema,
@@ -68,6 +69,7 @@ export const academyCoursesContract = {
     .input(setCourseContentVisibilitySchema)
     .output(courseTreeSchema),
   getTree: oc.input(courseIdInputSchema).output(courseTreeSchema),
+  changeLibraryVisibility: oc.input(changeLibraryVisibilitySchema).output(courseOutlineSchema),
   getOutline: oc.input(courseIdInputSchema).output(courseOutlineSchema),
   listTrash: oc.input(courseTrashListInputSchema).output(courseTrashListSchema),
   getTrashMaterial: oc.input(trashMaterialInputSchema).output(courseTrashDetailSchema),

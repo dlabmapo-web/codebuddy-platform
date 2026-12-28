@@ -1,3 +1,5 @@
+import { assertPublishedPdfReferences } from "./pdf-reference.js";
+import { recordLocalVisibility } from "../content/course-visibility.js";
 import { videoIsMain } from "../videos/video-metadata.js";
 import { assertMaterialNotInTrash, assertNotArchived } from "../content/archived-content.js";
 import { moveMaterialToTrash } from "../content/material-trash.js";
@@ -286,8 +288,9 @@ export class PdfDocumentService implements OnModuleInit, OnModuleDestroy {
         });
         if (!material) throw new AppException("PDF_NOT_AVAILABLE", 404);
         if (visible === true) await assertNotArchived(tx, target.courseId, { materialIds: [material.id] });
+        await recordLocalVisibility(tx, target.courseId, [material.id], visible);
         await tx.material.update({ where: { id: material.id }, data: { isVisible: visible } });
-        await bumpContentRevision(tx, target.courseId);
+        await assertPublishedPdfReferences(tx, target.courseId);
         await this.audit.write(tx, {
           actorUserId: actor.userId,
           academyId: target.academyId,

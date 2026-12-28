@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { PrismaClient } from '../generated/prisma/client.js';
-import { validatePdfReference } from './pdf-reference.js';
+import { assertPublishedPdfReferences, validatePdfReference } from './pdf-reference.js';
 
 const url = process.env.COVE_INTEGRATION_DATABASE_URL;
 describe.skipIf(!url)('PDF reference database integrity', () => {
@@ -46,6 +46,30 @@ describe.skipIf(!url)('PDF reference database integrity', () => {
     }
   });
 
+  it('rolls back hiding the PDF of a visible practice', async () => {
+    await expect(prisma.$transaction(async tx => {
+      await tx.material.update({ where: { id: pdfId }, data: { isVisible: false } });
+      await assertPublishedPdfReferences(tx, courseId);
+    })).rejects.toMatchObject({ code: 'PDF_REFERENCE_NOT_READY' });
+    expect((await prisma.material.findUniqueOrThrow({ where: { id: pdfId } })).isVisible).toBe(true);
+    await prisma.$transaction(tx => assertPublishedPdfReferences(tx, courseId));
+  });
+  it('checks PDF ancestors across lectures and rejects references to another course', async () => {
+    await expect(prisma.$transaction(async tx => {
+      await tx.material.update({ where: { id: exerciseId }, data: { lectureId: otherLectureId } });
+      await tx.lecture.update({ where: { id: lectureId }, data: { isVisible: false } });
+      await assertPublishedPdfReferences(tx, courseId);
+    })).rejects.toMatchObject({ code: 'PDF_REFERENCE_NOT_READY' });
+    await expect(prisma.$transaction(async tx => {
+      const other = await tx.course.create({ data: { academyId, title: 'Another ' + courseId, createdByUserId: authorId,
+        modules: { create: { title: 'Elsewhere', position: 1, externalKey: 'mod', isVisible: true, lectures: {
+          create: { title: 'Other', position: 1, externalKey: 'lec', isVisible: true },
+        } } } }, select: { id: true } });
+      const dest = await tx.lecture.findFirstOrThrow({ where: { courseModule: { courseId: other.id } }, select: { id: true } });
+      await tx.material.update({ where: { id: pdfId }, data: { lectureId: dest.id } });
+      await assertPublishedPdfReferences(tx, courseId);
+    })).rejects.toMatchObject({ code: 'PDF_REFERENCE_NOT_READY' });
+  });
   it('accepts a same-lecture main and supplementary reference', async () => {
     await prisma.$transaction(tx => validatePdfReference(tx, { academyId, courseId, lectureId }, pdfId, true));
   });

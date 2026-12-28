@@ -21,6 +21,8 @@ import { existingHashes, storeValues } from "./values.js";
  * limit is a conservative supported bound rather than an observed one.
  */
 
+import { displayPath, draftDefault } from "./visibility.js";
+
 export const RELEASE_MAX_BYTES = 64 * 1024 * 1024;
 export const RELEASE_NOTE_MAX = 500;
 
@@ -88,6 +90,10 @@ export async function releaseBlockers(
       .filter((node) => node.kind === "MATERIAL")
       .map((node) => [node.key, node]),
   );
+  const all = new Map(tree.nodes.map(n => [n.key, n]));
+  function visible(n: SyncNode): boolean {
+    return draftDefault(n) !== false && (!n.parentKey || visible(all.get(n.parentKey)!));
+  }
   for (const node of tree.nodes) {
     for (const [unitKey, value] of Object.entries(node.units)) {
       bytes += valueByteSize(value);
@@ -99,6 +105,8 @@ export async function releaseBlockers(
         const target = materials.get(value as string);
         if (!target || target.materialType !== "PDF_DOCUMENT")
           blockers.push(`reference:${node.key}`);
+        else if (visible(node) && !visible(target))
+          blockers.push(displayPath(all, node.key) + " → " + displayPath(all, target.key));
       }
     }
   }
@@ -153,6 +161,7 @@ export function summarize(
   previous: ReadonlyMap<
     string,
     {
+      defaultVisible?: boolean | null;
       parentKey: string | null;
       ordinal: number;
       unitHashes: Record<string, string>;
@@ -186,6 +195,7 @@ export function summarize(
       ...Object.keys(hashes),
     ]);
     const changed =
+      before.defaultVisible !== undefined && before.defaultVisible !== draftDefault(node) ||
       before.parentKey !== node.parentKey ||
       before.ordinal !== node.ordinal ||
       [...keys].some((key) => before.unitHashes[key] !== hashes[key]);
@@ -252,6 +262,7 @@ export async function writeRelease(
     data: input.tree.nodes.map((node) => ({
       releaseId,
       nodeKey: node.key,
+      defaultVisible: draftDefault(node),
       kind: node.kind,
       materialType: (node.materialType ?? null) as never,
       parentKey: node.parentKey,

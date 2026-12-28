@@ -13,7 +13,7 @@ export const saveExplanationSchema = explanationTargetSchema.extend({
   materialId: z.uuid().optional(), expectedRevision: z.number().int().positive().optional(),
   sideBody: z.string().max(explanationBodyMaxLength).nullable().optional(),
   title: z.string().trim().min(1).max(200), body: z.string().max(explanationBodyMaxLength),
-  isVisible: z.boolean().default(true),
+  isVisible: z.boolean().default(true), expectedVisibility: z.boolean().optional(),
 }).strict().refine(value => !value.materialId || value.expectedRevision !== undefined, { path: ["expectedRevision"], message: "Load the saved explanation before editing." });
 export type SaveExplanation = z.infer<typeof saveExplanationSchema>;
 export const explanationReadSchema = z.object({ academyId: z.uuid(), materialId: z.uuid(), classId: z.uuid().optional(), preview: z.enum(["true", "false"]).optional().transform(v => v === "true") });

@@ -43,6 +43,9 @@ export function createContentRouters(os: ORPCImplementer, deps: ORPCDeps) {
             requestId: requestId(context.req),
           })
         ),
+      changeLibraryVisibility: os.academyCourses.changeLibraryVisibility
+        .use(access.authenticated)
+        .handler(({ context, input }) => deps.courseService.changeLibraryVisibility(context.identity, input)),
       getOutline: os.academyCourses.getOutline
         .use(access.authenticated)
         .handler(({ context, input }) =>

@@ -849,7 +849,7 @@ export class AcademyLibrarySyncService {
             acceptDirectRestoreKey,
           });
           archived =
-            result.status === "APPLIED" && result.archivedLocalIds.length > 0;
+            result.status === "APPLIED" && (result.archivedLocalIds.length > 0 || result.visibilityHidden);
           if (
             await tx.librarySyncConflict.count({
               where: {
@@ -1330,7 +1330,6 @@ export class AcademyLibrarySyncService {
         lectures: new Set(),
         exercises: new Set(),
       },
-      visibility: "SYNC_ADDITION",
     });
     await tx.course.update({
       where: { id: input.copyCourseId },

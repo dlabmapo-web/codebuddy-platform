@@ -55,6 +55,7 @@ function createService(options?: { duplicate?: boolean }) {
   const created = courseRecord();
   const transaction = {
     $queryRaw: vi.fn().mockResolvedValue([]),
+    $executeRaw: vi.fn().mockResolvedValue(0),
     programmingExercise: { findMany: vi.fn().mockResolvedValue([]) },
     course: {
       create: vi.fn().mockResolvedValue(created),
@@ -220,6 +221,7 @@ function createHierarchyService() {
   };
   const transaction = {
     $queryRaw: vi.fn().mockResolvedValue([]),
+    $executeRaw: vi.fn().mockResolvedValue(0),
     programmingExercise: { findMany: vi.fn().mockResolvedValue([]) },
     courseModule: { update: vi.fn().mockResolvedValue(module) },
     lecture: { update: vi.fn().mockResolvedValue(lecture) },
@@ -804,6 +806,7 @@ function createBulkVisibilityService() {
   const audit = { write: vi.fn().mockResolvedValue({ id: "audit-id" }) };
   const transaction = {
     $queryRaw: vi.fn().mockResolvedValue([]),
+    $executeRaw: vi.fn().mockResolvedValue(0),
     programmingExercise: { findMany: vi.fn().mockResolvedValue([]) },
     courseModule: { updateMany: vi.fn().mockResolvedValue({ count: 3 }) },
     lecture: { updateMany: vi.fn().mockResolvedValue({ count: 11 }) },

@@ -1,3 +1,4 @@
+import { recordLocalVisibility } from "../content/course-visibility.js";
 import { MonitoringRevocationService } from "../monitoring/monitoring-revocation.service.js";
 import { Injectable } from "@nestjs/common";
 import { hasExplanationContent, hasLessonVideo, lessonImageUrl, type ExplanationDocument, type ExplanationRead, type ExplanationReadResult, type SaveExplanation } from "@cove/shared";
@@ -131,9 +132,11 @@ export class ExplanationService {
       if (!lecture) throw new AppException("CONTENT_PARENT_MISMATCH", 404);
       const previous = input.materialId ? await tx.explanationMaterial.findFirst({ where: { materialId: input.materialId, material: { lectureId: input.lectureId, type: "EXPLANATION" } }, select: { materialId: true, body: true, sideBody: true, revision: true, material: { select: { isVisible: true } } } }) : null;
       if (input.materialId && !previous) throw new AppException("EXERCISE_NOT_AVAILABLE", 404);
-      if (previous && previous.revision !== input.expectedRevision) throw new AppException("CONTENT_EDIT_CONFLICT", 409);
+      if (previous && (previous.revision !== input.expectedRevision ||
+          (input.expectedVisibility !== undefined && previous.material.isVisible !== input.expectedVisibility))) throw new AppException("CONTENT_EDIT_CONFLICT", 409);
       if (previous) await assertMaterialNotInTrash(tx, input.courseId, previous.materialId);
       else await assertNotArchived(tx, input.courseId, { lectureIds: [input.lectureId] });
+      if (previous && previous.material.isVisible !== input.isVisible) await recordLocalVisibility(tx, input.courseId, [previous.materialId], input.isVisible);
       if (previous && input.isVisible) await assertNotArchived(tx, input.courseId, { materialIds: [previous.materialId] });
       await assertLessonImages(tx, { ...input, html: body + (sideBody ?? ""), previousHtml: (previous?.body ?? "") + (previous?.sideBody ?? "") });
       const texts = [body, sideBody], previousTexts = [previous?.body, previous?.sideBody];
@@ -168,8 +171,8 @@ export class ExplanationService {
         lecture: { courseModule: { courseId: input.courseId, course: { academyId: input.academyId } } } }, select: { id: true, isVisible: true } });
       if (!row) throw new AppException("EXERCISE_NOT_AVAILABLE", 404);
       if (input.isVisible) await assertNotArchived(tx, input.courseId, { materialIds: [row.id] });
+      await recordLocalVisibility(tx, input.courseId, [row.id], input.isVisible);
       await tx.material.update({ where: { id: row.id }, data: { isVisible: input.isVisible, explanationMaterial: { update: { revision: { increment: 1 } } } } });
-      await bumpContentRevision(tx, input.courseId);
       await this.audit.write(tx, { actorUserId: actor.userId, academyId: input.academyId, action: "content.explanation.visibility", targetType: "Material", targetId: row.id, after: { isVisible: input.isVisible } });
     });
     if (!input.isVisible) await this.revoke(input.courseId);

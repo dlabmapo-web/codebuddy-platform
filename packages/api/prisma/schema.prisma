@@ -1644,6 +1644,7 @@ model ClassEnrollment {
 }
 
 model CourseModule {
+  libraryDefaultVisible Boolean? @map("library_default_visible")
   id          String   @id @default(uuid()) @db.Uuid
   courseId    String   @map("course_id") @db.Uuid
   /// The import identity, stable across renaming and reordering.
@@ -1676,6 +1677,7 @@ model CourseModule {
 }
 
 model Lecture {
+  libraryDefaultVisible Boolean? @map("library_default_visible")
   id             String   @id @default(uuid()) @db.Uuid
   courseModuleId String   @map("course_module_id") @db.Uuid
   /// The import identity. Course-unique rather than module-unique: the
@@ -1704,6 +1706,7 @@ model Lecture {
 }
 
 model Material {
+  libraryDefaultVisible Boolean? @map("library_default_visible")
   arduinoBuilds ArduinoBuild[]
   trash MaterialTrash?
   views StudentMaterialView[]
@@ -3249,6 +3252,7 @@ model LibraryRelease {
 /// `nodeKey` is the master row id and deliberately has no foreign key: a
 /// release outlives the working-tree rows it was taken from.
 model LibraryReleaseNode {
+  defaultVisible Boolean? @map("default_visible")
   releaseId    String              @map("release_id") @db.Uuid
   nodeKey      String              @map("node_key") @db.Uuid
   kind         LibrarySyncNodeKind
@@ -3337,6 +3341,7 @@ model LibrarySyncNotificationRead {
 
 /// Master node → copy row. Course-scoped, so moves inside the copy keep it.
 model LibrarySyncLink {
+  visibilityMode String? @map("visibility_mode")
   copyCourseId       String                  @map("copy_course_id") @db.Uuid
   nodeKey            String                  @map("node_key") @db.Uuid
   kind               LibrarySyncNodeKind

@@ -116,6 +116,24 @@ describe.skipIf(!databaseUrl)("exams against PostgreSQL", () => {
     expect(repointed.totalPointsHundredths).toBe(5 * 600 + 10 * 700);
   });
 
+  it("rechecks the visible test tree after a concurrent hide commits", async () => {
+    const student = students[0]!;
+    let pending!: Promise<unknown>;
+    try {
+      await client.$transaction(async tx => {
+        await tx.$queryRaw`SELECT id FROM courses WHERE id=${courseId}::uuid FOR UPDATE`;
+        await tx.courseModule.updateMany({ where: { courseId }, data: { isVisible: false } });
+        pending = exams.start(identity(student.auth), { ...base, consent: true, clockDriftMs: 12 });
+        // Give the independent start request time to arrive while the lock is held.
+        await new Promise(resolve => setTimeout(resolve, 100));
+      });
+      await expect(pending).rejects.toMatchObject({ code: "EXAM_NOT_FOUND" });
+      expect(await client.testAttempt.count({ where: { lectureId, userId: student.id } })).toBe(0);
+    } finally {
+      await client.courseModule.updateMany({ where: { courseId }, data: { isVisible: true } });
+    }
+  });
+
   it("shows the test card in one test statement and starts one attempt", async () => {
     const student = students[0]!;
     statements = 0;
@@ -125,7 +143,10 @@ describe.skipIf(!databaseUrl)("exams against PostgreSQL", () => {
     // Access (shared reader) + the one test-card statement.
     expect(cardStatements).toBeLessThanOrEqual(3);
 
+    statements = 0;
     const { attemptId } = await exams.start(identity(student.auth), { ...base, consent: true, clockDriftMs: 12 });
+    process.stdout.write("Exam start statements (15 items): " + statements + "\n");
+    expect(statements).toBeLessThanOrEqual(9);
     const again = await exams.start(identity(student.auth), { ...base, consent: true, clockDriftMs: 12 });
     expect(again.attemptId).toBe(attemptId);
     const shell = await exams.attempt(identity(student.auth), { academyId, attemptId });

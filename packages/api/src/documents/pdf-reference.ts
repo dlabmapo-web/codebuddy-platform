@@ -54,15 +54,20 @@ export async function detachSubtreePdfReferences(tx: Prisma.TransactionClient, w
 
 /** Check after an ancestor publication, inside the same transaction (rollback on failure). */
 export async function assertPublishedPdfReferences(tx: Prisma.TransactionClient, courseId: string) {
-  const exercises = await tx.programmingExercise.findMany({
-    where: { referencePdfMaterialId: { not: null }, material: { isVisible: true,
-      lecture: { isVisible: true, courseModule: { courseId, isVisible: true } } } },
-    select: { referencePdf: { select: { placement: true, asset: { select: { state: true } }, material: { select: {
-      isVisible: true, lecture: { select: { isVisible: true, courseModule: { select: { courseId: true, isVisible: true } } } },
-    } } } } },
-  });
-  if (exercises.some(({ referencePdf: pdf }) => !pdf || !pdf.material.isVisible || !pdf.material.lecture.isVisible ||
-      !pdf.material.lecture.courseModule.isVisible || pdf.material.lecture.courseModule.courseId !== courseId ||
-      pdf.placement === "MAIN" || pdf.asset.state !== "READY"))
-    throw new AppException("PDF_REFERENCE_NOT_READY", 409);
+  // Check the final tree in one statement, including local exercises whose
+  // reference crosses a module boundary. Return only the first blocked path.
+  const [invalid] = await tx.$queryRaw<Array<{ source: string; target: string }>>`
+    SELECT concat_ws(' › ', cm.title, l.title, m.title) AS source,
+           CASE WHEN pm.course_id=cm.course_id THEN concat_ws(' › ', pm.title, pl.title, p.title) ELSE 'PDF' END AS target
+    FROM course_modules cm JOIN lectures l ON l.course_module_id=cm.id
+    JOIN materials m ON m.lecture_id=l.id JOIN programming_exercises e ON e.material_id=m.id
+    LEFT JOIN pdf_documents d ON d.material_id=e.reference_pdf_material_id
+    LEFT JOIN pdf_assets a ON a.id=d.asset_id LEFT JOIN materials p ON p.id=d.material_id
+    LEFT JOIN lectures pl ON pl.id=p.lecture_id LEFT JOIN course_modules pm ON pm.id=pl.course_module_id
+    WHERE cm.course_id=${courseId}::uuid AND cm.is_visible AND l.is_visible AND m.is_visible
+      AND e.reference_pdf_material_id IS NOT NULL
+      AND (pm.course_id IS DISTINCT FROM ${courseId}::uuid OR NOT pm.is_visible OR NOT pl.is_visible
+        OR NOT p.is_visible OR d.placement='MAIN' OR a.state IS DISTINCT FROM 'READY')
+    LIMIT 1`;
+  if (invalid) throw new AppException("PDF_REFERENCE_NOT_READY", 409, undefined, invalid);
 }

@@ -350,7 +350,11 @@ describe.skipIf(!databaseUrl)(
       const versionBefore = await client.explanationMaterial.findUniqueOrThrow({
         where: { materialId: await local(ids.explanation) },
       });
-      // The academy had hidden the problem before head office removed the lecture.
+      // The academy explicitly pinned the problem before head office removed the lecture.
+      await client.librarySyncLink.update({
+        where: { copyCourseId_nodeKey: { copyCourseId: copyId, nodeKey: ids.exercise } },
+        data: { visibilityMode: "ALWAYS_HIDDEN" },
+      });
       await client.material.update({
         where: { id: await local(ids.exercise) },
         data: { isVisible: false },

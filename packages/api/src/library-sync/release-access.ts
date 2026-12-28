@@ -67,6 +67,7 @@ export async function publishRelease(
               parentKey: true,
               ordinal: true,
               unitHashes: true,
+              defaultVisible: true,
             },
           })
         ).map((row) => [row.nodeKey, storedReleaseView(row)]),

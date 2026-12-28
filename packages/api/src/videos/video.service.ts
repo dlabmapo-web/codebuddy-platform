@@ -1,3 +1,4 @@
+import { recordLocalVisibility } from "../content/course-visibility.js";
 import { assertMaterialNotInTrash, assertNotArchived } from "../content/archived-content.js";
 import { moveMaterialToTrash } from "../content/material-trash.js";
 import { isAssetRetained } from "../library-sync/asset-retention.js";
@@ -598,8 +599,8 @@ export class VideoService {
       if (visible === true && !row.videoLesson.youtubeVideoId && row.videoLesson.asset?.state !== "READY")
         throw new ConflictException("Video is not ready");
       if (visible === true) await assertNotArchived(tx, input.courseId, { materialIds: [row.id] });
+      await recordLocalVisibility(tx, input.courseId, [row.id], visible);
       await tx.material.update({ where: { id: row.id }, data: { isVisible: visible } });
-      await bumpContentRevision(tx, input.courseId);
       await this.audit.write(tx, {
         actorUserId: actor.userId,
         academyId: input.academyId,

@@ -79,6 +79,11 @@ export const libraryReleaseDraftSchema = z.object({
   summary: releaseSummarySchema,
   blockers: z.array(z.string()),
   linkedCopies: z.number().int().nonnegative(),
+  visibility: z.object({
+    changes: z.array(z.object({ path: z.string(), visible: z.boolean() })),
+    preserved: z.number().int().nonnegative(),
+    descendants: z.number().int().nonnegative(),
+  }).optional(),
 });
 export type LibraryReleaseDraft = z.infer<typeof libraryReleaseDraftSchema>;
 

@@ -41,6 +41,7 @@ export const MODEL_COVERAGE: Record<string, Record<string, Claim>> = {
     updatedAt: STAMP,
   },
   CourseModule: {
+    libraryDefaultVisible: excluded("captured as release metadata, independent of content merge"),
     id: ID,
     courseId: PARENT,
     externalKey: unit("@externalKey"),
@@ -52,6 +53,7 @@ export const MODEL_COVERAGE: Record<string, Record<string, Claim>> = {
     updatedAt: STAMP,
   },
   Lecture: {
+    libraryDefaultVisible: excluded("captured as release metadata, independent of content merge"),
     id: ID,
     courseModuleId: PARENT,
     externalKey: unit("@externalKey"),
@@ -64,6 +66,7 @@ export const MODEL_COVERAGE: Record<string, Record<string, Claim>> = {
     updatedAt: STAMP,
   },
   Material: {
+    libraryDefaultVisible: excluded("captured as release metadata, independent of content merge"),
     id: ID,
     lectureId: PARENT,
     type: excluded("immutable; a different type is a different node"),

@@ -316,7 +316,28 @@ export const materialOutlineSchema = materialSchema.extend({
     difficulty: true, aiFeedbackEnabled: true, referencePdfMaterialId: true,
   }).nullable(),
 });
+export const visibilitySettingsSchema = z.object({
+  master: z.boolean(),
+  version: z.string(),
+  release: z.number().int(),
+  paused: z.boolean(),
+  blocked: z.string().nullable(),
+  activeTests: z.array(z.uuid()),
+  rows: z.record(z.string(), z.object({ localOverride: z.boolean() })),
+});
+export type VisibilitySettings = z.infer<typeof visibilitySettingsSchema>;
+
+export const changeLibraryVisibilitySchema = z.object({
+  academyId: z.uuid(),
+  courseId: z.uuid(),
+  expectedVersion: z.string().length(64),
+  ids: z.array(z.uuid()).min(1),
+  isVisible: z.boolean(),
+});
+export type ChangeLibraryVisibility = z.infer<typeof changeLibraryVisibilitySchema>;
+
 export const courseOutlineSchema = z.object({
+  visibility: visibilitySettingsSchema.optional(),
   course: courseSummarySchema,
   modules: z.array(courseModuleSchema.extend({
     lectures: z.array(lectureSchema.extend({
@@ -938,6 +959,7 @@ export const updateProgrammingExerciseSchema = exerciseMaterialInputSchema
   .extend({
     ...exerciseDraftFieldsSchema.shape,
     expectedUpdatedAt: z.iso.datetime(),
+    expectedVisibility: z.boolean().optional(),
   })
   .strict()
   .superRefine(refineGrading);

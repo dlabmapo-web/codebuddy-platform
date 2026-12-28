@@ -12,6 +12,7 @@ import { PlatformAccessService } from "../authorization/platform-access.service.
 import { AppException } from "../common/app-exception.js";
 import { PrismaService } from "../database/prisma.service.js";
 import { masterKeyMap, projectNodes } from "./catalog.js";
+import { displayPath, draftDefault } from "./visibility.js";
 import { hashUnits, storedReleaseView } from "./nodes.js";
 import { readCourseProjection } from "./projection.js";
 import { lockCourseRow, releaseBlockers, summarize } from "./release.js";
@@ -66,6 +67,7 @@ export class LibraryReleaseService {
                 parentKey: true,
                 ordinal: true,
                 unitHashes: true,
+                defaultVisible: true,
               },
             })
           ).map((row) => [row.nodeKey, storedReleaseView(row)]),
@@ -79,15 +81,31 @@ export class LibraryReleaseService {
       contentRevision: projection!.contentRevision,
     };
     const summary = summarize(previous, tree);
-    const blockers = await releaseBlockers(this.prisma as never, tree).then(
-      (all) => all.filter((blocker) => blocker !== "size"),
-    );
-    const published = latest
-      ? await this.prisma.libraryRelease.findUniqueOrThrow({
-          where: { id: latest.id },
-          select: { publishedAt: true },
-        })
-      : null;
+    const byKey = new Map(nodes.map(n => [n.key, n]));
+    const changed = nodes.filter(n => n.kind !== "COURSE" && previous.has(n.key) &&
+      previous.get(n.key)!.defaultVisible !== draftDefault(n));
+    // Hold the draft structure constant to isolate inherited changes from
+    // moves and additions. Never count a direct edit twice.
+    const reachable = (key: string, before: boolean): boolean => {
+      const node = byKey.get(key);
+      if (!node || node.kind === "COURSE") return true;
+      const visible = (before ? previous.get(key)?.defaultVisible : null) ?? draftDefault(node);
+      return !!visible && (!node.parentKey || reachable(node.parentKey, before));
+    };
+    const descendants = changed.length ? nodes.filter(n => previous.has(n.key) &&
+      previous.get(n.key)!.defaultVisible === draftDefault(n) &&
+      reachable(n.key, true) !== reachable(n.key, false)).length : 0;
+    const [preserved, blockers, published] = await Promise.all([
+      changed.length ? this.prisma.librarySyncLink.count({
+        where: { copyCourse: { syncState: { libraryCourseId: master.id } },
+          nodeKey: { in: changed.map(n => n.key) }, state: "LINKED",
+          OR: [{ visibilityMode: null }, { visibilityMode: { in: ["ALWAYS_VISIBLE", "ALWAYS_HIDDEN"] } }] },
+      }) : 0,
+      releaseBlockers(this.prisma, tree).then(all => all.filter(blocker => blocker !== "size")),
+      latest ? this.prisma.libraryRelease.findUniqueOrThrow({
+        where: { id: latest.id }, select: { publishedAt: true },
+      }) : null,
+    ]);
     return {
       contentRevision: projection!.contentRevision,
       latest:
@@ -100,6 +118,9 @@ export class LibraryReleaseService {
       hasUnpublishedChanges:
         !latest || summary.added + summary.removed + summary.changed > 0,
       summary,
+      visibility: { preserved, descendants, changes: changed.map(n => ({
+        path: displayPath(byKey, n.key), visible: draftDefault(n)!,
+      })) },
       blockers,
       linkedCopies,
     };

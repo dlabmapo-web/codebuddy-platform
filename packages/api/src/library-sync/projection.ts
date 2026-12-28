@@ -128,6 +128,7 @@ export type ProjectedMaterial = {
   title: string;
   position: number;
   isRequired: boolean;
+  libraryDefaultVisible?: boolean | null;
   isVisible: boolean;
   directTrash?: DirectTrash | null;
   explanation: { body: Big; sideBody: Big | null; revision: number } | null;
@@ -143,6 +144,7 @@ export type ProjectedLecture = {
   title: string;
   description: string;
   position: number;
+  libraryDefaultVisible?: boolean | null;
   isVisible: boolean;
   kind: "STANDARD" | "TEST";
   /** Set for a TEST lecture: its settings, points keyed by local material id. */
@@ -170,6 +172,7 @@ export type ProjectedModule = {
   title: string;
   description: string;
   position: number;
+  libraryDefaultVisible?: boolean | null;
   isVisible: boolean;
   lectures: ProjectedLecture[];
 };
@@ -195,6 +198,7 @@ export type ProjectedLink = {
       unitHashes: Record<string, string>;
     };
   } | null;
+  visibilityMode?: string | null;
   archivedVisibility: boolean | null;
   archivedAt?: string | null;
 };
@@ -268,10 +272,10 @@ export async function readCourseProjection(
       'language', c.language, 'contentRevision', c.content_revision, 'isVisible', c.is_visible,
       'modules', coalesce((SELECT json_agg(json_build_object(
         'id', cm.id, 'externalKey', cm.external_key, 'title', cm.title, 'description', cm.description,
-        'position', cm.position, 'isVisible', cm.is_visible,
+        'position', cm.position, 'isVisible', cm.is_visible, 'libraryDefaultVisible', cm.library_default_visible,
         'lectures', coalesce((SELECT json_agg(json_build_object(
           'id', l.id, 'externalKey', l.external_key, 'title', l.title, 'description', l.description,
-          'position', l.position, 'isVisible', l.is_visible, 'kind', l.kind,
+          'position', l.position, 'isVisible', l.is_visible, 'libraryDefaultVisible', l.library_default_visible, 'kind', l.kind,
           'test', (SELECT json_build_object(
               'guide', lt.guide, 'summary', lt.summary, 'testType', lt.test_type,
               'timeLimitMinutes', lt.time_limit_minutes, 'usePreparation', lt.use_preparation,
@@ -281,7 +285,7 @@ export async function readCourseProjection(
             FROM lecture_tests lt WHERE lt.lecture_id = l.id AND l.kind = 'TEST'),
           'materials', coalesce((SELECT json_agg(json_build_object(
             'id', mt.id, 'type', mt.type, 'title', mt.title, 'position', mt.position,
-            'isRequired', mt.is_required, 'isVisible', mt.is_visible,
+            'isRequired', mt.is_required, 'isVisible', mt.is_visible, 'libraryDefaultVisible', mt.library_default_visible,
             'directTrash', CASE WHEN trashed.material_id IS NOT NULL THEN
               json_build_object('previousVisibility', trashed.previous_visibility,
                 'previousPosition', trashed.previous_position, 'previousMaterialId', trashed.previous_material_id,
@@ -356,7 +360,7 @@ export async function readCourseProjection(
       FROM course_modules cm WHERE cm.course_id = c.id), '[]'::json),
       'links', coalesce((SELECT json_agg(json_build_object(
           'nodeKey', k.node_key, 'kind', k.kind, 'localId', k.local_id, 'state', k.state,
-          'meta', k.meta, 'archivedVisibility', k.archived_visibility, 'archivedAt', k.archived_at) ORDER BY k.node_key)
+          'visibilityMode', k.visibility_mode, 'meta', k.meta, 'archivedVisibility', k.archived_visibility, 'archivedAt', k.archived_at) ORDER BY k.node_key)
         FROM library_sync_links k WHERE k.copy_course_id = c.id), '[]'::json)
     ) AS doc
     FROM courses c

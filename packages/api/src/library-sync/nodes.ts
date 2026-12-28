@@ -1,3 +1,4 @@
+import { adoptionDefault } from "./visibility.js";
 import { unitHash, type CanonicalValue } from "./canonical.js";
 import { isOrderUnit, type SyncNode } from "./catalog.js";
 import type { OursNodeView, ReleaseNodeView } from "./merge/plan.js";
@@ -41,8 +42,16 @@ export function oursView(
   };
 }
 
+const noRule = unitHash("sa.rule", { present: false });
+
+function hasShortAnswer(hashes: unknown) {
+  const rule = (hashes as Record<string, string> | null)?.["sa.rule"];
+  return !!rule && rule !== noRule;
+}
+
 /** Release node rows as stored, back into views. */
 export function storedReleaseView(row: {
+  defaultVisible?: boolean | null;
   nodeKey: string;
   kind: string;
   materialType: string | null;
@@ -51,6 +60,8 @@ export function storedReleaseView(row: {
   unitHashes: unknown;
 }): ReleaseNodeView {
   return {
+    defaultVisible: row.kind === "COURSE" ? null : row.defaultVisible ??
+      adoptionDefault(row.materialType, hasShortAnswer(row.unitHashes)),
     key: row.nodeKey,
     kind: row.kind as ReleaseNodeView["kind"],
     materialType: row.materialType,

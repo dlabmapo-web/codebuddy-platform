@@ -1,3 +1,4 @@
+import { recordLocalVisibility } from "../content/course-visibility.js";
 import { hasLessonVideo } from "@cove/shared";
 import { lessonImageIds } from "../content/lesson-images.js";
 import { assertLessonVideos, manualVideoTexts, syncLessonVideos } from "../content/lesson-videos.js";
@@ -439,8 +440,8 @@ export class ManualService {
       }
       await tx.$queryRaw`SELECT id FROM courses WHERE id = ${courseId}::uuid FOR UPDATE`;
       if (visible === true) await assertNotArchived(tx, courseId, { materialIds: [row.id] });
+      await recordLocalVisibility(tx, courseId, [row.id], visible);
       await tx.material.update({ where: { id: row.id }, data: { isVisible: visible } });
-      await bumpContentRevision(tx, courseId);
       await this.audit.write(tx, {
         actorUserId: actor.userId,
         academyId: input.academyId,

@@ -46,6 +46,7 @@ export type SyncNode = {
   materialType: MaterialType | null;
   parentKey: string | null;
   ordinal: number;
+  libraryDefaultVisible?: boolean | null;
   isVisible: boolean;
   /** Retained local row deliberately excluded from the campus's active course. */
   directTrash?: DirectTrash | null;
@@ -158,6 +159,7 @@ export function projectNodes(
       parentKey: keys.courseKey,
       ordinal: moduleIndex,
       isVisible: courseModule.isVisible,
+      libraryDefaultVisible: courseModule.libraryDefaultVisible,
       units: {
         "module.title": courseModule.title,
         "module.description": courseModule.description,
@@ -174,6 +176,7 @@ export function projectNodes(
         parentKey: moduleKey,
         ordinal: lectureIndex,
         isVisible: lecture.isVisible,
+        libraryDefaultVisible: lecture.libraryDefaultVisible,
         units: {
           "lecture.title": lecture.title,
           "lecture.description": lecture.description,
@@ -203,6 +206,7 @@ export function projectNodes(
           parentKey: lectureKey,
           ordinal: materialIndex,
           isVisible: material.isVisible,
+          libraryDefaultVisible: material.libraryDefaultVisible,
           directTrash: material.directTrash,
           units: materialUnits(material, {
             referenceKey: (id) =>

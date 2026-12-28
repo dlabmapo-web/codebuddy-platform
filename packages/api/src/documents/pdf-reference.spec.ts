@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { assertPublishedPdfReferences, referencePdfMetadata, validatePdfReference } from './pdf-reference.js';
+import { referencePdfMetadata, validatePdfReference } from './pdf-reference.js';
 
 const target = { academyId: 'academy', courseId: 'course', lectureId: 'lecture' };
 const pdf = () => ({ materialId: 'pdf', revision: 2, placement: 'BOTH',
@@ -58,19 +58,5 @@ describe('PDF practice reference boundaries', () => {
     expect(referencePdfMetadata(hiddenLecture, 'course')).toBeNull();
     const hiddenModule = pdf(); hiddenModule.material.lecture.courseModule.isVisible = false;
     expect(referencePdfMetadata(hiddenModule, 'course')).toBeNull();
-  });
-  it('rolls back ancestor publication when a linked PDF is unavailable', async () => {
-    const findMany = vi.fn().mockResolvedValue([{ referencePdf: { ...pdf(), material: { isVisible: false } } }]);
-    await expect(assertPublishedPdfReferences({ programmingExercise: { findMany } } as never, 'course')).rejects.toMatchObject({ code: 'PDF_REFERENCE_NOT_READY' });
-    findMany.mockResolvedValue([{ referencePdf: pdf() }]);
-    await assertPublishedPdfReferences({ programmingExercise: { findMany } } as never, 'course');
-  });
-  it('checks the referenced PDF ancestors when publishing an exercise in another lecture', async () => {
-    const hidden = pdf(); hidden.material.lecture.isVisible = false;
-    const findMany = vi.fn().mockResolvedValue([{ referencePdf: hidden }]);
-    await expect(assertPublishedPdfReferences({ programmingExercise: { findMany } } as never, 'course')).rejects.toMatchObject({ code: 'PDF_REFERENCE_NOT_READY' });
-    const other = pdf(); other.material.lecture.courseModule.courseId = 'other-course';
-    findMany.mockResolvedValue([{ referencePdf: other }]);
-    await expect(assertPublishedPdfReferences({ programmingExercise: { findMany } } as never, 'course')).rejects.toMatchObject({ code: 'PDF_REFERENCE_NOT_READY' });
   });
 });

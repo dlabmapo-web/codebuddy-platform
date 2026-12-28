@@ -132,7 +132,7 @@ export class LibrarySyncJobService implements OnModuleInit, OnModuleDestroy {
         },
         { maxWait: 5_000, timeout: RUN_TIMEOUT_MS },
       );
-      if (result.status === "APPLIED" && result.archivedLocalIds.length)
+      if (result.status === "APPLIED" && (result.archivedLocalIds.length || result.visibilityHidden))
         await this.revokeCourse(job.copyCourseId);
       if (result.status === "APPLIED" && result.reviewChanged) await this.notifications?.courseReviewChanged(job.copyCourseId);
       return result;
@@ -157,8 +157,9 @@ export class LibrarySyncJobService implements OnModuleInit, OnModuleDestroy {
     this.logger.warn(
       `Library sync job ${job.id} failed (${code}) on attempt ${job.attempts}`,
     );
-    const final = job.attempts >= LIBRARY_SYNC_MAX_ATTEMPTS;
-    const delay = backoffSeconds(job.attempts);
+    const deferred = code === "ACTIVE_TEST";
+    const final = !deferred && job.attempts >= LIBRARY_SYNC_MAX_ATTEMPTS;
+    const delay = deferred ? 60 : backoffSeconds(job.attempts);
     await this.prisma.$transaction(async (tx) => {
       // A newer pending job supersedes this one: it will start from the same state.
       await tx.$executeRaw`
@@ -166,6 +167,7 @@ export class LibrarySyncJobService implements OnModuleInit, OnModuleDestroy {
           status = CASE WHEN ${final} OR EXISTS (
               SELECT 1 FROM library_sync_jobs p WHERE p.copy_course_id = ${job.copyCourseId}::uuid AND p.status = 'PENDING')
             THEN 'FAILED'::"LibrarySyncJobStatus" ELSE 'PENDING'::"LibrarySyncJobStatus" END,
+          attempts = attempts - ${deferred ? 1 : 0},
           lease_id = NULL, lease_until = NULL, last_error_code = ${code},
           next_attempt_at = now() + make_interval(secs => ${delay}),
           finished_at = CASE WHEN ${final} THEN now() ELSE NULL END

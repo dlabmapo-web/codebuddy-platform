@@ -6,7 +6,7 @@ import { PrismaPg } from '@prisma/adapter-pg';
 import { ConfigService } from '@nestjs/config';
 import type { ApiEnvironment } from '../config/env.schema.js';
 import { beforeAll, afterAll, describe, expect, it, vi } from 'vitest';
-import { learnExerciseBootstrapSchema } from '@cove/shared';
+import { arduinoProject, learnExerciseBootstrapSchema, starterBundleFor } from '@cove/shared';
 import { PrismaClient } from '../generated/prisma/client.js';
 import type { PrismaService } from '../database/prisma.service.js';
 import type { SupabaseIdentity } from '../auth/auth.types.js';
@@ -83,6 +83,41 @@ describe.skipIf(!url)('material loading on disposable PostgreSQL', () => {
     queryCounts={admission,admissionSelects,bootstrapSmall:small,smallSelects,bootstrapLarge:large,largeSelects,noReference,noReferenceSelects};
     expect(admission).toBe(1); expect(large).toBe(small); expect(large).toBeLessThanOrEqual(20);
     expect(noReference).toBe(large);
+  });
+  it('loads an Arduino sketch with its PDF in the same statement budget as an ordinary sketch', async () => {
+    const courseId = randomUUID(), lectureId = randomUUID(), materialId = randomUUID(), pdfId = randomUUID();
+    const author = people.manager!.id;
+    const project = arduinoProject('void setup() {}\nvoid loop() { delay(200); }');
+    await db.course.create({ data: {
+      id: courseId, academyId, createdByUserId: author, title: 'Arduino', language: 'ARDUINO', isVisible: true,
+      modules: { create: { title: 'Boards', position: 1, externalKey: 'm', isVisible: true,
+        lectures: { create: { id: lectureId, title: 'Blink', position: 1, externalKey: 'l', isVisible: true } } } },
+    } });
+    await db.classCourse.create({ data: { classId, courseId, assignedByUserId: author } });
+    const asset = await db.pdfAsset.create({ data: {
+      academyId, courseId, lectureId, uploaderUserId: author, state: 'READY', objectKey: randomUUID(),
+      originalFilename: 'wiring.pdf', byteSize: 880, checksumSha256: '0'.repeat(64), pageCount: 2,
+    } });
+    await db.material.create({ data: { id: pdfId, lectureId, title: 'Wiring', type: 'PDF_DOCUMENT', isVisible: true,
+      position: 1, pdfDocument: { create: { assetId: asset.id, placement: 'SUPPLEMENTARY' } } } });
+    await db.material.create({ data: { id: materialId, lectureId, title: 'Blink', type: 'PROGRAMMING_EXERCISE', isVisible: true,
+      position: 2, programmingExercise: { create: { externalKey: 'blink', difficulty: 'EASY', language: 'ARDUINO',
+        submissionPolicy: 'PRACTICE_ONLY', sourceProject: project, starterCode: starterBundleFor(project) } } } });
+    const open = () => learn.getExerciseBootstrap(identity('student'), { academyId, materialId, classId });
+    count = 0;
+    await open();
+    const plain = count;
+    await db.programmingExercise.update({ where: { materialId }, data: { referencePdfMaterialId: pdfId } });
+    count = 0;
+    const linked = learnExerciseBootstrapSchema.parse(await open());
+    queryCounts.arduinoWithPdf = count;
+    expect(count).toBe(plain);
+    expect(linked.workspace.exercise).toMatchObject({ language: 'ARDUINO', submissionPolicy: 'PRACTICE_ONLY',
+      referencePdf: { materialId: pdfId, pageCount: 2 }, project: { files: [{ path: 'sketch.ino', readOnly: false }] } });
+    count = 0;
+    await documents.read(identity('student'), { academyId, materialId: pdfId, exerciseMaterialId: materialId });
+    queryCounts.arduinoAttachedPdf = count;
+    expect(count).toBe(3);
   });
   it('checks and signs a standalone or attached PDF with a fixed read budget', async () => {
     storage.sign.mockClear();

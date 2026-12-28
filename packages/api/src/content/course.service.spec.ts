@@ -505,6 +505,25 @@ function createExerciseService() {
 }
 
 describe("CourseService direct problem editing", () => {
+  it("rejects an Arduino PDF reference in a test even with manual grading", async () => {
+    const { service, prisma } = createExerciseService();
+    const current = exerciseRecord();
+    Object.assign(current.lecture, { kind: "TEST" });
+    Object.assign(current.lecture.courseModule.course, { language: "ARDUINO" });
+    current.programmingExercise.language = "ARDUINO";
+    vi.mocked(prisma.material.findFirst).mockResolvedValueOnce(current as never);
+    vi.stubEnv("ARDUINO_AUTHORING_ACADEMIES", academyId);
+    try {
+      await expect(service.updateExercise(identity, {
+        ...exerciseInput, submissionPolicy: "MANUAL_REVIEW", testCases: [], solutions: [],
+        referencePdfMaterialId: "40000000-0000-4000-8000-000000000001",
+      })).rejects.toMatchObject({ code: "PDF_REFERENCE_INVALID" });
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("reads a solution through review permission without granting editing", async () => {
     const { service, access } = createExerciseService();
 

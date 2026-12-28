@@ -46,11 +46,36 @@ describe.skipIf(!url)('PDF reference database integrity', () => {
     }
   });
 
-  it('accepts a same-lecture supplementary reference', async () => {
+  it('accepts a same-lecture main and supplementary reference', async () => {
     await prisma.$transaction(tx => validatePdfReference(tx, { academyId, courseId, lectureId }, pdfId, true));
   });
   it('supports a reference in another lecture of the same course', async () => {
+    await prisma.pdfDocument.update({ where: { materialId: pdfId }, data: { placement: 'SUPPLEMENTARY' } });
     await prisma.$transaction(tx => validatePdfReference(tx, { academyId, courseId, lectureId: otherLectureId }, pdfId, true));
+  });
+  it('prevents linking a quiz, a main-only document, an unready file or a trashed document', async () => {
+    const target = { academyId, courseId, lectureId };
+    await prisma.$transaction(async tx => {
+      await expect(validatePdfReference(tx, { ...target, quiz: {} }, pdfId)).rejects.toMatchObject({ code: 'PDF_REFERENCE_INVALID' });
+      await tx.pdfDocument.update({ where: { materialId: pdfId }, data: { placement: 'MAIN' } });
+      await expect(validatePdfReference(tx, target, pdfId)).rejects.toMatchObject({ code: 'PDF_REFERENCE_INVALID' });
+      await tx.pdfDocument.update({ where: { materialId: pdfId }, data: { placement: 'BOTH' } });
+      await tx.pdfAsset.update({ where: { id: assetId }, data: { state: 'PENDING' } });
+      await expect(validatePdfReference(tx, target, pdfId)).rejects.toMatchObject({ code: 'PDF_REFERENCE_INVALID' });
+      await tx.pdfAsset.update({ where: { id: assetId }, data: { state: 'READY' } });
+      await tx.materialTrash.create({ data: { courseId, materialId: pdfId, previousVisibility: true, previousPosition: 2 } });
+      await expect(validatePdfReference(tx, target, pdfId)).rejects.toMatchObject({ code: 'CONTENT_VALIDATION_FAILED' });
+      await tx.materialTrash.delete({ where: { materialId: pdfId } });
+    });
+  });
+  it('permits a draft with hidden instructions but blocks publication', async () => {
+    await prisma.$transaction(async tx => {
+      const target = { academyId, courseId, lectureId: otherLectureId };
+      await tx.lecture.update({ where: { id: lectureId }, data: { isVisible: false } });
+      await validatePdfReference(tx, target, pdfId);
+      await expect(validatePdfReference(tx, target, pdfId, true)).rejects.toMatchObject({ code: 'PDF_REFERENCE_NOT_READY' });
+      await tx.lecture.update({ where: { id: lectureId }, data: { isVisible: true } });
+    });
   });
   it('refuses a cross-course, cross-academy, or missing document', async () => {
     await expect(prisma.$transaction(tx => validatePdfReference(tx, { academyId, courseId: randomUUID(), lectureId }, pdfId))).rejects.toMatchObject({ code: 'PDF_REFERENCE_INVALID' });

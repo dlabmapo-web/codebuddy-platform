@@ -848,7 +848,7 @@ function refineGrading(value: ExerciseDraftFields, context: z.RefinementCtx) {
   });
   if (!value.quiz && value.submissionPolicy === "AUTOMATIC" && !value.testCases.length) context.addIssue({ code: "custom", path: ["testCases"], message: "Add at least one test case for automatic grading." });
   if (value.quiz && value.referencePdfMaterialId) {
-    context.addIssue({ code: "custom", path: ["referencePdfMaterialId"], message: "PDF references require a Python exercise." });
+    context.addIssue({ code: "custom", path: ["referencePdfMaterialId"], message: "Quizzes cannot have a reference PDF." });
   }
   if (value.quiz) {
     if (value.solutions.length) context.addIssue({ code: "custom", path: ["solutions"], message: "Quizzes cannot contain Python solutions." });

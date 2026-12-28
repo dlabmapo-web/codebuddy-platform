@@ -2551,6 +2551,8 @@ function projectGradingKey(project: ExerciseProject | null): string {
 }
 
 function assertLanguageGrading(input: ExerciseWriteInput, language: ExerciseLanguage, lectureKind: string) {
+  if (language === "ARDUINO" && lectureKind === "TEST" && input.referencePdfMaterialId)
+    throw new AppException("PDF_REFERENCE_INVALID", HttpStatus.BAD_REQUEST);
   if (language === "ARDUINO" && ((lectureKind === "TEST" && input.submissionPolicy !== "MANUAL_REVIEW") || input.testCases.length
       || (input.submissionPolicy !== "MANUAL_REVIEW" && input.submissionPolicy !== "PRACTICE_ONLY")))
     throw new AppException("EXERCISE_VALIDATION_FAILED", HttpStatus.BAD_REQUEST, "Arduino tests require manual review. Arduino exercises cannot use automatic grading or test cases.");

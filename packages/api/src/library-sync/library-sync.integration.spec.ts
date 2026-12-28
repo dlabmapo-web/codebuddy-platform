@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { starterBundleFor } from "@cove/shared";
+import { arduinoProject, starterBundleFor } from "@cove/shared";
 import { ConfigService } from "@nestjs/config";
 import { saveManualSchema } from "@cove/shared";
 import { PrismaPg } from "@prisma/adapter-pg";
@@ -1042,6 +1042,51 @@ describe.skipIf(!databaseUrl)("library course sync (PostgreSQL)", () => {
     await expect(manual.save(identity, saveManualSchema.parse({ ...academyWritten.config, academyId: ids.academy, courseId: copyId,
       lectureId: academyWritten.staff!.lectureId, materialId: copyWritten, title: academyWritten.title, type: academyWritten.type,
       shortAnswer: { ...academyWritten.config.shortAnswer, expectedAnswer: "Different local key" } }))).rejects.toThrow("answer definitions are locked");
+  });
+
+  it("remaps Arduino practice to the academy PDF and keeps its sketch through a PDF replacement", async () => {
+    const master = randomUUID(), lectureId = randomUUID(), pdf = randomUUID(), exercise = randomUUID();
+    const project = arduinoProject("void setup() {}\nvoid loop() { delay(500); }");
+    await client.course.create({ data: {
+      id: master, academyId: ids.library, createdByUserId: ids.admin, language: "ARDUINO",
+      title: "Arduino PDF " + master, isVisible: true,
+      modules: { create: { title: "Boards", externalKey: "m", position: 1, isVisible: true,
+        lectures: { create: { id: lectureId, title: "Blink", externalKey: "l", position: 1, isVisible: true } },
+      } },
+    } });
+    const first = randomUUID(), next = randomUUID();
+    await client.pdfAsset.createMany({ data: [first, next].map(id => ({
+      id, academyId: ids.library, courseId: master, lectureId, uploaderUserId: ids.admin, objectKey: 'p/' + id,
+      originalFilename: "guide.pdf", pageCount: 2, byteSize: 100, checksumSha256: id, state: "READY" as const, consumedAt: new Date(),
+    })) });
+    await client.material.create({ data: { id: pdf, lectureId, title: "Wiring", type: "PDF_DOCUMENT", position: 1, isVisible: true,
+      pdfDocument: { create: { assetId: first, placement: "SUPPLEMENTARY" } },
+    } });
+    await client.material.create({ data: { id: exercise, lectureId, title: "Blink", type: "PROGRAMMING_EXERCISE", position: 2, isVisible: true,
+      programmingExercise: { create: { externalKey: "blink", language: "ARDUINO", difficulty: "EASY",
+        sourceProject: project, starterCode: starterBundleFor(project), submissionPolicy: "PRACTICE_ONLY", referencePdfMaterialId: pdf } },
+    } });
+    const release = (note: string, requireChanges = true) => client.$transaction(async tx => {
+      await lockCourseRow(tx, master);
+      return publishRelease(tx, audit, { libraryCourseId: master, note, actorUserId: ids.admin, requireChanges });
+    });
+    await release("First", false);
+    const library = new AcademyLibraryService(db, new AcademyAccessService(db, new SupportGrantResolver(db)), audit);
+    const copy = (await library.adopt(identity, { academyId: ids.academy, libraryCourseId: master, title: "Arduino PDF copy" })).id;
+    const read = () => client.programmingExercise.findFirstOrThrow({
+      where: { material: { lecture: { courseModule: { courseId: copy } } } },
+      select: { language: true, submissionPolicy: true, sourceProject: true,
+        referencePdf: { select: { materialId: true, assetId: true, revision: true, placement: true } } },
+    });
+    const adopted = await read();
+    expect(adopted.referencePdf?.materialId).not.toBe(pdf);
+    expect(adopted).toMatchObject({ language: "ARDUINO", submissionPolicy: "PRACTICE_ONLY", sourceProject: project,
+      referencePdf: { assetId: first, placement: "SUPPLEMENTARY" } });
+    await client.pdfDocument.update({ where: { materialId: pdf }, data: { assetId: next, revision: { increment: 1 } } });
+    await client.course.update({ where: { id: master }, data: { contentRevision: { increment: 1 } } });
+    await release("New wiring diagram");
+    expect(await jobs.drain()).toBeGreaterThanOrEqual(1);
+    expect(await read()).toEqual({ ...adopted, referencePdf: { ...adopted.referencePdf, assetId: next, revision: adopted.referencePdf!.revision + 1 } });
   });
 
   it.each(["CPP", "JAVA"] as const)("adopts and updates a multi-file %s library problem, files and flags included", async (language) => {

@@ -46,11 +46,13 @@ test('one master updates three campus copies while only Bundang changes its week
   const learn = routes.academyLearnCourse(f.slug, f.copyId, { classId: f.ids.classId });
   const openStudent = async () => {
     await student.goto(learn, { timeout: 120_000 });
+    await expect(student.getByRole('button', { name: 'Expand or collapse Your first program', expanded: false })).toBeVisible();
     await openOutline(student);
     await expect(student.getByText('Hello, Python', { exact: true }).first()).toBeVisible();
   };
   await page.setViewportSize({ width: 1500, height: 1000 });
   await page.goto(routes.adminLibraryCourse(f.ids.master), { timeout: 120_000 });
+  await expect(page.getByRole('button', { name: `Expand or collapse “${lesson}”`, expanded: false })).toBeVisible();
   await openOutline(page);
   await expect(row(page, week)).toHaveAccessibleName(/Hidden by default/);
   await picture(page, '01-library');

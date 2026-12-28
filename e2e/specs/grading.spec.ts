@@ -231,8 +231,7 @@ test('passing a problem marks it solved in the outline and catalog', async ({
   // student's visible progress, not just render a panel.
   await page.goto(catalogUrl());
   await courseCard(page).click();
-  // The outline starts closed. Reveal the row before checking its solved
-  // state, just as a student would.
+  // Open the lecture before checking the problem's solved state.
   await openOutline(page);
   const row = page
     .locator('li')

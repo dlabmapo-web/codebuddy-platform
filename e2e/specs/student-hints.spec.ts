@@ -59,7 +59,7 @@ async function openExercise(page: Page, title: string) {
     .first()
     .click();
   await page.waitForURL(/\/learn\/courses\/[0-9a-f-]+$/, { timeout: 30_000 });
-  // Only the first module starts expanded; searching reveals every match.
+  // Search reveals matches even in collapsed lectures.
   await page.getByPlaceholder(/search problems|문제 검색/i).fill(title);
   await page.getByText(title).click();
   await page.waitForURL(/\/learn\/exercises\//, { timeout: 30_000 });

@@ -427,8 +427,7 @@ async function exerciseUrl(page: Page, title: string): Promise<string> {
   await page.goto(catalogUrl());
   await courseCard(page).click();
   await page.waitForURL(/\/learn\/courses\/[0-9a-f-]+$/);
-  // Only the first module starts expanded. Searching reveals every match
-  // regardless of collapse state, which is also what a student would do.
+  // Search reveals matches even in collapsed lectures.
   await page.getByPlaceholder(/search problems|문제 검색/i).fill(title);
   await page.getByText(title).click();
   await page.waitForURL(/\/learn\/exercises\//);

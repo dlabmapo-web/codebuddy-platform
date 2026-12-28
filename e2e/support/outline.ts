@@ -1,7 +1,7 @@
 import { expect, type Page } from '@playwright/test';
 
 /**
- * Open every module and lecture on a course page, which starts closed.
+ * Open any collapsed modules and lectures on a course page.
  *
  * Found by state rather than by label, so it works in every language and for
  * both the staff outline and the student one. A lecture appears only once its

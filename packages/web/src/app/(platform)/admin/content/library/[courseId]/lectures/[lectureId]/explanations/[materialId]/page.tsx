@@ -26,6 +26,7 @@ export default async function LibraryExplanationPage({
         academyId={academyId}
         paths={createContentPaths('', 'library')}
         forwardViewRole={false}
+        library
       />
     </PlatformShell>
   );

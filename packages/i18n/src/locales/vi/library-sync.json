@@ -1,4 +1,23 @@
 {
+  "delivery": {
+    "automatic": "Thay đổi chỉ áp dụng cho cơ sở này và được giữ khi thư viện cập nhật.",
+    "local": "Cơ sở này quản lý chế độ hiển thị của mục này.",
+    "heading": "Hiển thị theo thư viện",
+    "action": "Hiển thị {{title}}",
+    "defaultShown": "Mặc định hiện tại các cơ sở",
+    "defaultHidden": "Mặc định ẩn tại các cơ sở",
+    "paused": "Đã tạm dừng cập nhật. Đang dùng bản đã áp dụng gần nhất.",
+    "exam": "Có bài thi đang diễn ra. Hãy thử lại sau khi kết thúc.",
+    "blocked": "Cập nhật bị chặn. Hãy kiểm tra quyền hiển thị của PDF liên kết và bài học chứa PDF.",
+    "stale": "Khóa học đã thay đổi. Hãy đóng và mở lại bản xem trước.",
+    "pdf": "“{{exercise}}” cần “{{pdf}}”. Hãy hiện cả hai hoặc ẩn bài tập trước.",
+    "draft": "Lưu bản nháp cho mục này. Các cơ sở nhận thay đổi sau khi bạn xuất bản.",
+    "result": "{{value}} · {{affected}} mục thay đổi hiển thị, kể cả mục con",
+    "parent": "Bị ẩn do {{title}}",
+    "apply": "Lưu hiển thị",
+    "impact": "Hiển thị · hiện {{shown}}, ẩn {{hidden}}",
+    "estimate": "Dự kiến trên {{copies}} bản liên kết · giữ {{kept}} cài đặt riêng · Mục con bị ảnh hưởng {{descendants}}"
+  },
   "banner": {
     "linked": "Kết nối với thư viện · phát hành {{release}}",
     "review_other": "{{count}} admin thay đổi cần xem xét",

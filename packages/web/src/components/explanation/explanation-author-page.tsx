@@ -13,6 +13,7 @@ export async function ExplanationAuthorPageContent({
   materialId,
   paths,
   editable = true,
+  library = false,
   forwardViewRole = true,
 }: {
   academyId: string;
@@ -21,6 +22,7 @@ export async function ExplanationAuthorPageContent({
   materialId: string;
   paths: ContentPaths;
   editable?: boolean;
+  library?: boolean;
   forwardViewRole?: boolean;
 }) {
   const initial =
@@ -50,6 +52,7 @@ export async function ExplanationAuthorPageContent({
         .explanation(courseId, lectureId, 'new')
         .replace(/\/new$/, '')}
       editable={editable}
+      library={library}
     />
   );
 }

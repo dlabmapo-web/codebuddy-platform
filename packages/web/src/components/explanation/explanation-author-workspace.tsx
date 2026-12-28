@@ -40,6 +40,7 @@ export function ExplanationAuthorWorkspace({
   backHref,
   authorBaseHref,
   editable = true,
+  library = false,
 }: {
   target: { academyId: string; courseId: string; lectureId: string };
   context: ExplanationAuthorContext;
@@ -47,6 +48,7 @@ export function ExplanationAuthorWorkspace({
   backHref: string;
   authorBaseHref: string;
   editable?: boolean;
+  library?: boolean;
 }) {
   const { t } = useExplanationTranslation();
   const router = useRouter();
@@ -58,6 +60,7 @@ export function ExplanationAuthorWorkspace({
   const [sideImageState, setSideImageState] = useState({ pending: false, error: false });
   // New explanations start visible, as all new content does.
   const [isVisible, setVisible] = useState(initial?.isVisible ?? true);
+  const savedVisibility = useRef(initial?.isVisible);
   const [revision, setRevision] = useState(initial?.revision);
   const [savedId, setSavedId] = useState(initial?.materialId);
   const [baseline, setBaseline] = useState(
@@ -168,12 +171,14 @@ export function ExplanationAuthorWorkspace({
         ...target,
         materialId: savedId,
         expectedRevision: revision,
+        expectedVisibility: savedVisibility.current,
         title,
         body,
         sideBody: sideEnabled ? sideBody : null,
         isVisible,
       });
       persisted = true;
+      savedVisibility.current = isVisible;
       setSavedId(result.materialId);
       setRevision(result.revision);
       setBaseline(JSON.stringify([title, body, sideBody, isVisible]));
@@ -230,14 +235,14 @@ export function ExplanationAuthorWorkspace({
               {t(initial ? (editable ? 'edit' : 'type') : 'add')}
             </h1>
           </div>
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-canvas px-3 py-1.5 text-xs font-medium text-sub">
+          {!library && <span className="inline-flex items-center gap-1.5 rounded-full bg-canvas px-3 py-1.5 text-xs font-medium text-sub">
             {isVisible ? (
               <Eye aria-hidden className="size-3.5" />
             ) : (
               <EyeOff aria-hidden className="size-3.5" />
             )}
             {t(isVisible ? 'visible' : 'hidden')}
-          </span>
+          </span>}
           {editable ? (
             <button
               type="button"
@@ -431,7 +436,7 @@ export function ExplanationAuthorWorkspace({
       </div>
       <footer className="border-t border-border bg-card px-4 py-4 sm:px-7">
         <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-3 text-xs text-sub">
-          {initial && editable ? (
+          {library ? null : initial && editable ? (
             <label className="flex cursor-pointer items-center gap-2">
               <input
                 type="checkbox"

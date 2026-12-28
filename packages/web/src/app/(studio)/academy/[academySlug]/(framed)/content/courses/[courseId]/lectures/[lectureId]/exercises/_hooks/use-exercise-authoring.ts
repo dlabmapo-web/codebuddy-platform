@@ -4,7 +4,7 @@ import { withSubmissionPolicy } from '../_lib/exercise-draft';
 
 import type { ExerciseSolutionEntry } from "@cove/shared";
 
-import { useContentBasePath } from '@/components/studio/content-base-path-provider';
+import { useContentBasePath, useContentSurface } from '@/components/studio/content-base-path-provider';
 
 import { exerciseDraftFieldsSchema, type ExerciseAuthoringContext } from '@cove/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
@@ -45,6 +45,7 @@ export function useExerciseAuthoring({
   requireReferencePdf?: boolean;
 }) {
   const contentPaths = useContentBasePath();
+  const library = useContentSurface() === 'library';
   const { t } = useTranslation('content');
   const router = useRouter();
   const queryClient = useQueryClient();
@@ -116,6 +117,7 @@ export function useExerciseAuthoring({
           ...target,
           materialId: savedMaterialId,
           expectedUpdatedAt,
+          expectedVisibility: initialDraft.isVisible,
           ...payload,
         });
       }
@@ -175,6 +177,7 @@ export function useExerciseAuthoring({
     draft,
     update,
     editable,
+    library,
     dirty,
     completeness,
     completeCount,

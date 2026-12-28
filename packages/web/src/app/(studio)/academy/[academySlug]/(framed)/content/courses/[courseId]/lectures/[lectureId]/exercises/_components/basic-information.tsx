@@ -167,7 +167,7 @@ export function BasicInformation({
         <div className="mt-4 space-y-5">{instructions}</div>
       </details> : instructions}
 
-      <label className="flex items-start gap-3 rounded-lg border border-border bg-canvas p-4">
+      {!authoring.library && <label className="flex items-start gap-3 rounded-lg border border-border bg-canvas p-4">
         <input
           checked={draft.isVisible}
           className="mt-0.5 size-4 accent-brand"
@@ -183,7 +183,7 @@ export function BasicInformation({
           {t('exercise.field.is_visible_hint')}
           </span>
         </span>
-      </label>
+      </label>}
 
       {aiTeacher && !draft.quiz ? (
       <label className="flex items-start gap-3 rounded-lg border border-border bg-canvas p-4">

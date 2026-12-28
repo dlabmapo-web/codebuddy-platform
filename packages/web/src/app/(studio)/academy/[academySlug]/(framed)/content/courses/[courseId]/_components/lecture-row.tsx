@@ -17,6 +17,7 @@ import { VisibilityConfirmModal } from '../../../_components/visibility-confirm-
 
 import type { CourseBuilderState } from '../_hooks/use-course-builder';
 import type { CourseLecture } from '../_lib/course-tree';
+import { LibraryVisibilityButton } from './library-visibility';
 import { ArchivedBadge, RowVisibility } from './builder-controls';
 import { DragHandle, DropIndicator, useOutlineRowDnd } from './builder-dnd';
 import { DeleteModal } from './delete-modal';
@@ -115,6 +116,7 @@ function ExerciseRow({
   lectureId,
   material,
   outlineNumber,
+  hiddenBy,
   parentEffectivelyVisible,
   siblings,
 }: {
@@ -123,6 +125,7 @@ function ExerciseRow({
   lectureId: string;
   material: CourseMaterial;
   outlineNumber: string;
+  hiddenBy?: string;
   parentEffectivelyVisible: boolean;
   siblings: readonly CourseMaterial[];
 }) {
@@ -130,7 +133,6 @@ function ExerciseRow({
   const { t: sync } = useTranslation('library-sync');
   const { t: trash } = useTranslation('course-trash');
   const pending = builder.tree.course.provenance?.linked?.reviewItems?.filter(item => item.localId === material.id) ?? [];
-  // See `ModuleCard`: the flag is inert in a library academy.
   const surface = useContentSurface();
   const academySlug = useContentAcademySlug();
   const visibilityIsReal = surface !== 'library';
@@ -248,7 +250,9 @@ function ExerciseRow({
       <div className="flex shrink-0 items-center gap-1 max-md:order-last max-md:basis-full max-md:pl-6">
         {builder.isArchivedRoot(material.id) ? <ArchivedBadge /> : null}
         {material.type === 'PDF_DOCUMENT' ? <button type="button" aria-label={`${t('pdf.open')}: ${material.title}`} title={t('pdf.open')} onClick={() => setPdfMode('preview')} className="grid size-7 place-items-center rounded-md text-brand transition-colors hover:bg-brand-soft focus-visible:outline-2 focus-visible:outline-brand"><BookOpen aria-hidden className="size-4" /></button> : null}
-        {visibilityIsReal ? (
+        {builder.tree.visibility?.rows[material.id] ? (
+            <LibraryVisibilityButton builder={builder} row={material} hiddenBy={hiddenBy} effective={effectivelyVisible} />
+          ) : visibilityIsReal ? (
           <RowVisibility
             busy={builder.visibilityPending(material.id)}
             editable={rowEditable && !archived}
@@ -319,7 +323,7 @@ function ExerciseRow({
           itemId={material.id}
           kind="exercise"
           onClose={() => setMoving(false)}
-          visibilityIsReal={visibilityIsReal}
+          visibilityIsReal={visibilityIsReal || !!builder.tree.visibility}
         />
       ) : null}
       {deleting ? (
@@ -422,8 +426,9 @@ export function LectureRow({
           : undefined,
     },
   });
-  const siblings =
-    builder.tree.modules.find((item) => item.id === moduleId)?.lectures ?? [];
+  const parent = builder.tree.modules.find(item => item.id === moduleId);
+  const siblings = parent?.lectures ?? [];
+  const hiddenBy = !parent?.isVisible ? parent?.title : builder.tree.course.title;
   const canMove = siblings.length > 1 || builder.tree.modules.length > 1;
   const effectivelyVisible = parentEffectivelyVisible && lecture.isVisible;
   const lectureNumber = `${moduleNumber}-${lecture.position}`;
@@ -494,7 +499,9 @@ export function LectureRow({
             </span>
           </div>
           {archived ? null : <NewMaterialDialog arduino={builder.tree.course.language === 'ARDUINO'} kinds={materialKinds} lectureTitle={lecture.title} onChoose={chooseMaterial} unavailable={unavailableMaterialKinds(builder.tree.course.language)} unavailableReason={t('material-picker:unavailable_web')} />}
-          {visibilityIsReal ? (
+          {builder.tree.visibility?.rows[lecture.id] ? (
+            <LibraryVisibilityButton builder={builder} row={lecture} hiddenBy={hiddenBy} effective={effectivelyVisible} />
+          ) : visibilityIsReal ? (
             <RowVisibility
               busy={builder.visibilityPending(lecture.id)}
               editable={builder.editable && !archived}
@@ -534,6 +541,7 @@ export function LectureRow({
                   lectureId={lecture.id}
                   material={material}
                   outlineNumber={`${lectureNumber}-${material.position}`}
+                  hiddenBy={lecture.isVisible ? hiddenBy : lecture.title}
                   parentEffectivelyVisible={effectivelyVisible}
                   siblings={lecture.materials}
                 />
@@ -574,7 +582,7 @@ export function LectureRow({
             itemId={lecture.id}
             kind="lecture"
             onClose={() => setMoving(false)}
-            visibilityIsReal={visibilityIsReal}
+            visibilityIsReal={visibilityIsReal || !!builder.tree.visibility}
           />
         ) : null}
         <DeleteModal

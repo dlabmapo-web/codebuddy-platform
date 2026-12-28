@@ -20,6 +20,7 @@ export function LibraryReleasePanel({
   initialDraft: LibraryReleaseDraft;
 }) {
   const { t } = useTranslation('platform-library');
+  const { t: content } = useTranslation(['content', 'library-sync']);
   const errorText = useErrorText();
   const [draft, setDraft] = React.useState<LibraryReleaseDraft | null>(
     initialDraft,
@@ -74,6 +75,7 @@ export function LibraryReleasePanel({
     }
   }
 
+  const impact = draft?.visibility;
   const changes = draft
     ? draft.summary.added + draft.summary.removed + draft.summary.changed
     : 0;
@@ -98,6 +100,21 @@ export function LibraryReleasePanel({
                   ? t('sync.changes', draft.summary)
                   : t('sync.no_changes')}
             </p>
+          ) : null}
+          {impact && impact.changes.length ? (
+            <details className="mt-3 max-w-xl rounded-lg bg-canvas px-3 py-2 text-[13px]">
+              <summary className="cursor-pointer font-semibold text-brand">{content('library-sync:delivery.impact', {
+                shown: impact.changes.filter(row => row.visible).length,
+                hidden: impact.changes.filter(row => !row.visible).length,
+              })}</summary>
+              <p className="my-2 text-sub">{content('library-sync:delivery.estimate', { copies: draft?.linkedCopies, kept: impact.preserved, descendants: impact.descendants })}</p>
+              <ul className="max-h-48 space-y-1.5 overflow-auto">
+                {impact.changes.map((row, index) => <li key={index} className="flex items-start gap-3">
+                  <span className={row.visible ? 'shrink-0 text-success' : 'shrink-0 text-sub'}>{content(row.visible ? 'row.state_visible' : 'row.state_hidden')}</span>
+                  <span className="break-words">{row.path}</span>
+                </li>)}
+              </ul>
+            </details>
           ) : null}
           {draft?.blockers.length ? (
             <p

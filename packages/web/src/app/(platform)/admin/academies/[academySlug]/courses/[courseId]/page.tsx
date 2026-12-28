@@ -61,7 +61,7 @@ export default async function PlatformCourseBuilderPage({
       bleed
       // The course builder is the academy's own, rendered here against the
       // library. Its copy left the layout payload, so this surface mounts it.
-      namespaces={courseBuilderNamespaces}
+      namespaces={[...courseBuilderNamespaces, 'library-sync']}
       description={initialTree ? t('builder.description') : undefined}
       title={initialTree?.course.title ?? t('builder.fallback_title')}
     >

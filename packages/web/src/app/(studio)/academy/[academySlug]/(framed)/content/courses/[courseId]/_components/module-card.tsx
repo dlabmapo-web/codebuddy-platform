@@ -9,6 +9,7 @@ import { VisibilityConfirmModal } from '../../../_components/visibility-confirm-
 
 import type { CourseBuilderState } from '../_hooks/use-course-builder';
 import type { CourseModule } from '../_lib/course-tree';
+import { LibraryVisibilityButton } from './library-visibility';
 import { ArchivedBadge, RowVisibility } from './builder-controls';
 import { DragHandle, DropIndicator, useOutlineRowDnd } from './builder-dnd';
 import { DeleteModal } from './delete-modal';
@@ -28,10 +29,6 @@ export function ModuleCard({
   exercisePath: (lectureId: string, materialId: string) => string;
 }) {
   const { t } = useTranslation(['content', 'common', 'material-picker']);
-  // A `LIBRARY` academy has no students, so nothing in it is hidden *from*
-  // anyone, and `adopt` lands every copied row visible whatever these flags
-  // say. Showing the control there would promise head office an exclusion it
-  // would not get.
   const visibilityIsReal = useContentSurface() !== 'library';
   const [renaming, setRenaming] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -41,7 +38,7 @@ export function ModuleCard({
   const moduleIndex = siblings.findIndex((item) => item.id === courseModule.id);
   const addingLecture = builder.lectureModuleId === courseModule.id;
   const effectivelyVisible =
-    builder.tree.course.isVisible && courseModule.isVisible;
+    (builder.tree.visibility?.master || builder.tree.course.isVisible) && courseModule.isVisible;
   const explanationCount = courseModule.lectures.reduce((total, lecture) => total + lecture.materials.filter(m => m.type === 'EXPLANATION').length, 0);
   const documentCount = courseModule.lectures.reduce(
     (total, lecture) => total + lecture.materials.filter((m) => m.type === 'PDF_DOCUMENT').length,
@@ -115,7 +112,7 @@ export function ModuleCard({
             {t('module.lecture_count', {
               count: courseModule.lectures.length,
             })}
-            {explanationCount > 0 ? <span className="text-xs text-sub">{t('material-picker:explanation.count', { count: explanationCount })}</span> : null}
+            {explanationCount > 0 ? <span className="text-xs text-sub">{' · '}{t('material-picker:explanation.count', { count: explanationCount })}</span> : null}
             {exerciseCount > 0 ? (
               <span className="text-sub">
                 {' · '}
@@ -124,7 +121,9 @@ export function ModuleCard({
             ) : null}
           </p>
         </div>
-        {visibilityIsReal ? (
+        {builder.tree.visibility?.rows[courseModule.id] ? (
+            <LibraryVisibilityButton builder={builder} row={courseModule} effective={effectivelyVisible} />
+          ) : visibilityIsReal ? (
           <RowVisibility
             busy={builder.visibilityPending(courseModule.id)}
             editable={builder.editable && !archived}

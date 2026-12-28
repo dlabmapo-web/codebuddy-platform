@@ -13,6 +13,7 @@ import { useErrorText } from '@/i18n/client/use-error-text';
 
 import { useCourseBuilder } from '../_hooks/use-course-builder';
 import { BuilderHeader } from './builder-header';
+import { CourseVisibility } from './library-visibility';
 import { ContentReadinessNotice } from './content-readiness';
 import { BuilderDndProvider } from './builder-dnd';
 import { ModuleCard } from './module-card';
@@ -77,6 +78,7 @@ export function CourseBuilder({
           <Link className="rounded text-[13px] font-bold text-draft underline underline-offset-4 focus-visible:ring-2 focus-visible:ring-brand" href={routes.academyCourseLibraryUpdates(academySlug, courseId)}>{sync('banner.open')}</Link>
         </div>
       ) : null}
+      {builder.tree.visibility ? <CourseVisibility builder={builder} /> : null}
       <ContentReadinessNotice builder={builder} />
 
       <div>

@@ -117,8 +117,24 @@ export function useCourseBuilder({
   }
 
   function applyTree(next: CourseTree) {
+    // Legacy edit responses contain a full tree without the release metadata.
+    if (tree.visibility && !next.visibility) {
+      void treeQuery.refetch();
+      return;
+    }
     queryClient.setQueryData(queryKey, next);
   }
+
+  const [visibilityTarget, setVisibilityTarget] = useState<string | null>(null);
+  const visibilityChange = useMutation({
+    mutationFn: (selection: { isVisible: boolean; ids: string[]; expectedVersion: string }) =>
+      orpc.academyCourses.changeLibraryVisibility({ ...target, ...selection }),
+    onSuccess: next => {
+      applyTree(next);
+      setVisibilityTarget(null);
+    },
+    onError: () => { void treeQuery.refetch(); },
+  });
 
   /**
    * Show a visibility change before the server confirms it.
@@ -156,6 +172,9 @@ export function useCourseBuilder({
     onSuccess: (course) => {
       const current = queryClient.getQueryData<CourseTree>(queryKey) ?? tree;
       applyTree({ ...current, course });
+      // Listing a master can create its first release. Both the listing flag
+      // and campus course visibility are part of the optimistic version.
+      if (current.visibility) return treeQuery.refetch();
     },
   });
 
@@ -423,6 +442,13 @@ export function useCourseBuilder({
   return {
     tree,
     target,
+    visibilityTarget,
+    openVisibility: (id: string | null) => {
+      if (visibilityChange.isPending) return;
+      visibilityChange.reset();
+      setVisibilityTarget(id);
+    },
+    visibilityChange,
     /** Archived by library sync, or inside something that is: read-only placement and visibility. */
     isArchived: (id: string) => archivedRows.has(id),
     /** Archived by library sync itself, where the row says so. */

@@ -10,6 +10,7 @@ import { useExerciseAuthoring, type ExerciseAuthoring } from './use-exercise-aut
 vi.mock('@/lib/orpc', () => ({ orpc: {} }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }));
 vi.mock('@/components/studio/content-base-path-provider', () => ({
+  useContentSurface: () => 'academy',
   useContentBasePath: () => ({ course: () => '/course' }),
 }));
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));

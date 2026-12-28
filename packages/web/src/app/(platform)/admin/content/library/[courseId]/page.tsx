@@ -76,7 +76,7 @@ export default async function LibraryCourseBuilderPage({
         />
       }
       bleed
-      namespaces={[...courseBuilderNamespaces, 'content-import', 'platform-library']}
+      namespaces={[...courseBuilderNamespaces, 'content-import', 'platform-library', 'library-sync']}
       title={initialTree?.course.title ?? t('platform-library:title')}
     >
       {copied === '1' && initialTree ? (

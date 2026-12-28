@@ -8,8 +8,8 @@ import { useCourseBuilder, type CourseBuilderState } from './use-course-builder'
 import { courseTreeQueryKey } from '../_lib/course-tree';
 import { useRecordPageTrail } from '@/lib/page-trail';
 
-const { getOutline, getTree, moveExercise } = vi.hoisted(() => ({ getOutline: vi.fn(), getTree: vi.fn(), moveExercise: vi.fn() }));
-vi.mock('@/lib/orpc', () => ({ orpc: { academyCourses: { getOutline, getTree, moveExercise } } }));
+const { getOutline, getTree, moveExercise, setVisibility } = vi.hoisted(() => ({ getOutline: vi.fn(), getTree: vi.fn(), moveExercise: vi.fn(), setVisibility: vi.fn() }));
+vi.mock('@/lib/orpc', () => ({ orpc: { academyCourses: { getOutline, getTree, moveExercise, setVisibility } } }));
 const navigation = vi.hoisted(() => ({ pathname: '/course' }));
 vi.mock('next/navigation', () => ({ usePathname: () => navigation.pathname }));
 vi.mock('@/lib/manual-api', () => ({ manualApi: {} }));
@@ -167,4 +167,30 @@ it('reopens the lecture just worked in, and only when coming straight from it', 
   expect(open()).toEqual([]);
   expect(state!.revealId).toBeNull();
   navigation.pathname = '/course';
+});
+
+it('refreshes the visibility version after toggling the entire course', async () => {
+  const initialTree = {
+    course: { id: 'course', isVisible: false }, modules: [], visibility: { version: 'old', rows: {} },
+  } as unknown as CourseOutline;
+  const course = { ...initialTree.course, isVisible: true };
+  setVisibility.mockResolvedValue(course);
+  getOutline.mockResolvedValue({ ...initialTree, course, visibility: { version: 'current', rows: {} } });
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
+  clients.push(client);
+  let state: CourseBuilderState;
+  function Probe() {
+    state = useCourseBuilder({ target: { academyId: 'academy', courseId: 'course' }, initialTree, canEditCurriculum: true, canEditExercises: true });
+    return <span>{state.tree.visibility?.version}</span>;
+  }
+  const host = document.createElement('div');
+  document.body.append(host);
+  const root = createRoot(host);
+  roots.push(root);
+  await act(() => root.render(<QueryClientProvider client={client}><Probe /></QueryClientProvider>));
+  await act(async () => {
+    state.setCourseVisible(true);
+    await vi.waitFor(() => expect(getOutline).toHaveBeenCalledTimes(1));
+  });
+  expect(host.textContent).toBe('current');
 });

@@ -1,4 +1,23 @@
 {
+  "delivery": {
+    "automatic": "Changing this sets visibility for this campus only.",
+    "local": "This campus controls this item’s visibility.",
+    "heading": "Library visibility",
+    "action": "Visibility for {{title}}",
+    "defaultShown": "Visible by default at campuses",
+    "defaultHidden": "Hidden by default at campuses",
+    "paused": "Updates paused. The last applied release is in use.",
+    "exam": "An active test is affected. Try again after it ends.",
+    "blocked": "Update blocked. Check the visibility of linked PDFs and their parent lessons.",
+    "stale": "The course changed. Close and reopen this preview.",
+    "pdf": "“{{exercise}}” needs “{{pdf}}”. Make both available or hide the exercise first.",
+    "draft": "Save a draft for this item. Campuses receive the change after you publish updates.",
+    "result": "{{value}} · Visibility changes (including children) · {{affected}}",
+    "parent": "Hidden by {{title}}",
+    "apply": "Save visibility",
+    "impact": "Visibility · {{shown}} shown, {{hidden}} hidden",
+    "estimate": "Estimated impact · Linked copies {{copies}} · Preserved campus settings {{kept}} · Affected children {{descendants}}"
+  },
   "banner": {
     "linked": "Linked to the library · release {{release}}",
     "review_one": "{{count}} admin change needs review",

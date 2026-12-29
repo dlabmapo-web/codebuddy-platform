@@ -22,6 +22,7 @@ import { GCC_COMPILE_LIMITS } from "./policy.js";
 import { ResourceBank } from "./resource-bank.js";
 import { FrameDecoder, encodeFrame } from "./framing.js";
 export class CleanupUncertainError extends NativeInfrastructureError {}
+export type CompiledEngine = "native-gcc" | "native-java";
 export interface NativeBackend {
   /** Must verify identity and exercise the actual kernel boundary before returning. */
   prepare(): Promise<void>;
@@ -47,6 +48,8 @@ export interface NativeBackend {
   withdrawJava?(reason: string): void;
   readonly gccAvailable?: boolean;
   withdrawGcc?(reason: string): void;
+  /** Checks a withdrawn family again as at startup; rejects while it stays broken. */
+  reprobe?(engine: CompiledEngine): Promise<void>;
   cachedCompile?(request: NativeCompileRequest): NativeCompileResult | undefined;
   compile?(
     request: NativeCompileRequest,
@@ -220,26 +223,31 @@ export class NativeExecutionService {
     }
     // A cache grown past the service overhead withdraws readiness, not memory
     // that cases and standbys were promised.
-    const ready =
+    const nodeReady = () =>
       this.ready &&
       this.bank.ready &&
-      (backend.withinServiceOverhead?.() ?? true) &&
+      (backend.withinServiceOverhead?.() ?? true);
+    const isReady = () =>
+      nodeReady() &&
       (!gcc || backend.gccAvailable === true) &&
       (!java || backend.javaAvailable === true);
-    if (request.operation === "health") {
+    const health = () => {
       const { active, draining, quarantined } = this.bank.snapshot();
-      await respond({
-        health: {
-          ready,
-          generation: this.generation,
-          descriptor,
-          active,
-          draining,
-          quarantined,
-        },
-      });
+      return { ready: isReady(), generation: this.generation, descriptor, active, draining, quarantined };
+    };
+    if (request.operation === "health") {
+      await respond({ health: health() });
       return;
     }
+    if (request.operation === "reprobe") {
+      if (!isReady() && !(nodeReady() && (await this.reprobe(java ? "native-java" : "native-gcc")))) {
+        await respond({ error: "UNAVAILABLE" });
+        return;
+      }
+      await respond({ health: health() });
+      return;
+    }
+    const ready = isReady();
     if (request.operation === "release") {
       backend.releaseLease?.(request.release!.lease, format);
       await respond({ released: true });
@@ -359,6 +367,25 @@ export class NativeExecutionService {
     } finally {
       clearTimeout(timeout);
     }
+  }
+  /** False when no slot is free. A failed check leaves the family withdrawn. */
+  private async reprobe(engine: CompiledEngine): Promise<boolean> {
+    let allocation;
+    try {
+      allocation = this.bank.acquire(this.manifest.resources.maxCaseMemoryMb, "official");
+    } catch {
+      return false;
+    }
+    try {
+      await this.options.backend.reprobe!(engine);
+      allocation.cleaned();
+      console.log(`${engine} is ready again`);
+    } catch (error) {
+      if (error instanceof CleanupUncertainError) allocation.quarantine();
+      else allocation.cleaned();
+      console.error(`${engine} is still not ready: ${error instanceof Error ? error.message : String(error)}`);
+    }
+    return true;
   }
   async close() {
     this.ready = false;

@@ -86,6 +86,21 @@ test("released leases make their entries evictable and remove unshared files", (
   } finally { f.done(); }
 });
 
+test("evicting idle programs keeps the ones running attempts hold", () => {
+  const f = fixture(4);
+  try {
+    const artifact = f.compile("running-job"), lease = f.store.lease("running-job", 60_000);
+    f.compile("finished-job");
+    f.store.evictIdle();
+    assert.ok(existsSync(f.store.resolve(artifact, lease)!));
+    assert.equal(f.store.lookup("finished-job"), undefined);
+    f.tick(60_001);
+    f.store.evictIdle();
+    assert.equal(f.store.size, 0);
+    assert.equal(f.store.committedBytes, 0);
+  } finally { f.done(); }
+});
+
 test("identical binaries share one file, removed with the last entry using it", () => {
   const f = fixture(3, 3);
   try {

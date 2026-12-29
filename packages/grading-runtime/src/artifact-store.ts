@@ -211,6 +211,11 @@ export class ArtifactStore {
       reservation.release();
     }
   }
+  /** Removes every program that no running attempt holds. */
+  evictIdle() {
+    this.expire();
+    for (const [key, entry] of this.entries) if (entry.leases.size === 0) this.evict(key, entry);
+  }
   /** Removes every cached file; for service shutdown and test cleanup. */
   clear() {
     for (const [key, entry] of this.entries) this.evict(key, entry);

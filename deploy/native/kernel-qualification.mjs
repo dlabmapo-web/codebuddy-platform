@@ -1,6 +1,6 @@
 // Real-kernel gate; all execution goes through NativeExecutionService + NsJailBackend.
 import assert from 'node:assert/strict';
-import { readFile, readdir } from 'node:fs/promises';
+import { readFile, readdir, writeFile } from 'node:fs/promises';
 import { spawn } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -9,6 +9,18 @@ const runtime = await import(pathToFileURL(artifact + '/worker/node_modules/@cov
 const { NativeExecutionService, NativeExecutionClient, NsJailBackend, standbyBackstopMs } = runtime;
 const client = new NativeExecutionClient({ socketPath: config.socketPath, descriptor: config.manifest.descriptor, lane: 'official' });
 const run = (code, extra = {}) => client.run({ code, stdin: '', memoryLimitMb: 128, timeLimitMs: 1000, outputLimitBytes: 1024, ...extra });
+// The checks read the toolchains. With an empty disk cache those files count as
+// memory of this group, and the launcher then refuses to start another language.
+// A real grader starts in a new group. A lower limit makes the kernel give the
+// files back at once.
+async function forgetReadFiles() {
+    try {
+        const [, group] = (await readFile('/proc/self/cgroup', 'utf8')).match(/^0::(.*)$/m);
+        const limit = `/sys/fs/cgroup${group}/memory.high`, usual = (await readFile(limit, 'utf8')).trim();
+        try { await writeFile(limit, String(384 * 1024 * 1024)); } finally { await writeFile(limit, usual); }
+    }
+    catch (error) { console.error('File cache was not released: ' + error.message); }
+}
 let service, child, passed = 0;
 try {
     if (mode === '--crash') {
@@ -186,8 +198,10 @@ try {
         assert.equal((await readdir(config.cgroupRoot)).filter(n => n.startsWith('case-')).length, 0);
         passed++;
         console.log(JSON.stringify({ gate: 'cold-start', status: 'PASS', coldStartupMs: cold.timings.startupMs }));
+        await forgetReadFiles();
         if (config.manifest.gcc)
             await (await import('./gcc-qualification.mjs')).qualifyGcc({ runtime, config });
+        await forgetReadFiles();
         if (config.manifest.java)
             await import('./java-qualification.mjs');
         console.log(JSON.stringify({ gate: 'actual-linux-containment', status: 'PASS', passed, descriptor: config.manifest.descriptor }));

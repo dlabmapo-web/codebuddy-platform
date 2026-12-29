@@ -187,6 +187,54 @@ test("release ends a lease, and a node without GCC refuses GCC requests", async 
   } finally { await pythonOnly.close(); }
 });
 
+test("a withdrawn GCC runtime is checked again and returns, while Python keeps running", async () => {
+  let broken = true, checks = 0, running = 0, most = 0;
+  const { backend, state } = gccBackend({
+    reprobe: async (engine) => {
+      assert.equal(engine, "native-gcc");
+      checks++; most = Math.max(most, ++running);
+      await delay(30);
+      running--;
+      if (broken) throw new NativeInfrastructureError("still broken");
+      state.available = true;
+    },
+  });
+  const f = await fixture(backend);
+  try {
+    assert.equal((await f.native.reprobe()).ready, true);
+    assert.equal(checks, 0, "a healthy runtime is not checked again");
+    state.available = false;
+    const [answer, python] = await Promise.all([f.native.reprobe(), f.python.run(request)]);
+    assert.equal(answer.ready, false);
+    assert.deepEqual(python, result);
+    await assert.rejects(f.native.compile(compileRequest), /UNAVAILABLE/);
+    broken = false;
+    assert.equal((await f.native.reprobe()).ready, true);
+    assert.equal((await f.native.compile(compileRequest)).status, "COMPILED");
+    assert.equal(checks, 2);
+    assert.equal(most, 1);
+    await idle(f.service);
+    await assert.rejects(f.python.reprobe());
+  } finally { await f.close(); }
+});
+
+test("a check needs a free slot and a healthy node, and uncertain cleanup stops the node", async () => {
+  let checks = 0;
+  const { backend, state } = gccBackend({ reprobe: async () => { checks++; throw new CleanupUncertainError("cgroup still populated"); } });
+  const f = await fixture(backend);
+  try {
+    state.available = false;
+    const held = Array.from({ length: withGcc.resources.cpuSlots }, () => f.service.bank.acquire(64, "official"));
+    await assert.rejects(f.native.reprobe(), /UNAVAILABLE/);
+    assert.equal(checks, 0);
+    held.forEach((allocation) => allocation.cleaned());
+    assert.equal((await f.native.reprobe()).ready, false);
+    assert.equal(f.service.bank.ready, false);
+    await assert.rejects(f.native.reprobe(), /UNAVAILABLE/);
+    assert.equal(checks, 1, "a quarantined node is not checked");
+  } finally { await f.close(); }
+});
+
 test("Java rejects GCC builds and withdraws only Java on compiler failure", async () => {
   const { backend } = gccBackend({
     javaAvailable: true,

@@ -233,14 +233,15 @@ export type NativeHealth = z.infer<typeof healthSchema>;
 /**
  * One request per connection. A body matches its operation and runtime: CPython
  * runs source (`request`); GCC and Java compile (`compile`), run a leased artifact
- * (`binary`) and release the lease (`release`).
+ * (`binary`) and release the lease (`release`). `reprobe` checks a withdrawn
+ * GCC or Java runtime again and answers with its health.
  */
 export const wireRequestSchema = z
   .object({
     protocol: z.literal(2),
     id: z.string().uuid(),
     descriptor: nativeAnyRuntimeDescriptorSchema,
-    operation: z.enum(["run", "health", "compile", "release"]),
+    operation: z.enum(["run", "health", "compile", "release", "reprobe"]),
     lane: z.enum(["official", "background"]),
     request: requestSchema.optional(),
     binary: binaryRequestSchema.optional(),
@@ -256,6 +257,8 @@ export const wireRequestSchema = z
     switch (x.operation) {
       case "health":
         return bodies === 0;
+      case "reprobe":
+        return bodies === 0 && compiled;
       case "run":
         return bodies === 1 && (compiled ? Boolean(x.binary) : Boolean(x.request));
       case "compile":

@@ -209,6 +209,10 @@ export const nativeReleaseManifestSchema = z
     const fail = (message: string) => ctx.addIssue({ code: "custom", message });
     if (!m.java && m.eligibility.some(entry => entry.languages?.includes("JAVA")))
       fail("Java eligibility requires a Java descriptor");
+    // Offered without a compiler, C and C++ would be refused to every student
+    // while the node, which only knows what it has, reports that it is ready.
+    if (!m.gcc && m.eligibility.some(entry => entry.languages?.some(language => language === "C" || language === "CPP")))
+      fail("C and C++ eligibility requires a GCC descriptor");
     if (m.java) {
       if (!m.gcc) fail("Java requires the shared compiled artifact stores");
       if (m.java.architecture !== m.descriptor.architecture ||

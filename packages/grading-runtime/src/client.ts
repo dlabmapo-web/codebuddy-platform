@@ -23,6 +23,8 @@ import {
 import { FrameDecoder, encodeFrame } from "./framing.js";
 import type { Lane } from "./resource-bank.js";
 import { GCC_COMPILE_LIMITS } from "./policy.js";
+/** Digests of the whole toolchain, then two compiles and two runs. */
+const REPROBE_BUDGET_MS = 120_000;
 type Body = Pick<WireRequest, "request" | "binary" | "compile" | "release">;
 /**
  * A case for either runtime. CPython runs `code`; a compiled client runs the
@@ -152,7 +154,7 @@ export class NativeExecutionClient {
             );
           if (
             response.health &&
-            (operation !== "health" ||
+            ((operation !== "health" && operation !== "reprobe") ||
               response.health.generation !== response.generation ||
               !sameNativeRuntime(response.health.descriptor, this.descriptor))
           )
@@ -188,6 +190,16 @@ export class NativeExecutionClient {
     const response = await this.exchange("health", {});
     if (!response.health)
       throw new NativeInfrastructureError("Invalid health response");
+    return response.health;
+  }
+  /**
+   * Checks a withdrawn GCC or Java runtime again, as at startup. It holds one
+   * slot of the node for some seconds, so the caller must have one free.
+   */
+  async reprobe(): Promise<NativeHealth> {
+    const response = await this.exchange("reprobe", {}, undefined, REPROBE_BUDGET_MS);
+    if (!response.health)
+      throw new NativeInfrastructureError(`Native reprobe ${response.error ?? "invalid response"}`);
     return response.health;
   }
   /**

@@ -8,7 +8,13 @@ native_launcher=''; native_worker=''
 cleanup() {
  # Drain accepted descriptor-bound jobs while the launcher is still available.
  if [ -n "$native_worker" ]; then kill -TERM "$native_worker" 2>/dev/null || true; wait "$native_worker" || true; fi
- if [ -n "$native_launcher" ]; then kill -TERM "$native_launcher" 2>/dev/null || true; wait "$native_launcher" || true; fi
+ # A launcher that cannot prove its cleanup may never finish. The container must
+ # still end, so that Docker can start a clean one.
+ if [ -n "$native_launcher" ]; then
+  kill -TERM "$native_launcher" 2>/dev/null || true
+  for native_try in {1..300}; do kill -0 "$native_launcher" 2>/dev/null || break; sleep .1; done
+  kill -KILL "$native_launcher" 2>/dev/null || true; wait "$native_launcher" || true
+ fi
 }
 trap cleanup EXIT
 trap 'exit 143' TERM

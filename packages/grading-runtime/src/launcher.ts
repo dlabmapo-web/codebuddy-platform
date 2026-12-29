@@ -39,7 +39,7 @@ import {
   type NativeExecutionRequest,
   type NativeExecutionResult,
 } from "./contract.js";
-import { CleanupUncertainError, type NativeBackend } from "./service.js";
+import { CleanupUncertainError, type CompiledEngine, type NativeBackend } from "./service.js";
 import type { ResourceBank } from "./resource-bank.js";
 import { ByteCapture } from "./framing.js";
 import {
@@ -171,7 +171,10 @@ export class NsJailBackend implements NativeBackend {
   private readonly standby: Jail[] = [];
   private warming = 0;
   private readonly background = new Set<Promise<void>>();
+  /** Startup: only the probes run, and no jail is prepared ahead. */
   private probing = false;
+  /** A compiled family is being checked, so its probe may run before it is ready. */
+  private checkingCompiled = false;
   private manifest: NativeReleaseManifest;
   private options: NsJailOptions;
   /** The leaf this service runs in; its memory must stay within the overhead. */
@@ -195,6 +198,7 @@ export class NsJailBackend implements NativeBackend {
       throw new NativeInfrastructureError("Immutable Java build or policy mismatch");
     this.java = { root, identity: nativeRuntimeIdentity(d) };
     const signal = new AbortController().signal;
+    let lease: string | undefined;
     try {
       const built = await this.compile({
         language: "JAVA", leaseMs: 60000,
@@ -202,6 +206,7 @@ export class NsJailBackend implements NativeBackend {
       }, signal, () => {});
       if (built.status !== "COMPILED" || built.diagnostics)
         throw new NativeInfrastructureError("Java readiness compile failed");
+      lease = built.lease;
       const run = await this.executeBinary({
         artifact: built.artifact, lease: built.lease, stdin: "6 7\n",
         timeLimitMs: 2000, memoryLimitMb: Math.min(256, this.manifest.resources.maxCaseMemoryMb), outputLimitBytes: 64,
@@ -209,7 +214,37 @@ export class NsJailBackend implements NativeBackend {
       if (run.outcome !== "PASSED" || run.stdout !== "42\n" || run.stderr || (run.termination && (!("exit" in run.termination) || run.termination.exit !== 0)))
         throw new NativeInfrastructureError("Java readiness probe failed");
     } finally {
-      this.store.clear();
+      if (lease) this.store.release(lease);
+      this.store.evictIdle();
+    }
+    this.javaFailure = undefined;
+  }
+  /**
+   * The identity checks and the probe programs of one compiled family, at
+   * startup and again after a failure. Work of the other families goes on.
+   */
+  private async checkCompiled(engine: CompiledEngine) {
+    this.checkingCompiled = true;
+    try {
+      if (!this.store) await this.prepareStores();
+      if (engine === "native-gcc") await this.prepareGcc();
+      else await this.prepareJava();
+    } finally {
+      this.checkingCompiled = false;
+    }
+  }
+  async reprobe(engine: CompiledEngine) {
+    if (engine === "native-gcc" ? this.gccReady : this.javaAvailable) return;
+    if (this.checkingCompiled || !this.manifest[engine === "native-gcc" ? "gcc" : "java"])
+      throw new NativeInfrastructureError("Compiled runtime cannot be checked now");
+    try {
+      await this.checkCompiled(engine);
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error);
+      // The reason of the last check, not of the first failure.
+      if (engine === "native-gcc") this.gccFailure = reason;
+      else this.javaFailure = reason;
+      throw error;
     }
   }
   /** Why the GCC runtime is not ready, for operators; never a learner value. */
@@ -380,22 +415,14 @@ export class NsJailBackend implements NativeBackend {
       );
     this.prepared = true;
     // A GCC failure withdraws only GCC readiness; Python is ready either way.
-    if (this.manifest.gcc)
-      try {
-        await this.prepareStores();
-        await this.prepareGcc();
-      } catch (error) {
-        this.gccFailure = error instanceof Error ? error.message : String(error);
+    this.probing = true;
+    for (const engine of ["native-gcc", "native-java"] as const) {
+      if (!this.manifest[engine === "native-gcc" ? "gcc" : "java"] || this.bank?.ready === false) continue;
+      await this.reprobe(engine).catch((error) => {
         if (error instanceof CleanupUncertainError) this.bank?.quarantine();
-      }
-    if (this.manifest.java && this.bank?.ready) {
-      try {
-        await this.prepareJava();
-      } catch (error) {
-        this.withdrawJava(error instanceof Error ? error.message : String(error));
-        if (error instanceof CleanupUncertainError) this.bank.quarantine();
-      }
+      });
     }
+    this.probing = false;
     // Fill the pool before the first case asks for it.
     this.replenish();
   }
@@ -483,7 +510,6 @@ export class NsJailBackend implements NativeBackend {
     )
       throw new NativeInfrastructureError("Immutable GCC build identity mismatch");
     // Both languages through the real jails, as the CPython probe does.
-    this.probing = true;
     try {
       for (const language of ["C", "CPP"] as const) {
         const compiled = await this.compile(
@@ -505,10 +531,10 @@ export class NsJailBackend implements NativeBackend {
           throw new NativeInfrastructureError(`GCC ${language} readiness probe failed`);
       }
     } finally {
-      this.probing = false;
-      this.store!.clear();
+      this.store!.evictIdle();
     }
     this.gccReady = true;
+    this.gccFailure = undefined;
   }
   private get standbyTarget() {
     return (
@@ -1032,7 +1058,7 @@ export class NsJailBackend implements NativeBackend {
     deliver?: (result: NativeExecutionResult) => void,
     format: "elf" | "jar" = "elf",
   ): Promise<NativeExecutionResult> {
-    if (format === "jar" ? !this.javaAvailable : !this.gccReady && !this.probing)
+    if (!this.checkingCompiled && (format === "jar" ? !this.javaAvailable : !this.gccReady))
       throw new NativeInfrastructureError("Compiled runtime is not ready");
     const { signal: ignored, ...data } = raw;
     const request = binaryRequestSchema.parse(data),
@@ -1160,7 +1186,7 @@ export class NsJailBackend implements NativeBackend {
     signal: AbortSignal,
     draining: () => void,
   ): Promise<NativeCompileResult> {
-    if (raw.language === "JAVA" ? !this.javaAvailable : !this.gccReady && !this.probing)
+    if (!this.checkingCompiled && (raw.language === "JAVA" ? !this.javaAvailable : !this.gccReady))
       throw new NativeInfrastructureError("Compiled runtime is not ready");
     const { signal: ignored, ...data } = raw;
     return this.compileValidated(compiledRequestSchema.parse(data), signal, draining);

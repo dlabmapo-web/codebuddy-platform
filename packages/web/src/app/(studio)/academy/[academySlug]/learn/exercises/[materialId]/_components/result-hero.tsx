@@ -73,7 +73,7 @@ export function ResultHero({
   presentation,
   phase,
 }: {
-  phase?: 'queued' | 'compiling' | 'running';
+  phase?: 'queued' | 'compiling' | 'running' | 'retrying';
   presentation: ResultPresentation;
 }) {
   const { t } = useLayoutTranslation('learn');

@@ -24,7 +24,7 @@ import { SubmissionService } from "./submission.service.js";
 // BullMQ publishes both queue-wide and job-specific events. Subscribe only
 // to this job so a classroom burst does not fan each case out to every tab.
 type SubmissionEvents = QueueEventsListener & {
-  [K in "progress" | "completed" | "failed" as `${K}:${string}`]: QueueEventsListener[K];
+  [K in "progress" | "completed" | "failed" | "delayed" as `${K}:${string}`]: QueueEventsListener[K];
 };
 
 type StreamEvent = { type: string; data: string };
@@ -101,6 +101,7 @@ export class SubmissionController {
       events?.off<SubmissionEvents>(`progress:${submissionId}`, onProgress);
       events?.off<SubmissionEvents>(`completed:${submissionId}`, onCompleted);
       events?.off<SubmissionEvents>(`failed:${submissionId}`, onFailed);
+      events?.off<SubmissionEvents>(`delayed:${submissionId}`, onDelayed);
       subject.complete();
     };
 
@@ -115,12 +116,17 @@ export class SubmissionController {
           readAgain = false;
           await this.submissions.assertOwnership(identity.authUserId, academyId, submissionId);
           const submission = await this.prisma.submission.findUnique({
-            where: { id: submissionId }, select: { status: true, passedCount: true, totalCount: true },
+            where: { id: submissionId }, select: { status: true, passedCount: true, totalCount: true, executionAttempt: true },
           });
           if (closed || !submission) return;
           // Only durable committed state can terminate a stream.
-          subject.next({ type: "result", data: JSON.stringify({ status: submission.status, passedCount: submission.passedCount, totalCount: submission.totalCount }) });
-          if (isTerminalStatus(submission.status)) { finish(); return; }
+          const terminal = isTerminalStatus(submission.status);
+          // Runs that ended by a fault of ours. The page drops the cases it has
+          // shown and says that the code is being checked again.
+          const retry = terminal ? 0 : submission.executionAttempt - Number(submission.status === "RUNNING");
+          subject.next({ type: "result", data: JSON.stringify({ status: submission.status, passedCount: submission.passedCount, totalCount: submission.totalCount,
+            ...(retry > 0 ? { retry } : {}) }) });
+          if (terminal) { finish(); return; }
         } while (readAgain && !closed);
       } catch {
         if (!closed) subject.next({ type: "error", data: JSON.stringify({ submissionId, reason: "JUDGE_UNAVAILABLE" }) });
@@ -156,9 +162,16 @@ export class SubmissionController {
       void emitResult();
     };
 
+    // A job is delayed only to be tried again after an engine failure.
+    const onDelayed = ({ jobId }: { jobId: string }) => {
+      if (jobId !== submissionId) return;
+      void emitResult();
+    };
+
     events?.on<SubmissionEvents>(`progress:${submissionId}`, onProgress);
     events?.on<SubmissionEvents>(`completed:${submissionId}`, onCompleted);
     events?.on<SubmissionEvents>(`failed:${submissionId}`, onFailed);
+    events?.on<SubmissionEvents>(`delayed:${submissionId}`, onDelayed);
 
     // A warm worker can start before the browser subscribes. Replay its latest
     // public phase or case once, including on an EventSource reconnect.

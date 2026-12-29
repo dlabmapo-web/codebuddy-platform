@@ -65,7 +65,7 @@ export function useSubmission({
 }) {
   const queryClient = useQueryClient();
   const latest = useLatestSubmission({ academyId, materialId, classId, mode: 'student' }, userId, true, initialLatest);
-  const [phase, setPhase] = React.useState<'queued' | 'compiling' | 'running'>('queued');
+  const [phase, setPhase] = React.useState<'queued' | 'compiling' | 'running' | 'retrying'>('queued');
   const [submitting, setSubmitting] = React.useState(false);
   const [submissionId, setSubmissionId] = React.useState<string | null>(null);
   /** The code each accepted attempt was made with, so a verdict is never explained against later edits. */
@@ -243,10 +243,21 @@ export function useSubmission({
         fallbackRef.current?.touch();
       });
 
+      let retries = 0;
       source.addEventListener('result', event => {
         if (sourceRef.current !== source) return;
-        const { status } = JSON.parse((event as MessageEvent<string>).data);
-        if (status === 'QUEUED' || status === 'RUNNING') return;
+        const { status, retry = 0 } = JSON.parse((event as MessageEvent<string>).data);
+        if (status === 'QUEUED' || status === 'RUNNING') {
+          if (retry > retries) {
+            // The judge failed, not the student. Every case runs once more, so
+            // what the first run showed no longer counts.
+            retries = retry;
+            setReported([]);
+            setPhase('retrying');
+            fallbackRef.current?.touch();
+          }
+          return;
+        }
         void loadResult(accepted.submissionId);
       });
 

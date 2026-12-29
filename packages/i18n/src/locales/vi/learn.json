@@ -189,6 +189,7 @@
     "queued":"Chờ chấm",
     "compiling":"Đang biên dịch",
     "running":"Đang chạy kiểm thử",
+    "retrying":"Đang chấm lại",
     "headline":"Đang kiểm tra bài làm",
     "guidance":"Kết quả sẽ hiện sau mỗi ca kiểm thử."
    },
@@ -199,8 +200,8 @@
    },
    "wrong_output":{
     "eyebrow":"Chưa đạt",
-    "headline":"Kiểm tra sản lượng của bạn",
-    "guidance":"So sánh nội dung xuất và định dạng, sau đó chạy mã của bạn một lần nữa."
+    "headline":"Kiểm tra đầu ra",
+    "guidance":"So sánh nội dung xuất và định dạng, rồi chạy lại mã của bạn."
    },
    "runtime_error":{
     "eyebrow":"Chưa đạt",

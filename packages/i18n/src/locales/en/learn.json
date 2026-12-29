@@ -203,6 +203,7 @@
         "queued": "Waiting for the judge",
         "compiling": "Compiling your code",
         "running": "Running test cases",
+        "retrying": "Checking again",
         "headline": "Checking your solution",
         "guidance": "Test results will appear here as the judge checks each case."
       },

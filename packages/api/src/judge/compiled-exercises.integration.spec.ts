@@ -38,7 +38,8 @@ import { ExecutionCapacity } from "./execution-capacity.js";
 import type { CompileRequest, CompileResult, ExecutionEngine, ExecutionResult } from "./execution-engine.js";
 import { GradingService } from "./grading.service.js";
 import { learnerProjectView } from "../content/exercise-project.js";
-import { JudgeQueue } from "./judge.queue.js";
+import { JudgeQueue, type RegradeJob } from "./judge.queue.js";
+import { RegradeRunner } from "./regrade.runner.js";
 import { NATIVE_READINESS_HEARTBEAT, nativeReadinessKey } from "./native-admission.js";
 import { SampleCheckRunner, terminalStreams } from "./sample-check.runner.js";
 import { SampleCheckStore } from "./sample-check.store.js";
@@ -732,14 +733,22 @@ describe.skipIf(!databaseUrl || !redisUrl)("C and C++ exercises, end to end", ()
 
     await prisma.programmingExercise.update({ where: { materialId: id }, data: { gradingRevision: { increment: 1 } } });
     const plan = await repairs.planRegrade(manager, { academyId: ids.academy, materialId: id }, { requestId: randomUUID() });
-    const dispatched: string[] = [];
+    const dispatched: RegradeJob[] = [];
     await repairs.startRegrade(manager, { runId: plan.runId }, async (job, descriptor) => {
       expect(descriptor).toEqual(java);
-      dispatched.push(job.submissionId);
+      dispatched.push(job);
     });
     expect(dispatched).toHaveLength(1);
-    await grade(dispatched[0]!, engine);
-    expect(await prisma.submission.findUniqueOrThrow({ where: { id: dispatched[0]! } })).toMatchObject({
+    const job = dispatched[0]!;
+    // Only the regrade worker may take this submission, with its own run id.
+    await grade(job.submissionId, engine);
+    expect(await prisma.submission.findUniqueOrThrow({ where: { id: job.submissionId } }))
+      .toMatchObject({ status: "QUEUED", executionAttempt: 0 });
+    const points = { awardSolve: vi.fn() } as unknown as PointAwardService;
+    await new RegradeRunner(prisma, new GradingService(prisma, engine, points, comparator)).run(job);
+    expect(await prisma.platformOperationRun.findUniqueOrThrow({ where: { id: plan.runId } }))
+      .toMatchObject({ status: "COMPLETED", completedCount: 1 });
+    expect(await prisma.submission.findUniqueOrThrow({ where: { id: job.submissionId } })).toMatchObject({
       language: "JAVA", score: 100, regradeRunId: plan.runId, gradingRevision: stored.gradingRevision + 1,
     });
     expect(await prisma.studentExerciseProgress.findUniqueOrThrow({

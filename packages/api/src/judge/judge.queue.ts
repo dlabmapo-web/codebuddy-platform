@@ -46,6 +46,11 @@ async function processWhenReady<T>(job: Job, action: () => Promise<T>): Promise<
   }
 }
 
+/** The job will still run, or runs now. Any other job has ended or is gone. */
+export function isLiveJobState(state: string | undefined): boolean {
+  return state === "waiting" || state === "active" || state === "delayed" || state === "prioritized";
+}
+
 export type WorkKind = "official" | "practice" | "sample" | "regrade";
 export function runtimeQueueName(kind: WorkKind, descriptor?: NativeAnyRuntimeDescriptor | null): string {
   const base = { official: GRADING_QUEUE, practice: PRACTICE_QUEUE, sample: SAMPLE_QUEUE, regrade: REGRADE_QUEUE }[kind];
@@ -299,8 +304,7 @@ export class JudgeQueue implements OnModuleDestroy {
   async redispatchLibraryCheck(checkId: string, descriptor?: NativeAnyRuntimeDescriptor | null): Promise<void> {
     const queue = (descriptor ? this.forRuntime(descriptor) : this).practiceQueue;
     const job = await queue.getJob(checkId);
-    const state = await job?.getState();
-    if (state === "waiting" || state === "active" || state === "delayed" || state === "prioritized") return;
+    if (isLiveJobState(await job?.getState())) return;
     await job?.remove().catch(() => undefined);
     await this.enqueueLibraryCheck(checkId, descriptor);
   }
@@ -379,7 +383,10 @@ export class JudgeQueue implements OnModuleDestroy {
           queuedAtMs: job.timestamp,
           updateProgress: (progress) => job.updateProgress(progress),
         })),
-      { connection: redisConnection(this.redisUrl), autorun: this.descriptor?.engine !== "native-java", concurrency },
+      // A native worker holds many fetched jobs. If it dies, a whole class waits
+      // for them: their locks end after 15 seconds instead of 30.
+      { connection: redisConnection(this.redisUrl), autorun: this.descriptor?.engine !== "native-java", concurrency,
+        ...(this.descriptor ? { stalledInterval: 10_000, lockDuration: 15_000 } : {}) },
     );
 
     worker.on("failed", (job, error) => {

@@ -7,6 +7,7 @@ import "reflect-metadata";
 import "dotenv/config";
 
 import { startJudgeMonitor } from "./judge-monitor.js";
+import { metricsToken } from "./metrics-token.js";
 import { ExecutionTelemetry, withExecutionKind, type ExecutionKind } from "./execution-telemetry.js";
 
 import { Logger } from "@nestjs/common";
@@ -174,7 +175,7 @@ async function bootstrap(): Promise<void> {
   );
   const healthPort = Number(process.env.JUDGE_HEALTH_PORT ?? 0);
   const monitor = startJudgeMonitor({ port: healthPort, bind: environment.JUDGE_HEALTH_BIND,
-    secret: environment.JUDGE_METRICS_SECRET, guard: environment.JUDGE_READINESS_GUARD,
+    secret: metricsToken(environment.JUDGE_METRICS_SECRET, environment.JUDGE_METRICS_SECRET_FILE), guard: environment.JUDGE_READINESS_GUARD,
     telemetry: grading.telemetry, workers: [worker, practiceWorker, regradeWorker, sampleWorker],
     diagnostics: () => engine instanceof SandboxExecutionEngine ? engine.readDiagnostics() : Promise.resolve(undefined),
     queues: () => queue.diagnostics() });

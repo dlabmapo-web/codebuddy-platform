@@ -42,7 +42,7 @@ export class RegradeRunner {
       // A repair has nobody watching it. The live path streams per-case
       // progress to the student who is waiting; here the run's counters are
       // the only progress anybody reads.
-    });
+    }, job.runId);
 
     await this.account(job);
   }
@@ -52,7 +52,7 @@ export class RegradeRunner {
     const trace = job.requestId ?? "-";
     const settled = await this.prisma.submission.findUnique({
       where: { id: job.submissionId },
-      select: { status: true, executionQueue: true },
+      select: { status: true, executionQueue: true, gradingRevision: true },
     });
     // ERRORED and CANCELLED are judge faults, and a repair that hit one has not
     // repaired anything — it counts against the run so the operator sees that
@@ -72,7 +72,7 @@ export class RegradeRunner {
         data: failed ? { failedCount: { increment: 1 } } : { completedCount: { increment: 1 } } });
     });
 
-    await this.settleIfDone(job, trace);
+    await this.settleIfDone(job, settled.gradingRevision, trace);
   }
 
   /**
@@ -85,8 +85,12 @@ export class RegradeRunner {
    * "RUNNING"` filter on `updateMany` is what makes the write itself the
    * election — several workers can settle their last job at the same instant,
    * and exactly one of them changes a row.
+   *
+   * An author may have changed the exercise while the repairs were graded. They
+   * were all judged by the same tests, but those are the old ones now, so every
+   * student needs a repair again and the run must not look finished.
    */
-  private async settleIfDone(job: RegradeJob, trace: string): Promise<void> {
+  private async settleIfDone(job: RegradeJob, revision: number, trace: string): Promise<void> {
     const run = await this.prisma.platformOperationRun.findUnique({
       where: { id: job.runId },
       select: {
@@ -105,14 +109,22 @@ export class RegradeRunner {
     if (run.dispatchedCount !== run.plannedCount) return;
     if (run.completedCount + run.failedCount < run.dispatchedCount) return;
 
+    const exercise = await this.prisma.programmingExercise.findUnique({
+      where: { materialId: run.targetId },
+      select: { gradingRevision: true },
+    });
+    const exerciseChanged = exercise !== null && exercise.gradingRevision !== revision;
     const claimed = await this.prisma.platformOperationRun.updateMany({
       where: { id: job.runId, status: "RUNNING" },
-      data: { status: "COMPLETED", finishedAt: new Date() },
+      data: {
+        ...(exerciseChanged ? { status: "FAILED", failureReason: "EXERCISE_CHANGED" } : { status: "COMPLETED" }),
+        finishedAt: new Date(),
+      },
     });
     if (claimed.count === 0) return;
 
     this.logger.log(
-      `[${trace}] regrade ${job.runId}: complete — ${run.completedCount} repaired, ${run.failedCount} failed`,
+      `[${trace}] regrade ${job.runId}: ${exerciseChanged ? "outdated, the exercise changed" : "complete"} — ${run.completedCount} repaired, ${run.failedCount} failed`,
     );
 
     // The judge is outside a request, so `currentSupportGrantId()` is empty
@@ -130,6 +142,7 @@ export class RegradeRunner {
           runId: job.runId,
           completed: run.completedCount,
           failed: run.failedCount,
+          ...(exerciseChanged ? { exerciseChanged } : {}),
         },
         requestId: run.requestId ?? undefined,
         supportGrantId: run.supportGrantId ?? undefined,

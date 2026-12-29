@@ -33,7 +33,7 @@ describe("judge scheduling readiness", () => {
     await new Promise<void>(resolve => reservation.close(() => resolve()));
     const workers = Array.from({ length: 4 }, () => ({ pause: vi.fn(async () => {}), resume: vi.fn(), client: Promise.resolve({ status: "ready" }) }));
     let current = diagnostics();
-    const monitor = startJudgeMonitor({ port: address.port, bind: "127.0.0.1", secret: "m".repeat(32), guard: true,
+    const monitor = startJudgeMonitor({ port: address.port, bind: "127.0.0.1", secret: () => "m".repeat(32), guard: true,
       telemetry: new ExecutionTelemetry(), workers, diagnostics: async () => current });
     const url = `http://127.0.0.1:${address.port}`;
     try {

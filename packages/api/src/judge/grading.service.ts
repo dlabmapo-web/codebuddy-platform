@@ -1,5 +1,7 @@
+import { createHash, randomUUID } from "node:crypto";
 import { nativeRuntimeVersion } from "@cove/grading-runtime";
 import { isCompiledLanguage, sameNativeRuntime } from "@cove/shared";
+import { gradingDataLimits } from "@cove/shared/grading-limits";
 import { frozenNativeDescriptor, matchesExerciseRuntime } from "./native-admission.js";
 import { quizSnapshotSchema } from "@cove/shared";
 import { Injectable, Logger } from "@nestjs/common";
@@ -29,6 +31,7 @@ import {
   type ResolvedGradingProfile,
 } from "./grading-profile.js";
 import type { GradingProgress } from "./judge.queue.js";
+import type { GateSlot } from "./native-job-gate.js";
 import { timeScaleOf } from "./time-scaled-engine.js";
 import { compileInputFor, redactCompileResult } from "./compile-input.js";
 
@@ -56,7 +59,58 @@ export type GradingWork = Pick<GradingSubmission,
   material?: GradingSubmission["material"];
   classId?: string | null;
   regradeRunId?: string | null;
+  /** This claim, and how many there have been. Only submissions are claimed. */
+  executionId?: string | null;
+  executionAttempt?: number;
 };
+
+type GradingTest = GradingWork["gradingCases"][number];
+
+/** A paused submission keeps its own copy of tests up to this size. */
+const PAUSED_TEST_CHARS = 256 * 1024;
+
+/**
+ * The larger tests of paused submissions. A whole class can be paused at once,
+ * nearly always on one exercise, so equal tests are kept once. There is room
+ * for two exercises of the greatest size.
+ */
+class PausedTests {
+  private readonly names = new WeakMap<object, string>();
+  private readonly kept = new Map<string, { tests: Pick<GradingTest, "input" | "expectedOutput">[]; chars: number; users: number }>();
+  private chars = 0;
+
+  /** What the submission leaves here until it takes it back, or null when there is no room. */
+  leave(cases: GradingTest[], chars: number) {
+    let name = this.names.get(cases);
+    if (!name) {
+      // Tests are frozen with a submission, so one look at them is enough.
+      const hash = createHash("sha256");
+      for (const { input, expectedOutput } of cases) hash.update(`${input.length} ${expectedOutput.length} `).update(input).update(expectedOutput);
+      this.names.set(cases, name = hash.digest("base64"));
+    }
+    let entry = this.kept.get(name);
+    if (!entry) {
+      if (this.chars + chars > 2 * gradingDataLimits.testSetChars) return null;
+      entry = { tests: cases.map(({ input, expectedOutput }) => ({ input, expectedOutput })), chars, users: 0 };
+      this.kept.set(name, entry);
+      this.chars += chars;
+    }
+    entry.users++;
+    const { tests } = entry;
+    return () => {
+      if (!--entry.users) { this.kept.delete(name); this.chars -= entry.chars; }
+      return tests;
+    };
+  }
+}
+
+/** A submission is run again once after a fault of ours, never more. */
+export const MAX_EXECUTION_ATTEMPTS = 2;
+
+/** The submission is queued again. Thrown so its queue job is retried too. */
+export class GradingRetry extends Error {
+  constructor(submissionId: string) { super(`submission ${submissionId} is queued again after an engine failure`); }
+}
 
 /** A result destination. Staff practice supplies this and cannot reach student writes. */
 export type GradeSink = {
@@ -149,6 +203,9 @@ export class GradingService {
      */
     comparator: OutputComparator,
     readonly telemetry = new ExecutionTelemetry(),
+    /** A native slot that a long submission can give up between two tests. */
+    private readonly slot?: GateSlot,
+    private readonly pausedTests = new PausedTests(),
   ) {
     this.baseComparator = comparator;
     this.engine = {
@@ -162,19 +219,26 @@ export class GradingService {
     this.comparator = { get version() { return comparator.version; }, compare: request => this.telemetry.time("compare", () => comparator.compare(request)) };
   }
 
-  withEngine(engine: ExecutionEngine): GradingService {
-    return new GradingService(this.prisma, engine, this.points, this.baseComparator, this.telemetry);
+  withEngine(engine: ExecutionEngine, slot?: GateSlot): GradingService {
+    return new GradingService(this.prisma, engine, this.points, this.baseComparator, this.telemetry, slot, this.pausedTests);
   }
 
   async grade(
     submissionId: string,
     report: (progress: GradingProgress) => Promise<void>,
+    regradeRunId: string | null = null,
   ): Promise<void> {
     // Claiming is a conditional update, so a duplicate delivery finds nothing
-    // to claim and exits rather than grading the same submission twice.
+    // to claim and exits rather than grading the same submission twice. The
+    // execution id marks every later write: a worker that was given up for lost
+    // no longer holds the row, and what it writes changes nothing.
+    const executionId = randomUUID();
     const claimed = await this.telemetry.time("claim", () => this.prisma.submission.updateMany({
-      where: { id: submissionId, status: "QUEUED" },
-      data: { status: "RUNNING", startedAt: new Date() },
+      // A duplicate or early message cannot bypass preparation, even if it
+      // arrived on the official queue. Ordinary submissions need no join.
+      where: { id: submissionId, status: "QUEUED", regradeRunId,
+        ...(regradeRunId ? { regradeRun: { preparingUntil: null } } : {}) },
+      data: { status: "RUNNING", startedAt: new Date(), executionId, executionAttempt: { increment: 1 } },
     }));
     if (claimed.count === 0) {
       this.logger.debug(`submission ${submissionId} was already claimed`);
@@ -189,8 +253,8 @@ export class GradingService {
       include: gradingInclude,
     }));
 
-    if (!submission) { await this.fail(submissionId, "EXERCISE_UNAVAILABLE"); return; }
-    await this.execute(submission, report, claimedAt);
+    if (!submission) { await this.fail(submissionId, executionId, "EXERCISE_UNAVAILABLE"); return; }
+    await this.execute({ ...submission, executionId }, report, claimedAt);
   }
 
   async execute(
@@ -211,7 +275,7 @@ export class GradingService {
     const submissionId = submission.id;
     const reportProgress = report;
     report = progress => this.telemetry.time("report", () => reportProgress(progress));
-    const fail = (reason: string) => sink ? sink.fail(reason) : this.fail(submissionId, reason);
+    const fail = (reason: string) => sink ? sink.fail(reason) : this.fail(submissionId, submission.executionId ?? null, reason);
     if (submission?.quizSnapshot) {
       const parsed = quizSnapshotSchema.safeParse(submission.quizSnapshot);
       if (!parsed.success || !parsed.data.definition.choices.some((c) => c.id === submission.code)) {
@@ -300,6 +364,7 @@ export class GradingService {
           results.push(skipped(position, isSample));
           continue;
         }
+        if (results.length && this.slot?.shouldYield()) await this.pause(this.slot, submission);
 
         const run = await this.engine.run({
           inputPromptPolicy: submission.inputPromptPolicy,
@@ -344,7 +409,8 @@ export class GradingService {
       }
     } catch (error) {
       this.logger.error(`grading ${submissionId} threw: ${String(error)}`);
-      await (sink ? sink.fail("ENGINE_FAILURE") : this.fail(submissionId, "ENGINE_FAILURE"));
+      if (!sink && await this.queueAgain(submission)) throw new GradingRetry(submissionId);
+      await (sink ? sink.fail("ENGINE_FAILURE") : this.fail(submissionId, submission.executionId ?? null, "ENGINE_FAILURE"));
       return;
     }
 
@@ -374,7 +440,7 @@ export class GradingService {
   ): Promise<void> {
     const submissionId = submission.id;
     // Wall clock: a scaled engine spends `timeScale` times the authored budget.
-    const deadline = claimedAt + Math.ceil(profile.totalTimeLimitMs * timeScaleOf(this.engine)) + GRADING_OVERHEAD_MS;
+    let deadline = claimedAt + Math.ceil(profile.totalTimeLimitMs * timeScaleOf(this.engine)) + GRADING_OVERHEAD_MS;
     let executionBudgetMs = profile.totalTimeLimitMs;
     const results: CaseRow[] = [];
     const cases = submission.gradingCases;
@@ -400,6 +466,23 @@ export class GradingService {
         if (stopped || executionBudgetMs <= 0) {
           results.push({ ...skipped(position, isSample), awardedWeight: 0 });
           continue;
+        }
+
+        if (results.length && this.slot?.shouldYield()) {
+          const pausedAt = Date.now();
+          // A lease could end during the pause, and a leased program cannot be
+          // removed when the store is full. The cache normally still has it.
+          const { lease } = build ?? {};
+          build = undefined;
+          if (lease) await this.releaseBuild(submissionId, lease);
+          await this.pause(this.slot, submission);
+          if (lease) {
+            const again = await this.compileFor(submission, profile, deadline + Date.now() - pausedAt);
+            if (again.status !== "COMPILED") throw new Error("A paused program did not compile again");
+            build = { artifact: again.artifact, lease: again.lease };
+          }
+          // Waiting in line and compiling again are not the student's time.
+          deadline += Date.now() - pausedAt;
         }
 
         const evaluation = await evaluateEnhancedCase(
@@ -487,6 +570,7 @@ export class GradingService {
           : new GradingAbort("INFRASTRUCTURE_FAILURE", "ENGINE_FAILURE");
       if (!(error instanceof GradingAbort)) {
         this.logger.error(`grading ${submissionId} threw: ${String(error)}`);
+        if (!sink && await this.queueAgain(submission)) throw new GradingRetry(submissionId);
       }
       try {
         await this.abort(submission, abort, results, sink);
@@ -499,9 +583,7 @@ export class GradingService {
       return;
     } finally {
       // After the last case and its cleanup: the program may now be evicted.
-      if (build)
-        await this.engine.release?.(build.lease).catch((error: unknown) =>
-          this.logger.warn(`release ${submissionId}: ${String(error)}`));
+      if (build) await this.releaseBuild(submissionId, build.lease);
     }
 
     const summary = summarizeWeightedRun({
@@ -519,6 +601,41 @@ export class GradingService {
       possibleWeight: summary.possibleWeight,
       appliedScoreHundredths: summary.appliedScoreHundredths,
     }, sink);
+  }
+
+  /**
+   * Gives the slot up until it is this submission's turn again. Large tests are
+   * shared for that time. Only when there is no room for them are they let go
+   * and read again, in one statement and completely: they may be shared later.
+   */
+  private async pause(slot: GateSlot, submission: GradingWork): Promise<void> {
+    const cases = submission.gradingCases;
+    const chars = cases.reduce((total, item) => total + item.input.length + item.expectedOutput.length, 0);
+    if (chars <= PAUSED_TEST_CHARS) { await slot.yield(); return; }
+    const takeBack = this.pausedTests.leave(cases, chars);
+    for (const item of cases) item.input = item.expectedOutput = "";
+    let tests;
+    try { await slot.yield(); } finally { tests = takeBack?.(); }
+    if (tests) {
+      cases.forEach((item, index) => Object.assign(item, tests[index]));
+      return;
+    }
+    const saved = new Map((await this.prisma.submissionGradingCase.findMany({
+      where: { submissionId: submission.id },
+      select: { position: true, input: true, expectedOutput: true },
+    })).map(item => [item.position, item]));
+    for (const item of cases) {
+      const again = saved.get(item.position);
+      // Never judged against an empty test: this is a fault of ours, and is retried.
+      if (!again) throw new Error(`Test ${item.position} is missing after a pause`);
+      item.input = again.input;
+      item.expectedOutput = again.expectedOutput;
+    }
+  }
+
+  private async releaseBuild(submissionId: string, lease: string): Promise<void> {
+    await this.engine.release?.(lease).catch((error: unknown) =>
+      this.logger.warn(`release ${submissionId}: ${String(error)}`));
   }
 
   /** Compiles an attempt, leased until the job's deadline and its cleanup. */
@@ -599,7 +716,7 @@ export class GradingService {
     if (sink) { await sink.fail(abort.failureReason, rows); return; }
     await this.telemetry.time("commit", () => this.prisma.$transaction(async (tx) => {
       const updated = await tx.submission.updateMany({
-        where: { id: submission.id, status: "RUNNING" },
+        where: { id: submission.id, status: "RUNNING", executionId: submission.executionId ?? null },
         data: {
           status: "ERRORED",
           failureReason: abort.failureReason,
@@ -636,7 +753,7 @@ export class GradingService {
     // observable apart.
     await this.telemetry.time("commit", () => this.prisma.$transaction(async (tx) => {
       const updated = await tx.submission.updateMany({
-        where: { id: submissionId, status: "RUNNING" },
+        where: { id: submissionId, status: "RUNNING", executionId: submission.executionId ?? null },
         data: {
           status: summary.status,
           passedCount: summary.passedCount,
@@ -728,10 +845,23 @@ export class GradingService {
     }));
   }
 
+  /**
+   * Puts a submission back in line after its first engine failure. False when
+   * it has already been run twice, or when this worker no longer holds it.
+   */
+  private async queueAgain(submission: GradingWork): Promise<boolean> {
+    if (!submission.executionId || (submission.executionAttempt ?? MAX_EXECUTION_ATTEMPTS) >= MAX_EXECUTION_ATTEMPTS) return false;
+    const { count } = await this.prisma.submission.updateMany({
+      where: { id: submission.id, status: "RUNNING", executionId: submission.executionId },
+      data: { status: "QUEUED", executionId: null },
+    });
+    return count > 0;
+  }
+
   /** A judge fault. Never counted against the student's attempts. */
-  private async fail(submissionId: string, reason: string): Promise<void> {
+  private async fail(submissionId: string, executionId: string | null, reason: string): Promise<void> {
     await this.prisma.submission.updateMany({
-      where: { id: submissionId, status: { in: ["QUEUED", "RUNNING"] } },
+      where: { id: submissionId, status: "RUNNING", executionId },
       data: { status: "ERRORED", failureReason: reason, gradedAt: new Date() },
     });
   }

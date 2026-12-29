@@ -68,6 +68,9 @@ const env = process.env, worker = {
   DATABASE_OPERATIONAL_RESERVE: env.DATABASE_OPERATIONAL_RESERVE ?? "6",
   JUDGE_FLEET_WORKER_COUNT: "1",
   JUDGE_HEALTH_PORT: env.NATIVE_HEALTH_PORT ?? "4102",
+  JUDGE_HEALTH_BIND: env.NATIVE_HEALTH_BIND ?? "127.0.0.1",
+  JUDGE_METRICS_SECRET_FILE: env.NATIVE_METRICS_SECRET_FILE,
+  NATIVE_RECOVERY_STATE: shared + "/recovery.json",
   JUDGE_COMPARATOR_POOL_SIZE: env.NATIVE_COMPARATOR_POOL_SIZE ?? "2",
 };
 writeFileSync(state + "/worker.json", JSON.stringify(worker), { mode: 0o600 });
@@ -78,6 +81,11 @@ writeFileSync(shared + "/manifest.json.next", JSON.stringify(config.manifest));
 chmodSync(shared + "/manifest.json.next", 0o644);
 renameSync(shared + "/manifest.json.next", shared + "/manifest.json");
 ' "$state" "$shared"
+# The worker counts here how often the node restarted itself. The volume outlives
+# the container. The worker has no capabilities, so the file must be its own.
+[ -e "$shared/recovery.json" ] || : > "$shared/recovery.json"
+chown 0:0 "$shared/recovery.json"
+chmod 600 "$shared/recovery.json"
 umask 022
 # An unreadable manifest silently sends every submission to judge-worker.
 [ "$(stat -c %a "$shared/manifest.json")" = 644 ] || { echo 'shared manifest must be world-readable' >&2; exit 78; }

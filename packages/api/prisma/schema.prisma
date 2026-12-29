@@ -1395,6 +1395,12 @@ model PlatformOperationRun {
 
   status PlatformOperationStatus @default(PLANNING)
 
+  /// The revision shown in the confirmation. Older plans have to be requested again.
+  plannedRevision Int? @map("planned_revision")
+  /// While set, no repair may be claimed. Each committed batch renews this
+  /// deadline or clears it when all the repairs are ready.
+  preparingUntil DateTime? @map("preparing_until") @db.Timestamptz(6)
+
   /// What the plan found, frozen at confirmation time. `plannedCount` is the
   /// number the operator agreed to; the counters below are what happened.
   plannedCount Int @default(0) @map("planned_count")
@@ -1999,6 +2005,11 @@ model Submission {
   /// versioned and validated. Never holds a secret.
   executionRuntimeSnapshot Json? @map("execution_runtime_snapshot")
   executionQueue String? @map("execution_queue")
+  /// How often a worker has claimed this row. A fault of ours is run again once.
+  executionAttempt Int @default(0) @map("execution_attempt")
+  /// The claim being graded now. Every write of a verdict names it, so a worker
+  /// that was given up for lost cannot change the row afterwards.
+  executionId String? @map("execution_id") @db.Uuid
   regradeCountedAt DateTime? @map("regrade_counted_at") @db.Timestamptz(6)
   gradingPolicySnapshot     Json?                @map("grading_policy_snapshot")
 

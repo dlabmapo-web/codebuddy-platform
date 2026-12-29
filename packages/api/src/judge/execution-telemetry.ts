@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { AsyncLocalStorage } from "node:async_hooks";
 
-export const executionStages = ["acquire", "prepare", "execute", "exit", "drain", "cleanup", "identity", "claim", "load", "engine", "compare", "comparator_acquire", "comparator_execute", "report", "commit", "grading", "service", "queue", "compile"] as const;
+export const executionStages = ["acquire", "prepare", "execute", "exit", "drain", "cleanup", "identity", "claim", "load", "engine", "compare", "comparator_acquire", "comparator_execute", "report", "commit", "grading", "service", "queue", "compile", "slot_wait"] as const;
 export type ExecutionStage = typeof executionStages[number];
 export const executionKinds = ["sandbox", "official", "practice", "sample", "regrade", "run"] as const;
 export type ExecutionKind = typeof executionKinds[number];
@@ -51,6 +51,8 @@ export type TimingSnapshot = z.infer<typeof observationSchema>;
 export class ExecutionTelemetry {
   private readonly observations = new Map<string, TimingSnapshot>();
   readonly failures = { prepare: 0, drainFallback: 0, forcedTermination: 0 };
+  /** `listener` also gets the job's id. Only the isolated benchmark passes one. */
+  constructor(private readonly listener?: (stage: ExecutionStage, ms: number, jobId?: string) => void) {}
   observe(stage: ExecutionStage, ms: number, kind: ExecutionKind = context.getStore()?.kind ?? "sandbox", cases: CaseBucket = context.getStore()?.cases ?? "unknown") {
     if (!executionStages.includes(stage) || !executionKinds.includes(kind) || !Number.isFinite(ms) || ms < 0) return;
     const key = `${stage}:${kind}:${cases}`;
@@ -58,6 +60,7 @@ export class ExecutionTelemetry {
     value.count++; value.sum += ms / 1000;
     durationBuckets.forEach((bound, index) => { if (ms / 1000 <= bound) value.buckets[index]++; });
     this.observations.set(key, value);
+    this.listener?.(stage, ms, context.getStore()?.jobId);
   }
   async time<T>(stage: ExecutionStage, action: () => Promise<T>, kind: ExecutionKind = context.getStore()?.kind ?? "sandbox"): Promise<T> {
     const began = performance.now();

@@ -151,23 +151,23 @@ describe("native node bounds", () => {
     const gate = new NativeJobGate(fixture.resources);
     let release!: () => void; const held = new Promise<void>(resolve => { release = resolve; });
     let background2 = false, official = false;
-    const first = gate.run(128, "background", () => held, "native-java");
-    const second = gate.run(512, "background", async () => { background2 = true; });
-    await gate.run(512, "official", async () => { official = true; });
+    const first = gate.run({ memoryMb: 128, lane: "background", engine: "native-java" }, () => held);
+    const second = gate.run({ memoryMb: 512, lane: "background", engine: "native-cpython" }, async () => { background2 = true; });
+    await gate.run({ memoryMb: 512, lane: "official", engine: "native-cpython" }, async () => { official = true; });
     expect(official).toBe(true); expect(background2).toBe(false);
     release(); await Promise.all([first, second]); expect(background2).toBe(true);
-    await expect(gate.run(1024, "official", async () => undefined, "native-java")).rejects.toThrow("capacity");
-    await expect(gate.run(NaN, "official", async () => undefined)).rejects.toThrow("capacity");
+    await expect(gate.run({ memoryMb: 1024, lane: "official", engine: "native-java" }, async () => undefined)).rejects.toThrow("capacity");
+    await expect(gate.run({ memoryMb: NaN, lane: "official", engine: "native-cpython" }, async () => undefined)).rejects.toThrow("capacity");
   });
   it("gives a waiting Run the next free slot ahead of newer submissions", async () => {
     const gate = new NativeJobGate(fixture.resources);
     let release!: () => void;
     const held = new Promise<void>(resolve => { release = resolve; });
     const order: string[] = [];
-    const first = gate.run(512, "official", () => held);
-    const second = gate.run(512, "official", async () => {});
-    const run = gate.run(512, "background", async () => { order.push("run"); }, "native-java");
-    const later = gate.run(512, "official", async () => { order.push("submit"); });
+    const first = gate.run({ memoryMb: 512, lane: "official", engine: "native-cpython" }, () => held);
+    const second = gate.run({ memoryMb: 512, lane: "official", engine: "native-cpython" }, async () => {});
+    const run = gate.run({ memoryMb: 512, lane: "background", engine: "native-java" }, async () => { order.push("run"); });
+    const later = gate.run({ memoryMb: 512, lane: "official", engine: "native-cpython" }, async () => { order.push("submit"); });
     await second;
     release();
     await Promise.all([first, run, later]);
@@ -175,12 +175,12 @@ describe("native node bounds", () => {
   });
   it("rejects waiting jobs on shutdown and lets active jobs finish", async () => {
     const gate = new NativeJobGate(fixture.resources);
-    const active = gate.run(512, "background", async () => 1);
-    const waiting = gate.run(512, "background", async () => 2);
+    const active = gate.run({ memoryMb: 512, lane: "background", engine: "native-cpython" }, async () => 1);
+    const waiting = gate.run({ memoryMb: 512, lane: "background", engine: "native-cpython" }, async () => 2);
     gate.stop();
     await expect(waiting).rejects.toThrow("draining");
     await expect(active).resolves.toBe(1);
-    await expect(gate.run(512, "official", async () => 3)).rejects.toThrow("draining");
+    await expect(gate.run({ memoryMb: 512, lane: "official", engine: "native-cpython" }, async () => 3)).rejects.toThrow("draining");
   });
   it("does not consume background work when a node cannot support the maximum classroom class", () => {
     expect(nativeBackgroundCapable(fixture.resources)).toBe(true);
@@ -194,6 +194,19 @@ describe("native node bounds", () => {
     expect(nativeWorkerEnvironmentSchema.safeParse(env).success).toBe(true);
     expect(nativeWorkerEnvironmentSchema.safeParse({ ...env, DATABASE_POOL_MAX: 3 }).success).toBe(false);
     expect(nativeWorkerEnvironmentSchema.safeParse({ ...env, JUDGE_RUNTIME_FAMILY: "pyodide" }).success).toBe(false);
+  });
+});
+
+describe("a language without its runtime", () => {
+  it("refuses a release that offers C or C++ without a compiler, or Java without its runtime", async () => {
+    const scope = (languages: string[]) => ({ contexts: ["live"], kinds: ["official"], languages, maxCaseTimeLimitMs: 5000 });
+    const load = async (value: object) => { const file = join(directory, "language.json"); await writeFile(file, JSON.stringify({ ...fixture, schemaVersion: 2, ...value })); return loadNativeManifest(file); };
+    for (const languages of [["PYTHON", "C", "CPP"], ["C"], ["CPP"]]) {
+      await expect(load({ eligibility: [scope(languages)] })).rejects.toThrow("C and C++ eligibility requires a GCC descriptor");
+      expect((await load({ gcc, eligibility: [scope(languages)] })).gcc).toEqual(gcc);
+    }
+    await expect(load({ gcc, eligibility: [scope(["JAVA"])] })).rejects.toThrow("Java eligibility requires a Java descriptor");
+    expect((await load({ eligibility: [scope(["PYTHON"])] })).gcc).toBeUndefined();
   });
 });
 
@@ -318,6 +331,7 @@ it.runIf(process.env.COVE_INTEGRATION_DATABASE_URL && process.env.COVE_INTEGRATI
 it("re-enqueues lost Java dispatch only when the recorded queue matches the snapshot", async () => {
   const row = { id, status: "QUEUED", executionQueue: runtimeQueueName("official", java), executionRuntimeSnapshot: java };
   const db = {
+    $queryRaw: vi.fn().mockResolvedValue([]),
     submission: { findMany: vi.fn().mockResolvedValueOnce([row, { ...row, id: "wrong", executionRuntimeSnapshot: gcc }]).mockResolvedValue([]) },
     staffPracticeAttempt: { findMany: vi.fn().mockResolvedValue([]) },
   };

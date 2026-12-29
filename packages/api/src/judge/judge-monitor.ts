@@ -1,10 +1,10 @@
 import { createServer } from "node:http";
-import { timingSafeEqual } from "node:crypto";
 import { monitorEventLoopDelay } from "node:perf_hooks";
 import { sandboxResources } from "./sandbox-resources.js";
 import type { ExecutionDiagnostics } from "./execution-telemetry.js";
 import { ExecutionTelemetry, renderExecutionTimings } from "./execution-telemetry.js";
 import { JudgeReadiness } from "./judge-readiness.js";
+import { bearerMatches } from "./metrics-token.js";
 
 type Worker = { pause(doNotWaitActive?: boolean): Promise<void>; resume(): void; client: Promise<{ status: string }> };
 type QueueSnapshot = { kind: "official" | "practice" | "sample" | "regrade"; waiting: number; active: number; delayed: number; failed: number; oldestWaitMs: number };
@@ -16,7 +16,7 @@ function resourceMetrics(r: ExecutionDiagnostics["resources"], component: "worke
   return Object.entries(values).flatMap(([key, value]) => value === null ? [] : [`cove_judge_${component}_${key} ${value}`]);
 }
 export function startJudgeMonitor(options: {
-  port: number; bind: string; secret?: string; guard: boolean; telemetry: ExecutionTelemetry;
+  port: number; bind: string; secret?: () => string | undefined; guard: boolean; telemetry: ExecutionTelemetry;
   diagnostics: () => Promise<ExecutionDiagnostics | undefined>; workers: Worker[];
   queues?: () => Promise<QueueSnapshot[]>;
 }) {
@@ -71,9 +71,9 @@ export function startJudgeMonitor(options: {
     if (path === "/ready") {
       const state = readiness.state(); response.writeHead(state.ready ? 200 : 503, { "Content-Type": "application/json" }); response.end(JSON.stringify(state)); return;
     }
-    if (path !== "/metrics" || !options.secret) { response.writeHead(404); response.end(); return; }
-    const expected = Buffer.from(`Bearer ${options.secret}`), supplied = Buffer.from(request.headers.authorization ?? "");
-    if (supplied.length !== expected.length || !timingSafeEqual(supplied, expected)) { response.writeHead(401); response.end(); return; }
+    const secret = options.secret?.();
+    if (path !== "/metrics" || !secret) { response.writeHead(404); response.end(); return; }
+    if (!bearerMatches(request.headers.authorization, secret)) { response.writeHead(401); response.end(); return; }
     const state = readiness.state(), diagnostics = readiness.diagnostics;
     const lines = ["# TYPE cove_judge_stage_seconds histogram", renderExecutionTimings(options.telemetry.snapshot(), "judge"),
       `cove_judge_ready ${Number(state.ready)}`, `cove_judge_diagnostics_available ${Number(Boolean(diagnostics) && state.reason !== "stale")}`,

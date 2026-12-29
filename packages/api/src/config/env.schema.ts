@@ -152,6 +152,8 @@ export const apiEnvironmentSchema = z.object({
   /** CPU-bound work, so this tracks cores rather than being set high. */
   JUDGE_CONCURRENCY: z.coerce.number().int().min(1).max(64).default(4),
   JUDGE_METRICS_SECRET: z.string().min(32).optional(),
+  /** A file that holds the token instead; it may appear after the judge starts. */
+  JUDGE_METRICS_SECRET_FILE: z.string().startsWith("/").optional(),
   JUDGE_TRACE_TIMINGS: z.preprocess(v => v === "true" || v === true, z.boolean()).default(false),
   JUDGE_HEALTH_BIND: z.enum(["127.0.0.1", "0.0.0.0"]).default("127.0.0.1"),
   JUDGE_READINESS_GUARD: z.preprocess(v => v === "true" || v === true, z.boolean()).default(false),

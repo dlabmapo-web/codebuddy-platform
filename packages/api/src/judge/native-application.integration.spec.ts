@@ -1,7 +1,7 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { randomUUID } from "node:crypto";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -9,6 +9,8 @@ import { ConfigService } from "@nestjs/config";
 import { NativeExecutionClient, NativeExecutionService, nativeRuntimeVersion } from "@cove/grading-runtime";
 import { defaultEliceGradingProfile, isTerminalStatus, type NativeReleaseManifest } from "@cove/shared";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { PrismaPg } from "@prisma/adapter-pg";
+import { PrismaClient } from "../generated/prisma/client.js";
 import { PrismaService } from "../database/prisma.service.js";
 import { AcademyAccessService } from "../authorization/academy-access.service.js";
 import { SupportGrantResolver } from "../authorization/support-grant.resolver.js";
@@ -51,11 +53,11 @@ describe.skipIf(!databaseUrl || !redisUrl)("native application launcher-contract
   const ids = { org: randomUUID(), academy: randomUUID(), manager: randomUUID(), student: randomUUID(), other: randomUUID(), course: randomUUID(), module: randomUUID(), lecture: randomUUID(), material: randomUUID(), class1: randomUUID(), class2: randomUUID() };
   const authIds = { manager: randomUUID(), student: randomUUID(), other: randomUUID() };
   const identity = (who: keyof typeof authIds) => ({ authUserId: authIds[who], email: `${who}@fixture.invalid` }) as SupabaseIdentity;
-  let calls = 0, blocked: (() => Promise<void>) | undefined;
+  let calls = 0, blocked: ((stdin: string, code: string) => Promise<void> | undefined) | undefined;
   const settings: Record<string, unknown> = {};
-  const boot = () => bootstrapNativeWorker({ JUDGE_RUNTIME_FAMILY: "native", NATIVE_GRADING_MANIFEST: manifestPath, NATIVE_GRADING_SOCKET: socketPath,
+  const boot = (more: Record<string, unknown> = {}, options?: Parameters<typeof bootstrapNativeWorker>[1]) => bootstrapNativeWorker({ JUDGE_RUNTIME_FAMILY: "native", NATIVE_GRADING_MANIFEST: manifestPath, NATIVE_GRADING_SOCKET: socketPath,
     DATABASE_URL: databaseUrl, REDIS_URL: redisUrl, DATABASE_POOL_MAX: 3, DATABASE_CONNECTION_BUDGET: 20,
-    DATABASE_API_POOL_BUDGET: 6, DATABASE_OPERATIONAL_RESERVE: 2, JUDGE_FLEET_WORKER_COUNT: 2 });
+    DATABASE_API_POOL_BUDGET: 6, DATABASE_OPERATIONAL_RESERVE: 2, JUDGE_FLEET_WORKER_COUNT: 2, ...more }, options);
   const input = (code = "fixture:correct", who: "student" | "other" = "student") => ({ academyId: ids.academy, materialId: ids.material, classId: who === "student" ? ids.class1 : ids.class2, code });
   const submit = (code = "fixture:correct", who: "student" | "other" = "student") => submissions.submit(identity(who), input(code, who));
   async function until<T>(read: () => Promise<T>, check: (value: T) => boolean, timeout = 15_000): Promise<T> {
@@ -75,7 +77,7 @@ describe.skipIf(!databaseUrl || !redisUrl)("native application launcher-contract
   }
   async function startService() {
     service = new NativeExecutionService({ socketPath, manifest, backend: { prepare: async () => undefined, execute: async request => {
-      calls++; await blocked?.();
+      calls++; await blocked?.(request.stdin, request.code);
       if (request.code === "fixture:infra") throw new Error("deterministic fixture launcher fault");
       return { stdout: request.code === "fixture:wrong" && request.stdin === "hidden" ? "wrong" : "ok\n", stderr: "", outcome: "PASSED", runtimeMs: 1 };
     } } });
@@ -231,7 +233,15 @@ describe.skipIf(!databaseUrl || !redisUrl)("native application launcher-contract
     const descriptor = { ...manifest.descriptor, guestBootstrapDigest: `sha256:${"3".repeat(64)}` };
     const row = await rawAttempt("fixture:correct", { executionRuntimeSnapshot: descriptor });
     const before = calls; await grading.grade(row.id, async () => undefined); expect((await result(row.id)).failureReason).toBe("RUNTIME_VERSION_MISMATCH"); expect(calls).toBe(before);
-    const infra = await submit("fixture:infra"); expect((await terminal(infra.submissionId)).status).toBe("ERRORED");
+    const infra = await submit("fixture:infra");
+    // The first fault puts the submission back in line, and says nothing to the student.
+    const waiting = await until(() => db.submission.findUniqueOrThrow({ where: { id: infra.submissionId } }), row => row.executionAttempt === 1 && row.status === "QUEUED");
+    expect(waiting).toMatchObject({ executionId: null, failureReason: null, gradedAt: null });
+    expect(await db.submissionCase.count({ where: { submissionId: infra.submissionId } })).toBe(0);
+    // The broken node starts nothing more. A clean one makes the second and last try.
+    await worker!.close(); worker = undefined; await service.close(); await startService(); worker = await boot();
+    expect((await terminal(infra.submissionId)).status).toBe("ERRORED");
+    expect(await db.submission.findUniqueOrThrow({ where: { id: infra.submissionId } })).toMatchObject({ executionAttempt: 2, failureReason: "ENGINE_FAILURE" });
     expect((await db.studentExerciseProgress.findUniqueOrThrow({ where: { userId_materialId: { userId: ids.student, materialId: ids.material } } })).attemptCount).toBe(progress.attemptCount);
     await worker!.close(); worker = undefined; await service.close(); await startService(); worker = await boot();
   });
@@ -279,12 +289,233 @@ describe.skipIf(!databaseUrl || !redisUrl)("native application launcher-contract
     const before = await db.studentExerciseProgress.findUniqueOrThrow({ where: { userId_materialId: { userId: ids.student, materialId: ids.material } } });
     const repair = await rawAttempt("fixture:correct", { regradeRunId: (await db.platformOperationRun.findFirstOrThrow({ where: { academyId: ids.academy } })).id });
     await expect(rawAttempt("fixture:correct")).rejects.toMatchObject({ code: "P2002" });
-    await Promise.all([grading.grade(repair.id, async () => undefined), grading.grade(repair.id, async () => undefined)]);
+    await Promise.all([grading.grade(repair.id, async () => undefined, repair.regradeRunId), grading.grade(repair.id, async () => undefined, repair.regradeRunId)]);
     expect(await db.submissionCase.count({ where: { submissionId: repair.id } })).toBe(2);
     const official = await rawAttempt("fixture:correct");
     await grading.grade(official.id, async () => undefined);
     const after = await db.studentExerciseProgress.findUniqueOrThrow({ where: { userId_materialId: { userId: ids.student, materialId: ids.material } } });
     expect(after.attemptCount).toBe(before.attemptCount + 1); expect(after.bestScore).toBe(100);
+  });
+  /** A worker that claimed a row and died: nobody holds its job any more. */
+  const abandon = async (id: string) => {
+    let letGo!: () => void; const held = new Promise<void>(resolve => { letGo = resolve; });
+    const lost = grading.withEngine({ version: nativeRuntimeVersion(manifest.descriptor), dispose: async () => undefined,
+      run: async () => { await held; return { stdout: "ok\n", stderr: "", outcome: "PASSED", runtimeMs: 1 }; } }).grade(id, async () => undefined);
+    lost.catch(() => undefined);
+    await until(() => db.submission.findUniqueOrThrow({ where: { id } }), row => row.status === "RUNNING");
+    await db.submission.update({ where: { id }, data: { startedAt: new Date(Date.now() - 61_000) } });
+    return { comeBack: async () => { letGo(); await lost; } };
+  };
+  it("grades a submission once more when its worker is lost, and ignores that worker afterwards", async () => {
+    if (!worker) worker = await boot();
+    const native = queue.forRuntime(manifest.descriptor), recovery = new RuntimeRecovery(db, native);
+    const progress = () => db.studentExerciseProgress.findUniqueOrThrow({ where: { userId_materialId: { userId: ids.student, materialId: ids.material } } });
+    const points = () => db.pointAward.count({ where: { membership: { userId: ids.student } } });
+    const [before, awarded] = [await progress(), await points()];
+    const row = await rawAttempt("fixture:correct"); const first = await abandon(row.id);
+    await recovery.sweep();
+    expect((await terminal(row.id)).status).toBe("PASSED");
+    const graded = await db.submission.findUniqueOrThrow({ where: { id: row.id }, include: { cases: true } });
+    expect(graded).toMatchObject({ executionAttempt: 2, passedCount: 2 }); expect(graded.cases).toHaveLength(2);
+    // The first worker was only slow. It returns with an answer nobody wants.
+    await first.comeBack();
+    expect(await db.submission.findUniqueOrThrow({ where: { id: row.id }, include: { cases: true } })).toEqual(graded);
+    expect((await progress()).attemptCount).toBe(before.attemptCount + 1); expect(await points()).toBe(awarded);
+
+    // Lost twice: an error for the student, and no third run.
+    const twice = await rawAttempt("fixture:correct", { executionAttempt: 1 }); const second = await abandon(twice.id);
+    await recovery.sweep();
+    expect(await db.submission.findUniqueOrThrow({ where: { id: twice.id } })).toMatchObject({ status: "ERRORED", failureReason: "WORKER_LOST", executionAttempt: 2 });
+    expect(await native.queue.getJob(twice.id)).toBeFalsy();
+    await second.comeBack();
+    expect((await db.submission.findUniqueOrThrow({ where: { id: twice.id } })).status).toBe("ERRORED");
+    expect((await progress()).attemptCount).toBe(before.attemptCount + 1);
+  });
+  it("finds a waiting submission whose job is gone or has already ended", async () => {
+    if (!worker) worker = await boot();
+    const native = queue.forRuntime(manifest.descriptor), recovery = new RuntimeRecovery(db, native);
+    const old = { createdAt: new Date(Date.now() - 40_000), executionAttempt: 1 };
+    // Stopped after the row went back in line, before its job was added.
+    const gone = await rawAttempt("fixture:correct", old);
+    await recovery.sweep();
+    expect((await terminal(gone.id)).status).toBe("PASSED");
+    // A completed job keeps its id for an hour. The row must not wait for that.
+    await db.submission.update({ where: { id: gone.id }, data: { status: "QUEUED", executionId: null, executionAttempt: 1 } });
+    await db.submissionCase.deleteMany({ where: { submissionId: gone.id } });
+    await until(async () => (await native.queue.getJob(gone.id))?.getState(), state => state === "completed");
+    await recovery.sweep();
+    expect((await terminal(gone.id)).status).toBe("PASSED");
+  });
+  it("keeps every waiting submission when the worker stops, and grades them after it returns", async () => {
+    if (!worker) worker = await boot();
+    const people = Array.from({ length: 12 }, () => ({ id: randomUUID() }));
+    await db.user.createMany({ data: people.map(({ id }) => ({ id, username: `w${id.replaceAll("-", "").slice(0, 12)}`, status: "ACTIVE" })) });
+    let release!: () => void; const held = new Promise<void>(resolve => { release = resolve; }); blocked = () => held;
+    const rows = []; for (const { id: userId } of people) rows.push(await rawAttempt("fixture:correct", { userId }));
+    const where = { id: { in: rows.map(row => row.id) } };
+    const states = async () => (await db.submission.groupBy({ by: ["status"], where, _count: true })).map(group => [group.status, group._count]);
+    try {
+      await Promise.all(rows.map(row => queue.enqueue(row.id, manifest.descriptor)));
+      // Two slots run. The gate holds the rest: fetched from Redis, not claimed.
+      await until(async () => worker!.status().gate, gate => gate[0]?.waiting === 10);
+      expect(worker!.status().gate).toEqual([{ engine: "native-cpython", lane: "official", waiting: 10, oldestWaitMs: expect.any(Number) }]);
+      expect(await states()).toEqual(expect.arrayContaining([["RUNNING", 2], ["QUEUED", 10]]));
+      // The launcher goes away under the fetched jobs: they wait for its return.
+      // Its close waits for the two runs, so they are released while it closes.
+      const gone = service.close(); blocked = undefined; release(); await gone;
+      await until(states, value => value.length === 1 && value[0]![0] === "QUEUED");
+      expect((await db.submission.findMany({ where, select: { executionAttempt: true } })).filter(row => row.executionAttempt > 0)).toHaveLength(2);
+      await worker!.close(); worker = undefined;
+      expect(await states()).toEqual([["QUEUED", 12]]);
+      await startService(); worker = await boot();
+      expect(await until(states, value => value.every(([status]) => isTerminalStatus(status as never)))).toEqual([["PASSED", 12]]);
+      expect(await db.submissionCase.count({ where: { submissionId: where.id } })).toBe(24);
+    } finally { blocked = undefined; release(); }
+  });
+  it("restarts itself after a minute without a ready launcher, and loses no submission", async () => {
+    await worker?.close();
+    const state = join(directory, "recovery.json"); await writeFile(state, "");
+    const exit = vi.fn();
+    worker = await boot({ NATIVE_RECOVERY_STATE: state }, { exit });
+    const people = Array.from({ length: 4 }, () => ({ id: randomUUID() }));
+    await db.user.createMany({ data: people.map(({ id }) => ({ id, username: `x${id.replaceAll("-", "").slice(0, 12)}`, status: "ACTIVE" })) });
+    let release!: () => void; const held = new Promise<void>(resolve => { release = resolve; });
+    // Both programs are held in their last case: nothing more to ask the launcher.
+    let last = 0; blocked = stdin => stdin === "hidden" ? (last++, held) : undefined;
+    const rows = []; for (const { id: userId } of people) rows.push(await rawAttempt("fixture:correct", { userId }));
+    const where = { id: { in: rows.map(row => row.id) } };
+    const states = async () => Object.fromEntries((await db.submission.groupBy({ by: ["status"], where, _count: true })).map(group => [group.status, group._count]));
+    const now = performance.now.bind(performance); const clock = vi.spyOn(performance, "now");
+    try {
+      await Promise.all(rows.map(row => queue.enqueue(row.id, manifest.descriptor)));
+      await until(async () => last, value => value === 2);
+      expect(await states()).toEqual({ RUNNING: 2, QUEUED: 2 });
+      // The launcher still answers and still runs both programs, but takes no more work.
+      const launcher = service as unknown as { ready: boolean }; launcher.ready = false;
+      await until(async () => worker!.status().families[0]!.ready, ready => !ready);
+      expect(exit).not.toHaveBeenCalled();
+      clock.mockImplementation(() => now() + 60_000);
+      await until(async () => JSON.parse(await readFile(state, "utf8") || "{}") as { exits?: number[] }, value => value.exits?.length === 1);
+      // Running work gets its time; waiting work does not hold up the restart.
+      await delay(500); expect(exit).not.toHaveBeenCalled();
+      blocked = undefined; release();
+      await until(async () => exit.mock.calls, calls => calls.length > 0);
+      expect(exit.mock.calls).toEqual([[1]]);
+      expect(await states()).toEqual({ PASSED: 2, QUEUED: 2 });
+      clock.mockRestore();
+      await service.close(); await startService(); worker = await boot();
+      expect(await until(states, value => value.PASSED === 4)).toEqual({ PASSED: 4 });
+      expect((await db.submission.findMany({ where, select: { executionAttempt: true } })).map(row => row.executionAttempt)).toEqual([1, 1, 1, 1]);
+    } finally { clock.mockRestore(); blocked = undefined; release(); }
+  });
+  it("grades a short program while more slow ones than two classes hold are unfinished", async () => {
+    if (!worker) worker = await boot();
+    const people = Array.from({ length: 41 }, () => ({ id: randomUUID() }));
+    await db.user.createMany({ data: people.map(({ id }) => ({ id, username: `q${id.replaceAll("-", "").slice(0, 12)}`, status: "ACTIVE" })) });
+    let release!: () => void; const held = new Promise<void>(resolve => { release = resolve; });
+    const now = performance.now.bind(performance); let ahead = 0; const clock = vi.spyOn(performance, "now").mockImplementation(() => now() + ahead);
+    // The first test of a slow program takes four seconds of this clock; the second one does not end.
+    blocked = (stdin, code) => { if (code !== "fixture:slow") return undefined; if (stdin === "hidden") return held; ahead += 4_000; return undefined; };
+    const rows = []; for (const [index, { id: userId }] of people.entries()) rows.push(await rawAttempt(index < 40 ? "fixture:slow" : "fixture:correct", { userId }));
+    const slow = { id: { in: rows.slice(0, 40).map(row => row.id) } }, short = rows[40]!.id;
+    try {
+      for (const row of rows) await queue.enqueue(row.id, manifest.descriptor);
+      await until(() => db.submission.findUniqueOrThrow({ where: { id: short } }), row => row.status === "PASSED");
+      expect(await db.submission.count({ where: { ...slow, status: { in: ["QUEUED", "RUNNING"] } } })).toBe(40);
+      release();
+      await until(() => db.submission.count({ where: { ...slow, status: "PASSED" } }), count => count === 40);
+      expect(await db.submissionCase.count({ where: { submissionId: slow.id } })).toBe(80);
+    } finally { release(); clock.mockRestore(); blocked = undefined; }
+  });
+  it("says it is not ready while Redis refuses its name, and returns by itself", async () => {
+    if (!worker) worker = await boot();
+    const redis = await queue.redis() as unknown as Record<"set" | "del" | "zcard", (...args: string[]) => Promise<unknown>>;
+    const list = nativeReadinessKey(manifest.descriptor, "official"), listed = () => redis.zcard(list);
+    await until(async () => worker!.status().ready, Boolean); expect(await listed()).toBe(1);
+    try {
+      // Redis answers, and refuses every entry: this key no longer holds a list.
+      await redis.set(list, "damaged");
+      await until(async () => worker!.status(), status => !status.ready, 12_000);
+      expect(worker!.status()).toMatchObject({ redis: true, families: [{ engine: "native-cpython", ready: false, runtimeReady: true }] });
+    } finally { await redis.del(list); }
+    await until(async () => worker!.status(), status => status.ready, 12_000);
+    expect(await listed()).toBe(1);
+  });
+  it("does not restart itself when Redis hangs: a new container would not cure that", async () => {
+    await worker?.close();
+    const state = join(directory, "redis-hangs.json"); await writeFile(state, "");
+    const exit = vi.fn(); worker = await boot({ NATIVE_RECOVERY_STATE: state }, { exit });
+    const container = process.env.COVE_NATIVE_TEST_REDIS_CONTAINER!;
+    const docker = (...args: string[]) => promisify(execFile)("docker", ["--host", process.env.COVE_NATIVE_TEST_DOCKER_ENDPOINT!, ...args]);
+    expect((await docker("inspect", "-f", '{{index .Config.Labels "cove.native.task2"}}', container)).stdout.trim()).toBe(process.env.COVE_NATIVE_FIXTURE_ID);
+    const now = performance.now.bind(performance); const clock = vi.spyOn(performance, "now");
+    await docker("pause", container);
+    try {
+      // Two minutes of a clock six times as fast. The launcher is still asked
+      // every five real seconds, so it never looks silent for a whole minute.
+      const start = now(); clock.mockImplementation(() => start + (now() - start) * 6);
+      await until(async () => worker!.status().ready, ready => !ready, 15_000);
+      await delay(22_000 - (now() - start));
+      expect(await readFile(state, "utf8")).toBe(""); expect(exit).not.toHaveBeenCalled();
+    } finally { clock.mockRestore(); await docker("unpause", container); }
+    await until(async () => worker!.status().ready, Boolean, 12_000);
+  }, 60_000);
+  it("reads large tests once from the database, however often the submission pauses", async () => {
+    const statements: string[] = [];
+    const counted = new PrismaClient({ adapter: new PrismaPg({ connectionString: databaseUrl! }), log: [{ emit: "event", level: "query" }] });
+    counted.$on("query", event => statements.push(event.query));
+    const row = await rawAttempt("fixture:correct"), [first] = await db.submissionGradingCase.findMany({ where: { submissionId: row.id }, orderBy: { position: "asc" }, omit: { id: true } });
+    await db.submissionGradingCase.deleteMany({ where: { submissionId: row.id } });
+    await db.submissionGradingCase.createMany({ data: Array.from({ length: 10 }, (_, index) => ({ ...first!, position: index + 1, weight: 10, input: `${index} ${"x".repeat(300_000)}` })) });
+    try {
+      const pausing = { shouldYield: () => true, yield: vi.fn(async () => 0) };
+      await new GradingService(counted as unknown as PrismaService, new NativeExecutionClient({ socketPath, descriptor: manifest.descriptor, lane: "official" }), new PointAwardService(db), comparator, undefined, pausing).grade(row.id, async () => undefined);
+      expect(pausing.yield).toHaveBeenCalledTimes(9);
+      expect(statements.filter(sql => sql.startsWith("SELECT") && sql.includes('"submission_grading_cases"'))).toHaveLength(1);
+      expect(await db.submission.findUniqueOrThrow({ where: { id: row.id } })).toMatchObject({ status: "PASSED", score: 100 });
+    } finally { await counted.$disconnect(); }
+  });
+  it.each([[101, 2], [250, 3]])("reaches the last of %i waiting submissions within %i sweeps of four statements", async (count, sweeps) => {
+    const statements: string[] = [];
+    const counted = new PrismaClient({ adapter: new PrismaPg({ connectionString: databaseUrl! }), log: [{ emit: "event", level: "query" }] });
+    counted.$on("query", event => statements.push(event.query));
+    // Another release's queue: this worker must leave the rows alone.
+    const descriptor = { ...manifest.descriptor, rootfsDigest: `sha256:${String(count).padStart(64, "0")}` };
+    const other = new JudgeQueue(redisUrl!, descriptor);
+    const latecomer = { id: randomUUID() };
+    const people = Array.from({ length: count }, () => ({ id: randomUUID() }));
+    await db.user.createMany({ data: [...people, latecomer].map(({ id }) => ({ id, username: `p${id.replaceAll("-", "").slice(0, 12)}`, status: "ACTIVE" })) });
+    const model = await rawAttempt("fixture:correct", { userId: people[0]!.id });
+    const { id: _, quizSnapshot: _q, manualAssessmentSnapshot: _m, manualReviewResult: _r, feedbackPolicy: _f, executionRuntimeSnapshot: _e, gradingPolicySnapshot, ...shared } = await db.submission.findUniqueOrThrow({ where: { id: model.id } });
+    await db.submission.delete({ where: { id: model.id } });
+    const createdAt = new Date(Date.now() - 60_000);
+    const rows = people.map(({ id: userId }) => ({ ...shared, id: randomUUID(), requestId: null, userId, gradingPolicySnapshot: gradingPolicySnapshot as never,
+      executionRuntimeSnapshot: descriptor, executionQueue: runtimeQueueName("official", descriptor), createdAt }));
+    await db.submission.createMany({ data: rows });
+    // Joins the end of the line while the sweeps are on their way there.
+    const late = { ...rows[0]!, id: randomUUID(), userId: latecomer.id, createdAt: new Date(createdAt.getTime() + 1_000) };
+    // Every row shares one time. The id decides the order, as in the database.
+    const order = await db.submission.findMany({ where: { id: { in: rows.map(row => row.id) } }, orderBy: [{ createdAt: "asc" }, { id: "asc" }], select: { id: true } });
+    try {
+      const last = order.at(-1)!.id;
+      await other.queue.addBulk(order.slice(0, -1).map(({ id }) => ({ name: "grade", data: { submissionId: id }, opts: { jobId: id } })));
+      const recovery = new RuntimeRecovery(counted as unknown as PrismaService, other);
+      for (let sweep = 1; sweep <= sweeps; sweep++) {
+        expect(await other.queue.getJob(last)).toBeFalsy();
+        statements.length = 0;
+        await recovery.sweep();
+        expect(statements).toHaveLength(4);
+        if (sweep === 1) await db.submission.create({ data: late });
+      }
+      expect(await other.queue.getJob(last)).toBeTruthy();
+      expect(await other.queue.getJob(late.id)).toBeTruthy();
+      // The next round starts from the top again.
+      await other.queue.remove(order[0]!.id); await recovery.sweep();
+      expect(await other.queue.getJob(order[0]!.id)).toBeTruthy();
+    } finally {
+      await db.submission.deleteMany({ where: { id: { in: [...rows.map(row => row.id), late.id] } } });
+      await other.queue.obliterate({ force: true }); await other.close(); await counted.$disconnect();
+    }
   });
   it("review regression: admits official and staff work with one connection under concurrent requests", async () => {
     if (!worker) worker = await boot();

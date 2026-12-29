@@ -4,7 +4,7 @@ import type { PrismaService } from "../database/prisma.service.js";
 import type { ComparisonResult, OutputComparator } from "./comparator-pool.js";
 import type { ExecutionEngine, ExecutionResult } from "./execution-engine.js";
 import type { PointAwardService } from "../points/point-award.service.js";
-import { GradingService } from "./grading.service.js";
+import { GradingRetry, GradingService } from "./grading.service.js";
 
 const submissionId = "50000000-0000-4000-8000-000000000001";
 
@@ -716,6 +716,58 @@ describe("GradingService.grade — the total deadline covers every wait", () => 
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe("GradingService.grade — one more try after a fault of ours", () => {
+  const broken = async () => { throw new Error("launcher went away"); };
+
+  it.each([["weighted", eliceProfile], ["legacy", {}]])("queues a %s submission again after its first engine failure", async (_, profile) => {
+    const { service, prisma, tx } = createService({ profile: { ...profile, executionAttempt: 1 },
+      ...(profile === eliceProfile ? { cases: weightedCases() } : {}), run: broken });
+
+    await expect(service.grade(submissionId, vi.fn().mockResolvedValue(undefined))).rejects.toBeInstanceOf(GradingRetry);
+
+    const [claim, again] = vi.mocked(prisma.submission.updateMany).mock.calls.map(([input]) => input!);
+    expect(claim).toMatchObject({ where: { status: "QUEUED" }, data: { status: "RUNNING", executionAttempt: { increment: 1 } } });
+    expect(again).toEqual({ where: { id: submissionId, status: "RUNNING", executionId: claim!.data.executionId }, data: { status: "QUEUED", executionId: null } });
+    // Nothing about this run is kept: no verdict, no cases, no attempt.
+    expect(tx.submission.updateMany).not.toHaveBeenCalled();
+    expect(tx.submissionCase.createMany).not.toHaveBeenCalled();
+  });
+
+  it("gives up after the second failure", async () => {
+    const { service, prisma, tx } = createService({ profile: { ...eliceProfile, executionAttempt: 2 }, cases: weightedCases(), run: broken });
+
+    await service.grade(submissionId, vi.fn().mockResolvedValue(undefined));
+
+    expect(prisma.submission.updateMany).toHaveBeenCalledTimes(1);
+    expect(tx.submission.updateMany).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ status: "ERRORED", failureReason: "ENGINE_FAILURE" }) }));
+  });
+
+  it("writes nothing when another worker holds the submission by now", async () => {
+    const { service, prisma, tx } = createService({ profile: { ...eliceProfile, executionAttempt: 1 }, cases: weightedCases(), run: answers([1, 2, 3]) });
+    tx.submission.updateMany.mockResolvedValue({ count: 0 });
+
+    await service.grade(submissionId, vi.fn().mockResolvedValue(undefined));
+
+    const claimed = vi.mocked(prisma.submission.updateMany).mock.calls[0]![0]!.data.executionId;
+    expect(tx.submission.updateMany).toHaveBeenCalledWith(expect.objectContaining({ where: { id: submissionId, status: "RUNNING", executionId: claimed } }));
+    expect(tx.submissionCase.createMany).not.toHaveBeenCalled();
+    expect(tx.studentExerciseProgress.upsert).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["a wrong answer", answers([1])],
+    ["a timeout", async (): Promise<ExecutionResult> => ({ stdout: "", stderr: "", outcome: "TIME_LIMIT", runtimeMs: 1_000 })],
+    ["a crash of the program", async (): Promise<ExecutionResult> => ({ stdout: "", stderr: "boom", outcome: "RUNTIME_ERROR", runtimeMs: 5 })],
+  ])("never repeats %s", async (_, run) => {
+    const { service, prisma, tx } = createService({ profile: { ...eliceProfile, executionAttempt: 1 }, cases: weightedCases(), run });
+
+    await service.grade(submissionId, vi.fn().mockResolvedValue(undefined));
+
+    expect(prisma.submission.updateMany).toHaveBeenCalledTimes(1);
+    expect(tx.submission.updateMany).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ status: "FAILED" }) }));
   });
 });
 

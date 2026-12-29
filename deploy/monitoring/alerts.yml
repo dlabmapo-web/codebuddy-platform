@@ -1,4 +1,37 @@
 groups:
+  # The native grader runs every class. Its container disappearing also takes its
+  # metrics away, so "down" is asked in both ways: a failed scrape, and no
+  # target at all. `ContainerRecentlyMissing` below cannot see either.
+  - name: cove-native-grader
+    rules:
+      - alert: NativeGraderDown
+        expr: up{job="native-grader"} == 0 or absent(up{job="native-grader"})
+        for: 1m
+        labels: {severity: critical}
+        annotations:
+          summary: "The native grader is down"
+          description: "New Python submissions use the slower grader. C, C++ and Java submissions wait or are refused. See docs/operations/runtime-performance.md."
+      - alert: NativeLanguageUnavailable
+        expr: cove_native_family_enabled == 1 and on (engine, instance) cove_native_family_ready == 0
+        for: 1m
+        labels: {severity: critical}
+        annotations:
+          summary: "The native grader does not serve {{ $labels.engine }}"
+          description: "It checks a broken language again by itself after 30, 90 and 210 seconds. If this alert stays, read the native-grader log. If cove_native_family_runtime_ready is 1, the language works and Redis does not list the grader: look at Redis."
+      - alert: NativeQueueWaitHigh
+        expr: |
+          max by (engine) (cove_native_queue_oldest_wait_seconds{kind="official"}) > 5
+          or max by (engine) (cove_native_gate_oldest_wait_seconds{lane="official"}) > 5
+        for: 1m
+        labels: {severity: warning}
+        annotations:
+          summary: "Students wait more than five seconds for {{ $labels.engine }}"
+      - alert: NativeRecoveryStopped
+        expr: cove_native_recovery_stopped == 1
+        labels: {severity: critical}
+        annotations:
+          summary: "The native grader restarted itself three times and gave up"
+          description: "A restart does not cure this fault. The grader stays up but takes no work until a person looks."
   - name: cove-judge
     rules:
       - alert: JudgeDiagnosticsUnavailable

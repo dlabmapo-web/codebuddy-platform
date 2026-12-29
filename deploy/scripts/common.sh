@@ -53,18 +53,94 @@ native_enabled() {
   [[ -f "$deployment_env" ]] && grep -Eq '^NATIVE_IMAGE=ghcr\.io/' "$deployment_env"
 }
 
+# Fails and names the broken language when the native grader is not ready. An
+# older node says only that it is not ready.
+check_native_ready() {
+  compose exec -T native-grader /opt/cove/node -e '
+fetch("http://127.0.0.1:4102/ready").then(async (response) => {
+  if (response.ok) return;
+  const state = await response.json().catch(() => ({}));
+  const broken = Object.entries(state.families ?? {}).filter(([, value]) => value === "unready" || value === "unregistered")
+    .map(([engine, value]) => value === "unready" ? engine : engine + " (Redis does not list this grader)");
+  if (state.redis === false) broken.push("redis");
+  throw new Error(broken.join(", ") || "no detail");
+}).catch((error) => { console.error("native-grader is not ready: " + error.message); process.exit(1); });
+'
+}
+
+# The native profile, also when the release in use does not pin its image.
+native_compose() {
+  docker compose \
+    --project-directory "$deploy_root" \
+    --env-file "$deployment_env" \
+    -f "$compose_file" \
+    --profile native \
+    "$@"
+}
+
 # After restoring a release without the native node: its API no longer admits
 # native work, so stopping the node (which first finishes queued native work)
 # leaves nothing behind.
 stop_native_without_image() {
   if ! native_enabled; then
-    docker compose \
-      --project-directory "$deploy_root" \
-      --env-file "$deployment_env" \
-      -f "$compose_file" \
-      --profile native \
-      stop --timeout 360 native-grader || true
+    native_compose stop --timeout 360 native-grader || true
   fi
+}
+
+# Starts the grader container that exists, of either release; nothing happens
+# when it runs. For a switch that ends halfway: every API can use every grader,
+# and without one C, C++ and Java stop.
+start_existing_grader() {
+  native_compose start native-grader || true
+}
+
+# Starts the release that deployment.env names. When Docker cannot, at least a
+# grader and a web run afterwards, of either release, and this fails.
+start_release() {
+  if compose up -d --remove-orphans; then
+    stop_native_without_image
+    return 0
+  fi
+  if ! native_enabled || ! compose up -d --no-deps native-grader; then
+    start_existing_grader
+  fi
+  start_stopped_services
+  return 1
+}
+
+# Starts again what a rollback stops before it replaces anything.
+start_stopped_services() {
+  if feature_enabled GUI_ENABLED; then
+    compose start gui-service || true
+  fi
+  if feature_enabled VIDEO_LESSONS_ENABLED; then
+    compose start video-worker || true
+  fi
+  compose start studio || true
+}
+
+# For the exit handler of a script that must not end halfway. Nothing
+# interrupts it any more, and it also writes to a file: once an ssh connection
+# is lost every write to it fails, and docker stops at the first one.
+finish_undisturbed() {
+  trap - EXIT
+  trap '' HUP INT TERM PIPE
+  [[ -z "${COVE_RECOVERY_LOGGED:-}" ]] || return 0
+  export COVE_RECOVERY_LOGGED=yes
+  mkdir -p "$deploy_root/state" || true
+  exec > >(tee -a "$deploy_root/state/recovery.log" >&2) 2>&1
+  printf '%s %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$(basename -- "$0")"
+}
+
+# One release, rollback or cleanup at a time. A script that one of them starts
+# inherits its open lock. Fails when another one holds it.
+lock_deployment() {
+  local lock="$deploy_root/state/deploy.lock"
+  require_command flock
+  mkdir -p "$deploy_root/state"
+  chmod 700 "$deploy_root/state"
+  [[ /dev/fd/9 -ef "$lock" ]] || exec 9>"$lock"
+  flock -n 9
 }
 
 stop_learning_services() {

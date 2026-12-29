@@ -45,6 +45,7 @@ while (( SECONDS < deadline )); do
 
   if (( ${#failed[@]} > 0 )); then
     printf 'Failed services: %s\n' "${failed[*]}" >&2
+    [[ " ${failed[*]} " != *" native-grader:unhealthy "* ]] || check_native_ready || true
     compose ps >&2
     exit 1
   fi

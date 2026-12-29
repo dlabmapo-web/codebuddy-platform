@@ -1,0 +1,86 @@
+# promtool test rules alerts.test.yml (deploy/scripts/validate-local.sh)
+rule_files: [alerts.yml]
+evaluation_interval: 15s
+tests:
+  # A healthy node, and Java installed but not offered: silence.
+  - interval: 15s
+    input_series:
+      - {series: 'up{job="native-grader", instance="native-grader:4102"}', values: '1x40'}
+      - {series: 'cove_native_family_enabled{engine="native-gcc", job="native-grader", instance="native-grader:4102"}', values: '1x40'}
+      - {series: 'cove_native_family_ready{engine="native-gcc", job="native-grader", instance="native-grader:4102"}', values: '1x40'}
+      - {series: 'cove_native_family_enabled{engine="native-java", job="native-grader", instance="native-grader:4102"}', values: '0x40'}
+      - {series: 'cove_native_family_ready{engine="native-java", job="native-grader", instance="native-grader:4102"}', values: '0x40'}
+      - {series: 'cove_native_queue_oldest_wait_seconds{engine="native-cpython", kind="official"}', values: '4x40'}
+      # Repairs may wait: only students' submissions count.
+      - {series: 'cove_native_queue_oldest_wait_seconds{engine="native-cpython", kind="regrade"}', values: '600x40'}
+      - {series: 'cove_native_recovery_stopped{job="native-grader"}', values: '0x40'}
+    alert_rule_test:
+      - {eval_time: 8m, alertname: NativeGraderDown}
+      - {eval_time: 8m, alertname: NativeLanguageUnavailable}
+      - {eval_time: 8m, alertname: NativeQueueWaitHigh}
+      - {eval_time: 8m, alertname: NativeRecoveryStopped}
+
+  # The target does not answer.
+  - interval: 15s
+    input_series:
+      - {series: 'up{job="native-grader", instance="native-grader:4102"}', values: '1x4 0x20'}
+    alert_rule_test:
+      - {eval_time: 1m45s, alertname: NativeGraderDown}
+      - eval_time: 2m30s
+        alertname: NativeGraderDown
+        exp_alerts:
+          - exp_labels: {severity: critical, job: native-grader, instance: "native-grader:4102"}
+            exp_annotations:
+              summary: "The native grader is down"
+              description: "New Python submissions use the slower grader. C, C++ and Java submissions wait or are refused. See docs/operations/runtime-performance.md."
+
+  # No target at all. A container that disappears takes its own metric away, so
+  # the older rule about missing containers stays silent here.
+  - interval: 15s
+    input_series:
+      - {series: 'container_last_seen{name="cove-production-native-grader-1"}', values: '0+15x4 stale'}
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: NativeGraderDown
+        exp_alerts:
+          - exp_labels: {severity: critical, job: native-grader}
+            exp_annotations:
+              summary: "The native grader is down"
+              description: "New Python submissions use the slower grader. C, C++ and Java submissions wait or are refused. See docs/operations/runtime-performance.md."
+      - {eval_time: 10m, alertname: ContainerRecentlyMissing}
+
+  # Python works, C and C++ do not, and the class waits.
+  - interval: 15s
+    input_series:
+      - {series: 'up{job="native-grader", instance="native-grader:4102"}', values: '1x40'}
+      - {series: 'cove_native_family_enabled{engine="native-cpython", job="native-grader", instance="native-grader:4102"}', values: '1x40'}
+      - {series: 'cove_native_family_ready{engine="native-cpython", job="native-grader", instance="native-grader:4102"}', values: '1x40'}
+      - {series: 'cove_native_family_enabled{engine="native-gcc", job="native-grader", instance="native-grader:4102"}', values: '1x40'}
+      - {series: 'cove_native_family_ready{engine="native-gcc", job="native-grader", instance="native-grader:4102"}', values: '0x40'}
+      - {series: 'cove_native_queue_oldest_wait_seconds{engine="native-gcc", kind="official"}', values: '9x40'}
+      # Fetched from Redis and waiting for a slot: Redis shows no queue then.
+      - {series: 'cove_native_gate_oldest_wait_seconds{engine="native-cpython", lane="official"}', values: '7x40'}
+      - {series: 'cove_native_gate_oldest_wait_seconds{engine="native-java", lane="background"}', values: '70x40'}
+      - {series: 'cove_native_recovery_stopped{job="native-grader"}', values: '1x40'}
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: NativeLanguageUnavailable
+        exp_alerts:
+          - exp_labels: {severity: critical, engine: native-gcc, job: native-grader, instance: "native-grader:4102"}
+            exp_annotations:
+              summary: "The native grader does not serve native-gcc"
+              description: "It checks a broken language again by itself after 30, 90 and 210 seconds. If this alert stays, read the native-grader log. If cove_native_family_runtime_ready is 1, the language works and Redis does not list the grader: look at Redis."
+      - eval_time: 2m
+        alertname: NativeQueueWaitHigh
+        exp_alerts:
+          - exp_labels: {severity: warning, engine: native-gcc}
+            exp_annotations: {summary: "Students wait more than five seconds for native-gcc"}
+          - exp_labels: {severity: warning, engine: native-cpython}
+            exp_annotations: {summary: "Students wait more than five seconds for native-cpython"}
+      - eval_time: 30s
+        alertname: NativeRecoveryStopped
+        exp_alerts:
+          - exp_labels: {severity: critical, job: native-grader}
+            exp_annotations:
+              summary: "The native grader restarted itself three times and gave up"
+              description: "A restart does not cure this fault. The grader stays up but takes no work until a person looks."

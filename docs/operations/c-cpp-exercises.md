@@ -343,4 +343,5 @@ editor read-only. Design:
   work is not stranded. Work admitted for one grader identity runs only on that
   identity; a submission still queued for an image that no longer runs stays
   QUEUED until that image runs again. After a grader fault the node withdraws
-  C/C++ until it restarts (Python continues); restart `native-grader`.
+  C/C++ and checks it again by itself after 30, 90 and 210 seconds, then every
+  10 minutes (Python continues). `NativeLanguageUnavailable` tells the operator.

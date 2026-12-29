@@ -221,7 +221,7 @@ class LearningRolloutTests(unittest.TestCase):
         # Browser hooks have their own real-script ordering/Redis suites, and
         # the C/C++ rollback floor has language-floor.test.py. These fixtures
         # exercise the pre-existing API-before-web release contract.
-        for name in ("render-monitoring-config.sh", "preflight.sh", "wait-healthy.sh", "smoke.sh", "publish-turtle-browser.sh", "drain-turtle-browser.sh", "check-language-floor.sh", "check-project-floor.sh", "check-arduino-floor.sh", "check-text-video-floor.sh", "clear-ai-gates.sh"):
+        for name in ("render-monitoring-config.sh", "preflight.sh", "wait-healthy.sh", "smoke.sh", "publish-turtle-browser.sh", "drain-turtle-browser.sh", "check-language-floor.sh", "check-project-floor.sh", "check-arduino-floor.sh", "check-text-video-floor.sh", "check-native-queues.sh", "clear-ai-gates.sh"):
             script = self.root / "scripts" / name
             script.write_text("#!/bin/sh\nexit 0\n")
             script.chmod(0o700)
@@ -324,8 +324,11 @@ if os.environ.get('FAIL_APP') and args[-3:] == ['up', '-d', '--remove-orphans'] 
         self.manifest.write_text(self.candidate.read_text())
         self.run_script('rollback.sh')
         calls = self.deployment_calls()
-        self.assertEqual(calls[0]['args'][-4:], ['stop', '--timeout', '30', 'studio'])
-        self.assertTrue(calls[0]['candidate'])
+        # Only the download comes earlier, and the question which grader runs.
+        first = next(call for call in calls if not {'pull', 'ps'} & set(call['args']))
+        self.assertEqual(first['args'][-4:], ['stop', '--timeout', '30', 'studio'])
+        self.assertTrue(first['candidate']); self.assertTrue(calls[0]['candidate'])
+        self.assertIn('pull', calls[0]['args'])
         self.assertEqual(self.manifest.read_text(), self.previous_manifest)
 
     def test_runtime_is_pinned_by_digest_and_secret_file_stays_private(self):

@@ -108,6 +108,8 @@ jobs:
         run: python3 deploy/scripts/language-floor.test.py
       - name: Verify rollback refuses a target that cannot read multi-file C/C++ problems
         run: python3 deploy/scripts/project-floor.test.py
+      - name: Verify a release or rollback never leaves native submissions behind
+        run: python3 deploy/scripts/native-queues.test.py
       - name: Verify Arduino reader compatibility before rollout and rollback
         run: python3 deploy/scripts/arduino-floor.test.py
       - name: Verify rollback refuses a target that would lose videos inside lesson text

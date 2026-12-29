@@ -40,6 +40,7 @@ elif args[0] == 'run':
     key = 'HAS_VI' if any('VIETNAMESE_LANGUAGE' in arg for arg in args) else 'HAS_AI'
     sys.exit(0 if os.environ[key] == '1' else 1)
 '''); docker.chmod(0o700)
+        flock = self.root / 'bin/flock'; flock.write_text('#!/bin/sh\nexit 0\n'); flock.chmod(0o700)
 
     def tearDown(self): self.tmp.cleanup()
 

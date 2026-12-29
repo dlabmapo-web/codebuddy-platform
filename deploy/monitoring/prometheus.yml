@@ -27,6 +27,21 @@ scrape_configs:
     static_configs:
       - targets: ["node-exporter:9100"]
 
+  # The graders ask for the token that the `metrics-token` container makes.
+  - job_name: judge
+    authorization:
+      type: Bearer
+      credentials_file: /run/cove-metrics/prometheus
+    static_configs:
+      - targets: ["judge-worker:4101"]
+
+  - job_name: native-grader
+    authorization:
+      type: Bearer
+      credentials_file: /run/cove-metrics/prometheus
+    static_configs:
+      - targets: ["native-grader:4102"]
+
   - job_name: containers
     scrape_interval: 30s
     sample_limit: 5000

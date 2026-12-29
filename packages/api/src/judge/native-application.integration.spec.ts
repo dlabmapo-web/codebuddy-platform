@@ -475,6 +475,35 @@ describe.skipIf(!databaseUrl || !redisUrl)("native application launcher-contract
       expect(await db.submission.findUniqueOrThrow({ where: { id: row.id } })).toMatchObject({ status: "PASSED", score: 100 });
     } finally { await counted.$disconnect(); }
   });
+  it("closes what no grader reads after a switch, so that students and teachers can go on", async () => {
+    // The statement that deploy/scripts/check-native-queues.sh runs inside the API container.
+    const script = await readFile(new URL("../../../../deploy/scripts/check-native-queues.sh", import.meta.url), "utf8");
+    const program = /node -e '\n([\s\S]+?)\n' "\$1"/.exec(script)![1]!;
+    const run = async (action: string, ...queues: string[]) => Number((await promisify(execFile)(process.execPath, ["-e", program, action, ...queues], { cwd: new URL("../..", import.meta.url), env: { ...process.env, DATABASE_URL: databaseUrl } })).stdout);
+    const left = { ...manifest.descriptor, rootfsDigest: `sha256:${"9".repeat(64)}` }, name = (kind: "official" | "practice" | "regrade") => runtimeQueueName(kind, left);
+    const people = Array.from({ length: 4 }, () => ({ id: randomUUID() }));
+    await db.user.createMany({ data: people.map(({ id }) => ({ id, username: `c${id.replaceAll("-", "").slice(0, 12)}`, status: "ACTIVE" })) });
+    const attempt = (index: number, overrides: Record<string, unknown>) => rawAttempt("fixture:correct", { userId: people[index]!.id, ...overrides });
+    const repair = await db.platformOperationRun.create({ data: { academyId: ids.academy, operation: "REGRADE_STALE_SUBMISSIONS", targetType: "material", targetId: randomUUID(), actorUserId: ids.manager, status: "RUNNING", startedAt: new Date(), plannedCount: 1, dispatchedCount: 1 } });
+    const lost = [await attempt(0, { executionQueue: name("official") }), await attempt(1, { executionQueue: name("official"), status: "RUNNING", startedAt: new Date() }), await attempt(2, { executionQueue: name("regrade"), regradeRunId: repair.id })];
+    const kept = await attempt(3, {}), compatibility = await rawAttempt("fixture:correct", { executionQueue: null });
+    const readable = (["official", "practice", "regrade"] as const).map(kind => runtimeQueueName(kind, manifest.descriptor));
+    try {
+      expect(await run("count", ...readable, name("official"), name("regrade"))).toBe(0);
+      expect(await run("count", ...readable)).toBe(3);
+      expect(await db.submission.count({ where: { id: { in: lost.map(row => row.id) }, status: "ERRORED" } })).toBe(0);
+      await expect(attempt(0, {})).rejects.toMatchObject({ code: "P2002" });
+      expect(await run("close", ...readable)).toBe(3);
+      // The repair ended too: its problem is free for the next one.
+      expect(await db.platformOperationRun.findUniqueOrThrow({ where: { id: repair.id } })).toMatchObject({ status: "FAILED", failureReason: "RUN_LOST", finishedAt: expect.any(Date) });
+      for (const row of await db.submission.findMany({ where: { id: { in: lost.map(item => item.id) } } })) expect(row).toMatchObject({ status: "ERRORED", failureReason: "WORKER_LOST", gradedAt: expect.any(Date) });
+      expect(await db.submission.count({ where: { id: { in: [kept.id, compatibility.id] }, status: "QUEUED" } })).toBe(2);
+      expect(await db.studentExerciseProgress.count({ where: { userId: { in: people.map(({ id }) => id) } } })).toBe(0);
+      expect((await attempt(0, {})).status).toBe("QUEUED");
+      // Without a native grader in the target, every native queue is left behind.
+      expect(await run("count")).toBe(2);
+    } finally { await db.submission.deleteMany({ where: { OR: [{ userId: { in: people.map(({ id }) => id) } }, { id: compatibility.id }] } }); }
+  });
   it.each([[101, 2], [250, 3]])("reaches the last of %i waiting submissions within %i sweeps of four statements", async (count, sweeps) => {
     const statements: string[] = [];
     const counted = new PrismaClient({ adapter: new PrismaPg({ connectionString: databaseUrl! }), log: [{ emit: "event", level: "query" }] });

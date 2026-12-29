@@ -37,20 +37,18 @@ The judge listener offers:
   only; it cannot execute code or inspect submissions. Unknown paths are 404 and
   non-GET requests are 405.
 
-The default bind remains loopback. Apply `deploy/compose.judge-monitoring.yml`
-only with the production Compose project to attach the judge to the existing
-private monitoring network and bind its listener inside that network. It
-publishes no host port and adds no Caddy route. Prometheus is not attached to
-the application backend or given a Docker socket.
+Both graders are scraped by default, over the private monitoring network. No
+port is published and Caddy has no route. Prometheus is not attached to the
+application backend or given a Docker socket.
 
-Set `JUDGE_METRICS_SECRET` through the existing private judge environment file.
-It must differ from application/control credentials. Supply
-`JUDGE_METRICS_CREDENTIAL_FILE` pointing to a separate file containing that same
-token for Prometheus. Use the existing protected-file workflow: the container's
-Prometheus UID 65534 must be able to read the mounted file, while other host
-users cannot. Do not make the file world-readable or copy environment files
-into reports. The optional scrape job and Python grading runtime dashboard are
-provisioned alongside the existing monitoring assets.
+The token needs no operator step. The `metrics-token` container makes a random
+one on the first start and keeps it in the `metrics_token` volume, as two files:
+one that only Prometheus can read and one that only the graders can read. It
+opens counters, nothing else. Neither grader waits for this container: without a
+token they still grade, `/metrics` answers 404 and `NativeGraderDown` follows.
+To replace the token, remove the volume's two files and start `metrics-token`
+again. Prometheus and the graders read the new files by themselves.
+`JUDGE_METRICS_SECRET` is only for running the judge outside Compose.
 
 The dashboard separates grading after claim/load from interpreter acquisition,
 queue wait and browser feedback. Direct worker/sandbox cgroup counters avoid
@@ -65,6 +63,87 @@ retains its deadlines and execution slots. Three healthy five-second samples
 resume claims. Initial legacy peers do not activate the guard. Disable the
 guard before downgrading only the sandbox, or roll back the coupled peers
 together. Do not use liveness restarts to empty a merely busy pool.
+
+## The native grader
+
+`native-grader:4102` answers `/ready` without a token, because the container's
+health check and `smoke.sh` ask it. It is ready only when new work can reach
+**every offered language**: the language runs, and Redis has this grader on the
+list that the API chooses from. A release whose C/C++ runtime is broken therefore
+fails its health check and rolls back; the deployment log names the language. A
+release that offers C, C++ or Java without that runtime does not start at all.
+
+| Alert | Meaning | What to do |
+| --- | --- | --- |
+| `NativeGraderDown` | No metrics for 1 minute | Look at the container and its log. Python goes to `judge-worker` meanwhile; C, C++ and Java do not run |
+| `NativeLanguageUnavailable` | New work cannot reach one language | See `cove_native_family_runtime_ready`. **0:** the language is broken. It is checked again after 30, 90 and 210 seconds, then every 10 minutes; if it stays broken, read the log line `… is still not ready`. **1:** the language works, but Redis does not list the grader. Look at Redis and at the log line `… could not be registered in Redis`. The grader does not restart itself for this |
+| `NativeQueueWaitHigh` | A student has waited over 5 seconds | Look at `cove_native_gate_waiting` and at the class: many long programs, or a burst |
+| `NativeSubmissionsLeftBehind` | After a release or rollback, another grader than the intended one runs, or nobody could check whether submissions wait for a grader that is gone | See **After every switch** below |
+| `NativeRecoveryStopped` | The node restarted itself three times in 30 minutes and gave up | A restart does not cure it. Read the log, repair the cause, then restart the container |
+
+**What repairs itself.** A broken compiled language is checked again in one slot
+while the others go on working. When the whole node is unready for 60 seconds, it
+stops taking work, gives running programs up to 30 seconds, and exits; Docker
+starts a clean one. It counts these exits in `recovery.json` in the
+`native_manifest` volume. Thirty healthy minutes clear the count. Restarting the
+container by hand does not clear it: remove the file first if the next fault
+should be allowed three new tries.
+
+**What happens to submissions.** Work that waits returns to the queue. A
+submission whose worker died is graded once more, and the student sees "Checking
+again". A second failure is final. After a clean exit work resumes as soon as the
+node is ready; after a killed process, waiting work resumes in about 30 seconds
+and the interrupted submissions in about 75.
+
+**After a rollback to v2.0.95 or older** the node publishes metrics only on its
+own loopback, so `NativeGraderDown` fires although it works. Check it with
+`docker compose exec native-grader` and `/ready`, and silence the alert.
+
+**Changing the runtime.** `check-native-queues.sh` runs in every deployment and
+rollback. When the new image has other queue names, it first removes the running
+grader's `manifest.json` from the `native_manifest` volume, so that the API stops
+choosing that grader. The grader finishes its work and stops. After 27 more
+seconds, submissions that the API was still saving are visible too. If anything
+is left, the switch is refused, the old grader starts again, and the message says
+to try again in 3 minutes. If Docker does not say which grader runs, or the new
+image does not say which queues it reads, the switch is refused before anything
+changes. A short-lived container removes the file, so this also works when the
+grader is stopped or broken.
+
+During the change Python goes to `judge-worker`. C, C++ and Java submissions and
+re-grades of native work answer "temporarily unavailable". A re-grade that was
+refused can be confirmed again.
+
+**After every switch** `check-native-queues.sh deployment.env --close` closes what
+is left on queues that the new grader does not read, as a grader error. That is
+not an attempt, and the student submits again. Without it, the waiting submission
+would block the exercise for that student. The automatic rollback cannot refuse a
+switch, and `COVE_NATIVE_QUEUES_ABANDON=yes-I-checked` skips the refusal; both
+rely on this step. It closes nothing while it does not know which queues are read,
+or while the grader that runs is not the one in `deployment.env`: that one still
+grades its own queues. It tries for about four minutes. If it cannot finish, the
+log says `ERROR`, names the intended and the running grader, and the alert
+`NativeSubmissionsLeftBehind` is sent. Start the intended grader if it does not
+run (`docker compose --env-file deployment.env -f compose.production.yml --profile
+native up -d --no-deps native-grader`), then run the command again. Success ends the alert.
+The alert goes through Docker. If Docker itself does not run, there is no email:
+the file `state/native-queues-unchecked` then says that the cleanup is unfinished.
+Only one release, rollback or cleanup can run at a time. Whatever one of them did
+after a fault is in `state/recovery.log`, also when its connection was lost.
+
+**A re-grade that ends with `EXERCISE_CHANGED`** (the maintenance page says "The
+exercise was changed meanwhile") did not repair the class by the newest tests: an
+author saved while it ran. Plan it again. All students are offered again.
+
+After a runtime change, submissions graded on the old runtime cannot be
+re-graded: `Native repair is not certified for its retained runtime`.
+
+**Many slow programs.** The grader sees up to 96 unfinished submissions of each
+language. At most two programs that have used more than 3 seconds run at once
+while others wait, and new submissions go before them. Paused submissions with
+more than 256 K characters of tests share one copy of equal tests, up to 32 M
+characters together. Only a submission that finds no room reads its tests again,
+in one statement each time it continues.
 
 ## Interpreter replenishment
 

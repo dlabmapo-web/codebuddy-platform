@@ -68,20 +68,26 @@ assert config['volumes']['prometheus_recovery_v1']['name'] == f'{project}_promet
 assert '  prometheus_data:' in Path(sys.argv[3]).read_text().splitlines()
 print('Prometheus: project-scoped recovery volume, original volume preserved, unchanged quotas and private readiness')
 PY
-judge_json="$(JUDGE_METRICS_CREDENTIAL_FILE="$validation_root/secrets/judge-metrics-token" validation_compose -f "$validation_root/compose.judge-monitoring.yml" config --format json)"
-python3 - "$judge_json" <<'PY'
+grader_json="$(validation_compose --profile native config --format json)"
+python3 - "$grader_json" <<'PY'
 import json, sys
-c = json.loads(sys.argv[1]); judge = c['services']['judge-worker']; sandbox = c['services']['judge-sandbox']
-assert not judge.get('ports') and not sandbox.get('ports')
-assert set(judge['networks']) == {'backend', 'egress', 'monitoring'}
-assert judge['environment']['JUDGE_HEALTH_BIND'] == '0.0.0.0'
-assert judge['environment']['JUDGE_READINESS_GUARD'] == 'false'
-assert float(judge['cpus']) == .75 and float(sandbox['cpus']) == 1.5
-assert sandbox['network_mode'] == 'none'
-assert not any('METRICS_SECRET' in name for name in sandbox['environment'])
-assert set(c['services']['prometheus']['networks']) == {'monitoring'}
-assert any(v['target'] == '/etc/prometheus/optional/judge.yml' and v.get('read_only') for v in c['services']['prometheus']['volumes'])
-print('Optional judge metrics: private monitoring, unchanged quotas, guard disabled, isolated sandbox')
+services = json.loads(sys.argv[1])["services"]
+judge, native, sandbox, prom, token = (services[name] for name in ("judge-worker", "native-grader", "judge-sandbox", "prometheus", "metrics-token"))
+assert judge["environment"]["JUDGE_HEALTH_BIND"] == native["environment"]["NATIVE_HEALTH_BIND"] == "0.0.0.0"
+assert judge["environment"]["JUDGE_METRICS_SECRET_FILE"] == native["environment"]["NATIVE_METRICS_SECRET_FILE"] == "/run/cove-metrics/graders"
+for grader in (judge, native):
+    assert not grader.get("ports") and set(grader["networks"]) == {"backend", "egress", "monitoring"}
+    # Grading must start and run without its monitoring.
+    assert not {"prometheus", "metrics-token"} & set(grader["depends_on"])
+assert judge["environment"]["JUDGE_READINESS_GUARD"] == "false"
+assert float(judge["cpus"]) == .75 and float(sandbox["cpus"]) == 1.5
+assert not sandbox.get("ports") and sandbox["network_mode"] == "none"
+assert not any("METRICS_SECRET" in name for name in sandbox["environment"])
+readers = {name for name, service in services.items() for volume in service.get("volumes", []) if volume.get("source") == "metrics_token"}
+assert readers == {"judge-worker", "native-grader", "prometheus", "metrics-token"}, readers
+assert all(volume["read_only"] for service in (judge, native, prom) for volume in service["volumes"] if volume.get("source") == "metrics_token")
+assert token["network_mode"] == "none" and token["cap_drop"] == ["ALL"] and token["read_only"] and not token.get("env_file")
+print("Grader metrics: private monitoring network, one generated token, no ports, unchanged quotas")
 PY
 converter_json="$(validation_compose config --format json)"
 python3 - "$converter_json" <<'PY'
@@ -149,7 +155,7 @@ import json, sys
 services = json.loads(sys.argv[1])["services"]
 node, api = services["native-grader"], services["api"]
 assert not node.get("ports") and not node.get("privileged") and node.get("network_mode") is None
-assert set(node["networks"]) == {"backend", "egress"}
+assert set(node["networks"]) == {"backend", "egress", "monitoring"}
 assert not any(v.get("target") == "/var/run/docker.sock" for v in node.get("volumes", []))
 assert node["cap_drop"] == ["ALL"]
 assert set(node["cap_add"]) == {"SYS_ADMIN", "SYS_PTRACE", "SETUID", "SETGID", "SYS_RESOURCE", "DAC_OVERRIDE", "CHOWN", "SETPCAP"}
@@ -309,22 +315,36 @@ docker run --rm \
   -v "$validation_root/caddy/Caddyfile:/etc/caddy/Caddyfile:ro" \
   caddy:2.10.0-alpine caddy validate --config /etc/caddy/Caddyfile
 
-docker run --rm \
-  --entrypoint /bin/promtool \
-  -v "$validation_root/monitoring:/etc/prometheus:ro" \
-  prom/prometheus:v3.5.0 \
+# The real token container, twice: the second run must keep the token. Then each
+# reader opens its own copy, as its own user, and the judge cannot open the other.
+validation_compose run --rm metrics-token
+token_digest="$(validation_compose run --rm --entrypoint sha256sum metrics-token /token/prometheus /token/graders)"
+validation_compose run --rm metrics-token
+[[ "$token_digest" == "$(validation_compose run --rm --entrypoint sha256sum metrics-token /token/prometheus /token/graders)" ]]
+docker run --rm --network none --user 1001:1001 -v "${validation_project}_metrics_token:/run/cove-metrics:ro" alpine:3.22.1 \
+  sh -c '[ "$(wc -c < /run/cove-metrics/graders)" -eq 64 ] && [ ! -r /run/cove-metrics/prometheus ]'
+# The native worker is root without capabilities: only the owner's bits help it.
+docker run --rm --network none --user 0:0 --cap-drop ALL -v "${validation_project}_metrics_token:/run/cove-metrics:ro" alpine:3.22.1 \
+  sh -c '[ "$(wc -c < /run/cove-metrics/graders)" -eq 64 ]'
+printf 'Metrics token: made once, readable by each grader and by Prometheus\n'
+
+# As Prometheus itself: its user must be able to read the token.
+validation_compose run --rm --no-deps --entrypoint /bin/promtool prometheus \
   check config /etc/prometheus/prometheus.yml
 
 mkdir -p "$validation_root/monitoring/optional"
 cp "$validation_root/monitoring/turtle-scrape.yml" "$validation_root/monitoring/optional/turtle.yml"
-cp "$validation_root/monitoring/judge-scrape.yml" "$validation_root/monitoring/optional/judge.yml"
 printf '%s' fixture-only-metrics-credential-never-production > "$validation_root/metrics-token"
 chmod 644 "$validation_root/metrics-token"
 docker run --rm --entrypoint /bin/promtool \
   -v "$validation_root/monitoring:/etc/prometheus:ro" \
   -v "$validation_root/metrics-token:/run/secrets/turtle-metrics:ro" \
-  -v "$validation_root/metrics-token:/run/secrets/judge-metrics:ro" \
+  -v "$validation_root/metrics-token:/run/cove-metrics/prometheus:ro" \
   prom/prometheus:v3.5.0 check config /etc/prometheus/prometheus.yml
+
+docker run --rm --entrypoint /bin/promtool \
+  -v "$validation_root/monitoring:/etc/prometheus:ro" \
+  prom/prometheus:v3.5.0 test rules /etc/prometheus/alerts.test.yml
 
 docker run --rm \
   --user 0:0 \

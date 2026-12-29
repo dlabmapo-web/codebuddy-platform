@@ -345,6 +345,10 @@ services:
       NODE_ENV: production
       NODE_OPTIONS: --max-old-space-size=512
       JUDGE_HEALTH_PORT: 4101
+      # Prometheus reads /metrics over the private monitoring network, with the
+      # token from `metrics-token`. No port is published.
+      JUDGE_HEALTH_BIND: 0.0.0.0
+      JUDGE_METRICS_SECRET_FILE: /run/cove-metrics/graders
       JUDGE_TRACE_TIMINGS: ${JUDGE_TRACE_TIMINGS:-false}
       JUDGE_CONCURRENCY: ${JUDGE_CONCURRENCY:-2}
       # Native-equivalent time on Pyodide; see judge/time-scaled-engine.ts.
@@ -354,8 +358,10 @@ services:
     networks:
       - backend
       - egress
+      - monitoring
     volumes:
       - judge_sandbox_socket:/run/cove-sandbox:ro
+      - metrics_token:/run/cove-metrics:ro
     depends_on:
       redis:
         condition: service_healthy
@@ -496,11 +502,15 @@ services:
       JAVA_PILOT_ACADEMY_ID: "${JAVA_PILOT_ACADEMY_ID:-}"
       NATIVE_ELIGIBILITY: '[{"contexts":["live","preview"],"kinds":["official","staff-practice","sample","regrade","run"],"maxCaseTimeLimitMs":60000,"languages":["PYTHON","C","CPP"]}]'
       NATIVE_HEALTH_PORT: "4102"
+      NATIVE_HEALTH_BIND: 0.0.0.0
+      NATIVE_METRICS_SECRET_FILE: /run/cove-metrics/graders
     networks:
       - backend
       - egress
+      - monitoring
     volumes:
       - native_manifest:/run/cove-native-shared
+      - metrics_token:/run/cove-metrics:ro
     tmpfs:
       - /run/cove-native:rw,nosuid,nodev,noexec,size=64m,mode=0700
       - /tmp:rw,nosuid,nodev,noexec,size=64m
@@ -620,6 +630,7 @@ services:
     volumes:
       - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - ./monitoring/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - metrics_token:/run/cove-metrics:ro
       - prometheus_recovery_v1:/prometheus
     networks:
       - monitoring
@@ -641,6 +652,48 @@ services:
       options:
         max-size: 10m
         max-file: "3"
+
+  # Makes the random token that the graders' /metrics ask for, once. Prometheus
+  # and the graders each read a copy of their own; nothing else mounts it, and
+  # it opens only counters. Nothing waits for this container: without a token
+  # the graders still grade, and the missing metrics raise an alert.
+  metrics-token:
+    image: alpine:3.22.1
+    restart: "no"
+    user: "0:0"
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - DAC_OVERRIDE
+      - FOWNER
+    command:
+      - /bin/sh
+      - -ec
+      - |
+        umask 077
+        cd /token
+        [ -s prometheus ] || { head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n' > next; mv next prometheus; }
+        cp prometheus graders
+        chown 65534:65534 prometheus
+        chown 0:1001 graders
+        chmod 0400 prometheus
+        chmod 0440 graders
+        chmod 0755 .
+    volumes:
+      - metrics_token:/token
+    network_mode: none
+    mem_limit: 32m
+    cpus: 0.10
+    pids_limit: 32
+    logging:
+      driver: json-file
+      options:
+        max-size: 1m
+        max-file: "1"
 
   alertmanager-config:
     image: alpine:3.22.1
@@ -804,6 +857,8 @@ volumes:
   judge_sandbox_socket:
   # The native node's manifest for API admission: identity, sizing and scope.
   native_manifest:
+  # The token for the graders' metrics (`metrics-token`).
+  metrics_token:
   caddy_data:
   caddy_config:
   caddy_logs:

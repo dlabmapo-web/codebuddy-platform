@@ -182,15 +182,27 @@ deployment pauses at the protected `production` Environment. Review the commit,
 CI results, and image scan before approving.
 
 The VPS then pulls immutable images, runs `prisma migrate deploy` once, starts
-services, waits for health, and runs internal smoke checks. On failure it
-restores the previous application manifest. Database migrations are not
-reversed, so every production migration must remain backward-compatible.
+services, waits for health, and runs internal smoke checks. On failure, and
+also when the release is cancelled or its connection is lost, it restores the
+previous application manifest. Database migrations are not reversed, so every
+production migration must remain backward-compatible.
+
+A rollback goes on without the connection. What it did is in
+`state/recovery.log`. If Docker cannot start the previous release completely, at
+least a grader and the web run, and the log says `the previous release did not start
+completely`.
 
 Manual rollback remains available:
 
 ```bash
 /opt/cove/scripts/rollback.sh
 ```
+
+It downloads the old images before it stops anything. If it fails or is
+interrupted before the switch, it starts the current release again. If that
+happens later, it makes sure that a grader runs; correct the reason it printed
+and run it again. Turtle in the browser stays off after a failed rollback until
+`scripts/drain-turtle-browser.sh --resume`.
 
 ## 8. Monitoring and backups
 

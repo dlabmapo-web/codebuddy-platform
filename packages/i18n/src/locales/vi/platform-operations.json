@@ -72,6 +72,7 @@
     "completed_other": "{{count}} hồ sơ sửa chữa",
     "completed_with_failures": "{{completed}} sửa chữa, {{failed}} không thể được xếp hạng",
     "failed": "dừng lại trước khi kết thúc",
+    "exercise_changed": "Bài tập đã thay đổi trong lúc chấm lại. Hãy chấm lại lần nữa.",
     "nothing": "Không có gì cần phải nâng cấp lại"
   },
   "forbidden": {

@@ -15,11 +15,18 @@ export type RunSentence =
   | { key: 'progress.nothing' }
   | { key: 'progress.completed'; count: number }
   | { key: 'progress.completed_with_failures'; completed: number; failed: number }
+  | { key: 'progress.exercise_changed' }
   | { key: 'progress.failed' };
 
 export function runSentence(run: OperationRun): RunSentence {
   if (run.status === 'PLANNING') return { key: 'progress.planning' };
-  if (run.status === 'FAILED') return { key: 'progress.failed' };
+  if (run.status === 'FAILED') {
+    // The one failure the reader can and must act on: every student still
+    // needs a repair, by the tests the exercise has now.
+    return run.failureReason === 'EXERCISE_CHANGED'
+      ? { key: 'progress.exercise_changed' }
+      : { key: 'progress.failed' };
+  }
 
   if (run.status === 'RUNNING') {
     const { settled, total } = operationRunProgress(run);

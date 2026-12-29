@@ -74,6 +74,7 @@
     "completed_other": "{{count}} records repaired",
     "completed_with_failures": "{{completed}} repaired, {{failed}} could not be graded",
     "failed": "Stopped before it finished",
+    "exercise_changed": "The exercise was changed meanwhile. Re-grade it again.",
     "nothing": "Nothing needed re-grading"
   },
   "forbidden": {

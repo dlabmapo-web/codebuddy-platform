@@ -1,9 +1,9 @@
 import { NativeAdmission, frozenNativeDescriptor, matchesExerciseRuntime } from "../judge/native-admission.js";
 import { JudgeQueue, runtimeQueueName } from "../judge/judge.queue.js";
-import { snapshotTransaction } from "../judge/snapshot-transaction.js";
 import type { NativeAnyRuntimeDescriptor } from "@cove/shared";
 import { nativeRuntimeVersion } from "@cove/grading-runtime";
 import { quizDefinitionSchema } from "@cove/shared";
+import { randomUUID } from "node:crypto";
 import { HttpStatus, Injectable, Logger } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import {
@@ -68,6 +68,17 @@ const PLAN_ABANDONED_AFTER_MS = 10 * 60_000;
  * problem on its behalf helps nobody.
  */
 const RUN_STUCK_AFTER_MS = 60 * 60_000;
+
+/**
+ * How long a run may have no repair waiting or being graded.
+ *
+ * Its repairs are written within seconds of the start. A run that is still
+ * `RUNNING` ten minutes later with none of them unfinished lost its last write,
+ * or its API process between two parts, and nothing will ever end it.
+ */
+const ORPHANED_AFTER_MS = 10 * 60_000;
+
+const unfinishedRepair: Prisma.SubmissionWhereInput = { status: { in: ["QUEUED", "RUNNING"] } };
 
 type StaleRow = { submissionId: string; userId: string };
 
@@ -293,6 +304,10 @@ export class RegradeService {
             {
               status: "RUNNING" as const,
               startedAt: { gte: new Date(Date.now() - RUN_STUCK_AFTER_MS) },
+              OR: [
+                { startedAt: { gte: new Date(Date.now() - ORPHANED_AFTER_MS) } },
+                { submissions: { some: unfinishedRepair } },
+              ],
             },
           ],
         },
@@ -376,6 +391,7 @@ export class RegradeService {
             requestId: context.requestId,
             supportGrantId,
             status: "PLANNING",
+            plannedRevision: currentRevision,
             // One repair per student: `staleFor` already reduced to each
             // student's most recent stale attempt, so these two are the same
             // number and the console says so rather than implying more work.
@@ -444,7 +460,10 @@ export class RegradeService {
         operation: "REGRADE_STALE_SUBMISSIONS",
         targetId: materialId,
         status: "RUNNING",
-        startedAt: { lt: new Date(now - RUN_STUCK_AFTER_MS) },
+        OR: [
+          { startedAt: { lt: new Date(now - RUN_STUCK_AFTER_MS) } },
+          { startedAt: { lt: new Date(now - ORPHANED_AFTER_MS) }, submissions: { none: unfinishedRepair } },
+        ],
       },
       data: {
         status: "FAILED",
@@ -528,44 +547,109 @@ export class RegradeService {
       academyId: run.academyId,
       materialId: run.targetId,
     });
+    // Whoever changes the plan's status first has it. A second confirmation,
+    // or a cancel that came first, finds no plan any more and changes nothing.
+    const claim = async (
+      db: Pick<Prisma.TransactionClient, "platformOperationRun">,
+      data: Prisma.PlatformOperationRunUpdateManyMutationInput,
+    ) => {
+      const { count } = await db.platformOperationRun.updateMany({
+        where: { id: run.id, status: "PLANNING" },
+        data,
+      });
+      if (count === 0) {
+        throw new AppException("OPERATION_RUN_NOT_PENDING", HttpStatus.CONFLICT);
+      }
+    };
+    // The operator approved this revision and at most this many students.
+    // A new submission can shrink a plan, but an edit or a larger class
+    // requires a new preview. Release the old plan in the same conditional write.
+    if (run.plannedRevision !== currentRevision) {
+      await claim(this.prisma, { status: "FAILED", finishedAt: new Date(), failureReason: "EXERCISE_CHANGED" });
+      throw new AppException("SAMPLE_CHECK_STALE", HttpStatus.CONFLICT);
+    }
     const stale = await this.staleFor(run.targetId, currentRevision);
+    if (stale.length > REGRADE_MAX_SUBMISSIONS || stale.length > run.studentCount) {
+      const code = stale.length > REGRADE_MAX_SUBMISSIONS ? "OPERATION_PLAN_TOO_LARGE" : "OPERATION_PLAN_CHANGED";
+      await claim(this.prisma, { status: "FAILED", finishedAt: new Date(), failureReason: code });
+      throw new AppException(code, HttpStatus.CONFLICT);
+    }
     if (stale.length === 0) {
-      await this.settle(run.id, "COMPLETED", null);
+      await claim(this.prisma, { status: "COMPLETED", finishedAt: new Date(), plannedCount: 0, studentCount: 0 });
       return this.run(identity, { runId: run.id });
     }
-
-    await this.prisma.platformOperationRun.update({
-      where: { id: run.id },
-      data: {
-        status: "RUNNING",
-        startedAt: new Date(),
-        plannedCount: stale.length,
-        studentCount: stale.length,
-      },
-    });
-    await this.prisma.$transaction((tx) =>
-      this.audit.write(tx, {
-        actorUserId: actor.userId,
-        academyId: run.academyId,
-        action: "platform.regrade.started",
-        targetType: "material",
-        targetId: run.targetId,
-        before: { revision: currentRevision, plannedCount: stale.length },
-        requestId: run.requestId ?? undefined,
-        supportGrantId: run.supportGrantId ?? undefined,
-      }),
-    );
 
     const intents: Array<{ submissionId: string; descriptor: NativeAnyRuntimeDescriptor | null }> = [];
     // Finish every durable chunk before touching Redis. An outage must not erase the later work.
     for (let index = 0; index < stale.length; index += CREATE_CHUNK) {
       const chunk = stale.slice(index, index + CREATE_CHUNK);
-      const created = await snapshotTransaction(this.prisma, async tx => {
-        const rows = await this.writeRepairs(tx, run.id, chunk);
-        await tx.platformOperationRun.update({ where: { id: run.id }, data: { dispatchedCount: { increment: rows.length } } });
-        return rows;
-      });
-      intents.push(...created);
+      try {
+        // Read committed, so that what is read after the lock includes every
+        // submission the lock waited for.
+        intents.push(...await this.prisma.$transaction(async tx => {
+          await this.holdProblem(tx, run.targetId);
+          // The start, its audit entry and the first repairs are one write. If
+          // any of them fails there is still only a plan, and the same
+          // confirmation works later. A run that had started without repairs
+          // would hold the problem until somebody noticed.
+          if (index === 0) {
+            await claim(tx, {
+              status: "RUNNING",
+              startedAt: new Date(),
+              plannedCount: stale.length,
+              studentCount: stale.length,
+            });
+            await this.audit.write(tx, {
+              actorUserId: actor.userId,
+              academyId: run.academyId,
+              action: "platform.regrade.started",
+              targetType: "material",
+              targetId: run.targetId,
+              before: { revision: currentRevision, plannedCount: stale.length },
+              requestId: run.requestId ?? undefined,
+              supportGrantId: run.supportGrantId ?? undefined,
+            });
+          }
+          const rows = await this.writeRepairs(tx, run.id, run.targetId, currentRevision, chunk.map(row => row.userId));
+          // The run waits only for what is written. A student who was left out
+          // stays on the board, or has a newer submission of their own.
+          const leftOut = chunk.length - rows.length;
+          const last = index + CREATE_CHUNK >= stale.length;
+          const nothing = last && intents.length + rows.length === 0;
+          // Earlier batches are visible to recovery. Release them only in
+          // the transaction that commits the last batch. A late API process
+          // must roll back its inserts if recovery already ended the run.
+          const { count } = await tx.platformOperationRun.updateMany({ where: { id: run.id, status: "RUNNING" }, data: {
+            preparingUntil: last ? null : new Date(Date.now() + ORPHANED_AFTER_MS),
+            dispatchedCount: { increment: rows.length },
+            plannedCount: { decrement: leftOut },
+            studentCount: { decrement: leftOut },
+            ...(nothing ? { status: "COMPLETED", finishedAt: new Date() } : {}),
+          } });
+          if (!count) throw new AppException("OPERATION_RUN_NOT_PENDING", HttpStatus.CONFLICT);
+          return rows;
+        }, { isolationLevel: "ReadCommitted", timeout: 10_000 }));
+      } catch (error) {
+        if (isExerciseChanged(error)) {
+          await this.withdraw(run.id, index === 0 ? "PLANNING" : "RUNNING");
+          throw error;
+        }
+        if (index === 0 || (error instanceof AppException && error.code === "OPERATION_RUN_NOT_PENDING")) throw error;
+        this.logger.warn(`regrade ${run.id}: stopped after ${intents.length} of ${stale.length} repairs: ${String(error)}`);
+        // A failed batch can still leave a smaller valid run. Never enqueue
+        // that work if the write that makes it ready failed or lost a race.
+        const { count } = await this.prisma.platformOperationRun.updateMany({
+          where: { id: run.id, status: "RUNNING", preparingUntil: { not: null }, dispatchedCount: intents.length },
+          data: {
+            preparingUntil: null,
+            plannedCount: intents.length,
+            studentCount: intents.length,
+            ...(intents.length === 0 ? { status: "FAILED", failureReason: "RUN_LOST", finishedAt: new Date() } : {}),
+          },
+        });
+        if (!count) throw new AppException("OPERATION_RUN_NOT_PENDING", HttpStatus.CONFLICT);
+        break;
+      }
     }
 
     let dispatched = 0;
@@ -588,6 +672,29 @@ export class RegradeService {
       `[${run.requestId ?? "-"}] regrade ${run.id}: recorded ${intents.length} repair intents, ${dispatched} enqueue acknowledgements`,
     );
     return this.run(identity, { runId: run.id });
+  }
+
+  /**
+   * Takes back a run whose exercise changed before all its repairs were written.
+   *
+   * None was handed to the judge yet. Grading them would judge a part of the
+   * class by the old tests, so they are cancelled, and those students are
+   * offered again with everybody else. The exercise is free for a new plan at
+   * once.
+   */
+  private async withdraw(runId: string, status: "PLANNING" | "RUNNING"): Promise<void> {
+    const now = new Date();
+    await this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.platformOperationRun.updateMany({
+        where: { id: runId, status },
+        data: { status: "FAILED", failureReason: "EXERCISE_CHANGED", finishedAt: now, preparingUntil: null },
+      });
+      if (count === 0 || status === "PLANNING") return;
+      await tx.submission.updateMany({
+        where: { regradeRunId: runId, status: "QUEUED" },
+        data: { status: "CANCELLED", failureReason: "EXERCISE_CHANGED", gradedAt: now, regradeCountedAt: now },
+      });
+    });
   }
 
   /* ---------------------------------------------------------------- reading */
@@ -649,8 +756,10 @@ export class RegradeService {
   private async staleFor(
     materialId: string,
     currentRevision: number,
+    db: Pick<Prisma.TransactionClient, "$queryRaw"> = this.prisma,
+    among?: string[],
   ): Promise<StaleRow[]> {
-    return this.prisma.$queryRaw<StaleRow[]>`
+    return db.$queryRaw<StaleRow[]>`
       SELECT latest."submissionId", latest."userId"
       FROM (
         SELECT DISTINCT ON (s.user_id)
@@ -660,15 +769,54 @@ export class RegradeService {
         FROM submissions s
         WHERE s.material_id = ${materialId}::uuid
           AND s.status IN ('PASSED', 'FAILED')
+          ${among ? Prisma.sql`AND s.user_id = ANY(${among}::uuid[])` : Prisma.empty}
         ORDER BY s.user_id, s.created_at DESC, s.id DESC
       ) latest
       WHERE latest.revision < ${currentRevision}
+        -- One submission per student is graded at a time. Somebody whose own
+        -- new one is being graded needs no repair, and a repair next to it
+        -- would be refused together with everybody else's.
+        AND NOT EXISTS (
+          SELECT 1 FROM submissions active
+          WHERE active.material_id = ${materialId}::uuid
+            AND active.user_id = latest."userId"
+            AND active.status IN ('QUEUED', 'RUNNING')
+        )
+      LIMIT ${REGRADE_MAX_SUBMISSIONS + 1}
     `;
   }
 
   /**
+   * Keeps authors and students of one problem out until the transaction ends.
+   *
+   * An author's edit locks the course first, so it is wholly before or wholly
+   * after the repairs, and the two cannot wait for each other. A submission
+   * holds the material `FOR SHARE` from before it reads the exercise until it
+   * is saved: each one is either saved and visible to the next statement here,
+   * or waits and then finds the repair. Without this a repair could be written
+   * from code the student had just replaced.
+   */
+  private async holdProblem(tx: Prisma.TransactionClient, materialId: string): Promise<void> {
+    await tx.$queryRaw`
+      SELECT id FROM courses WHERE id = (
+        SELECT cm.course_id FROM materials m
+        JOIN lectures l ON l.id = m.lecture_id
+        JOIN course_modules cm ON cm.id = l.course_module_id
+        WHERE m.id = ${materialId}::uuid
+      ) FOR SHARE`;
+    await tx.$queryRaw`SELECT id FROM materials WHERE id = ${materialId}::uuid FOR NO KEY UPDATE`;
+  }
+
+  /**
    * One chunk of repairs, each a new submission carrying the student's code and
-   * the problem's current snapshot.
+   * the problem's current snapshot. Call it with the problem held: who still
+   * needs a repair, and from which code, is decided here and not in the plan.
+   *
+   * `revision` is the one the whole run repairs to. An author may save between
+   * two chunks, and one class must not be judged by two sets of tests.
+   *
+   * The problem is read once and everything is written in one statement each,
+   * because students who submit wait for this transaction.
    *
    * `solveSessionId` and `solveElapsedSec` are deliberately absent: nobody sat
    * down and solved anything, and a synthetic solve time would corrupt the
@@ -681,138 +829,165 @@ export class RegradeService {
   private async writeRepairs(
     tx: Prisma.TransactionClient,
     runId: string,
-    chunk: StaleRow[],
+    materialId: string,
+    revision: number,
+    userIds: string[],
   ): Promise<Array<{ submissionId: string; descriptor: NativeAnyRuntimeDescriptor | null }>> {
+    const material = await tx.material.findUnique({
+      where: { id: materialId },
+      select: {
+        title: true,
+        position: true,
+        programmingExercise: {
+          select: {
+            quiz: true,
+            description: true,
+            gradingRevision: true,
+            language: true,
+            sourceProject: true,
+            timeLimitMs: true,
+            memoryLimitMb: true,
+            // The profile, whole: a repair is graded by the rules the
+            // exercise has now, exactly as a fresh submission would be.
+            gradingMode: true,
+            gradingSemanticVersion: true,
+            inputPromptPolicy: true,
+            totalTimeLimitMs: true,
+            comparatorTimeLimitMs: true,
+            continuationPolicy: true,
+            exitStatusPolicy: true,
+            materialMaximumHundredths: true,
+            materialScorePolicy: true,
+            testCases: {
+              orderBy: { position: "asc" },
+              select: {
+                input: true,
+                expectedOutput: true,
+                visibility: true,
+                comparator: true,
+                weight: true,
+                timeLimitMsOverride: true,
+                softTimeLimitMs: true,
+                softPenalty: true,
+                label: true,
+              },
+            },
+          },
+        },
+        lecture: {
+          select: {
+            title: true,
+            position: true,
+            courseModule: {
+              select: {
+                title: true,
+                position: true,
+                course: { select: { title: true } },
+              },
+            },
+          },
+        },
+      },
+    });
+    const exercise = material?.programmingExercise;
+    if (exercise && exercise.gradingRevision !== revision) {
+      // "This problem was updated. Refresh the page and try again."
+      throw new AppException("SAMPLE_CHECK_STALE", HttpStatus.CONFLICT);
+    }
+    if (!material || !exercise || (!exercise.quiz && exercise.testCases.length === 0)) return [];
+    const quiz = exercise.quiz == null ? null : quizDefinitionSchema.parse(exercise.quiz);
+    // Same admission rule as a student's submission: no repair for a profile
+    // no grader can judge.
+    if (!quiz && resolveGradingProfile(exercise, exercise.testCases).kind === "unsupported") return [];
+
+    const stale = await this.staleFor(materialId, revision, tx, userIds);
     const originals = await tx.submission.findMany({
-      where: { id: { in: chunk.map((row) => row.submissionId) } },
+      where: { id: { in: stale.map((row) => row.submissionId) } },
       select: {
         id: true,
         userId: true,
-        materialId: true,
         sourceMaterialId: true,
         executionRuntimeSnapshot: true, engineVersion: true,
         courseId: true,
+        course: { select: { academyId: true } },
         classId: true,
         code: true,
       },
     });
 
+    // The runtime that will actually judge it, exactly as `SubmissionService`
+    // stamps it: a repair is graded now, by this deployment, and must say so.
+    // One class was graded on one runtime, or on very few.
+    const runtimes = new Map<string, Promise<{ descriptor: NativeAnyRuntimeDescriptor | null; engineVersion: string; snapshot: ReturnType<typeof gradingSnapshotFor> }>>();
+    const runtimeFor = (original: (typeof originals)[number], origin: NativeAnyRuntimeDescriptor | null) => {
+      const engineVersion = origin ? origin.comparator.version : (original.engineVersion?.replace(/^pyodide-/, "") ?? this.config.get("PYODIDE_VERSION", { infer: true }));
+      const key = JSON.stringify([original.course.academyId, engineVersion, origin]);
+      const known = runtimes.get(key) ?? (async () => {
+        const descriptor = origin && await this.native().retain(origin, {
+          academyId: original.course.academyId, materialId, gradingRevision: exercise.gradingRevision, context: "live", kind: "regrade",
+        }, exercise, tx);
+        return { descriptor, engineVersion, snapshot: gradingSnapshotFor(exercise, { engineVersion, descriptor }) };
+      })();
+      runtimes.set(key, known);
+      return known;
+    };
+
+    const { courseModule } = material.lecture;
     const created: Array<{ submissionId: string; descriptor: NativeAnyRuntimeDescriptor | null }> = [];
+    const rows: Prisma.SubmissionCreateManyInput[] = [];
+    let cases: ReturnType<typeof gradingSnapshotFor>["cases"] = [];
     for (const original of originals) {
-      if (!original.materialId) continue;
-      const material = await tx.material.findUnique({
-        where: { id: original.materialId },
-        select: {
-          title: true,
-          position: true,
-          programmingExercise: {
-            select: {
-              quiz: true,
-              description: true,
-              gradingRevision: true,
-              language: true,
-              sourceProject: true,
-              timeLimitMs: true,
-              memoryLimitMb: true,
-              // The profile, whole: a repair is graded by the rules the
-              // exercise has now, exactly as a fresh submission would be.
-              gradingMode: true,
-              gradingSemanticVersion: true,
-              inputPromptPolicy: true,
-              totalTimeLimitMs: true,
-              comparatorTimeLimitMs: true,
-              continuationPolicy: true,
-              exitStatusPolicy: true,
-              materialMaximumHundredths: true,
-              materialScorePolicy: true,
-              testCases: {
-                orderBy: { position: "asc" },
-                select: {
-                  input: true,
-                  expectedOutput: true,
-                  visibility: true,
-                  comparator: true,
-                  weight: true,
-                  timeLimitMsOverride: true,
-                  softTimeLimitMs: true,
-                  softPenalty: true,
-                  label: true,
-                },
-              },
-            },
-          },
-          lecture: {
-            select: {
-              title: true,
-              position: true,
-              courseModule: {
-                select: {
-                  title: true,
-                  position: true,
-                  course: { select: { title: true } },
-                },
-              },
-            },
-          },
-        },
-      });
-      const exercise = material?.programmingExercise;
-      if (!material || !exercise || (!exercise.quiz && exercise.testCases.length === 0)) continue;
-      const quiz = exercise.quiz == null ? null : quizDefinitionSchema.parse(exercise.quiz);
       if (quiz && !quiz.choices.some((c) => c.id === original.code)) continue;
-      // Same admission rule as a student's submission: no repair for a
-      // profile no grader can judge.
-      if (!quiz && resolveGradingProfile(exercise, exercise.testCases).kind === "unsupported") {
-        continue;
-      }
-      // The runtime that will actually judge it, exactly as
-      // `SubmissionService` stamps it: a repair is graded now, by this
-      // deployment, and must say so.
       const origin = frozenNativeDescriptor(original.executionRuntimeSnapshot);
       // A repair runs on the original's family. An exercise moved between
       // runtime families since has no runtime that could judge both.
       if (!quiz && !matchesExerciseRuntime(exercise.language, origin)) continue;
-      const engineVersion = origin ? origin.comparator.version : (original.engineVersion?.replace(/^pyodide-/, "") ?? this.config.get("PYODIDE_VERSION", { infer: true }));
-      let descriptor: NativeAnyRuntimeDescriptor | null = null;
-      if (origin) {
-        const academyId = (await tx.course.findUniqueOrThrow({ where: { id: original.courseId }, select: { academyId: true } })).academyId;
-        descriptor = await this.native().retain(origin, {
-          academyId, materialId: original.materialId, gradingRevision: exercise.gradingRevision, context: "live", kind: "regrade",
-        }, exercise, tx);
-      }
-      const snapshot = gradingSnapshotFor(exercise, { engineVersion, descriptor });
-
-      const courseModule = material.lecture.courseModule;
-      const repair = await tx.submission.create({
-        data: {
-          userId: original.userId,
-          materialId: original.materialId,
-          sourceMaterialId: original.sourceMaterialId,
-          courseId: original.courseId,
-          classId: original.classId,
-          regradeRunId: runId,
-          gradingRevision: exercise.gradingRevision,
-          language: exercise.language,
-          timeLimitMs: exercise.timeLimitMs,
-          memoryLimitMb: exercise.memoryLimitMb,
-          ...snapshot.submission,
-          ...(quiz ? { quizSnapshot: { version: 1, title: material.title, description: exercise.description, definition: quiz } } : {}),
-          code: original.code,
-          totalCount: quiz ? 1 : exercise.testCases.length,
-          engineVersion: descriptor ? nativeRuntimeVersion(descriptor) : engineVersion,
-          executionQueue: runtimeQueueName("regrade", descriptor),
-          problemTitle: material.title,
-          courseTitle: courseModule.course.title,
-          moduleTitle: courseModule.title,
-          lectureTitle: material.lecture.title,
-          modulePosition: courseModule.position,
-          lecturePosition: material.lecture.position,
-          problemPosition: material.position,
-          gradingCases: { create: quiz ? [] : snapshot.cases },
-        },
-        select: { id: true },
+      const { descriptor, engineVersion, snapshot } = await runtimeFor(original, origin);
+      const id = randomUUID();
+      cases = quiz ? [] : snapshot.cases;
+      rows.push({
+        id,
+        userId: original.userId,
+        materialId,
+        sourceMaterialId: original.sourceMaterialId,
+        courseId: original.courseId,
+        classId: original.classId,
+        regradeRunId: runId,
+        gradingRevision: exercise.gradingRevision,
+        language: exercise.language,
+        timeLimitMs: exercise.timeLimitMs,
+        memoryLimitMb: exercise.memoryLimitMb,
+        ...snapshot.submission,
+        ...(quiz ? { quizSnapshot: { version: 1, title: material.title, description: exercise.description, definition: quiz } } : {}),
+        code: original.code,
+        totalCount: quiz ? 1 : exercise.testCases.length,
+        engineVersion: descriptor ? nativeRuntimeVersion(descriptor) : engineVersion,
+        executionQueue: runtimeQueueName("regrade", descriptor),
+        problemTitle: material.title,
+        courseTitle: courseModule.course.title,
+        moduleTitle: courseModule.title,
+        lectureTitle: material.lecture.title,
+        modulePosition: courseModule.position,
+        lecturePosition: material.lecture.position,
+        problemPosition: material.position,
       });
-      created.push({ submissionId: repair.id, descriptor });
+      created.push({ submissionId: id, descriptor });
+    }
+    const [first, ...others] = created.map((row) => row.submissionId);
+    if (!first) return [];
+    await tx.submission.createMany({ data: rows });
+    if (cases.length === 0) return created;
+    // The tests are the same for every repair, whatever its runtime, and can be
+    // megabytes. They are sent once and copied inside the database.
+    await tx.submissionGradingCase.createMany({ data: cases.map((testCase) => ({ ...testCase, submissionId: first })) });
+    if (others.length > 0) {
+      await tx.$executeRaw`
+        INSERT INTO submission_grading_cases (id, submission_id, position, input, expected_output, is_sample, comparator,
+          weight, time_limit_ms_override, soft_time_limit_ms, soft_penalty, label, effective_time_limit_ms)
+        SELECT gen_random_uuid(), other.id, c.position, c.input, c.expected_output, c.is_sample, c.comparator,
+          c.weight, c.time_limit_ms_override, c.soft_time_limit_ms, c.soft_penalty, c.label, c.effective_time_limit_ms
+        FROM submission_grading_cases c CROSS JOIN unnest(${others}::uuid[]) AS other(id)
+        WHERE c.submission_id = ${first}::uuid`;
     }
     return created;
   }
@@ -857,17 +1032,6 @@ export class RegradeService {
       return new AppException("OPERATION_ALREADY_RUNNING", HttpStatus.CONFLICT);
     }
     return error;
-  }
-
-  private async settle(
-    runId: string,
-    status: "COMPLETED" | "FAILED",
-    failureReason: string | null,
-  ): Promise<void> {
-    await this.prisma.platformOperationRun.update({
-      where: { id: runId },
-      data: { status, failureReason, finishedAt: new Date() },
-    });
   }
 
   private async titlesFor(
@@ -921,6 +1085,10 @@ function isPlatformDenial(error: unknown): boolean {
   return (
     error instanceof AppException && error.code === "PLATFORM_ACCESS_DENIED"
   );
+}
+
+function isExerciseChanged(error: unknown): boolean {
+  return error instanceof AppException && error.code === "SAMPLE_CHECK_STALE";
 }
 
 const runInclude = {

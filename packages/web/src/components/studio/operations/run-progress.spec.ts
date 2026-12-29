@@ -50,6 +50,15 @@ describe('runSentence', () => {
     });
   });
 
+  it('says when the exercise changed, because the run has to be repeated', () => {
+    expect(
+      runSentence(run({ status: 'FAILED', failureReason: 'EXERCISE_CHANGED' })),
+    ).toEqual({ key: 'progress.exercise_changed' });
+    expect(
+      runSentence(run({ status: 'FAILED', failureReason: 'RUN_LOST' })),
+    ).toEqual({ key: 'progress.failed' });
+  });
+
   it('reports a clean run by what it repaired', () => {
     expect(runSentence(run({ completedCount: 10 }))).toEqual({
       key: 'progress.completed',

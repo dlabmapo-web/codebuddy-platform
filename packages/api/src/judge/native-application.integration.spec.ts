@@ -10,7 +10,7 @@ import { NativeExecutionClient, NativeExecutionService, nativeRuntimeVersion } f
 import { defaultEliceGradingProfile, isTerminalStatus, type NativeReleaseManifest } from "@cove/shared";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { PrismaPg } from "@prisma/adapter-pg";
-import { PrismaClient } from "../generated/prisma/client.js";
+import { PrismaClient, type Prisma } from "../generated/prisma/client.js";
 import { PrismaService } from "../database/prisma.service.js";
 import { AcademyAccessService } from "../authorization/academy-access.service.js";
 import { SupportGrantResolver } from "../authorization/support-grant.resolver.js";
@@ -28,7 +28,7 @@ import { PointAwardService } from "../points/point-award.service.js";
 import { JudgeQueue, runtimeQueueName } from "./judge.queue.js";
 import { bootstrapNativeWorker } from "./native-worker.js";
 import { actualComparatorIdentity } from "./comparator-identity.js";
-import { nativeReadinessKey } from "./native-admission.js";
+import { NativeAdmission, nativeReadinessKey } from "./native-admission.js";
 import { RuntimeRecovery } from "./runtime-recovery.js";
 import { ComparatorPool } from "./comparator-pool.js";
 import { GradingService } from "./grading.service.js";
@@ -540,10 +540,10 @@ describe.skipIf(!databaseUrl || !redisUrl)("native application launcher-contract
     } finally { await limited.$disconnect(); }
   });
 
-  it("review regression: persists all 101 native repairs during an owned Redis outage and recovers exactly once", async () => {
-    if (!worker) worker = await boot();
+  /** 101 students whose passing grade is one revision behind: two chunks of repairs. */
+  async function classToRepair(title: string, position: number, count = 101) {
     const materialId = randomUUID();
-    await db.material.create({ data: { id: materialId, lectureId: ids.lecture, type: "PROGRAMMING_EXERCISE", title: "Repair outage fixture", position: 2, isVisible: true,
+    await db.material.create({ data: { id: materialId, lectureId: ids.lecture, type: "PROGRAMMING_EXERCISE", title, position, isVisible: true,
       programmingExercise: { create: { externalKey: randomUUID(), difficulty: "EASY", starterCode: "", memoryLimitMb: 128, timeLimitMs: 1000, gradingRevision: 2,
         gradingMode: "ELICE_STDIO", gradingSemanticVersion: "elice-v1", continuationPolicy: "CONTINUE_WITHIN_BUDGET", exitStatusPolicy: "FAIL_ON_RUNTIME_ERROR",
         totalTimeLimitMs: 60000, comparatorTimeLimitMs: 100, materialMaximumHundredths: 10000, materialScorePolicy: "PROPORTIONAL",
@@ -551,7 +551,7 @@ describe.skipIf(!databaseUrl || !redisUrl)("native application launcher-contract
           { position: 2, input: "hidden", expectedOutput: "(?P<word>ok)", comparator: "STDOUT_REGEX", visibility: "HIDDEN", weight: 70 }] } } } } });
     manifest.eligibility.push({ ...manifest.eligibility[0]!, materialId, gradingRevision: 2 });
     await writeFile(manifestPath, JSON.stringify(manifest));
-    const people = Array.from({ length: 101 }, () => ({ id: randomUUID(), membershipId: randomUUID() }));
+    const people = Array.from({ length: count }, () => ({ id: randomUUID(), membershipId: randomUUID() }));
     await db.user.createMany({ data: people.map(({ id }) => ({ id, username: `r${id.replaceAll("-", "").slice(0, 12)}`, status: "ACTIVE" })) });
     await db.academyMembership.createMany({ data: people.map(({ id, membershipId }) => ({ id: membershipId, academyId: ids.academy, userId: id, role: "STUDENT", status: "ACTIVE" })) });
     await db.classEnrollment.createMany({ data: people.map(({ membershipId }) => ({ classId: ids.class1, membershipId, enrolledByUserId: ids.manager })) });
@@ -561,6 +561,332 @@ describe.skipIf(!databaseUrl || !redisUrl)("native application launcher-contract
       gradingRevision: 1, language: "PYTHON", timeLimitMs: 1000, memoryLimitMb: 128, code: "fixture:correct", totalCount: 2, passedCount: 2, score: 100, status: "PASSED", gradedAt: new Date(),
       ...frozen.submission, executionQueue: runtimeQueueName("official", manifest.descriptor), engineVersion: nativeRuntimeVersion(manifest.descriptor),
       problemTitle: "Fixture", courseTitle: "Fixture", moduleTitle: "Fixture", lectureTitle: "Fixture", modulePosition: 1, lecturePosition: 1, problemPosition: 2 })) as never });
+    return materialId;
+  }
+  it("starts no repair for a grader that a deployment replaces, and starts it again afterwards", async () => {
+    const materialId = await classToRepair("Repair during a deployment", 3);
+    const regrades = new RegradeService(db, new PlatformAccessService(db), new AcademyAccessService(db, new SupportGrantResolver(db)), new AuditService(), config as never);
+    const plan = () => regrades.planRegrade(identity("manager"), { academyId: ids.academy, materialId }, { requestId: randomUUID() });
+    const dispatch = vi.fn(async () => undefined), start = (runId: string) => regrades.startRegrade(identity("manager"), { runId }, dispatch);
+    const saved = (regradeRunId: string) => db.submission.count({ where: { regradeRunId } });
+    const run = (id: string) => db.platformOperationRun.findUniqueOrThrow({ where: { id } });
+    // What check-native-queues.sh does before it stops the grader.
+    const withdraw = () => rm(manifestPath), publish = () => writeFile(manifestPath, JSON.stringify(manifest));
+    try {
+      const { runId } = await plan();
+      await withdraw();
+      await expect(start(runId)).rejects.toMatchObject({ code: "GRADING_UNAVAILABLE" });
+      expect(await saved(runId)).toBe(0); expect(dispatch).not.toHaveBeenCalled();
+      // Not started, so the same confirmation works as soon as the new grader is there.
+      expect(await run(runId)).toMatchObject({ status: "PLANNING", startedAt: null, failureReason: null });
+      await publish();
+      // The deployment comes between the first hundred repairs and the last one.
+      const retain = NativeAdmission.prototype.retain; let asked = 0;
+      const between = vi.spyOn(NativeAdmission.prototype, "retain").mockImplementation(async function (this: NativeAdmission, ...args) {
+        if (++asked === 2) await withdraw();
+        return retain.apply(this, args);
+      });
+      try { await start(runId); } finally { between.mockRestore(); }
+      expect(await saved(runId)).toBe(100); expect(dispatch).toHaveBeenCalledTimes(100);
+      expect(await run(runId)).toMatchObject({ status: "RUNNING", plannedCount: 100, studentCount: 100, dispatchedCount: 100 });
+      // The run ends with what it has, and the last student is still offered.
+      await publish();
+      await db.submission.updateMany({ where: { regradeRunId: runId }, data: { status: "PASSED", gradedAt: new Date() } });
+      const runner = new RegradeRunner(db);
+      for (const { id } of await db.submission.findMany({ where: { regradeRunId: runId }, select: { id: true } })) await runner.account({ runId, submissionId: id, requestId: null });
+      expect(await run(runId)).toMatchObject({ status: "COMPLETED", completedCount: 100, failedCount: 0 });
+      expect((await plan()).plannedCount).toBe(1);
+    } finally { await publish(); await regrades.onModuleDestroy(); }
+  }, 60_000);
+  it("starts a repair once: not twice, not half, and not for a student who is being graded", async () => {
+    const materialId = await classToRepair("Repair confirmed twice", 4, 3), audit = new AuditService();
+    const regrades = new RegradeService(db, new PlatformAccessService(db), new AcademyAccessService(db, new SupportGrantResolver(db)), audit, config as never);
+    const plan = () => regrades.planRegrade(identity("manager"), { academyId: ids.academy, materialId }, { requestId: randomUUID() });
+    const dispatch = vi.fn(async () => undefined), start = (runId: string) => regrades.startRegrade(identity("manager"), { runId }, dispatch);
+    const run = (id: string) => db.platformOperationRun.findUniqueOrThrow({ where: { id } });
+    try {
+      const { runId } = await plan();
+      // The audit cannot be written: nothing has started, and nothing is held.
+      const write = vi.spyOn(audit, "write").mockRejectedValueOnce(new Error("audit unavailable"));
+      await expect(start(runId)).rejects.toThrow("audit unavailable"); write.mockRestore();
+      expect(await run(runId)).toMatchObject({ status: "PLANNING", startedAt: null });
+      expect(await db.submission.count({ where: { regradeRunId: runId } })).toBe(0);
+      // Two people, or two clicks, in the same moment.
+      const answers = await Promise.allSettled([start(runId), start(runId), start(runId)]);
+      expect(answers.filter(answer => answer.status === "fulfilled")).toHaveLength(1);
+      for (const answer of answers) if (answer.status === "rejected") expect(answer.reason).toMatchObject({ code: "OPERATION_RUN_NOT_PENDING" });
+      expect(dispatch).toHaveBeenCalledTimes(3);
+      expect(await run(runId)).toMatchObject({ status: "RUNNING", plannedCount: 3, dispatchedCount: 3 });
+      expect(await db.auditLog.count({ where: { action: "platform.regrade.started", targetId: materialId } })).toBe(1);
+      const runner = new RegradeRunner(db), repaired = await db.submission.findMany({ where: { regradeRunId: runId }, select: { id: true } });
+      await db.submission.updateMany({ where: { regradeRunId: runId }, data: { status: "PASSED", gradedAt: new Date() } });
+      for (const { id } of repaired) await runner.account({ runId, submissionId: id, requestId: null });
+      expect(await run(runId)).toMatchObject({ status: "COMPLETED", completedCount: 3 });
+
+      // One of them submits again before the next repair is confirmed.
+      await db.programmingExercise.update({ where: { materialId }, data: { gradingRevision: 3 } });
+      manifest.eligibility.push({ ...manifest.eligibility[0]!, materialId, gradingRevision: 3 }); await writeFile(manifestPath, JSON.stringify(manifest));
+      const next = await plan(); expect(next.plannedCount).toBe(3);
+      const { id: _, regradeRunId: __, regradeCountedAt: ___, gradedAt: ____, createdAt: _____, ...again } = await db.submission.findUniqueOrThrow({ where: { id: repaired[0]!.id } });
+      await db.submission.create({ data: { ...again, status: "QUEUED", gradingRevision: 3 } as never });
+      await start(next.runId);
+      expect(await run(next.runId)).toMatchObject({ status: "RUNNING", plannedCount: 2, dispatchedCount: 2 });
+
+      // Nobody can be repaired once the exercise has no tests: the run ends.
+      await db.submission.updateMany({ where: { materialId, status: "QUEUED" }, data: { status: "PASSED", gradedAt: new Date() } });
+      await db.platformOperationRun.update({ where: { id: next.runId }, data: { status: "COMPLETED" } });
+      await db.programmingExercise.update({ where: { materialId }, data: { gradingRevision: 4, testCases: { deleteMany: {} } } });
+      const empty = await plan(); await start(empty.runId);
+      expect(await run(empty.runId)).toMatchObject({ status: "COMPLETED", plannedCount: 0, dispatchedCount: 0 });
+    } finally { await regrades.onModuleDestroy(); }
+  });
+  it("repairs nobody who submits while the repair is being confirmed", async () => {
+    const materialId = await classToRepair("Repair while a class submits", 5, 5), audit = new AuditService();
+    const regrades = new RegradeService(db, new PlatformAccessService(db), new AcademyAccessService(db, new SupportGrantResolver(db)), audit, config as never);
+    const run = (id: string) => db.platformOperationRun.findUniqueOrThrow({ where: { id } });
+    const originals = await db.submission.findMany({ where: { materialId }, orderBy: { userId: "asc" } });
+    // One of them is the student who can really sign in.
+    await db.submission.update({ where: { id: originals[0]!.id }, data: { userId: ids.student } });
+    const [, second, third] = originals.map(row => row.userId);
+    // What SubmissionService does: hold the exercise, then save.
+    const save = async (tx: Prisma.TransactionClient, userId: string, status: "QUEUED" | "PASSED") => {
+      await tx.$queryRaw`SELECT id FROM materials WHERE id = ${materialId}::uuid FOR SHARE`;
+      const { id: _, regradeRunId: __, regradeCountedAt: ___, createdAt: ____, ...row } = originals[0]!;
+      await tx.submission.create({ data: { ...row, userId, code: "fixture:newer", gradingRevision: 2, status, gradedAt: status === "PASSED" ? new Date() : null } as never });
+    };
+    try {
+      const { runId } = await regrades.planRegrade(identity("manager"), { academyId: ids.academy, materialId }, { requestId: randomUUID() });
+      // The second submits and is graded just after the list of students was read.
+      const list = (regrades as unknown as { staleFor: (...args: unknown[]) => Promise<unknown> }).staleFor;
+      vi.spyOn(regrades as unknown as { staleFor: typeof list }, "staleFor").mockImplementationOnce(async (...args) => {
+        const rows = await list.apply(regrades, args); await db.$transaction(tx => save(tx, second!, "PASSED")); return rows;
+      });
+      // The third is being saved at that moment, and is not visible yet.
+      let saved = () => {}, saving = () => {};
+      const began = new Promise<void>(resolve => { saving = resolve; }), release = new Promise<void>(resolve => { saved = resolve; });
+      const pending = db.$transaction(async tx => { await save(tx, third!, "QUEUED"); saving(); await release; });
+      await began; setTimeout(saved, 400);
+      // The first clicks Submit after the repair has begun.
+      const write = audit.write.bind(audit); let late: Promise<unknown> | undefined;
+      vi.spyOn(audit, "write").mockImplementationOnce(async (...args) => {
+        late = submissions.submit(identity("student"), { academyId: ids.academy, materialId, classId: ids.class1, code: "fixture:newer" }).then(() => "saved", error => error.code);
+        await Promise.race([late, delay(400)]); return write(...args);
+      });
+      await regrades.startRegrade(identity("manager"), { runId }, async () => undefined); await pending;
+      const repairs = await db.submission.findMany({ where: { regradeRunId: runId } });
+      expect(await late).toBe("SUBMISSION_IN_FLIGHT");
+      expect(repairs.map(row => row.userId).sort()).toEqual([ids.student, ...originals.slice(3).map(row => row.userId)].sort());
+      expect(repairs.every(row => row.code === "fixture:correct")).toBe(true);
+      expect(await run(runId)).toMatchObject({ status: "RUNNING", plannedCount: 3, studentCount: 3, dispatchedCount: 3 });
+    } finally { vi.restoreAllMocks(); await regrades.onModuleDestroy(); }
+  });
+  it("frees the exercise when the last write of a repair is lost", async () => {
+    const materialId = await classToRepair("Repair with a lost write", 6, 2);
+    // Every write outside a transaction is lost.
+    const failing = new Proxy(db, { get: (target, key) => key !== "platformOperationRun" ? Reflect.get(target, key) : new Proxy(target.platformOperationRun, {
+      get: (runs, name) => name === "update" ? async () => { throw new Error("connection lost"); } : Reflect.get(runs, name) }) });
+    const services = [db, failing].map(client => new RegradeService(client, new PlatformAccessService(db), new AcademyAccessService(db, new SupportGrantResolver(db)), new AuditService(), config as never));
+    const [regrades, broken] = services as [RegradeService, RegradeService], dispatch = vi.fn(async () => undefined);
+    const plan = () => regrades.planRegrade(identity("manager"), { academyId: ids.academy, materialId }, { requestId: randomUUID() });
+    const run = (id: string) => db.platformOperationRun.findUniqueOrThrow({ where: { id } });
+    const board = async () => (await regrades.staleProblems(identity("manager"), { academyId: ids.academy })).rows.find(row => row.materialId === materialId)?.inFlightRunId;
+    const cases = await db.exerciseTestCase.findMany({ where: { exerciseMaterialId: materialId } });
+    try {
+      await db.exerciseTestCase.deleteMany({ where: { exerciseMaterialId: materialId } });
+      const empty = await plan(); await broken.startRegrade(identity("manager"), { runId: empty.runId }, dispatch);
+      expect(await run(empty.runId)).toMatchObject({ status: "COMPLETED", plannedCount: 0, dispatchedCount: 0 });
+      await db.exerciseTestCase.createMany({ data: cases });
+
+      // An API that stops halfway leaves a run that waits for repairs nobody will write.
+      const { runId } = await plan(); await regrades.startRegrade(identity("manager"), { runId }, dispatch);
+      await db.platformOperationRun.update({ where: { id: runId }, data: { plannedCount: 5, startedAt: new Date(Date.now() - 11 * 60_000) } });
+      // Two repairs still wait, so it is alive.
+      expect(await board()).toBe(runId);
+      await expect(plan()).rejects.toMatchObject({ code: "OPERATION_PLAN_EMPTY" });
+      await db.submission.updateMany({ where: { regradeRunId: runId }, data: { status: "PASSED", gradedAt: new Date() } });
+      await db.programmingExercise.update({ where: { materialId }, data: { gradingRevision: 3 } });
+      expect(await board()).toBeNull();
+      expect((await plan()).plannedCount).toBe(2);
+      expect(await run(runId)).toMatchObject({ status: "FAILED", failureReason: "RUN_LOST" });
+    } finally { await Promise.all(services.map(service => service.onModuleDestroy())); }
+  });
+  it("costs the same few statements for one student as for a hundred", async () => {
+    let statements = 0;
+    const counted = new PrismaClient({ adapter: new PrismaPg({ connectionString: databaseUrl! }), log: [{ emit: "event", level: "query" }] });
+    counted.$on("query", () => { statements += 1; });
+    const regrades = new RegradeService(counted as never, new PlatformAccessService(db), new AcademyAccessService(db, new SupportGrantResolver(db)), new AuditService(), config as never);
+    const cost = async (students: number, position: number) => {
+      const materialId = await classToRepair(`Repair of ${students}`, position, students);
+      const { runId } = await regrades.planRegrade(identity("manager"), { academyId: ids.academy, materialId }, { requestId: randomUUID() });
+      statements = 0; const began = performance.now();
+      await regrades.startRegrade(identity("manager"), { runId }, async () => undefined);
+      console.log(`repair of ${students}: ${statements} statements, ${Math.round(performance.now() - began)} ms`);
+      // Every repair has the whole test, field for field.
+      const exercise = await db.programmingExercise.findUniqueOrThrow({ where: { materialId }, include: { testCases: { orderBy: { position: "asc" } } } });
+      const expected = gradingSnapshotFor(exercise, { engineVersion: "0.27.5", descriptor: manifest.descriptor }).cases;
+      const saved = await db.submission.findMany({ where: { regradeRunId: runId }, select: { gradingCases: { orderBy: { position: "asc" }, omit: { id: true, submissionId: true } } } });
+      expect(saved).toHaveLength(students); for (const { gradingCases } of saved) expect(gradingCases).toEqual(expected);
+      return statements;
+    };
+    try {
+      const one = await cost(1, 7), hundred = await cost(100, 8);
+      expect(hundred - one).toBeLessThanOrEqual(1); expect(hundred).toBeLessThanOrEqual(35);
+    } finally { await regrades.onModuleDestroy(); await counted.$disconnect(); }
+  });
+  it("never repairs one class by two sets of rules, and says so when the exercise changes", async () => {
+    const materialId = await classToRepair("Repair of a changing exercise", 10), runner = new RegradeRunner(db);
+    const regrades = new RegradeService(db, new PlatformAccessService(db), new AcademyAccessService(db, new SupportGrantResolver(db)), new AuditService(), config as never);
+    const plan = () => regrades.planRegrade(identity("manager"), { academyId: ids.academy, materialId }, { requestId: randomUUID() });
+    const dispatch = vi.fn(async () => undefined), start = (runId: string) => regrades.startRegrade(identity("manager"), { runId }, dispatch);
+    const run = (id: string) => db.platformOperationRun.findUniqueOrThrow({ where: { id } });
+    const edit = async () => {
+      const { gradingRevision } = await db.programmingExercise.update({ where: { materialId }, data: { gradingRevision: { increment: 1 } } });
+      manifest.eligibility.push({ ...manifest.eligibility[0]!, materialId, gradingRevision }); await writeFile(manifestPath, JSON.stringify(manifest));
+    };
+    const finish = async (runId: string) => {
+      const repairs = await db.submission.findMany({ where: { regradeRunId: runId, status: "QUEUED" }, select: { id: true } });
+      await db.submission.updateMany({ where: { regradeRunId: runId, status: "QUEUED" }, data: { status: "PASSED", gradedAt: new Date() } });
+      for (const { id } of repairs) await runner.account({ runId, submissionId: id, requestId: null });
+    };
+    try {
+      // An author saves between the first hundred repairs and the last one.
+      const { runId } = await plan(), transact = db.$transaction.bind(db) as (...args: unknown[]) => Promise<unknown>; let parts = 0;
+      const between = vi.spyOn(db, "$transaction").mockImplementation((async (...args: unknown[]) => { if (++parts === 2) await edit(); return transact(...args); }) as never);
+      try { await expect(start(runId)).rejects.toMatchObject({ code: "SAMPLE_CHECK_STALE" }); } finally { between.mockRestore(); }
+      expect(dispatch).not.toHaveBeenCalled();
+      expect(await db.submission.groupBy({ by: ["status"], where: { regradeRunId: runId }, _count: true })).toEqual([{ status: "CANCELLED", _count: 100 }]);
+      expect(await run(runId)).toMatchObject({ status: "FAILED", failureReason: "EXERCISE_CHANGED", completedCount: 0 });
+      // Or just before the first one: nothing is written, and the exercise is free again.
+      const early = await plan(); parts = 1;
+      const before = vi.spyOn(db, "$transaction").mockImplementation((async (...args: unknown[]) => { if (++parts === 2) await edit(); return transact(...args); }) as never);
+      try { await expect(start(early.runId)).rejects.toMatchObject({ code: "SAMPLE_CHECK_STALE" }); } finally { before.mockRestore(); }
+      expect(await run(early.runId)).toMatchObject({ status: "FAILED", failureReason: "EXERCISE_CHANGED" });
+      expect(await db.submission.count({ where: { regradeRunId: early.runId } })).toBe(0);
+      // Everybody can be repaired again at once, all by the new rules.
+      const again = await plan(); expect(again.plannedCount).toBe(101);
+      await start(again.runId);
+      expect(await db.submission.groupBy({ by: ["gradingRevision"], where: { regradeRunId: again.runId }, _count: true })).toEqual([{ gradingRevision: 4, _count: 101 }]);
+      // The author saves once more while the repairs still wait for the grader.
+      await edit(); await finish(again.runId);
+      expect(await run(again.runId)).toMatchObject({ status: "FAILED", failureReason: "EXERCISE_CHANGED", completedCount: 101, failedCount: 0 });
+      const last = await plan(); expect(last.plannedCount).toBe(101);
+      await start(last.runId); await finish(last.runId);
+      expect(await run(last.runId)).toMatchObject({ status: "COMPLETED", failureReason: null, completedCount: 101 });
+    } finally { await regrades.onModuleDestroy(); }
+  }, 60_000);
+  it("rejects a different revision even if the number of students has not changed", async () => {
+    const materialId = await classToRepair("Changed after preview", 11, 2);
+    const regrades = new RegradeService(db, new PlatformAccessService(db), new AcademyAccessService(db, new SupportGrantResolver(db)), new AuditService(), config as never);
+    const plan = () => regrades.planRegrade(identity("manager"), { academyId: ids.academy, materialId }, { requestId: randomUUID() });
+    const dispatch = vi.fn(async () => undefined);
+    try {
+      const { runId } = await plan();
+      await db.programmingExercise.update({ where: { materialId }, data: { gradingRevision: 3 } });
+      await expect(regrades.startRegrade(identity("manager"), { runId }, dispatch)).rejects.toMatchObject({ code: "SAMPLE_CHECK_STALE" });
+      expect(await db.platformOperationRun.findUniqueOrThrow({ where: { id: runId } })).toMatchObject({
+        status: "FAILED", failureReason: "EXERCISE_CHANGED", plannedRevision: 2, dispatchedCount: 0,
+      });
+      expect(await plan()).toMatchObject({ currentRevision: 3, studentCount: 2 });
+      expect(dispatch).not.toHaveBeenCalled();
+    } finally { await regrades.onModuleDestroy(); }
+  });
+
+  it.each([
+    [101, 12, "OPERATION_PLAN_CHANGED"],
+    [2001, 13, "OPERATION_PLAN_TOO_LARGE"],
+  ] as const)("rechecks a one-student plan when %i students now need repairs", async (size, position, code) => {
+    const materialId = await classToRepair("More students " + size, position, size);
+    const regrades = new RegradeService(db, new PlatformAccessService(db), new AcademyAccessService(db, new SupportGrantResolver(db)), new AuditService(), config as never);
+    const dispatch = vi.fn(async () => undefined);
+    try {
+      const first = await db.submission.findFirstOrThrow({ where: { materialId } });
+      const others = { materialId, id: { not: first.id } };
+      await db.submission.updateMany({ where: others, data: { status: "RUNNING" } });
+      const preview = await regrades.planRegrade(identity("manager"), { academyId: ids.academy, materialId }, { requestId: randomUUID() });
+      expect(preview.studentCount).toBe(1);
+      await db.submission.updateMany({ where: others, data: { status: "FAILED" } });
+      await expect(regrades.startRegrade(identity("manager"), { runId: preview.runId }, dispatch)).rejects.toMatchObject({ code });
+      expect(await db.submission.count({ where: { regradeRunId: preview.runId } })).toBe(0);
+      expect(await db.platformOperationRun.findUniqueOrThrow({ where: { id: preview.runId } })).toMatchObject({ status: "FAILED", failureReason: code });
+      expect(dispatch).not.toHaveBeenCalled();
+    } finally { await regrades.onModuleDestroy(); }
+  }, 60_000);
+
+  it.each(["edit", "crash"])("holds incomplete repairs through a recovery sweep and releases the class after an API %s", async (fault) => {
+    const materialId = await classToRepair("Incomplete preparation " + fault, fault === "edit" ? 14 : 15);
+    const regrades = new RegradeService(db, new PlatformAccessService(db), new AcademyAccessService(db, new SupportGrantResolver(db)), new AuditService(), config as never);
+    const plan = () => regrades.planRegrade(identity("manager"), { academyId: ids.academy, materialId }, { requestId: randomUUID() });
+    const dispatch = vi.fn(async () => undefined);
+    const live = queue.forRuntime(manifest.descriptor);
+    const native = new RuntimeRecovery(db, live), compatibility = new RuntimeRecovery(db, queue);
+    const enqueue = vi.spyOn(live, "enqueueRegrade"), legacyEnqueue = vi.spyOn(queue, "enqueueRegrade");
+    const transact = db.$transaction.bind(db) as (...args: unknown[]) => Promise<unknown>;
+    try {
+      // One run can include both native and historical Python submissions.
+      await db.$executeRaw`UPDATE submissions SET execution_runtime_snapshot = NULL, engine_version = '0.27.5'
+        WHERE id IN (SELECT id FROM submissions WHERE material_id = ${materialId}::uuid LIMIT 50)`;
+      const { runId } = await plan();
+      let parts = 0;
+      const between = vi.spyOn(db, "$transaction").mockImplementation((async (...args: unknown[]) => {
+        if (++parts === 2) {
+          await db.submission.updateMany({ where: { regradeRunId: runId }, data: { createdAt: new Date(Date.now() - 61_000) } });
+          await Promise.all([native.sweep(), compatibility.sweep()]);
+          // Even an early delivery on either lane must fail to claim a row.
+          const row = await db.submission.findFirstOrThrow({ where: { regradeRunId: runId, executionQueue: runtimeQueueName("regrade", manifest.descriptor) } });
+          await new RegradeRunner(db, grading).run({ runId, submissionId: row.id, requestId: null });
+          await grading.grade(row.id, async () => undefined);
+          if (fault === "edit") {
+            await db.programmingExercise.update({ where: { materialId }, data: { gradingRevision: 3 } });
+          } else {
+            // The API disappears. Two sweepers see the expired run, then the
+            // original API comes back too late to commit its last batch.
+            await db.platformOperationRun.update({ where: { id: runId }, data: { preparingUntil: new Date(0) } });
+            await Promise.all([native.sweep(), compatibility.sweep()]);
+          }
+        }
+        return transact(...args);
+      }) as never);
+      try {
+        await expect(regrades.startRegrade(identity("manager"), { runId }, dispatch)).rejects.toMatchObject({
+          code: fault === "edit" ? "SAMPLE_CHECK_STALE" : "OPERATION_RUN_NOT_PENDING",
+        });
+      } finally { between.mockRestore(); }
+      expect(dispatch).not.toHaveBeenCalled();
+      expect(enqueue).not.toHaveBeenCalledWith(expect.objectContaining({ runId }));
+      expect(legacyEnqueue).not.toHaveBeenCalledWith(expect.objectContaining({ runId }));
+      expect(await db.platformOperationRun.findUniqueOrThrow({ where: { id: runId } })).toMatchObject({
+        status: "FAILED", preparingUntil: null, completedCount: 0, failureReason: fault === "edit" ? "EXERCISE_CHANGED" : "RUN_LOST",
+      });
+      expect(await db.submission.groupBy({ by: ["status", "executionAttempt"], where: { regradeRunId: runId }, _count: true }))
+        .toEqual([{ status: "CANCELLED", executionAttempt: 0, _count: 100 }]);
+      expect(await db.pointAward.count({ where: { materialId } })).toBe(0);
+      expect(await db.studentExerciseProgress.count({ where: { materialId } })).toBe(0);
+      expect((await plan()).studentCount).toBe(101);
+    } finally { vi.restoreAllMocks(); await regrades.onModuleDestroy(); }
+  }, 60_000);
+  it("repairs a quiz, and only answers that are still a choice", async () => {
+    const materialId = await classToRepair("Repair of a quiz", 9, 3);
+    const quiz = { multiple: false, choices: [{ id: "a", text: "A" }, { id: "b", text: "B" }], correctChoiceId: "b", explanation: "" };
+    await db.programmingExercise.update({ where: { materialId }, data: { quiz, testCases: { deleteMany: {} } } });
+    const originals = await db.submission.findMany({ where: { materialId }, orderBy: { userId: "asc" } });
+    for (const [index, code] of ["a", "b", "gone"].entries())
+      await db.$executeRaw`UPDATE submissions SET code = ${code}, execution_runtime_snapshot = NULL, engine_version = '0.27.5' WHERE id = ${originals[index]!.id}::uuid`;
+    const regrades = new RegradeService(db, new PlatformAccessService(db), new AcademyAccessService(db, new SupportGrantResolver(db)), new AuditService(), config as never);
+    try {
+      const { runId } = await regrades.planRegrade(identity("manager"), { academyId: ids.academy, materialId }, { requestId: randomUUID() });
+      const jobs: string[] = [];
+      await regrades.startRegrade(identity("manager"), { runId }, async job => { jobs.push(job.submissionId); });
+      expect(jobs).toHaveLength(2);
+      for (const submissionId of jobs) await new RegradeRunner(db, grading).run({ runId, submissionId, requestId: null });
+      const repaired = await db.submission.findMany({ where: { regradeRunId: runId }, orderBy: { code: "asc" }, include: { gradingCases: true } });
+      expect(repaired.map(row => [row.code, row.status, row.totalCount, row.gradingCases.length])).toEqual([["a", "FAILED", 1, 0], ["b", "PASSED", 1, 0]]);
+      expect(repaired[0]!.quizSnapshot).toMatchObject({ title: "Repair of a quiz", definition: { correctChoiceId: "b" } });
+      expect(await db.platformOperationRun.findUniqueOrThrow({ where: { id: runId } })).toMatchObject({ status: "COMPLETED", plannedCount: 2, completedCount: 2 });
+    } finally { await regrades.onModuleDestroy(); }
+  });
+  it("review regression: persists all 101 native repairs during an owned Redis outage and recovers exactly once", async () => {
+    if (!worker) worker = await boot();
+    const materialId = await classToRepair("Repair outage fixture", 2);
     const limited = new PrismaService(new ConfigService({ DATABASE_URL: databaseUrl, DATABASE_POOL_MAX: 1 }) as never);
     const access = new AcademyAccessService(limited, new SupportGrantResolver(limited));
     const regrades = new RegradeService(limited, new PlatformAccessService(limited), access, new AuditService(), config as never);

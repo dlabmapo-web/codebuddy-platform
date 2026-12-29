@@ -190,6 +190,7 @@ export const appErrorCodes = [
   /* The plan was counted, shown, and confirmed — and by the time it was
      confirmed there was nothing left to do. */
   "OPERATION_PLAN_EMPTY",
+  "OPERATION_PLAN_CHANGED",
   /* Confirming a run that is no longer PLANNING: a second tab, or a back
      button. */
   "OPERATION_RUN_NOT_PENDING",
@@ -508,6 +509,7 @@ export const appErrorFallbacks: Record<AppErrorCode, string> = {
   OPERATION_ALREADY_RUNNING:
     "This problem is already being re-graded. Wait for that run to finish.",
   OPERATION_PLAN_EMPTY: "There is nothing left to re-grade for this problem.",
+  OPERATION_PLAN_CHANGED: "The group of students has changed. Review the new count before confirming.",
   OPERATION_RUN_NOT_PENDING:
     "This run has already been started. Open it to see how far it got.",
   OPERATION_PLAN_TOO_LARGE:

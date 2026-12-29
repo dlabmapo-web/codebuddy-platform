@@ -1,6 +1,7 @@
 import { open, stat } from "node:fs/promises";
-import { Logger, ServiceUnavailableException } from "@nestjs/common";
+import { HttpStatus, Logger, ServiceUnavailableException } from "@nestjs/common";
 import { nativeAnyRuntimeDescriptorSchema, nativeReleaseManifestSchema, type NativeAnyRuntimeDescriptor, type NativeReleaseManifest } from "@cove/shared";
+import { AppException } from "../common/app-exception.js";
 import type { Prisma } from "../generated/prisma/client.js";
 import type { PrismaService } from "../database/prisma.service.js";
 import type { ExerciseGradingSource } from "./grading-profile.js";
@@ -107,7 +108,12 @@ export class NativeAdmission {
   async retain(descriptor: NativeAnyRuntimeDescriptor, context: NativeAdmissionContext, exercise: ExerciseGradingSource, reader: Pick<Prisma.TransactionClient, "academy"> = this.prisma) {
     const path = this.config.get("NATIVE_GRADING_MANIFEST") as string | undefined;
     if (!path || !this.queue) throw new Error("Native repair requires retained certification");
-    const manifest = await this.current(path);
+    // A deployment that replaces the grader takes the manifest away first. A
+    // repair accepted now would wait on a queue that nobody reads afterwards.
+    const manifest = await this.current(path).catch((error: unknown) => {
+      this.logger.warn(`native repair refused, no manifest: ${String(error)}`);
+      throw new AppException("GRADING_UNAVAILABLE", HttpStatus.SERVICE_UNAVAILABLE);
+    });
     // Accepted repairs wait for their recorded capacity; Redis availability cannot change their durable intent.
     const selected = await this.certified(manifest, context, exercise, reader, false);
     if (!selected || runtimeQueueName("official", descriptor) !== runtimeQueueName("official", selected)) throw new Error("Native repair is not certified for its retained runtime");

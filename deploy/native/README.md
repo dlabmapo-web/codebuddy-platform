@@ -144,8 +144,9 @@ different socket UIDs, missing capability drops and inadequate envelopes.
 `start-node.sh` is an executable launcher/worker supervisor for an already
 provisioned delegated service, not a host provisioner/deployer. Supply its explicit
 config, matching intent and private worker environment JSON. It drains the worker
-before stopping the launcher. Set native worker health port to zero (default) or
-a private loopback port; `/ready` and fixed-cardinality `/metrics` expose no student
+before stopping the launcher, and ends a launcher that has not stopped after 30
+seconds. Set native worker health port to zero (default) or a private port,
+which stays on loopback unless `JUDGE_HEALTH_BIND` says otherwise; `/ready` and fixed-cardinality `/metrics` expose no student
 identity/code/output. The native family is explicit; the ordinary worker's
 `JUDGE_RUNTIME_FAMILY=pyodide` retains compatibility queues. Keep descriptor-bound
 workers/images for every accepted native queue until its replay window expires.
@@ -171,6 +172,15 @@ publishes the manifest (identity, sizing, scope; not secret) to the
 replaces it. Admission needs that node's current readiness, so new work goes to
 `judge-worker` while the node is starting, stopped or unhealthy.
 
+One student holds one slot, however many exercises they submit. A submission that
+has used a slot for 3 seconds is long: at most two long ones run at once, and at
+the end of a test a long one gives its slot to anyone waiting and continues later.
+Its time limit counts only its own running time. When all work is long, the third
+slot can stay idle on purpose: it is kept for the next short program.
+
+Alerts, self-repair and the metrics token are in
+[runtime performance](../../docs/operations/runtime-performance.md#the-native-grader).
+
 Production sizing on the 4 vCPU / 16 GB Lightsail host: 3 CPU slots, one
 reserved for official grading, 512 MiB cases, a 3,376 MiB envelope (1,024 MiB
 service, 3 x 656 MiB cases, 384 MiB for twelve standbys). The scope is every
@@ -190,8 +200,9 @@ academy; exercises above 512 MiB or with a case over 60 s stay on `judge-worker`
 
 `pnpm --filter @cove/api benchmark:native-classroom --fixture /private/authority.json
 --output /new/report.json` defaults to two clients, ten cases and a 60-second
-budget. Cohorts 1/2/4/5/10/20/50/100/200, cases 1/5/10, one to five bursts and a
-5..600-second budget are supported. More than two clients/concurrency or one burst
+budget. Cohorts 1/2/4/5/10/20/30/50/100/200, cases 1/5/10, one to five bursts and a
+5..2400-second budget are supported. `--burst-gap-seconds` allows up to 60 bursts,
+for half an hour of class traffic. More than two clients/concurrency or one burst
 requires `--authorize-isolated-load`; authorization means an owned isolated
 fixture, never permission for production. Generator concurrency is finite (max200),
 with a 512 MiB Node heap in the package entrypoint. Record OS/container generator
@@ -208,6 +219,14 @@ Wrong case outcomes, infrastructure ERRORED, admission errors, timeouts and miss
 results stay in the denominator. All-result five-second acceptance uses maximum
 latency, never p95. Prewarm, preparation, replenishment and measured stages are
 reported separately; unknown stage splits remain explicitly unmeasured.
+
+To compare two grader images on one computer, run
+`bash deploy/native/benchmark-local.sh IMAGE NEW_OUTPUT_DIR` for each, twice and in
+turn. It uses throwaway containers and reports, for 1, 10, 20 and 30 students, the
+last result of each burst and where the time went.
+
+Each report row has `stages`: queue, slot wait, jail start, execution, comparison
+and save, summed over the tests, and the time from save to visible.
 
 ## Actual Next browser driver
 
@@ -250,6 +269,16 @@ fixture records that actual ceiling and its separate <=128-byte generated-output
 bound, along with authored 512 MiB memory, source-character and aggregate-stdin
 bounds. It does not invent a 16 KiB enforced ceiling. Every SLO cohort checks the
 512 MiB authored reservation and <=16 KiB workload output constraint.
+
+`--assert-class` is the goal for a normal class: 10 or 20 students, ten tests, at
+least five bursts, clicks within 250 ms, and **every** correct result visible in
+under 2 seconds.
+
+The browsers may run on another machine. Forward the fixture, Next and API ports
+with `ssh -L` to the same loopback ports, copy the authority file (mode 0600), and
+add `--tunnel`. The fixture must then sign a fresh number with a key from that
+file before the token is sent. The same exchange measures the clock difference;
+the report shows how far off it can be. Only `127.0.0.1` is ever accepted.
 
 Actual Submit click events provide the arrival window and monotonic latency start,
 with `performance.timeOrigin + performance.now()` clock alignment recorded within

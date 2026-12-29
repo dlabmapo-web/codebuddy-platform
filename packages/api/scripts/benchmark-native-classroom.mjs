@@ -2,17 +2,26 @@
 import { classroomCorpus } from '../../../deploy/native/corpus.mjs';
 import { writeFileSync } from 'node:fs';
 import { readFile, lstat, writeFile } from 'node:fs/promises';
-import { createHash } from 'node:crypto';
+import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { cpus, totalmem, arch, platform } from 'node:os';
 import { pathToFileURL } from 'node:url';
-export const cohorts = [1, 2, 4, 5, 10, 20, 50, 100, 200];
+export const cohorts = [1, 2, 4, 5, 10, 20, 30, 50, 100, 200];
 export function parseArgs(args) {
-    const out = { clients: 2, cases: 10, bursts: 1, maxSeconds: 60, mode: 'application', concurrency: 2, assertSlo: false };
-    const numeric = { 'clients': 'clients', 'cases': 'cases', 'bursts': 'bursts', 'max-seconds': 'maxSeconds', 'generator-concurrency': 'concurrency' };
+    const out = { clients: 2, cases: 10, bursts: 1, maxSeconds: 60, mode: 'application', concurrency: 2, gapSeconds: 0, assertSlo: false, assertClass: false, tunnel: false };
+    const numeric = { 'clients': 'clients', 'cases': 'cases', 'bursts': 'bursts', 'max-seconds': 'maxSeconds', 'generator-concurrency': 'concurrency', 'burst-gap-seconds': 'gapSeconds' };
     for (let i = 0; i < args.length; i++) {
         const key = args[i];
         if (key === '--assert-slo') {
             out.assertSlo = true;
+            continue;
+        }
+        if (key === '--assert-class') {
+            out.assertClass = true;
+            continue;
+        }
+        // The fixture runs on another machine and is reached through an SSH tunnel.
+        if (key === '--tunnel') {
+            out.tunnel = true;
             continue;
         }
         if (key === '--authorize-isolated-load') {
@@ -24,7 +33,7 @@ export function parseArgs(args) {
         const name = key.slice(2);
         out[numeric[name] ?? name] = numeric[name] ? Number(args[++i]) : args[++i];
     }
-    if (!cohorts.includes(out.clients) || ![1, 5, 10].includes(out.cases) || !Number.isInteger(out.bursts) || out.bursts < 1 || out.bursts > 5 || !Number.isInteger(out.maxSeconds) || out.maxSeconds < 5 || out.maxSeconds > 600 || !Number.isInteger(out.concurrency) || out.concurrency < 1 || out.concurrency > 200)
+    if (!cohorts.includes(out.clients) || ![1, 5, 10].includes(out.cases) || !Number.isInteger(out.bursts) || !Number.isInteger(out.gapSeconds) || out.gapSeconds < 0 || out.gapSeconds > 120 || out.bursts < 1 || out.bursts > (out.gapSeconds ? 60 : 5) || !Number.isInteger(out.maxSeconds) || out.maxSeconds < 5 || out.maxSeconds > 2400 || !Number.isInteger(out.concurrency) || out.concurrency < 1 || out.concurrency > 200)
         throw Error('Invalid bounded workload');
     if (!['application', 'next-browser'].includes(out.mode) || !out.fixture || !out.output)
         throw Error('Explicit fixture, output and supported mode required');
@@ -32,18 +41,24 @@ export function parseArgs(args) {
         throw Error('Larger load requires --authorize-isolated-load');
     if (out.assertSlo && (out.mode !== 'next-browser' || out.clients !== 200 || out.cases !== 10 || out.bursts !== 5 || out.concurrency < 200))
         throw Error('SLO requires actual Next browser, 200 clients, 10 cases, five bursts and 200 generator capacity');
+    if (out.assertClass && (out.mode !== 'next-browser' || ![10, 20].includes(out.clients) || out.cases !== 10 || out.bursts < 5 || out.concurrency < out.clients))
+        throw Error('The class check requires the actual Next browser, 10 or 20 clients, 10 cases, five bursts and one generator slot per client');
     return out;
 }
 export function loopback(value) { const u = new URL(value); if (u.protocol !== 'http:' || u.hostname !== '127.0.0.1' || !u.port || u.username || u.password)
     throw Error('Explicit loopback fixture destination required'); return u; }
-export async function loadAuthority(path) {
+export async function loadAuthority(path, { tunnel = false } = {}) {
     const stat = await lstat(path);
     if (!stat.isFile() || stat.isSymbolicLink() || (stat.mode & 0o077) || stat.uid !== process.getuid())
         throw Error('Owned private regular fixture authority required');
     const f = JSON.parse(await readFile(path, 'utf8'));
     if (f.version !== 1 || f.isolated !== true || !/^native-[a-z0-9-]{8,80}$/.test(f.fixtureId) || !Number.isInteger(f.pid) || f.pid < 2 || !Number.isFinite(f.expiresAt) || f.expiresAt < Date.now() || f.expiresAt > Date.now() + 3600000 || !/^\w{32,}$/.test(f.token))
         throw Error('Invalid/expired fixture authority');
-    process.kill(f.pid, 0);
+    // Over a tunnel the process lives on another machine: verifyFixture asks it for a proof.
+    if (!tunnel)
+        process.kill(f.pid, 0);
+    else if (!/^\w{32,}$/.test(f.proofKey ?? ''))
+        throw Error('A tunnelled fixture must be able to prove itself');
     loopback(f.origin);
     if (f.next) {
         loopback(f.next.origin);
@@ -58,6 +73,62 @@ export function summarize(rows, expected) { const elapsed = rows.filter(r => Num
 export function assertSloEvidence(report) {
     if (report.stage !== 'actual-next-click-to-committed-display' || report.options.clients !== 200 || report.options.bursts !== 5 || report.bursts.length !== 5 || report.bursts.some(b => b.workloadBounds?.memoryLimitMb !== 512 || !Number.isFinite(b.workloadBounds?.executionOutputLimitBytes) || !Number.isFinite(b.workloadBounds?.generatedMaxOutputBytes) || b.workloadBounds.generatedMaxOutputBytes > 16384 || !Number.isFinite(b.workloadBounds?.sourceChars) || b.workloadBounds.sourceChars > 10000 || !Number.isFinite(b.workloadBounds?.aggregateStdinBytes) || b.workloadBounds.aggregateStdinBytes > 65536 || classroomCorpus.some(c => !b.rows.some(r => r.workload === c.kind && r.sourceDigest === ('sha256:' + createHash('sha256').update(c.code).digest('hex')))) || !b.summary.allUnder5s || b.arrivalWindowMs > 1000 || !b.commitVerified || !b.visibleBrowser || b.rows.some(r => !r.clickEvidence?.trusted || Math.abs(r.clickEvidence.alignmentMs) > 5)) || report.network.rttMs !== 80 || report.network.mbps !== 20)
         throw Error('All-200/five-burst SLO evidence failed or incomplete');
+}
+/**
+ * Asks the fixture to sign a fresh number with a key that only its private
+ * authority file holds. The same answers show how far its clock is from this
+ * one: the quickest of five round trips, wrong by at most half of that trip.
+ */
+export async function verifyFixture(fixture, remaining, read = fetch) {
+    let clock;
+    for (let sample = 0; sample < 5; sample++) {
+        const nonce = randomBytes(16).toString('hex'), sent = Date.now(), began = performance.now();
+        const response = await read(`${fixture.origin}/identity?nonce=${nonce}`, { redirect: 'error', signal: AbortSignal.timeout(Math.max(1, Math.floor(Math.min(5000, remaining())))) });
+        const answer = await response.json(), tripMs = performance.now() - began;
+        const expected = createHmac('sha256', fixture.proofKey).update(`${nonce}:${fixture.fixtureId}:${answer.now}`).digest();
+        const proof = Buffer.from(String(answer.proof), 'hex');
+        if (!response.ok || answer.fixtureId !== fixture.fixtureId || proof.length !== expected.length || !timingSafeEqual(proof, expected))
+            throw Error('The fixture did not prove its identity');
+        if (!clock || tripMs / 2 < clock.uncertaintyMs)
+            clock = { offsetMs: answer.now - (sent + tripMs / 2), uncertaintyMs: tripMs / 2 };
+    }
+    return clock;
+}
+/**
+ * One submission from click to visible. The worker's own durations need no
+ * shared clock; only the last step compares two, and says how sure it is.
+ */
+export function submissionStages(worker, { acceptedMs, visibleAt }, clock) {
+    const ms = name => Number.isFinite(worker?.[name]) ? Math.round(worker[name] * 10) / 10 : null;
+    return {
+        acceptedMs: Number.isFinite(acceptedMs) ? Math.round(acceptedMs * 10) / 10 : null,
+        queueMs: ms('queue'), slotWaitMs: ms('slot_wait'), jailStartMs: ms('prepare'), executionMs: ms('execute'), jailCleanupMs: ms('cleanup'), comparisonMs: ms('compare'), saveMs: ms('commit'), graderMs: ms('service'),
+        saveToVisibleMs: clock && Number.isFinite(worker?.committedAt) ? Math.round(visibleAt - (worker.committedAt - clock.offsetMs)) : null,
+        clockUncertaintyMs: clock ? Math.ceil(clock.uncertaintyMs) : null,
+    };
+}
+/** The middle and the slowest of every stage. */
+export function summarizeStages(rows) {
+    const names = Object.keys(submissionStages(null, {}, null));
+    return Object.fromEntries(names.map(name => {
+        const values = rows.map(row => row.stages?.[name]).filter(Number.isFinite).sort((a, b) => a - b);
+        return [name, values.length ? { median: values[Math.ceil(values.length / 2) - 1], max: values.at(-1) } : null];
+    }));
+}
+/** The goal for a class: every student sees the right result in under two seconds. */
+export function assertClassEvidence(report) {
+    const { clients } = report.options;
+    if (report.stage !== 'actual-next-click-to-committed-display' || ![10, 20].includes(clients) || report.options.cases !== 10 || report.bursts.length < 5 || report.network.rttMs !== 80 || report.network.mbps !== 20)
+        throw Error('Class evidence is incomplete');
+    for (const { burst, rows, summary, arrivalWindowMs, visibleBrowser, commitVerified } of report.bursts) {
+        if (!visibleBrowser || !commitVerified || rows.length !== clients || summary.correct !== clients || rows.some(r => !r.clickEvidence?.trusted || Math.abs(r.clickEvidence.alignmentMs) > 5))
+            throw Error(`Burst ${burst}: a result is missing, wrong or not a real click`);
+        if (!(arrivalWindowMs <= 250))
+            throw Error(`Burst ${burst}: the clicks were spread over ${Math.round(arrivalWindowMs)} ms, not 250`);
+        const slowest = Math.max(...rows.map(r => r.elapsedMs));
+        if (!(slowest < 2000))
+            throw Error(`Burst ${burst}: the slowest student waited ${Math.round(slowest)} ms`);
+    }
 }
 /** Node requires an integer delay; a live sub-millisecond budget still gets 1ms. */
 export function createFixtureRpc(fixture, remaining) {
@@ -80,13 +151,15 @@ export async function awaitNativeReadiness(rpc, fixtureId, remaining, observe = 
     }
 }
 async function main() {
-    const options = parseArgs(process.argv.slice(2)), fixture = await loadAuthority(options.fixture);
+    const options = parseArgs(process.argv.slice(2)), fixture = await loadAuthority(options.fixture, options);
     await lstat(options.output).then(() => { throw Error('Output already exists'); }, error => { if (error.code !== 'ENOENT') throw error; });
     const deadline = performance.now() + options.maxSeconds * 1000;
     const remaining = () => { const n = deadline - performance.now(); if (n <= 0)
         throw Error('Overall benchmark deadline'); return n; };
+    // Before the token is sent anywhere. An older fixture without a key is measured without a clock.
+    const clock = fixture.proofKey ? await verifyFixture(fixture, remaining) : null;
     const rpc = createFixtureRpc(fixture, remaining);
-    const report = { version: 1, stage: options.mode === 'application' ? 'authorized-service-admission-to-committed-read' : 'actual-next-click-to-committed-display', options, fixtureId: fixture.fixtureId, nextBuildIdentity: fixture.next?.buildIdentity ?? null, network: { rttMs: options.mode === 'next-browser' ? 80 : null, mbps: options.mode === 'next-browser' ? 20 : null }, generator: { arch: arch(), platform: platform(), cpus: cpus().length, memoryBytes: totalmem(), maxConcurrency: options.concurrency }, unmeasured: ['production-auth-provider-latency', 'cross-machine-commit-to-display', 'database-pool-wait'], bursts: [], status: 'FAILED' };
+    const report = { version: 1, stage: options.mode === 'application' ? 'authorized-service-admission-to-committed-read' : 'actual-next-click-to-committed-display', options, fixtureId: fixture.fixtureId, nextBuildIdentity: fixture.next?.buildIdentity ?? null, network: { rttMs: options.mode === 'next-browser' ? 80 : null, mbps: options.mode === 'next-browser' ? 20 : null }, generator: { arch: arch(), platform: platform(), cpus: cpus().length, memoryBytes: totalmem(), maxConcurrency: options.concurrency }, clock, unmeasured: ['production-auth-provider-latency', 'database-pool-wait'], bursts: [], status: 'FAILED' };
     let browser;
     const diagnosticPages = [];
     const captureBrowserDiagnostics = async () => {
@@ -120,6 +193,8 @@ async function main() {
             browser = await chromium.launch({ headless: false, timeout: Math.min(30000, remaining()) });
         }
         for (let burst = 0; burst < options.bursts; burst++) {
+            if (burst && options.gapSeconds)
+                await new Promise(resolve => setTimeout(resolve, Math.min(options.gapSeconds * 1000, remaining())));
             const readinessAt = performance.now();
             const ready = await awaitNativeReadiness(rpc, fixture.fixtureId, remaining, value => { report.lastReadiness = value; });
             const readinessMs = performance.now() - readinessAt;
@@ -168,18 +243,23 @@ async function main() {
                     const started = performance.now();
                     if (!browser)
                         starts.push(started);
-                    let submissionId;
+                    let submissionId, acceptedMs, visibleAt;
                     try {
                         let result;
                         if (!browser) {
                             const accepted = await rpc('/submit', { studentId: student.id, code: student.workload.code });
                             submissionId = accepted.submissionId;
+                            acceptedMs = performance.now() - started;
                             do {
                                 result = await rpc('/result/' + submissionId);
                                 if (!result.terminal)
                                     await new Promise(r => setTimeout(r, 25));
                                 remaining();
                             } while (!result.terminal);
+                            result.elapsedMs = performance.now() - started;
+                            visibleAt = Date.now();
+                            // Read again: the first read can come just before the worker notes its save.
+                            result.stages = (await rpc('/commit/' + submissionId + '?student=' + student.id)).stages;
                         }
                         else {
                             const { page, student: prepared } = pages[i];
@@ -187,7 +267,7 @@ async function main() {
                             const expectedHeading = fixture.next.headings?.[student.workload.kind] ?? student.workload.heading;
                             // Also stamps the DOM mutation that shows the expected verdict, so the report separates
                             // the page's own display time from the driver's later observation of it.
-                            await page.evaluate(heading => { const initial = document.querySelector('[data-testid="result-hero"]')?.textContent ?? ''; window.__nativeObservedChange = false; window.__nativeRenderedAt = undefined; window.__nativeResultObserver = new MutationObserver(() => { const next = document.querySelector('[data-testid="result-hero"]')?.textContent ?? ''; if (next !== initial)
+                            await page.evaluate(heading => { performance.clearResourceTimings(); const initial = document.querySelector('[data-testid="result-hero"]')?.textContent ?? ''; window.__nativeObservedChange = false; window.__nativeRenderedAt = undefined; window.__nativeResultObserver = new MutationObserver(() => { const next = document.querySelector('[data-testid="result-hero"]')?.textContent ?? ''; if (next !== initial)
                                 window.__nativeObservedChange = true; if (window.__nativeObservedChange && window.__nativeClick && window.__nativeRenderedAt === undefined && [...document.querySelectorAll('h1,h2,h3,h4,h5,h6,[role="heading"]')].some(h => h.textContent?.trim() === heading))
                                 window.__nativeRenderedAt = performance.now(); }); window.__nativeResultObserver.observe(document.body, { childList: true, subtree: true, characterData: true }); return performance.now(); }, expectedHeading);
                             const submitButton = page.getByRole('button', { name: fixture.next.submitLabel ?? 'Submit', exact: true });
@@ -202,17 +282,19 @@ async function main() {
                             await page.getByRole('heading', { name: fixture.next.headings?.[student.workload.kind] ?? student.workload.heading, exact: true }).waitFor({ state: 'visible', timeout: Math.min(30000, remaining()) });
                             await page.waitForFunction(() => window.__nativeObservedChange, {}, { timeout: Math.min(15000, remaining()) });
                             // Browser-local monotonic clock includes actual click/Next/BFF/SSE/render path.
-                            const observed = await page.evaluate(() => ({ displayMs: performance.now() - window.__nativeClick.monotonic, renderedMs: window.__nativeRenderedAt === undefined ? null : window.__nativeRenderedAt - window.__nativeClick.monotonic, ...window.__nativeClick }));
+                            const observed = await page.evaluate(api => ({ acceptedMs: (performance.getEntriesByType('resource').filter(entry => entry.name.startsWith(api) && entry.name.includes('submit')).at(-1)?.responseEnd ?? NaN) - window.__nativeClick.monotonic, displayMs: performance.now() - window.__nativeClick.monotonic, renderedMs: window.__nativeRenderedAt === undefined ? null : window.__nativeRenderedAt - window.__nativeClick.monotonic, ...window.__nativeClick }), fixture.next.apiOrigin + '/api/rpc');
                             if (!observed.trusted || Math.abs(observed.alignmentMs) > 5)
                                 throw Error('Untrusted or unaligned actual Submit click clock');
                             starts.push(observed.epoch);
                             const displayMs = observed.displayMs;
+                            acceptedMs = observed.acceptedMs;
+                            visibleAt = observed.epoch + (observed.renderedMs ?? displayMs);
                             result = await rpc('/commit/' + submissionId + '?student=' + prepared.id);
                             result.clickEvidence = observed;
                             result.displayMs = displayMs;
                         }
                         const correct = matchesExpectedGrade(result, student, options.cases, ready.runtimeFingerprint);
-                        rows.push({ student: student.id, workload: student.workload.kind, sourceDigest: 'sha256:' + createHash('sha256').update(student.workload.code).digest('hex'), submissionId, correct, elapsedMs: browser ? result.displayMs : performance.now() - started, status: result.status, commitVerified: result.committed === true, clickEvidence: result.clickEvidence ?? null, stages: result.stages ?? null });
+                        rows.push({ student: student.id, workload: student.workload.kind, sourceDigest: 'sha256:' + createHash('sha256').update(student.workload.code).digest('hex'), submissionId, correct, elapsedMs: browser ? result.displayMs : result.elapsedMs, status: result.status, commitVerified: result.committed === true, clickEvidence: result.clickEvidence ?? null, stages: submissionStages(result.stages, { acceptedMs, visibleAt }, clock) });
                     }
                     catch (error) {
                         if (browser) await captureBrowserDiagnostics();
@@ -223,13 +305,15 @@ async function main() {
             await Promise.all(Array.from({ length: Math.min(options.clients, options.concurrency) }, run));
             await Promise.all(pages.map(p => p.context.close()));
             const summary = summarize(rows, options.clients);
-            report.bursts.push({ burst, readinessMs, workerStartupAndComparatorWarmMs: ready.workerWarmMs, preparationMs, arrivalWindowMs: Math.max(...starts) - Math.min(...starts), summary, rows, commitVerified: rows.every(r => r.commitVerified), visibleBrowser: Boolean(browser), arrivalClock: browser ? 'actual trusted click: browser timeOrigin plus monotonic; alignment <=5ms' : 'generator monotonic before service admission', resources: ready.resources, workloadBounds: cohort.bounds, runtimeFingerprint: ready.runtimeFingerprint, replenishment: { kind: 'fresh-interpreter-per-case', measuredMs: null }, postCohortReadiness: await rpc('/ready') });
+            report.bursts.push({ burst, readinessMs, workerStartupAndComparatorWarmMs: ready.workerWarmMs, preparationMs, arrivalWindowMs: Math.max(...starts) - Math.min(...starts), summary, stages: summarizeStages(rows), rows, commitVerified: rows.every(r => r.commitVerified), visibleBrowser: Boolean(browser), arrivalClock: browser ? 'actual trusted click: browser timeOrigin plus monotonic; alignment <=5ms' : 'generator monotonic before service admission', resources: ready.resources, workloadBounds: cohort.bounds, runtimeFingerprint: ready.runtimeFingerprint, replenishment: { kind: 'fresh-interpreter-per-case', measuredMs: null }, postCohortReadiness: await rpc('/ready') });
             delete report.activeRows;
             if (summary.failed)
                 throw Error('Correctness/resource failure: cohort growth stopped');
         }
         if (options.assertSlo)
             assertSloEvidence(report);
+        if (options.assertClass)
+            assertClassEvidence(report);
         report.status = 'PASS';
     }
     catch (error) {

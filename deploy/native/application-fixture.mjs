@@ -4,7 +4,7 @@ import { nextAuthFixture } from './next-auth-fixture.mjs';
 import { loopbackApplication } from './loopback-application.mjs';
 import { classroomCorpus } from './corpus.mjs';
 import { createServer } from 'node:http';
-import { randomUUID, randomBytes } from 'node:crypto';
+import { randomUUID, randomBytes, createHmac } from 'node:crypto';
 import { readFile, writeFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import { resolve, dirname } from 'node:path';
@@ -34,7 +34,7 @@ for (const [name, protocol, path] of [['DATABASE_URL', 'postgresql:', '/cove_nat
 const config = JSON.parse(await readFile(configPath, 'utf8'));
 if (config.manifest.eligibility.length)
     throw Error('Start only from unqualified empty-eligibility artifact');
-const fixtureId = process.env.COVE_NATIVE_FIXTURE_ID, token = randomBytes(24).toString('hex'), manifestPath = resolve(authorityPath, '../fixture-manifest.json');
+const fixtureId = process.env.COVE_NATIVE_FIXTURE_ID, token = randomBytes(24).toString('hex'), proofKey = randomBytes(24).toString('hex'), manifestPath = resolve(authorityPath, '../fixture-manifest.json');
 const manifest = structuredClone(config.manifest);
 await writeFile(manifestPath, JSON.stringify(manifest), { mode: 0o600 });
 const settings = { DATABASE_URL: process.env.DATABASE_URL, DATABASE_POOL_MAX: 3, NATIVE_GRADING_ENABLED: true, NATIVE_GRADING_BRIDGE_ACK: 'filtered-compatibility-workers-v1', NATIVE_GRADING_MANIFEST: manifestPath, PYODIDE_VERSION: '0.27.5', SUBMISSION_RATE_LIMIT: 100, REDIS_URL: process.env.REDIS_URL };
@@ -81,16 +81,40 @@ try {
         materials.set(count, materialId);
     }
     const warmStarted = performance.now();
-    worker = await bootstrapNativeWorker({ JUDGE_RUNTIME_FAMILY: 'native', NATIVE_GRADING_MANIFEST: manifestPath, NATIVE_GRADING_SOCKET: config.socketPath, DATABASE_URL: process.env.DATABASE_URL, REDIS_URL: process.env.REDIS_URL, DATABASE_POOL_MAX: 2, DATABASE_CONNECTION_BUDGET: 12, DATABASE_API_POOL_BUDGET: 6, DATABASE_OPERATIONAL_RESERVE: 2, JUDGE_FLEET_WORKER_COUNT: 1 });
+    // What the worker spent on each submission, by stage. It is summed over the
+    // cases, so stages of one submission can be added up.
+    const stages = new Map();
+    const observe = (stage, ms, id) => {
+        if (!id)
+            return;
+        const seen = stages.get(id) ?? {};
+        seen[stage] = (seen[stage] ?? 0) + ms;
+        if (stage === 'commit')
+            seen.committedAt = Date.now();
+        stages.set(id, seen);
+        if (stages.size > 5000)
+            stages.delete(stages.keys().next().value);
+    };
+    worker = await bootstrapNativeWorker({ JUDGE_RUNTIME_FAMILY: 'native', NATIVE_GRADING_MANIFEST: manifestPath, NATIVE_GRADING_SOCKET: config.socketPath, DATABASE_URL: process.env.DATABASE_URL, REDIS_URL: process.env.REDIS_URL, DATABASE_POOL_MAX: 2, DATABASE_CONNECTION_BUDGET: 12, DATABASE_API_POOL_BUDGET: 6, DATABASE_OPERATIONAL_RESERVE: 2, JUDGE_FLEET_WORKER_COUNT: 1 }, { observe });
     const workerWarmMs = performance.now() - warmStarted;
     const identity = student => ({ authUserId: student.authId, email: 'synthetic@fixture.invalid' });
     const committed = async (id, expectedStudent) => { const row = await db.submission.findUniqueOrThrow({ where: { id }, include: { cases: true } }); if (row.materialId !== materialId || !students.has(row.userId) || (expectedStudent && row.userId !== expectedStudent))
-        throw Error('Fixture ownership mismatch'); return { terminal: isTerminalStatus(row.status), status: row.status, score: row.score, totalCount: row.totalCount, caseOutcomes: row.cases.map(c => c.outcome), committed: row.gradedAt !== null && row.cases.length === cases, runtimeFingerprint: row.engineVersion, executionQueue: row.executionQueue, stages: { queue: 'unmeasured', execution: 'worker histogram', comparison: 'worker histogram', commit: 'worker histogram', display: 'unmeasured' } }; };
+        throw Error('Fixture ownership mismatch'); return { terminal: isTerminalStatus(row.status), status: row.status, score: row.score, totalCount: row.totalCount, caseOutcomes: row.cases.map(c => c.outcome), committed: row.gradedAt !== null && row.cases.length === cases, runtimeFingerprint: row.engineVersion, executionQueue: row.executionQueue, stages: stages.get(id) ?? null }; };
     server = createServer((request, response) => {
         void (async () => {
             const authUrl = new URL(request.url, 'http://127.0.0.1');
             if (provider && await provider.handle(request, response, authUrl))
                 return;
+            // Proves to a load generator behind a tunnel that this is its fixture,
+            // before it sends the token. The key itself never travels.
+            if (request.method === 'GET' && authUrl.pathname === '/identity') {
+                const nonce = authUrl.searchParams.get('nonce') ?? '';
+                if (!/^[a-f0-9]{32}$/.test(nonce))
+                    throw Error('Fresh nonce required');
+                const now = Date.now();
+                response.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end(JSON.stringify({ fixtureId, now, proof: createHmac('sha256', proofKey).update(`${nonce}:${fixtureId}:${now}`).digest('hex') }));
+                return;
+            }
             if (request.headers.authorization !== 'Bearer ' + token) {
                 response.writeHead(401).end();
                 return;
@@ -111,7 +135,7 @@ try {
                 }
                 const input = JSON.parse(body);
                 if (url.pathname === '/cohort') {
-                    if (![1, 2, 4, 5, 10, 20, 50, 100, 200].includes(input.clients) || ![1, 5, 10].includes(input.cases))
+                    if (![1, 2, 4, 5, 10, 20, 30, 50, 100, 200].includes(input.clients) || ![1, 5, 10].includes(input.cases))
                         throw Error('Bounded cohort required');
                     materialId = materials.get(input.cases);
                     cases = input.cases;
@@ -180,7 +204,7 @@ try {
         const { RPCLink } = await import(pathToFileURL(webRequire.resolve('@orpc/client/fetch')));
         createNextApiClient = accessToken => createORPCClient(new RPCLink({ url: 'http://127.0.0.1:' + process.env.COVE_NATIVE_API_PORT + '/api/rpc', headers: { Authorization: 'Bearer ' + accessToken, 'X-Cove-Bff-Secret': process.env.BFF_SHARED_SECRET } }));
     }
-    await writeFile(authorityPath, JSON.stringify({ version: 1, isolated: true, fixtureId, pid: process.pid, token, expiresAt: Date.now() + 900000, origin, next: nextOrigin ? { origin: nextOrigin, apiOrigin: 'http://127.0.0.1:' + process.env.COVE_NATIVE_API_PORT, buildIdentity: process.env.COVE_NATIVE_NEXT_BUILD_ID } : undefined }), { mode: 0o600, flag: 'wx' });
+    await writeFile(authorityPath, JSON.stringify({ version: 1, isolated: true, fixtureId, pid: process.pid, token, proofKey, expiresAt: Date.now() + 2700000, origin, next: nextOrigin ? { origin: nextOrigin, apiOrigin: 'http://127.0.0.1:' + process.env.COVE_NATIVE_API_PORT, buildIdentity: process.env.COVE_NATIVE_NEXT_BUILD_ID } : undefined }), { mode: 0o600, flag: 'wx' });
     console.log(JSON.stringify({ fixtureId, origin, authorityPath, workerWarmMs }));
     process.once('SIGTERM', () => void close());
     process.once('SIGINT', () => void close());

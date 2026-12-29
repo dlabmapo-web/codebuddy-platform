@@ -127,6 +127,7 @@ The stream's final event carries the same student-safe result as `getSubmission`
 - One student has at most one official submission running. Others wait in order.
 - A submission that has used 3 seconds of slot time is **long**. At most two long submissions run at once, so one slot always serves short work.
 - At a test boundary, a long submission gives up its slot when other students are waiting. It continues later in a new jail, and its waiting time does not count against its budget.
+- Submissions that are not long go before the long ones that wait. When no long one runs, the order of arrival decides, so a long one always gets its turn.
 
 **Known limit:** a running test is not interrupted. Three programs that start together can still hold all slots until their current test ends. With 1–2 second test limits this is short. Exercises with long test limits can still delay others.
 
@@ -136,9 +137,13 @@ The stream's final event carries the same student-safe result as `getSubmission`
 
 **Trap:** BullMQ runs only three jobs per language today. If two of them wait at the gate for the same student, classmates stay in Redis. Fetch more jobs than there are slots, and let the gate decide what runs. Redis then calls those fetched jobs "active", so the gate must report its own waiting count and longest wait.
 
+**Second trap (found in review on 29 December):** a paused submission also stays fetched. With 24 fetched, 24 slow programs kept the next student out. Fetch 32 for each slot. Paused submissions with more than 256 K characters of tests share one copy of equal tests, 32 M characters in all, so a paused class cannot fill the grader's memory. Reading them again after each pause would be a query in a loop; it happens only when there is no room.
+
 ### 4.5 Health, alerts and recovery (P4, P5, P6)
 
-Each enabled language reports its own readiness. A language is enabled when the manifest's eligibility names it, so an installed but disabled Java does not raise alarms.
+Each enabled language reports its own readiness. A language is enabled when the manifest's eligibility names it, so an installed but disabled Java does not raise alarms. A manifest that names a language without its runtime is refused.
+
+Ready means that new work can reach the language: the runtime works **and** Redis has accepted this node on the list that the API reads. A refusal by Redis raises the same alert, but never a restart, which could not cure it.
 
 | Failure | Automatic action | Alert |
 | --- | --- | --- |
@@ -163,7 +168,23 @@ Every claim gets an execution id. Every write of a final result must match it, s
 - After an engine failure, the row returns to `QUEUED` and the job **fails** instead of completing. BullMQ then retries the same job, and older code can also handle it.
 - After a lost worker, remove the finished job **before** the row returns to `QUEUED`. A `QUEUED` row with no job is repaired by old and new code.
 
-A release or rollback that changes the runtime also changes the queue name, and the other version does not read that queue. Check for unfinished rows before stopping the old version.
+A release or rollback that changes the runtime also changes the queue name, and the other version does not read that queue. Check for unfinished rows before stopping the old version. Check only 27 seconds after the grader has stopped: a submission may have chosen it just before, and is saved up to 10 seconds later.
+
+**A re-grade does not ask whether the grader is ready.** It is meant to wait for it. So the check first removes the grader's manifest, which every API version reads before it chooses a grader. From then on nothing new can choose the old one, and the count after 27 seconds is final.
+
+An automatic rollback cannot refuse. After every switch, what is left on queues that the new grader does not read is closed as a grader error, and the student can submit again. The switch counts only when it has really happened: the grader that runs is the intended one and its manifest is the shared one, or no grader runs and the manifest is gone. Otherwise the running grader still reads its queues, and nothing is closed. However a release or rollback ends, a grader runs afterwards: the intended one if Docker can start it, else the one that exists. "Cannot tell which queues it reads" is not "reads none": then nothing is closed, the check tries again, and finally raises an alert.
+
+**Confirmation covers one revision and a maximum number of students.** Save the revision with the plan. If it changes, the number grows, or the new count exceeds 2,000, close the plan and ask the teacher to review it again. A student submitting new work can still reduce the number. A plan from an older API has no saved revision and needs a new preview.
+
+**The grader waits for preparation to finish.** One transaction takes the plan, writes the audit entry and saves the first 100 repairs. A second confirmation finds no plan. Later repairs are saved in further groups of 100. Each unfinished group sets a ten-minute deadline on the run. Both the recovery sweep and the worker's claim exclude the run until the last transaction clears the deadline. A recoverable interruption such as a deployment can still leave a smaller run, but only after its final count is saved and the deadline cleared in one write.
+
+If the API disappears during preparation, either grader can mark the expired run as lost and cancel its waiting repairs in one statement. This frees the students to submit again. A late API cannot commit another group against the failed run.
+
+**One re-grade uses one set of tests.** Every group must find the grading revision that the run started with. If an author saved in between, the repairs already saved are cancelled, the run ends as `EXERCISE_CHANGED`, and the teacher is told to refresh and try again. If an author saves later, while the repairs are being graded, the run also ends as `EXERCISE_CHANGED` instead of "finished", because every student needs the newer tests. One transaction for the whole class was rejected: with large tests it would hold the exercise too long.
+
+When the run history shows that a re-grade ended, the page refreshes the affected exercise list once. The teacher can request a new preview without reloading. A run that has no unfinished repair after 10 minutes is given up.
+
+**A re-grade never replaces newer work.** Each group locks the course and then the exercise, in the order that authors use, and only then decides who still needs a repair. Every submission holds the exercise until it is saved, so it is either visible to that decision or it waits. Students wait for this lock, so a group costs about 20 statements, however many students and tests it has.
 
 ### 4.7 Recovery and polling (P9, P10)
 

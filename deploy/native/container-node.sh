@@ -7,7 +7,8 @@
 # delegated, so learner cases are the envelope's only other groups.
 #
 #   serve    start the launcher and the native worker (the default)
-#   qualify  run the real-kernel containment checks on this host, then exit
+#   qualify  run the real-kernel containment checks on this host, then exit;
+#            with --crash, kill a launcher at work instead
 set -eu
 mode="${1:-serve}"
 artifact=/opt/cove
@@ -46,7 +47,7 @@ echo "$service_high" > "$root/service/memory.high"
 export LD_LIBRARY_PATH="$artifact/launcher-lib"
 
 if [ "$mode" = qualify ]; then
-  exec "$node" "$artifact/tools/kernel-qualification.mjs" "$artifact" "$state/config.json"
+  exec "$node" "$artifact/tools/kernel-qualification.mjs" "$artifact" "$state/config.json" ${2:+"$2"}
 fi
 
 # Worker credentials stay in this private file; the launcher starts with a
@@ -72,6 +73,7 @@ const env = process.env, worker = {
   JUDGE_METRICS_SECRET_FILE: env.NATIVE_METRICS_SECRET_FILE,
   NATIVE_RECOVERY_STATE: shared + "/recovery.json",
   JUDGE_COMPARATOR_POOL_SIZE: env.NATIVE_COMPARATOR_POOL_SIZE ?? "2",
+  NATIVE_JAIL_SESSIONS: env.NATIVE_JAIL_SESSIONS ?? "false",
 };
 writeFileSync(state + "/worker.json", JSON.stringify(worker), { mode: 0o600 });
 // The API admits work by this manifest. Not secret: runtime identity, sizing and

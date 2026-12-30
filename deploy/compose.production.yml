@@ -447,9 +447,10 @@ services:
         max-file: "5"
 
   # Native CPython grading (packages/grading-runtime): every case runs in a
-  # fresh NsJail jail with its own user, mount, PID, IPC, network, UTS and
-  # cgroup namespaces, a read-only Python root, default-deny seccomp and its
-  # own memory, CPU, PID and output limits. The container's cgroup is the node
+  # new process inside an NsJail jail with its own user, mount, PID, IPC,
+  # network, UTS and cgroup namespaces, a read-only Python root, default-deny
+  # seccomp and memory, CPU, PID and output limits. The jail is new for every
+  # case; with NATIVE_JAIL_SESSIONS the cases of one submission share one. The container's cgroup is the node
   # envelope the launcher verifies before it reports ready: 3 CPU slots, their
   # memory (512 MiB cases), no swap and 256 tasks. The API admits work here only
   # while that readiness is current, so judge-worker grades everything else.
@@ -501,6 +502,9 @@ services:
       JAVA_PILOT_ORGANIZATION_ID: "${JAVA_PILOT_ORGANIZATION_ID:-}"
       JAVA_PILOT_ACADEMY_ID: "${JAVA_PILOT_ACADEMY_ID:-}"
       NATIVE_ELIGIBILITY: '[{"contexts":["live","preview"],"kinds":["official","staff-practice","sample","regrade","run"],"maxCaseTimeLimitMs":60000,"languages":["PYTHON","C","CPP"]}]'
+      # true: one jail for all tests of a submission (Python, C and C++), each in
+      # a new process. false: a new jail for every test. Read when the grader starts.
+      NATIVE_JAIL_SESSIONS: "${NATIVE_JAIL_SESSIONS:-false}"
       NATIVE_HEALTH_PORT: "4102"
       NATIVE_HEALTH_BIND: 0.0.0.0
       NATIVE_METRICS_SECRET_FILE: /run/cove-metrics/graders

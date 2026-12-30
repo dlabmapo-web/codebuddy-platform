@@ -176,6 +176,7 @@ assert {"noexec", "nosuid", "nodev", "mode=0700", f"size={sizing['cpuSlots'] * 6
 assert sizing.get("artifactStoreMb", 256) < sizing["serviceOverheadMb"]
 for name in ["native-grader", "api", "studio"]:
     assert services[name]["environment"]["JAVA_ALL_ACADEMIES_ENABLED"] == "false"
+assert node["environment"]["NATIVE_JAIL_SESSIONS"] == "false"
 assert not node["environment"]["JAVA_PILOT_ORGANIZATION_ID"]
 assert not node["environment"]["JAVA_PILOT_ACADEMY_ID"]
 assert not api["environment"]["JAVA_AUTHORING_ACADEMIES"]
@@ -192,12 +193,13 @@ assert any(v["target"] == "/run/cove-native-shared" and not v.get("read_only") f
 print("Native node: no ports or Docker access, minimal capabilities, envelope matches its manifest")
 PY
 
-JAVA_ALL_ACADEMIES_ENABLED=true validation_compose --profile native config --format json | python3 -c '
+JAVA_ALL_ACADEMIES_ENABLED=true NATIVE_JAIL_SESSIONS=true validation_compose --profile native config --format json | python3 -c '
 import json, sys
 services = json.load(sys.stdin)["services"]
 for name in ["native-grader", "api", "studio"]:
     assert services[name]["environment"]["JAVA_ALL_ACADEMIES_ENABLED"] == "true"
-print("Global Java switch reaches Studio, API and native grader")
+assert services["native-grader"]["environment"]["NATIVE_JAIL_SESSIONS"] == "true"
+print("Global Java switch reaches Studio, API and native grader; the session switch reaches the grader")
 '
 
 # The shared-VPS pilot must use the rootless socket, no published ports, and

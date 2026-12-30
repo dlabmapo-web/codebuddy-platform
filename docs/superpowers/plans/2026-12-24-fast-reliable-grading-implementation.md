@@ -1,10 +1,12 @@
 # Implement fast and reliable grading
 
-24 December 2026 · Base `15262eec` (v2.0.95) · Release A built and tested locally, not deployed · Releases B and C not started
+24 December 2026 · Base `15262eec` (v2.0.95) · Releases A and B built and tested locally, not deployed · Release C not started
 
 [Design, measurements and acceptance](../specs/2026-12-24-fast-reliable-grading-design.md) · [Grader operations](../../../deploy/native/README.md) · [Runtime performance](../../operations/runtime-performance.md)
 
 ## Order
+
+Keep Releases A, B and C on `feat/fast-reliable-grading`. Use separate commits for each change so reviewers can follow the work across releases.
 
 | Release | Tasks | Result |
 | --- | --- | --- |
@@ -234,26 +236,27 @@ ALTER TABLE submissions
 
 ## Task 7. Free the slot during database work
 
-**Files:** `native-worker.ts`, `grading.service.ts`, `comparator-pool.ts`, `deploy/native/container-node.sh`
+**Files:** `native-worker.ts`, `native-job-gate.ts`, `grading.service.ts`, `comparator-pool.ts`
 
-- [ ] Split `grade()` into `load`, `claim`, `execute` and `save`. Only `claim` and `execute` run inside the gate.
-- [ ] Merge the worker's first read with `load`; today the row is read twice.
-- [ ] Load each submission just before it is likely to run, at most six ahead. Loading all 24 would hold up to 16 MB of test data for each.
-- [ ] Start the time budget at the claim, as today.
-- [ ] Do not let the next test wait for the progress message. Send progress in order, and wait for the last one before saving.
-- [ ] In `ComparatorPool.compare`, return `match` when the comparator is `STDOUT` and both texts are identical. Leave regex and different text to Pyodide.
-- [ ] Try `NATIVE_DATABASE_POOL_MAX` at 4 and 8. Keep the smaller value if there is no clear gain. The connection budget check in `native-worker.ts` must still pass.
+- [x] Split `grade()` into `read`, `readTests`, `run` (claim and execute) and `save`. Only `run` is inside the gate.
+- [x] Merge the worker's first read with `load`; today the row is read twice.
+- [x] Load at most six test sets ahead, with two reads at once. Only one waiting background regrade can have tests loaded or loading, so the reserved student slot can get work.
+- [x] Release the test text before waiting to save. Pause admission of new submissions and regrades when outstanding saves reach twice the slot count.
+- [x] Start the time budget at the claim, as today.
+- [x] Do not let the next test wait for the progress message. Send progress in order, and wait for the last one before saving.
+- [x] In `ComparatorPool.compare`, return `match` when the comparator is `STDOUT` and both texts are identical, apart from blank space at the very end, which the comparator removes anyway. Leave regex and different text to Pyodide.
+- [x] Try `NATIVE_DATABASE_POOL_MAX` at 4 and 8. Keep the smaller value if there is no clear gain. **Result:** no gain from 8, so it stays at 4. The connection budget check in `native-worker.ts` must still pass.
 
-**Tests:** a slow save does not block the next student's run. A failed save is retried under Task 5's rules and never awards points twice. SQL statements per graded submission do not increase.
+**Tests:** a slow save does not block the next student's run. A failed save is retried under Task 5's rules and never awards points twice. SQL statements per graded submission do not increase (11 before, 8 after). One student's saves run one after another, so the daily points limit counts both.
 
 ## Task 8. Show the result without another request
 
 **Files:** `submission.controller.ts`, `submission.service.ts`, `packages/shared/src/content/submission.ts`, `use-submission.ts`
 
-- [ ] Add an optional `submission` field to the final `result` event. Build it with the existing private `toResult`, so hidden inputs and outputs stay hidden.
-- [ ] Read access, status and result together. Aim for no more statements than today's stream check plus `getSubmission`.
-- [ ] Validate the event in the browser with the shared schema and show it. If the field is missing or invalid, call `getSubmission` as today. This keeps old and new versions compatible during a release.
-- [ ] Refresh the outline and history after the result is painted.
+- [x] Add an optional `submission` field to the final `result` event. Build it with the existing private `toResult`, so hidden inputs and outputs stay hidden.
+- [x] Read access, status and result together. Aim for no more statements than today's stream check plus `getSubmission`. **Result:** 5 statements, with the summary included.
+- [x] Validate the event in the browser with the shared schema and show it. If the field is missing or invalid, call `getSubmission` as today. This keeps old and new versions compatible during a release.
+- [x] Refresh the outline and history after the result is painted.
 
 **Tests:** the event equals `getSubmission` for passed, failed, compile error, quiz and exam submissions. It contains no hidden data. A reconnect after grading shows the result once.
 
@@ -261,13 +264,14 @@ ALTER TABLE submissions
 
 **Files:** `submission.controller.ts`, `use-submission.ts`, `_lib/submission-fallback.ts`, `packages/web/src/components/workspace/use-submission-status.ts`, `use-latest-submission.ts`
 
-- [ ] Change the stream check from 2 to 10 seconds. Keep the check on open and on every completed or failed event.
-- [ ] Combine ownership and status into one read, so a check costs 2 statements instead of 3.
-- [ ] Repeat the page fallback every 10 seconds. Reduce its limit from 120 to 24 reads, which keeps the 4-minute window. Pause it while the tab is hidden and check on return.
-- [ ] Stop the summary's one-second poll while a student's stream is open. It calls `getLatestSubmission`, which makes four separate reads. Set the summary from the accepted submission and then from the final event.
-- [ ] When the page opens with a submission still in progress, open its stream. If the stream fails, read every 10 seconds.
-- [ ] Keep the current timing for staff practice and written-response pages. They share this hook but have no such stream. Change them separately if the counts show a need.
-- [ ] Correct the comment in `use-submission.ts` that says the fallback is not a loop.
+- [x] Change the stream check from 2 to 10 seconds. Keep the check on open and on every completed or failed event.
+- [x] Combine ownership and status into one read, so a check costs 2 statements instead of 3.
+- [x] Check every 10 seconds for the first 24 reads, then every 30 seconds for up to 12 more. Pause while the tab is hidden. Leave Refresh available and release Submit at the limit. Never resubmit code during recovery.
+- [x] Protect the latest attempt and review against late events. Fetch missing details if a summary refresh sees the grade first.
+- [x] Stop the summary's one-second poll while a student's stream is open. It calls `getLatestSubmission`, which makes four separate reads. Set the summary from the accepted submission and then from the final event. Both carry it in an optional `latest` field.
+- [x] When the page opens with a submission still in progress, open its stream. Use the same recovery schedule if the stream fails. The Result view opens by itself when the verdict comes, unless the student has started something else.
+- [x] Keep the current timing for staff practice and written-response pages. They share this hook but have no such stream. Change them separately if the counts show a need.
+- [x] Correct the comment in `use-submission.ts` that says the fallback is not a loop.
 
 **Tests:** a missed queue event still shows the result within 10 seconds. `WORKER_LOST` reaches the page. A reload during grading still shows the result. The summary changes together with the result.
 
@@ -275,7 +279,7 @@ ALTER TABLE submissions
 
 ### Release B gate
 
-- [ ] Browser runs for 1, 10 and 20 students show lower "save to visible" and slot-wait times than Task 0.
+- [x] Browser runs for 1, 10 and 20 students show lower "save to visible" and slot-wait times than Task 0. **Local Mac only, compared with Release A:** with 10 students, 87 → 61 ms and 1066 → 821 ms. The slowest of 20 students went from 2.36 to 2.18 s, so the 2-second goal is not reached there. See the [Release B report](../../qa/2026-12-30-grading-speed-release-b.md).
 - [ ] Run the design's full speed acceptance list on a temporary AWS server equal to production. It costs money, so get the operator's approval first and delete it afterwards.
 - [ ] Decide on Release C from the result:
 

@@ -1,6 +1,6 @@
 # Fast and reliable grading
 
-24 December 2026 · Reviewed at `15262eec` (v2.0.95) · Proposed, not implemented
+24 December 2026 · Reviewed at `15262eec` (v2.0.95) · Releases A and B built and tested locally, not deployed · Release C not started
 
 [Implementation plan](../plans/2026-12-24-fast-reliable-grading-implementation.md)
 
@@ -116,11 +116,17 @@ C and C++ use the same idea: `exec-gate` already forks the program under a secon
 
 Load the submission before taking a slot. Mark it `RUNNING` when it gets the slot, run it, release the slot, then save the grade. Waiting in line still does not use the student's time budget.
 
-Identical text needs no Python comparison: if output and expected output are equal, `STDOUT` always matches. Return that directly and send only different text to the Pyodide comparator.
+- **Reading ahead** covers up to six submissions with two reads in parallel. New reads pause when waiting tests exceed 16 Mi characters. Only one background regrade can wait with its tests loaded or loading. This leaves a reader for the reserved student slot. A submission still loading counts as waiting when a long program must give up its slot.
+- **Saving** keeps the grade and drops the test text. Saves for the same student run in order so daily points and lecture completion see the previous result. When outstanding saves reach twice the slot count, the worker pauses admission of new submissions and regrades until the count falls. A failed write gets five tries in about four seconds, then the retry rules in section 4.6 apply.
+- **Progress** is sent in order and does not hold up the next test. The last message is sent before the grade is saved.
+
+Equal text needs no Python comparison: if output and expected output are the same, `STDOUT` always matches. This includes text that differs only in blank space at the very end, because the comparator removes it from both. Return that directly and send everything else to the Pyodide comparator. A test compares 1,500 random texts with the real comparator.
 
 ### 4.3 Send the result with the event (P3)
 
-The stream's final event carries the same student-safe result as `getSubmission`, built by the same `toResult` function. The browser shows it at once. `getSubmission` remains the fallback.
+The stream's final event carries the same student-safe result as `getSubmission`, built by the same `toResult` function, and the page's summary of the latest attempt. The answer to Submit carries that summary too. The browser shows the result at once and refreshes the outline and history afterwards.
+
+`getSubmission` remains the fallback. Both fields are optional and are checked in the browser, so an old page works with a new API and the other way round.
 
 ### 4.4 Fair slots (P7)
 
@@ -190,10 +196,10 @@ When the run history shows that a re-grade ended, the page refreshes the affecte
 
 - Recovery walks all waiting rows in pages of 100 and remembers its place.
 - The stream checks the database every 10 seconds instead of 2. The check stays, because a lost worker sends no queue event.
-- The page's fallback starts after 15 quiet seconds and then repeats every 10 seconds.
-- The summary does not poll while the stream is open. It updates from the final event. After a page reload during grading, the page opens the stream again.
+- The page checks the same submission after 15 quiet seconds or two seconds after a refusal. It spaces the first 24 reads ten seconds apart, then makes up to 12 more reads 30 seconds apart to cover five-minute programs and queue time. A hidden tab pauses these reads. At the limit the page releases Submit and keeps Refresh available for this attempt.
+- A final event updates the summary only if it is still current. An older attempt or teacher review cannot replace a newer one. A refresh that sees a finished grade first retrieves its details. After a page reload during grading, the page opens the stream again and shows the verdict when it comes, unless the student has started something else.
 
-For 50 waiting students, the stream falls from about 75 to about 10 statements per second. The summary makes four separate reads per second for each student, so it is probably the larger load: at least 200 statements per second if each read is one statement. Task 9 counts both.
+For a student with a solve session and a request ID, accepting the submission and opening the stream cost 16 Prisma query events together. Each regular stream check adds two, each fallback read of a pending submission adds five, and normal completion adds five. See the [measurement windows](../../qa/2026-12-30-grading-speed-release-b.md#database-statements) for a quiet wait.
 
 ## 5. Rejected options
 

@@ -259,8 +259,11 @@ for development measurements and outstanding native prerequisites.
 Manual workspaces use `/api/manual/latest-submission` for own-result summaries.
 It preserves material visibility, academy/class membership, preview permissions
 and private staff ownership, but reads no draft, solution, outline or full
-attempt history. Automatic pending work polls every second for the existing
-120-second window. Human review uses 15 seconds. Hidden tabs pause; focus and
+attempt history. A student's official submission does not poll it: the answer to
+Submit and the last event of the grading stream carry the summary, and a page
+opened during grading opens that stream. Other automatic pending work, such as
+staff practice, polls every second for the existing 120-second window. Human
+review uses 15 seconds. Hidden tabs pause; focus and
 Refresh recover. Transient failures back off 2/4/8 seconds, then stop automatic
 retry. Denied reads stop immediately. Pending work remains pending after the
 window; it is never automatically resubmitted.
@@ -268,7 +271,22 @@ window; it is never automatically resubmitted.
 Full workspace/result detail invalidation happens once on a terminal transition.
 It does not replace local drafts or remount the drawing. Cached newer accepted
 attempts are protected against older requests. Standard coding/PDF-code results
-use the same polling policy and expose Refresh without changing grading rules.
+expose Refresh without changing grading rules.
+
+The grading stream costs four statements to open and two every 10 seconds while
+the student waits. After 15 seconds without progress, or two seconds after a
+refusal, the visible page starts reading the same submission. Each pending read
+costs five statements. The first 24 reads are spaced ten seconds apart, then up
+to 12 more are spaced 30 seconds apart. A hidden page pauses these reads.
+The final check releases Submit and leaves Refresh available. Refresh retrieves
+the saved attempt without resubmitting code. If the summary shows a finished
+attempt before the stream delivers it, the page requests the details once.
+
+On a three-slot grader, at most one background regrade waits with tests loaded
+or loading. This keeps one reader available for student submissions. The worker
+discards test inputs and expected outputs before queuing normal saves. At six
+outstanding saves it pauses admission of further submissions and regrades until
+one save finishes. Already running programs can finish.
 
 `deploy/load/learning-reads.mjs` measures only loopback lesson/status GET reads.
 Provide a private JSON fixture with `actors`, each containing `headers` and

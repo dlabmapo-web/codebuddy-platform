@@ -82,6 +82,7 @@ function createService(options?: {
 }) {
   const submission = {
     id: submissionId,
+    status: "QUEUED",
     userId: "10000000-0000-4000-8000-000000000001",
     materialId: "20000000-0000-4000-8000-000000000001",
     courseId: "30000000-0000-4000-8000-000000000001",
@@ -122,12 +123,18 @@ function createService(options?: {
       upsert: vi.fn().mockResolvedValue({}),
     },
   };
+  const { gradingCases, ...row } = submission;
+  const updateMany = vi.fn().mockResolvedValue({ count: options?.claimed ?? 1 });
   const prisma = {
     submission: {
-      updateMany: vi.fn().mockResolvedValue({ count: options?.claimed ?? 1 }),
-      findUnique: vi.fn().mockResolvedValue(submission),
+      updateMany,
+      // The claim is one more conditional update, which also says how many claims there were.
+      updateManyAndReturn: vi.fn(async (input: unknown) => (await updateMany(input)).count
+        ? [{ executionAttempt: (options?.profile?.executionAttempt as number | undefined) ?? 2 }] : []),
+      findUnique: vi.fn().mockResolvedValue(row),
       findMany: vi.fn().mockResolvedValue([]),
     },
+    submissionGradingCase: { findMany: vi.fn().mockResolvedValue(gradingCases) },
     $transaction: vi.fn(async (input: unknown) => {
       if (typeof input === "function") return input(tx);
       return [{}, { count: 0 }];
@@ -281,8 +288,8 @@ describe("GradingService.grade", () => {
 
     await service.grade(submissionId, vi.fn());
 
-    expect(prisma.submission.findUnique).not.toHaveBeenCalled();
     expect(engine.run).not.toHaveBeenCalled();
+    expect(prisma.$transaction).not.toHaveBeenCalled();
   });
 
   it("completes a stale revision without overwriting current progress", async () => {
@@ -664,24 +671,22 @@ describe("GradingService.grade — the total deadline covers every wait", () => 
     expect(tx.studentExerciseProgress.upsert).not.toHaveBeenCalled();
   }, 10_000);
 
-  it("checks the deadline once more before finalizing", async () => {
-    // Every case judged in time, but the run overran afterwards — here while
-    // reporting the last case's progress. Finalizing now would record a grade
-    // after the deadline it was meant to respect.
+  it("does not charge the run for a slow progress message", async () => {
+    // The answers were in on time. Telling the page about them is our work.
     const { service, tx } = createService({
       profile: { ...eliceProfile, totalTimeLimitMs: 1_000 },
       cases: weightedCases(),
       run: answers([1, 2, 3]),
     });
-    const report = vi.fn(async (progress: { position?: number }) => {
-      if (progress.position === 3) await new Promise((resolve) => setTimeout(resolve, 6_100));
-    });
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      await service.grade(submissionId, vi.fn(async (progress: { position?: number }) => { if (progress.position === 3) vi.setSystemTime(Date.now() + 6_100); }));
+    } finally { vi.useRealTimers(); }
 
-    await service.grade(submissionId, report);
-
-    expect(tx.submission.updateMany).toHaveBeenCalledWith(aborted);
-    expect(tx.studentExerciseProgress.upsert).not.toHaveBeenCalled();
-  }, 10_000);
+    expect(tx.submission.updateMany).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ status: "PASSED" }),
+    }));
+  });
 
   // A scaled engine spends `timeScale` times the authored budget, so the wall
   // clock it is held to grows with it. Only Date is faked: a "slow" run moves
@@ -716,6 +721,126 @@ describe("GradingService.grade — the total deadline covers every wait", () => 
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe("GradingService — read, run, save", () => {
+  const verdict = (status: string) => expect.objectContaining({ data: expect.objectContaining({ status }) });
+  const patient = () => vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+
+  /** The three steps apart, as a worker with slots takes them. */
+  async function runOnly(service: GradingService, report: (progress: unknown) => Promise<void> = async () => undefined) {
+    const work = (await service.read(submissionId))!;
+    await service.readTests(work);
+    return service.run(work, report);
+  }
+
+  it("reads the submission first without its tests, and says how large the tests are", async () => {
+    const { service, prisma } = createService({ profile: eliceProfile, cases: weightedCases() });
+    const work = (await service.read(submissionId))!;
+    expect(work.gradingCases).toEqual([]);
+    expect(prisma.submissionGradingCase.findMany).not.toHaveBeenCalled();
+    expect(await service.readTests(work)).toBe(weightedCases().reduce((sum, item) => sum + item.input.length + item.expectedOutput.length, 0));
+    expect(prisma.submission.updateMany).not.toHaveBeenCalled();
+  });
+
+  it("writes only the claim until the caller saves, so the slot can go to the next student first", async () => {
+    const { service, prisma, tx } = createService({ profile: eliceProfile, cases: weightedCases(), run: answers([1, 2, 3]) });
+    const save = await runOnly(service);
+    expect(prisma.submission.updateMany).toHaveBeenCalledTimes(1);
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+    await save();
+    expect(tx.submission.updateMany).toHaveBeenCalledWith(verdict("PASSED"));
+  });
+
+  it("releases the prepared tests before waiting for a save, without changing the source rows", async () => {
+    const cases = weightedCases();
+    const { service, tx } = createService({ profile: eliceProfile, cases, run: answers([1, 2, 3]) });
+    const work = (await service.read(submissionId))!;
+    await service.readTests(work);
+    const save = await service.run(work, async () => undefined);
+    expect(work.gradingCases).toEqual([]);
+    expect(cases).toEqual(weightedCases());
+    await save();
+    expect(tx.submission.updateMany).toHaveBeenCalledWith(verdict("PASSED"));
+  });
+
+  it("runs the next test while a message is on its way, sends them in order, and ends after the last", async () => {
+    const order: string[] = [], held: Array<() => void> = [];
+    const { service, tx } = createService({ profile: eliceProfile, cases: weightedCases(),
+      run: async stdin => { order.push(`run ${stdin}`); return answers([1, 2, 3])(stdin); } });
+    tx.submission.updateMany.mockImplementation(async () => { order.push("save"); return { count: 1 }; });
+    const save = await runOnly(service, async progress => {
+      await new Promise<void>(resolve => held.push(resolve));
+      order.push(`sent ${(progress as { position: number }).position}`);
+    });
+    expect(order).toEqual(["run case-1", "run case-2", "run case-3"]);
+    const saved = save();
+    for (let sent = 0; sent < 3; sent++) { await vi.waitFor(() => expect(held).toHaveLength(sent + 1)); held[sent]!(); }
+    await saved;
+    expect(order.slice(3)).toEqual(["sent 1", "sent 2", "sent 3", "save"]);
+  });
+
+  it("saves the grade when progress fails, and waits two seconds at most when it hangs", async () => {
+    const failing = createService({ profile: eliceProfile, cases: weightedCases(), run: answers([1, 2, 3]) });
+    await failing.service.grade(submissionId, async () => { throw new Error("Redis went away"); });
+    expect(failing.tx.submission.updateMany).toHaveBeenCalledWith(verdict("PASSED"));
+
+    const hanging = createService({ profile: eliceProfile, cases: weightedCases(), run: answers([1, 2, 3]) });
+    const save = await runOnly(hanging.service, () => new Promise(() => undefined));
+    const began = Date.now();
+    await save();
+    expect(Date.now() - began).toBeLessThan(3_000);
+    expect(hanging.tx.submission.updateMany).toHaveBeenCalledWith(verdict("PASSED"));
+  });
+
+  it("saves again when the database was away for a moment", async () => {
+    const { service, prisma, tx } = createService({ profile: { ...eliceProfile, executionAttempt: 1 }, cases: weightedCases(), run: answers([1, 2, 3]) });
+    vi.mocked(prisma.$transaction).mockRejectedValueOnce(new Error("connection reset")).mockRejectedValueOnce(new Error("connection reset"));
+    await service.grade(submissionId, async () => undefined);
+    expect(prisma.$transaction).toHaveBeenCalledTimes(3);
+    expect(tx.submission.updateMany).toHaveBeenCalledTimes(1);
+    expect(tx.studentExerciseProgress.upsert).toHaveBeenCalledTimes(1);
+    // Never put back in line: the program does not run a second time.
+    expect(prisma.submission.updateMany).toHaveBeenCalledTimes(1);
+  });
+
+  it("changes nothing when the first save had succeeded without an answer", async () => {
+    const { service, prisma, tx, points } = createService({ profile: { ...eliceProfile, executionAttempt: 1, classId: "40000000-0000-4000-8000-000000000001" }, cases: weightedCases(), run: answers([1, 2, 3]) });
+    const commit = vi.mocked(prisma.$transaction).getMockImplementation()! as (input: unknown) => Promise<unknown>;
+    vi.mocked(prisma.$transaction).mockImplementationOnce((async (input: unknown) => { await commit(input); tx.submission.updateMany.mockResolvedValue({ count: 0 }); throw new Error("connection reset"); }) as never);
+    await service.grade(submissionId, async () => undefined);
+    expect(tx.submission.updateMany).toHaveBeenCalledTimes(2);
+    expect(tx.submissionCase.createMany).toHaveBeenCalledTimes(1);
+    expect(points.awardSolve).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([[1, "runs it once more"], [2, "ends it as our fault"]])("after five failed saves of run %i it %s", async (attempt) => {
+    const { service, prisma } = createService({ profile: { ...eliceProfile, executionAttempt: attempt }, cases: weightedCases(), run: answers([1, 2, 3]) });
+    vi.mocked(prisma.$transaction).mockRejectedValue(new Error("connection reset"));
+    const save = await runOnly(service);
+    patient();
+    try {
+      const saved = save().then(() => "ended", (error: unknown) => error);
+      await vi.advanceTimersByTimeAsync(10_000);
+      const last = () => vi.mocked(prisma.submission.updateMany).mock.lastCall![0]!.data;
+      if (attempt === 1) {
+        expect(await saved).toBeInstanceOf(GradingRetry);
+        expect(last()).toEqual({ status: "QUEUED", executionId: null });
+      } else {
+        expect(await saved).toBe("ended");
+        expect(last()).toMatchObject({ status: "ERRORED", failureReason: "ENGINE_FAILURE" });
+      }
+      expect(prisma.$transaction).toHaveBeenCalledTimes(5);
+    } finally { vi.useRealTimers(); }
+  });
+
+  it("does nothing for a submission that is graded already, without a claim", async () => {
+    const { service, prisma, engine } = createService({ profile: { status: "PASSED" } });
+    await service.grade(submissionId, async () => undefined);
+    expect(prisma.submission.updateMany).not.toHaveBeenCalled();
+    expect(prisma.submissionGradingCase.findMany).not.toHaveBeenCalled();
+    expect(engine.run).not.toHaveBeenCalled();
   });
 });
 

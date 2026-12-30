@@ -79,7 +79,7 @@ describe.skipIf(!databaseUrl || !redisUrl)("native application launcher-contract
     service = new NativeExecutionService({ socketPath, manifest, backend: { prepare: async () => undefined, execute: async request => {
       calls++; await blocked?.(request.stdin, request.code);
       if (request.code === "fixture:infra") throw new Error("deterministic fixture launcher fault");
-      return { stdout: request.code === "fixture:wrong" && request.stdin === "hidden" ? "wrong" : "ok\n", stderr: "", outcome: "PASSED", runtimeMs: 1 };
+      return { stdout: request.code === "fixture:wrong" && request.stdin === "hidden" ? "wrong" : request.code === "fixture:nul" ? "ok\u0000\u0000" : "ok\n", stderr: "", outcome: "PASSED", runtimeMs: 1 };
     } } });
     await service.listen();
   }
@@ -359,7 +359,8 @@ describe.skipIf(!databaseUrl || !redisUrl)("native application launcher-contract
       // Two slots run. The gate holds the rest: fetched from Redis, not claimed.
       await until(async () => worker!.status().gate, gate => gate[0]?.waiting === 10);
       expect(worker!.status().gate).toEqual([{ engine: "native-cpython", lane: "official", waiting: 10, oldestWaitMs: expect.any(Number) }]);
-      expect(await states()).toEqual(expect.arrayContaining([["RUNNING", 2], ["QUEUED", 10]]));
+      // A program is claimed right after it has got its slot.
+      expect((await until(states, value => value.some(([status, count]) => status === "RUNNING" && count === 2))).sort()).toEqual([["QUEUED", 10], ["RUNNING", 2]]);
       // The launcher goes away under the fetched jobs: they wait for its return.
       // Its close waits for the two runs, so they are released while it closes.
       const gone = service.close(); blocked = undefined; release(); await gone;
@@ -414,18 +415,25 @@ describe.skipIf(!databaseUrl || !redisUrl)("native application launcher-contract
     await db.user.createMany({ data: people.map(({ id }) => ({ id, username: `q${id.replaceAll("-", "").slice(0, 12)}`, status: "ACTIVE" })) });
     let release!: () => void; const held = new Promise<void>(resolve => { release = resolve; });
     const now = performance.now.bind(performance); let ahead = 0; const clock = vi.spyOn(performance, "now").mockImplementation(() => now() + ahead);
+    let begin!: () => void; const together = new Promise<void>(resolve => { begin = resolve; });
     // The first test of a slow program takes four seconds of this clock; the second one does not end.
-    blocked = (stdin, code) => { if (code !== "fixture:slow") return undefined; if (stdin === "hidden") return held; ahead += 4_000; return undefined; };
+    blocked = async (stdin, code) => { if (code !== "fixture:slow") return; if (stdin === "hidden") return held; await together; ahead += 4_000; };
     const rows = []; for (const [index, { id: userId }] of people.entries()) rows.push(await rawAttempt(index < 40 ? "fixture:slow" : "fixture:correct", { userId }));
     const slow = { id: { in: rows.slice(0, 40).map(row => row.id) } }, short = rows[40]!.id;
     try {
-      for (const row of rows) await queue.enqueue(row.id, manifest.descriptor);
+      for (const row of rows.slice(0, 40)) await queue.enqueue(row.id, manifest.descriptor);
+      // No first test ends before others wait: with real seconds it could not.
+      await until(async () => worker!.status().gate[0]?.waiting ?? 0, value => value >= 10); begin();
+      // All programs share this clock, so the short one starts when it has
+      // stopped jumping. By then every slow one has run its first test.
+      await until(async () => ahead, value => value === 160_000);
+      await queue.enqueue(short, manifest.descriptor);
       await until(() => db.submission.findUniqueOrThrow({ where: { id: short } }), row => row.status === "PASSED");
       expect(await db.submission.count({ where: { ...slow, status: { in: ["QUEUED", "RUNNING"] } } })).toBe(40);
       release();
       await until(() => db.submission.count({ where: { ...slow, status: "PASSED" } }), count => count === 40);
       expect(await db.submissionCase.count({ where: { submissionId: slow.id } })).toBe(80);
-    } finally { release(); clock.mockRestore(); blocked = undefined; }
+    } finally { begin(); release(); clock.mockRestore(); blocked = undefined; }
   });
   it("says it is not ready while Redis refuses its name, and returns by itself", async () => {
     if (!worker) worker = await boot();
@@ -460,6 +468,92 @@ describe.skipIf(!databaseUrl || !redisUrl)("native application launcher-contract
     } finally { clock.mockRestore(); await docker("unpause", container); }
     await until(async () => worker!.status().ready, Boolean, 12_000);
   }, 60_000);
+  /** Holds one lock in a transaction of its own until `release`, and names the sessions that wait for it. */
+  const lock = async (statement: string) => {
+    let release!: () => void, locked!: () => void;
+    const held = new Promise<void>(resolve => { release = resolve; }), ready = new Promise<void>(resolve => { locked = resolve; });
+    const over = db.$transaction(async tx => { await tx.$executeRawUnsafe(statement); locked(); await held; }, { timeout: 20_000 });
+    await Promise.race([ready, over]);
+    return { release: async () => { release(); await over; },
+      waiting: () => db.$queryRaw<Array<{ pid: number }>>`SELECT pid FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'` };
+  };
+  const newStudents = async (count: number) => {
+    const people = Array.from({ length: count }, () => ({ id: randomUUID() }));
+    await db.user.createMany({ data: people.map(({ id }) => ({ id, username: `s${id.replaceAll("-", "").slice(0, 12)}`, status: "ACTIVE" })) });
+    return people.map(({ id }) => id);
+  };
+  it("runs the next students while the results before them wait for a slow database", async () => {
+    await worker?.close(); worker = await boot({ DATABASE_POOL_MAX: 7, JUDGE_FLEET_WORKER_COUNT: 1 });
+    const rows = []; for (const userId of await newStudents(6)) rows.push(await rawAttempt("fixture:correct", { userId }));
+    const where = { id: { in: rows.map(row => row.id) } }, before = calls;
+    // Every save needs this row. The runner has two slots.
+    const slow = await lock(`SELECT 1 FROM programming_exercises WHERE material_id = '${ids.material}' FOR UPDATE`);
+    try {
+      await Promise.all(rows.map(row => queue.enqueue(row.id, manifest.descriptor)));
+      await until(slow.waiting, sessions => sessions.length === 6, 4_000);
+      expect(calls - before).toBe(12);
+      expect(await db.submission.count({ where: { ...where, status: "RUNNING" } })).toBe(6);
+    } finally { await slow.release(); }
+    await until(() => db.submission.count({ where: { ...where, status: "PASSED" } }), count => count === 6);
+    expect(await db.submissionCase.count({ where: { submissionId: where.id } })).toBe(12);
+    await worker.close(); worker = undefined;
+  });
+  it("saves again after a lost connection, and pays two exercises of one student one after the other", async () => {
+    if (!worker) worker = await boot();
+    const [userId] = await newStudents(1);
+    const membership = await db.academyMembership.create({ data: { academyId: ids.academy, userId: userId!, role: "STUDENT", status: "ACTIVE" } });
+    const lecture = await db.lecture.create({ data: { courseModuleId: ids.module, title: "Two exercises", externalKey: "two", position: 2, isVisible: true } });
+    const materials: string[] = []; for (const position of [1, 2]) materials.push((await db.material.create({ data: { lectureId: lecture.id, type: "PROGRAMMING_EXERCISE", title: `Exercise ${position}`, position, isVisible: true,
+      programmingExercise: { create: { externalKey: randomUUID(), difficulty: "EASY", starterCode: "", memoryLimitMb: 128, timeLimitMs: 1000 } } } })).id);
+    await db.academyPointPolicy.create({ data: { academyId: ids.academy, solveEasy: 3, lectureCompleted: 4, studentDailyCap: 9 } });
+    const awards = () => db.pointAward.findMany({ where: { membershipId: membership.id }, orderBy: { createdAt: "asc" }, select: { reason: true, amount: true } });
+    // Both programs have run. Each save has read the points of the day and may not write them yet.
+    const table = await lock("LOCK TABLE point_awards IN EXCLUSIVE MODE"), before = calls;
+    const rows = []; for (const materialId of materials) rows.push(await rawAttempt("fixture:correct", { userId, materialId, sourceMaterialId: materialId, gradingRevision: 1 }));
+    try {
+      for (const row of rows) await queue.enqueue(row.id, manifest.descriptor);
+      await until(async () => calls - before, count => count === 4, 5_000);
+      const [session] = await until(table.waiting, sessions => sessions.length > 0, 5_000);
+      await delay(200); expect(await table.waiting()).toHaveLength(1);
+      await db.$executeRaw`SELECT pg_terminate_backend(${session!.pid}::int)`;
+      await until(table.waiting, sessions => sessions.length === 1 && sessions[0]!.pid !== session!.pid, 5_000);
+    } finally { await table.release(); }
+    for (const row of rows) await until(() => db.submission.findUniqueOrThrow({ where: { id: row.id } }), value => value.status === "PASSED");
+    // Saved again without a second run. The second save saw the first: it finished the lecture and stopped at the limit of the day.
+    expect(await db.submission.findMany({ where: { userId }, select: { executionAttempt: true, _count: { select: { cases: true } } } })).toEqual(rows.map(() => ({ executionAttempt: 1, _count: { cases: 2 } })));
+    expect(calls - before).toBe(4);
+    expect(await awards()).toEqual([{ reason: "EXERCISE_SOLVED", amount: 3 }, { reason: "EXERCISE_SOLVED", amount: 3 }, { reason: "LECTURE_COMPLETED", amount: 3 }]);
+    expect(await db.studentPointBalance.findUniqueOrThrow({ where: { membershipId: membership.id } })).toMatchObject({ earnedTotal: 9 });
+    await db.academyPointPolicy.delete({ where: { academyId: ids.academy } });
+  });
+  it("saves a program's output that PostgreSQL text cannot hold", async () => {
+    if (!worker) worker = await boot();
+    const row = await rawAttempt("fixture:nul"); await queue.enqueue(row.id, manifest.descriptor);
+    const graded = await terminal(row.id);
+    expect(graded).toMatchObject({ status: "FAILED", passedCount: 1 });
+    expect(graded.cases[0]).toMatchObject({ outcome: "WRONG_OUTPUT", actualOutput: "ok" });
+  });
+  it("grades a submission with the statements it needs, and no more for more tests", async () => {
+    const statements: string[] = [];
+    const counted = new PrismaClient({ adapter: new PrismaPg({ connectionString: databaseUrl! }), log: [{ emit: "event", level: "query" }] });
+    counted.$on("query", event => statements.push(event.query));
+    const service = new GradingService(counted as unknown as PrismaService, new NativeExecutionClient({ socketPath, descriptor: manifest.descriptor, lane: "official" }), new PointAwardService(db), comparator);
+    try {
+      // The first solve is also paid. This counts the later ones.
+      const [userId] = await newStudents(1);
+      await service.grade((await rawAttempt("fixture:correct", { userId })).id, async () => undefined);
+      for (const tests of [2, 9]) {
+        const row = await rawAttempt("fixture:correct", { userId }), [first] = await db.submissionGradingCase.findMany({ where: { submissionId: row.id }, orderBy: { position: "asc" }, omit: { id: true } });
+        await db.submissionGradingCase.deleteMany({ where: { submissionId: row.id } });
+        await db.submissionGradingCase.createMany({ data: Array.from({ length: tests }, (_, index) => ({ ...first!, position: index + 1 })) });
+        statements.length = 0; await service.grade(row.id, async () => undefined);
+        expect((await db.submission.findUniqueOrThrow({ where: { id: row.id } })).status).toBe("PASSED");
+        // The submission, its tests, the claim. Then the save: verdict, cases, revision, progress before and after.
+        expect(statements.map(sql => sql.split(" ")[0]).filter(word => word !== "BEGIN" && word !== "COMMIT"))
+          .toEqual(["SELECT", "SELECT", "UPDATE", "UPDATE", "INSERT", "SELECT", "SELECT", "INSERT"]);
+      }
+    } finally { await counted.$disconnect(); }
+  });
   it("reads large tests once from the database, however often the submission pauses", async () => {
     const statements: string[] = [];
     const counted = new PrismaClient({ adapter: new PrismaPg({ connectionString: databaseUrl! }), log: [{ emit: "event", level: "query" }] });

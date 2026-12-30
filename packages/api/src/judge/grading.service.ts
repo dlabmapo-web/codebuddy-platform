@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
+import { setTimeout as delay } from "node:timers/promises";
 import { nativeRuntimeVersion } from "@cove/grading-runtime";
 import { isCompiledLanguage, sameNativeRuntime } from "@cove/shared";
 import { gradingDataLimits } from "@cove/shared/grading-limits";
@@ -11,7 +12,7 @@ import { PrismaService } from "../database/prisma.service.js";
 import { PointAwardService } from "../points/point-award.service.js";
 import type { Prisma } from "../generated/prisma/client.js";
 import type { OutputComparator } from "./comparator-pool.js";
-import { casePythonError, noPythonError, type PythonErrorFields } from "./python-error-fields.js";
+import { casePythonError, noPythonError, type PythonErrorFields, withoutNul } from "./python-error-fields.js";
 import { differenceOf } from "./output-difference.js";
 import type { CompileResult, ExecutionEngine, ExecutionResult } from "./execution-engine.js";
 import { evaluateEnhancedCase, GRADING_OVERHEAD_MS } from "./case-evaluator.js";
@@ -35,28 +36,24 @@ import type { GateSlot } from "./native-job-gate.js";
 import { timeScaleOf } from "./time-scaled-engine.js";
 import { compileInputFor, redactCompileResult } from "./compile-input.js";
 
-const gradingInclude = {
-  gradingCases: { orderBy: { position: "asc" } },
-  material: {
-    include: { programmingExercise: true },
-  },
-} as const satisfies Prisma.SubmissionInclude;
+/** Everything about a submission that grading reads. All of it was frozen when the student submitted. */
+const gradingSelect = {
+  id: true, userId: true, materialId: true, courseId: true, code: true, gradingRevision: true,
+  timeLimitMs: true, memoryLimitMb: true, inputPromptPolicy: true, gradingMode: true,
+  gradingSemanticVersion: true, totalTimeLimitMs: true, comparatorTimeLimitMs: true,
+  continuationPolicy: true, exitStatusPolicy: true, materialMaximumHundredths: true,
+  materialScorePolicy: true, language: true, quizSnapshot: true, gradingPolicySnapshot: true,
+  executionRuntimeSnapshot: true, classId: true, regradeRunId: true, status: true,
+} as const satisfies Prisma.SubmissionSelect;
 
-type GradingSubmission = Prisma.SubmissionGetPayload<{
-  include: typeof gradingInclude;
-}>;
-export type GradingWork = Pick<GradingSubmission,
-  "id" | "userId" | "materialId" | "courseId" | "code" | "gradingRevision" |
-  "timeLimitMs" | "memoryLimitMb" | "inputPromptPolicy" | "gradingMode" |
-  "gradingSemanticVersion" | "totalTimeLimitMs" | "comparatorTimeLimitMs" |
-  "continuationPolicy" | "exitStatusPolicy" | "materialMaximumHundredths" |
-  "materialScorePolicy" | "language"
+type GradingSubmission = Prisma.SubmissionGetPayload<{ select: typeof gradingSelect }>;
+export type GradingWork = Omit<GradingSubmission,
+  "quizSnapshot" | "gradingPolicySnapshot" | "executionRuntimeSnapshot" | "classId" | "regradeRunId" | "status"
 > & {
   quizSnapshot: unknown;
   gradingPolicySnapshot?: unknown;
   executionRuntimeSnapshot?: unknown;
-  gradingCases: Array<Omit<GradingSubmission["gradingCases"][number], "id" | "submissionId">>;
-  material?: GradingSubmission["material"];
+  gradingCases: Array<Omit<Prisma.SubmissionGradingCaseGetPayload<object>, "id" | "submissionId">>;
   classId?: string | null;
   regradeRunId?: string | null;
   /** This claim, and how many there have been. Only submissions are claimed. */
@@ -65,6 +62,8 @@ export type GradingWork = Pick<GradingSubmission,
 };
 
 type GradingTest = GradingWork["gradingCases"][number];
+
+const testChars = (cases: GradingTest[]) => cases.reduce((total, item) => total + item.input.length + item.expectedOutput.length, 0);
 
 /** A paused submission keeps its own copy of tests up to this size. */
 const PAUSED_TEST_CHARS = 256 * 1024;
@@ -110,6 +109,36 @@ export const MAX_EXECUTION_ATTEMPTS = 2;
 /** The submission is queued again. Thrown so its queue job is retried too. */
 export class GradingRetry extends Error {
   constructor(submissionId: string) { super(`submission ${submissionId} is queued again after an engine failure`); }
+}
+
+/**
+ * What is left to write when a submission has run. The caller gives its slot to
+ * the next student first: the database needs none.
+ */
+export type SaveGrade = () => Promise<void>;
+
+/** A save waits this long before its first new try, and twice as long before each further one. */
+const SAVE_RETRY_MS = 250;
+const SAVE_TRIES = 5;
+
+/** A result does not wait longer than this for messages that only show progress. */
+const PROGRESS_WAIT_MS = 2_000;
+
+/** Sends progress in order, while the next test already runs. */
+class ProgressLine {
+  private last: Promise<void> = Promise.resolve();
+  constructor(private readonly report: (progress: GradingProgress) => Promise<void>, private readonly failed: (error: unknown) => void) {}
+
+  send(progress: GradingProgress) {
+    this.last = this.last.then(() => this.report(progress)).catch(this.failed);
+  }
+
+  /** The page must not get the end before the last test. */
+  async sent() {
+    const waited = new AbortController();
+    await Promise.race([this.last, delay(PROGRESS_WAIT_MS, undefined, { signal: waited.signal }).catch(() => undefined)]);
+    waited.abort();
+  }
 }
 
 /** A result destination. Staff practice supplies this and cannot reach student writes. */
@@ -223,47 +252,90 @@ export class GradingService {
     return new GradingService(this.prisma, engine, this.points, this.baseComparator, this.telemetry, slot, this.pausedTests);
   }
 
+  /** Reads, runs and saves one submission. A caller with slots uses the steps below. */
   async grade(
     submissionId: string,
     report: (progress: GradingProgress) => Promise<void>,
     regradeRunId: string | null = null,
   ): Promise<void> {
+    const work = await this.read(submissionId);
+    if (!work) return;
+    await this.readTests(work);
+    const save = await this.run(work, report, regradeRunId);
+    await save();
+  }
+
+  /**
+   * The submission without its tests, which can be large. Null when nothing is
+   * left to do: it is gone, or this is a second delivery of the same work.
+   */
+  async read(submissionId: string): Promise<GradingWork | null> {
+    const submission = await this.telemetry.time("load", () => this.prisma.submission.findUnique({
+      where: { id: submissionId }, select: gradingSelect,
+    }));
+    if (submission?.status !== "QUEUED") {
+      this.logger.debug(`submission ${submissionId} is ${submission?.status ?? "gone"}`);
+      return null;
+    }
+    const { status: _status, ...work } = submission;
+    return { ...work, gradingCases: [] };
+  }
+
+  /** Adds the tests, and says how many characters they hold. */
+  async readTests(work: GradingWork): Promise<number> {
+    work.gradingCases = await this.telemetry.time("load", () => this.prisma.submissionGradingCase.findMany({
+      where: { submissionId: work.id }, orderBy: { position: "asc" }, omit: { id: true, submissionId: true },
+    }));
+    return testChars(work.gradingCases);
+  }
+
+  /**
+   * Consumes the prepared tests and runs a claimed submission. The returned
+   * save needs only the verdict, even for compile errors and aborted runs.
+   */
+  async run(
+    work: GradingWork,
+    report: (progress: GradingProgress) => Promise<void>,
+    regradeRunId: string | null = null,
+  ): Promise<SaveGrade> {
     // Claiming is a conditional update, so a duplicate delivery finds nothing
     // to claim and exits rather than grading the same submission twice. The
     // execution id marks every later write: a worker that was given up for lost
     // no longer holds the row, and what it writes changes nothing.
     const executionId = randomUUID();
-    const claimed = await this.telemetry.time("claim", () => this.prisma.submission.updateMany({
+    const submission = { ...work, executionId };
+    work.gradingCases = [];
+    const [claimed] = await this.telemetry.time("claim", () => this.prisma.submission.updateManyAndReturn({
       // A duplicate or early message cannot bypass preparation, even if it
       // arrived on the official queue. Ordinary submissions need no join.
-      where: { id: submissionId, status: "QUEUED", regradeRunId,
+      where: { id: work.id, status: "QUEUED", regradeRunId,
         ...(regradeRunId ? { regradeRun: { preparingUntil: null } } : {}) },
       data: { status: "RUNNING", startedAt: new Date(), executionId, executionAttempt: { increment: 1 } },
+      select: { executionAttempt: true },
     }));
-    if (claimed.count === 0) {
-      this.logger.debug(`submission ${submissionId} was already claimed`);
-      return;
+    if (!claimed) {
+      this.logger.debug(`submission ${work.id} was already claimed`);
+      return async () => undefined;
     }
     // The total budget starts at the claim: runner startup, every case and
-    // every comparison spend it. Queue wait is not the student's time.
-    const claimedAt = Date.now();
-
-    const submission = await this.telemetry.time("load", () => this.prisma.submission.findUnique({
-      where: { id: submissionId },
-      include: gradingInclude,
-    }));
-
-    if (!submission) { await this.fail(submissionId, executionId, "EXERCISE_UNAVAILABLE"); return; }
-    await this.execute({ ...submission, executionId }, report, claimedAt);
+    // every comparison spend it. Waiting and reading are not the student's time.
+    submission.executionAttempt = claimed.executionAttempt;
+    const save = await this.executeProfile(submission, report, Date.now());
+    // Progress delivery and earlier saves by this student can take seconds.
+    // Neither the caller nor the deferred save should pin the test data.
+    submission.gradingCases = [];
+    return save;
   }
 
+  /** Runs work that is not a submission, and hands its result to `sink`. */
   async execute(
     submission: GradingWork,
     report: (progress: GradingProgress) => Promise<void>,
     claimedAt: number,
     sink?: GradeSink,
   ): Promise<void> {
-    return withExecutionCaseCount(submission.gradingCases.length, () => this.telemetry.time("grading", () => this.executeProfile(submission, report, claimedAt, sink)));
+    const save = await this.executeProfile(submission, report, claimedAt, sink);
+    await save();
   }
 
   private async executeProfile(
@@ -271,29 +343,35 @@ export class GradingService {
     report: (progress: GradingProgress) => Promise<void>,
     claimedAt: number,
     sink?: GradeSink,
-  ): Promise<void> {
+  ): Promise<SaveGrade> {
+    const cases = submission.gradingCases.length;
+    const progress = new ProgressLine(
+      item => this.telemetry.time("report", () => report(item)),
+      error => this.logger.warn(`progress of ${submission.id} was not sent: ${String(error)}`),
+    );
+    const save = await withExecutionCaseCount(cases, () => this.telemetry.time("grading", () => this.executeBy(submission, progress, claimedAt, sink)));
+    return () => withExecutionCaseCount(cases, async () => { await progress.sent(); await save(); });
+  }
+
+  private async executeBy(
+    submission: GradingWork,
+    progress: ProgressLine,
+    claimedAt: number,
+    sink?: GradeSink,
+  ): Promise<SaveGrade> {
     const submissionId = submission.id;
-    const reportProgress = report;
-    report = progress => this.telemetry.time("report", () => reportProgress(progress));
-    const fail = (reason: string) => sink ? sink.fail(reason) : this.fail(submissionId, submission.executionId ?? null, reason);
-    if (submission?.quizSnapshot) {
+    const fail = (reason: string): SaveGrade => () => sink ? sink.fail(reason) : this.fail(submissionId, submission.executionId ?? null, reason);
+    if (submission.quizSnapshot) {
       const parsed = quizSnapshotSchema.safeParse(submission.quizSnapshot);
-      if (!parsed.success || !parsed.data.definition.choices.some((c) => c.id === submission.code)) {
-        await fail("INVALID_QUIZ_SNAPSHOT");
-        return;
-      }
+      if (!parsed.success || !parsed.data.definition.choices.some((c) => c.id === submission.code)) return fail("INVALID_QUIZ_SNAPSHOT");
       const passed = submission.code === parsed.data.definition.correctChoiceId;
-      await this.finalize(submission, {
+      return () => this.finalize(submission, {
         status: passed ? "PASSED" : "FAILED", passedCount: passed ? 1 : 0,
         score: passed ? 100 : 0, runtimeMs: 0,
       }, [], {}, sink);
-      return;
     }
 
-    if (!submission || submission.gradingCases.length === 0) {
-      await fail("EXERCISE_UNAVAILABLE");
-      return;
-    }
+    if (submission.gradingCases.length === 0) return fail("EXERCISE_UNAVAILABLE");
 
     const profile = resolveGradingProfile(
       submission,
@@ -306,12 +384,11 @@ export class GradingService {
       this.logger.error(
         `submission ${submissionId} has an unsupported grading profile: ${profile.reason}`,
       );
-      await fail("UNSUPPORTED_GRADING_PROFILE");
-      return;
+      return fail("UNSUPPORTED_GRADING_PROFILE");
     }
     let descriptor;
     try { descriptor = frozenNativeDescriptor(submission.executionRuntimeSnapshot); }
-    catch { await fail("RUNTIME_VERSION_MISMATCH"); return; }
+    catch { return fail("RUNTIME_VERSION_MISMATCH"); }
     const compiled = isCompiledLanguage(submission.language);
     const nativePolicy = profile.kind === "elice" && (profile.policy?.version === 4 || profile.policy?.version === 7 || isGccPolicy(profile.policy))
       ? profile.policy : undefined;
@@ -322,13 +399,8 @@ export class GradingService {
         (descriptor && profile.kind === "elice" && !nativePolicy) ||
         (compiled && (!nativePolicy || nativePolicy.version === 4 ||
           nativePolicy.language !== submission.language || !this.engine.compile ||
-          (nativePolicy.version === 7 && !this.engine.release)))) {
-      await fail("RUNTIME_VERSION_MISMATCH"); return;
-    }
-    if (profile.kind === "legacy") {
-      await this.gradeLegacy(submission, report, sink);
-      return;
-    }
+          (nativePolicy.version === 7 && !this.engine.release)))) return fail("RUNTIME_VERSION_MISMATCH");
+    if (profile.kind === "legacy") return this.gradeLegacy(submission, progress, sink);
     // Graded only on the runtimes it was recorded against. Checked before a
     // single case runs, so a mismatch costs nothing but a judge error.
     const mismatch = profile.policy
@@ -339,18 +411,17 @@ export class GradingService {
       : "no policy snapshot";
     if (mismatch) {
       this.logger.error(`submission ${submissionId} runtime mismatch: ${mismatch}`);
-      await fail("RUNTIME_VERSION_MISMATCH");
-      return;
+      return fail("RUNTIME_VERSION_MISMATCH");
     }
-    await this.gradeElice(submission, profile, claimedAt, report, sink);
+    return this.gradeElice(submission, profile, claimedAt, progress, sink);
   }
 
   /** The original path, unchanged in behaviour: equal cases, legacy rules. */
   private async gradeLegacy(
     submission: GradingWork,
-    report: (progress: GradingProgress) => Promise<void>,
+    progress: ProgressLine,
     sink?: GradeSink,
-  ): Promise<void> {
+  ): Promise<SaveGrade> {
     const submissionId = submission.id;
     const results: CaseRow[] = [];
 
@@ -388,7 +459,7 @@ export class GradingService {
           // Only a sample may disclose what the code produced. A hidden case
           // records its outcome and nothing else, or a student could
           // reconstruct hidden expectations by submitting probes.
-          actualOutput: isSample ? run.stdout.slice(0, 10_000) : null,
+          actualOutput: isSample ? withoutNul(run.stdout.slice(0, 10_000)) : null,
           awardedWeight: null,
           executionState: "EXECUTED",
           exitCode: null,
@@ -397,7 +468,7 @@ export class GradingService {
           ...casePythonError({ isSample, language: submission.language, outcome, stderr: run.stderr }),
         });
 
-        await report({
+        progress.send({
           submissionId,
           position,
           of: submission.gradingCases.length,
@@ -409,16 +480,14 @@ export class GradingService {
       }
     } catch (error) {
       this.logger.error(`grading ${submissionId} threw: ${String(error)}`);
-      if (!sink && await this.queueAgain(submission)) throw new GradingRetry(submissionId);
-      await (sink ? sink.fail("ENGINE_FAILURE") : this.fail(submissionId, submission.executionId ?? null, "ENGINE_FAILURE"));
-      return;
+      return () => sink ? sink.fail("ENGINE_FAILURE") : this.failOrQueueAgain(submission);
     }
 
     const summary = summarizeRun(
       results.filter((item) => item.outcome !== "SKIPPED"),
       submission.gradingCases.length,
     );
-    await this.finalize(submission, summary, results, {}, sink);
+    return () => this.finalize(submission, summary, results, {}, sink);
   }
 
   /**
@@ -435,9 +504,9 @@ export class GradingService {
     submission: GradingWork,
     profile: EliceProfile,
     claimedAt: number,
-    report: (progress: GradingProgress) => Promise<void>,
+    progress: ProgressLine,
     sink?: GradeSink,
-  ): Promise<void> {
+  ): Promise<SaveGrade> {
     const submissionId = submission.id;
     // Wall clock: a scaled engine spends `timeScale` times the authored budget.
     let deadline = claimedAt + Math.ceil(profile.totalTimeLimitMs * timeScaleOf(this.engine)) + GRADING_OVERHEAD_MS;
@@ -448,17 +517,17 @@ export class GradingService {
 
     try {
       if (isCompiledLanguage(submission.language)) {
-        if (submission.language === "JAVA") await report({ submissionId, phase: "compiling" });
+        if (submission.language === "JAVA") progress.send({ submissionId, phase: "compiling" });
         // Once per attempt, within the job's deadline and never a case's limit.
         const compiled = await this.compileFor(submission, profile, deadline);
         // Even a late compiler reply owns a lease until the finally block.
         if (compiled.status === "COMPILED") build = { artifact: compiled.artifact, lease: compiled.lease };
         assertWithin(deadline);
         if (compiled.status === "COMPILE_ERROR") {
-          await this.finalizeCompileError(submission, profile, compiled.diagnostics, sink);
-          return;
+          const { diagnostics } = compiled;
+          return this.prepareCompileError(submission, profile, diagnostics, sink);
         }
-        if (submission.language === "JAVA") await report({ submissionId, phase: "running" });
+        if (submission.language === "JAVA") progress.send({ submissionId, phase: "running" });
       }
       let stopped = false;
       for (const testCase of cases) {
@@ -533,7 +602,7 @@ export class GradingService {
           isSample,
           outcome,
           runtimeMs: run.runtimeMs,
-          actualOutput: isSample ? run.stdout.slice(0, 10_000) : null,
+          actualOutput: isSample ? withoutNul(run.stdout.slice(0, 10_000)) : null,
           awardedWeight: awardedWeightFor({
             outcome,
             weight: testCase.weight,
@@ -545,7 +614,7 @@ export class GradingService {
           ...casePythonError({ isSample, language: submission.language, outcome, stderr: run.stderr }),
         });
 
-        await report({
+        progress.send({
           submissionId,
           position,
           of: cases.length,
@@ -560,8 +629,8 @@ export class GradingService {
           stopped = true;
         }
       }
-      // Once more before anything is final: reporting progress also takes
-      // time, and a grade must never be recorded after its run's deadline.
+      // Once more before anything is final: a grade must never be recorded for
+      // a run that ended after its deadline.
       assertWithin(deadline);
     } catch (error) {
       const abort =
@@ -570,17 +639,23 @@ export class GradingService {
           : new GradingAbort("INFRASTRUCTURE_FAILURE", "ENGINE_FAILURE");
       if (!(error instanceof GradingAbort)) {
         this.logger.error(`grading ${submissionId} threw: ${String(error)}`);
-        if (!sink && await this.queueAgain(submission)) throw new GradingRetry(submissionId);
       }
+      const saveAbort = this.prepareAbort(submission, abort, results, sink);
+      const save = async () => {
+        if (!sink && !(error instanceof GradingAbort) && await this.queueAgain(submission)) throw new GradingRetry(submissionId);
+        await saveAbort();
+      };
+      if (!abort.pendingExecution) return save;
+      // The verdict is known, so the student gets it now. The slot is counted
+      // until the program the judge stopped waiting for has stopped running,
+      // also when the database refuses the write.
       try {
-        await this.abort(submission, abort, results, sink);
+        await progress.sent();
+        await save();
       } finally {
-        // In `finally` because recording the abort is itself fallible: a
-        // database that refuses the write does not make the program the judge
-        // stopped waiting for stop running. The slot is counted until it does.
         await abort.pendingExecution;
       }
-      return;
+      return async () => undefined;
     } finally {
       // After the last case and its cleanup: the program may now be evicted.
       if (build) await this.releaseBuild(submissionId, build.lease);
@@ -596,7 +671,7 @@ export class GradingService {
       materialMaximumHundredths: profile.materialMaximumHundredths,
       materialScorePolicy: profile.materialScorePolicy,
     });
-    await this.finalize(submission, summary, results, {
+    return () => this.finalize(submission, summary, results, {
       earnedWeight: summary.earnedWeight,
       possibleWeight: summary.possibleWeight,
       appliedScoreHundredths: summary.appliedScoreHundredths,
@@ -610,7 +685,7 @@ export class GradingService {
    */
   private async pause(slot: GateSlot, submission: GradingWork): Promise<void> {
     const cases = submission.gradingCases;
-    const chars = cases.reduce((total, item) => total + item.input.length + item.expectedOutput.length, 0);
+    const chars = testChars(cases);
     if (chars <= PAUSED_TEST_CHARS) { await slot.yield(); return; }
     const takeBack = this.pausedTests.leave(cases, chars);
     for (const item of cases) item.input = item.expectedOutput = "";
@@ -658,12 +733,12 @@ export class GradingService {
    * counted as an attempt, with compiler messages and no case run. It goes through
    * `finalize` like any verdict, so progress and history see one rule.
    */
-  private async finalizeCompileError(
+  private prepareCompileError(
     submission: GradingWork,
     profile: EliceProfile,
     diagnostics: string,
     sink?: GradeSink,
-  ): Promise<void> {
+  ): SaveGrade {
     const results = submission.gradingCases.map((testCase) => ({
       ...skipped(testCase.position, testCase.isSample),
       awardedWeight: 0,
@@ -674,7 +749,7 @@ export class GradingService {
       materialMaximumHundredths: profile.materialMaximumHundredths,
       materialScorePolicy: profile.materialScorePolicy,
     });
-    await this.finalize(submission, { ...summary, status: "FAILED" }, results, {
+    return () => this.finalize(submission, { ...summary, status: "FAILED" }, results, {
       earnedWeight: 0,
       possibleWeight: summary.possibleWeight,
       appliedScoreHundredths: summary.appliedScoreHundredths,
@@ -688,12 +763,12 @@ export class GradingService {
    * points — with the cases that did run kept as evidence and the rest marked
    * as never executed, so none of them reads as a wrong answer.
    */
-  private async abort(
+  private prepareAbort(
     submission: GradingWork,
     abort: GradingAbort,
     executed: CaseRow[],
     sink?: GradeSink,
-  ): Promise<void> {
+  ): SaveGrade {
     const ran = new Set(executed.map((item) => item.position));
     const rows = [
       ...executed,
@@ -713,8 +788,8 @@ export class GradingService {
       0,
     );
 
-    if (sink) { await sink.fail(abort.failureReason, rows); return; }
-    await this.telemetry.time("commit", () => this.prisma.$transaction(async (tx) => {
+    if (sink) return () => sink.fail(abort.failureReason, rows);
+    return () => this.save(submission, () => this.prisma.$transaction(async (tx) => {
       const updated = await tx.submission.updateMany({
         where: { id: submission.id, status: "RUNNING", executionId: submission.executionId ?? null },
         data: {
@@ -751,7 +826,7 @@ export class GradingService {
     const submissionId = submission.id;
     // One transaction: a verdict and the progress it implies must never be
     // observable apart.
-    await this.telemetry.time("commit", () => this.prisma.$transaction(async (tx) => {
+    await this.save(submission, () => this.prisma.$transaction(async (tx) => {
       const updated = await tx.submission.updateMany({
         where: { id: submissionId, status: "RUNNING", executionId: submission.executionId ?? null },
         data: {
@@ -843,6 +918,30 @@ export class GradingService {
         });
       }
     }));
+  }
+
+  /**
+   * Writes a result, and tries again when the database is away for a moment.
+   *
+   * Repeating is safe, also after a write that succeeded without an answer:
+   * every write needs the row to be `RUNNING` under this execution, and the
+   * first one ends that. When no try succeeds, the submission is run once more.
+   */
+  private async save(submission: GradingWork, write: () => Promise<void>): Promise<void> {
+    for (let tries = 1; ; tries++) {
+      try { await this.telemetry.time("commit", write); return; }
+      catch (error) {
+        this.logger.warn(`saving ${submission.id} failed, try ${tries} of ${SAVE_TRIES}: ${String(error)}`);
+        if (tries === SAVE_TRIES) { await this.failOrQueueAgain(submission); return; }
+        await delay(SAVE_RETRY_MS * 2 ** (tries - 1));
+      }
+    }
+  }
+
+  /** After a fault of ours: one more run, or the end. */
+  private async failOrQueueAgain(submission: GradingWork): Promise<void> {
+    if (await this.queueAgain(submission)) throw new GradingRetry(submission.id);
+    await this.fail(submission.id, submission.executionId ?? null, "ENGINE_FAILURE");
   }
 
   /**

@@ -14,7 +14,7 @@ import { GateStoppedError, NativeJobGate, nativeBackgroundCapable } from "./nati
 import { metricsToken } from "./metrics-token.js";
 import { loadNativeManifest, frozenNativeDescriptor, nativeReadinessKey, NATIVE_READINESS_HEARTBEAT } from "./native-admission.js";
 import { JudgeQueue, RuntimeOfflineBeforeClaim, runtimeQueueName } from "./judge.queue.js";
-import { GradingService } from "./grading.service.js";
+import { GradingService, type SaveGrade } from "./grading.service.js";
 import { AiHelpCheckRunner } from "./ai-help-check.runner.js";
 import { LibraryCheckRunner } from "./library-check.runner.js";
 import { PracticeRunner } from "./practice.runner.js";
@@ -125,6 +125,8 @@ export async function bootstrapNativeWorker(configuration: Record<string, unknow
   };
   let readinessWork: Promise<void> = Promise.resolve();
   let recoveryWork: Promise<void> = Promise.resolve();
+  /** The last save of each student. A save has left its slot, so the gate does not know it. */
+  const saves = new Map<string, Promise<void>>();
   let closing: Promise<void> | undefined;
   const onSignal = () => { void close(); };
   const withdraw = async (only?: Family) => {
@@ -157,9 +159,10 @@ export async function bootstrapNativeWorker(configuration: Record<string, unknow
     gate.stop();
     process.off("SIGTERM", onSignal); process.off("SIGINT", onSignal);
     const end = Date.now() + RECOVERY_DRAIN_MS;
-    while (recovering && gate.slots().active && Date.now() < end) await delay(100);
+    const busy = () => gate.slots().active > 0 || saves.size > 0;
+    while (recovering && busy() && Date.now() < end) await delay(100);
     // Work cut off here is found by the sweep of the next node and run once more.
-    await Promise.all(workers().map(w => w.close(recovering && gate.slots().active > 0)));
+    await Promise.all(workers().map(w => w.close(recovering && busy())));
     await monitor?.close();
     await Promise.all(families.map(family => family.probe.dispose()));
     await comparator.dispose(); await queue.close(); await prisma.$disconnect();
@@ -228,13 +231,13 @@ export async function bootstrapNativeWorker(configuration: Record<string, unknow
     };
     if (!(await probe.health()).ready) throw new Error("Native launcher is not ready");
     const grading = new GradingService(prisma, probe, new PointAwardService(prisma), comparator, telemetry);
-    type Work = { memoryMb: number; descriptor: unknown; kind: ExecutionKind; ownerId?: string };
-    const execute = async <T>(family: Family, { memoryMb, descriptor, kind, ownerId }: Work, action: (grading: GradingService, client: NativeExecutionClient) => Promise<T>) => {
+    type Work = { memoryMb: number; descriptor: unknown; kind: ExecutionKind; ownerId?: string; prepare?: () => Promise<number> };
+    const execute = async <T>(family: Family, { memoryMb, descriptor, kind, ownerId, prepare }: Work, action: (grading: GradingService, client: NativeExecutionClient) => Promise<T>) => {
       const lane = kind === "official" ? "official" : "background";
       const frozen = frozenNativeDescriptor(descriptor);
       if (!frozen || runtimeQueueName("official", family.descriptor) !== runtimeQueueName("official", frozen)) throw new Error("Native queue/descriptor mismatch");
       const requested = performance.now();
-      return gate.run({ memoryMb, lane, engine: frozen.engine, ownerId }, async slot => {
+      const result = await gate.run({ memoryMb, lane, engine: frozen.engine, ownerId, prepare }, async slot => {
         telemetry.observe("slot_wait", performance.now() - requested, kind);
         const client = new NativeExecutionClient({ socketPath: env.NATIVE_GRADING_SOCKET, descriptor: frozen, lane });
         try {
@@ -248,24 +251,43 @@ export async function bootstrapNativeWorker(configuration: Record<string, unknow
             if (lane === "official" || frozen.engine === "native-java") throw new RuntimeOfflineBeforeClaim();
             throw error;
           }
-          const result = await action(grading.withEngine(measuredNativeClient(client, telemetry), slot), client);
-          // Coalesce full-fleet probes and Redis heartbeats during a burst.
-          // The pre-claim check above and periodic pulse remain unconditional.
-          if (performance.now() >= nextCompletionProbe) await ready();
-          return result;
+          return await action(grading.withEngine(measuredNativeClient(client, telemetry), slot), client);
         } finally { await client.dispose(); }
       }).catch((error: unknown) => {
         // The node stops before this submission got a slot.
         if (lane === "official" && error instanceof GateStoppedError) throw new RuntimeOfflineBeforeClaim();
         throw error;
       });
+      // Coalesce full-fleet probes and Redis heartbeats during a burst. The
+      // pre-claim check above and periodic pulse remain unconditional. Nobody
+      // waits for this one: neither the slot nor the student's result.
+      if (!pulseBusy && performance.now() >= nextCompletionProbe) readinessWork = ready();
+      return result;
+    };
+    /**
+     * The tests are read before a slot, the claim happens inside it and
+     * a normal verdict is written after the slot is free.
+     * One student's results are saved one after the other: every save adds up
+     * that student's points of the day, and two at once would not see each other.
+     */
+    const grade = async (family: Family, kind: "official" | "regrade", submissionId: string, report: Parameters<GradingService["grade"]>[1], regradeRunId?: string | null) => {
+      const work = await grading.read(submissionId);
+      if (!work) return;
+      const save: SaveGrade = await execute(family,
+        { memoryMb: work.memoryLimitMb, descriptor: work.executionRuntimeSnapshot, kind, ownerId: kind === "official" ? work.userId : undefined, prepare: () => grading.readTests(work) },
+        g => telemetry.time("service", () => g.run(work, report, regradeRunId)));
+      const saved = gate.saving(async () => {
+        await saves.get(work.userId)?.catch(() => undefined);
+        await save();
+      });
+      saves.set(work.userId, saved);
+      try { await saved; } finally { if (saves.get(work.userId) === saved) saves.delete(work.userId); }
     };
     for (const family of families) {
       const q = family.queue;
       family.workers.push(q.createWorker(job => withExecutionKind("official", async () => {
         if (job.queuedAtMs !== undefined) telemetry.observe("queue", Math.max(0, Date.now() - job.queuedAtMs));
-        const row = await prisma.submission.findUniqueOrThrow({ where: { id: job.data.submissionId }, select: { userId: true, memoryLimitMb: true, executionRuntimeSnapshot: true } });
-        return execute(family, { memoryMb: row.memoryLimitMb, descriptor: row.executionRuntimeSnapshot, kind: "official", ownerId: row.userId }, g => telemetry.time("service", () => g.grade(job.data.submissionId, job.updateProgress)));
+        await grade(family, "official", job.data.submissionId, job.updateProgress);
       }, job.data.submissionId), manifest.resources.cpuSlots * OFFICIAL_FETCH_PER_SLOT));
       if (!background) continue;
       family.workers.push(q.createPracticeWorker(async job => {
@@ -277,10 +299,8 @@ export async function bootstrapNativeWorker(configuration: Record<string, unknow
         const snapshot = practiceSnapshotSchema.parse(row.snapshot);
         await execute(family, { memoryMb: snapshot.memoryLimitMb, descriptor: snapshot.executionRuntimeSnapshot, kind: "practice" }, g => withExecutionKind("practice", () => telemetry.time("service", () => job.kind === "library" ? new LibraryCheckRunner(prisma, g).run(job.attemptId) : new PracticeRunner(prisma, g).run(job.attemptId)), job.attemptId));
       }, 1));
-      family.workers.push(q.createRegradeWorker(async job => {
-        const row = await prisma.submission.findUniqueOrThrow({ where: { id: job.data.submissionId }, select: { memoryLimitMb: true, executionRuntimeSnapshot: true } });
-        await execute(family, { memoryMb: row.memoryLimitMb, descriptor: row.executionRuntimeSnapshot, kind: "regrade" }, g => withExecutionKind("regrade", () => telemetry.time("service", () => new RegradeRunner(prisma, g).run(job.data)), job.data.submissionId));
-      }, 1));
+      family.workers.push(q.createRegradeWorker(job => withExecutionKind("regrade",
+        () => new RegradeRunner(prisma, { grade: (id, report, runId) => grade(family, "regrade", id, report, runId) }).run(job.data), job.data.submissionId), 1));
       // Compiled Run and Test are each a compile plus one case: every background
       // slot may serve them. The job gate still keeps the official reserve.
       const sampleConcurrency = family.descriptor.engine !== "native-cpython"

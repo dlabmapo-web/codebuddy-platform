@@ -81,6 +81,7 @@ function createService(options: {
 } = {}) {
   const submission = {
     id: submissionId,
+    status: "QUEUED",
     userId: "10000000-0000-4000-8000-000000000001",
     materialId: "20000000-0000-4000-8000-000000000001",
     courseId: "30000000-0000-4000-8000-000000000001",
@@ -99,12 +100,17 @@ function createService(options: {
     submissionCase: { createMany: vi.fn().mockResolvedValue({ count: 3 }) },
     studentExerciseProgress: { findUnique: vi.fn().mockResolvedValue(null), upsert: vi.fn().mockResolvedValue({}) },
   };
+  const { gradingCases, ...row } = submission;
+  const updateMany = vi.fn().mockResolvedValue({ count: 1 });
   const prisma = {
     submission: {
-      updateMany: vi.fn().mockResolvedValue({ count: 1 }),
-      findUnique: vi.fn().mockResolvedValue(submission),
+      updateMany,
+      updateManyAndReturn: vi.fn(async (input: unknown) => (await updateMany(input)).count
+        ? [{ executionAttempt: (options.profile?.executionAttempt as number | undefined) ?? 2 }] : []),
+      findUnique: vi.fn().mockResolvedValue(row),
     },
-    submissionGradingCase: { findMany: vi.fn().mockResolvedValue([]) },
+    // The first read asks for whole tests in order, a read after a pause does not.
+    submissionGradingCase: { findMany: vi.fn(async (input: { orderBy?: unknown }) => input.orderBy ? gradingCases : []) },
     $transaction: vi.fn(async (input: unknown) => (typeof input === "function" ? input(tx) : [])),
   } as unknown as PrismaService;
   const compile = vi.fn(options.compile ?? (async (_request: CompileRequest): Promise<CompileResult> =>
@@ -164,6 +170,7 @@ describe("a long submission that gives its slot to others", () => {
   // The fixture's engine and comparator read the part before the filler.
   const large = (chars: number, filler = "x") => cases.map(item => ({ ...item, input: `${item.input}-${filler.repeat(chars)}` }));
   const size = (tests: { input: string; expectedOutput: string }[]) => tests.reduce((total, item) => total + item.input.length + item.expectedOutput.length, 0);
+  const readAgain = (s: ReturnType<typeof createService>) => vi.mocked(s.prisma.submissionGradingCase.findMany).mock.calls.filter(([input]) => !input?.orderBy);
   const passed = (s: ReturnType<typeof createService>) => expect(s.tx.submission.updateMany).toHaveBeenLastCalledWith(expect.objectContaining({ data: expect.objectContaining({ status: "PASSED", earnedWeight: 100 }) }));
 
   it("reads large tests once, however often it pauses", async () => {
@@ -173,20 +180,20 @@ describe("a long submission that gives its slot to others", () => {
     s.slot.yield.mockImplementation(async () => { during.push(size(held)); return 1; });
     await s.paused.grade(submissionId, vi.fn().mockResolvedValue(undefined));
     expect(during).toEqual([0, 0]);
-    expect(s.prisma.submissionGradingCase.findMany).not.toHaveBeenCalled();
+    expect(readAgain(s)).toEqual([]);
     expect(s.run.mock.calls.map(([request]) => request.stdin)).toEqual(inputs);
     passed(s);
   });
 
   it("keeps equal tests once for a whole class, and makes room again afterwards", async () => {
-    const s = pausing(), saved = await s.prisma.submission.findUnique({ where: { id: submissionId } });
+    const s = pausing();
     const greatest = (filler: string) => large(5_500_000, filler);
     /** All of them are away at the same time: each comes back when the last one has left. */
     const together = async (sets: ReturnType<typeof large>[]) => {
       let away = 0, back!: () => void; const everyone = new Promise<void>(resolve => { back = resolve; });
       const slot = () => ({ shouldYield: vi.fn().mockReturnValueOnce(true).mockReturnValue(false), yield: async () => { if (++away === sets.length) back(); await everyone; return 1; } });
       await Promise.all(sets.map(gradingCases => {
-        vi.mocked(s.prisma.submission.findUnique).mockResolvedValueOnce({ ...saved, gradingCases } as never);
+        vi.mocked(s.prisma.submissionGradingCase.findMany).mockResolvedValueOnce(gradingCases as never);
         return s.service.withEngine(s.engine, slot()).grade(submissionId, vi.fn().mockResolvedValue(undefined));
       }));
       expect(away).toBe(sets.length);
@@ -194,7 +201,7 @@ describe("a long submission that gives its slot to others", () => {
     // Four copies would be twice what paused submissions may keep.
     await together([greatest("a"), greatest("a"), greatest("a"), greatest("a")]);
     await together([greatest("b"), greatest("c")]);
-    expect(s.prisma.submissionGradingCase.findMany).not.toHaveBeenCalled();
+    expect(readAgain(s)).toEqual([]);
     expect(s.tx.submission.updateMany).toHaveBeenCalledTimes(6);
     passed(s);
   });
@@ -203,10 +210,10 @@ describe("a long submission that gives its slot to others", () => {
     const held = large(12_000_000), inputs = held.map(item => item.input);
     const s = pausing({ cases: held });
     s.slot.shouldYield.mockReset().mockReturnValue(true);
-    const read = vi.mocked(s.prisma.submissionGradingCase.findMany).mockImplementation((async () => large(12_000_000)) as never);
+    vi.mocked(s.prisma.submissionGradingCase.findMany).mockResolvedValueOnce(held as never).mockImplementation((async () => large(12_000_000)) as never);
     await s.paused.grade(submissionId, vi.fn().mockResolvedValue(undefined));
-    expect(read).toHaveBeenCalledTimes(2);
-    expect(read).toHaveBeenCalledWith({ where: { submissionId }, select: { position: true, input: true, expectedOutput: true } });
+    const again = [{ where: { submissionId }, select: { position: true, input: true, expectedOutput: true } }];
+    expect(readAgain(s)).toEqual([again, again]);
     // Those that already ran too: they may be shared after the next pause.
     expect(held.every((item, index) => item.input === inputs[index])).toBe(true);
     passed(s);
@@ -222,7 +229,7 @@ describe("a long submission that gives its slot to others", () => {
     // More than all paused submissions together may keep.
     const lost = pausing({ profile: { executionAttempt: 1 }, cases: cases.map(item => ({ ...item, input: "x".repeat(12_000_000) })) });
     await expect(lost.paused.grade(submissionId, vi.fn().mockResolvedValue(undefined))).rejects.toBeInstanceOf(GradingRetry);
-    expect(lost.prisma.submissionGradingCase.findMany).toHaveBeenCalledTimes(1);
+    expect(readAgain(lost)).toHaveLength(1);
     expect(lost.tx.submission.updateMany).not.toHaveBeenCalled();
   });
 

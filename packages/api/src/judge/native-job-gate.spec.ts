@@ -87,6 +87,173 @@ describe("one slot per student", () => {
   });
 });
 
+describe("reading a submission before its slot", () => {
+  /** Jobs whose tests arrive only when the test says so. */
+  function reading() {
+    const h = harness();
+    const asked: string[] = [], started: string[] = [];
+    const enter = (name: string, ownerId = name) => {
+      let ready!: (chars: number) => void, broken!: (error: Error) => void, finish!: () => void;
+      const tests = new Promise<number>((resolve, reject) => { ready = resolve; broken = reject; });
+      const end = new Promise<void>(resolve => { finish = resolve; });
+      const done = h.gate.run({ memoryMb: 128, lane: "official", engine: "native-cpython", ownerId, prepare: () => { asked.push(name); return tests; } },
+        async slot => { started.push(name); job.slot = slot; await end; });
+      done.catch(() => undefined);
+      const job = { name, done, slot: undefined as GateSlot | undefined,
+        ready: async (chars = 100) => { ready(chars); await h.settle(); }, broken: async () => { broken(new Error("database away")); await h.settle(); },
+        finish: async () => { finish(); await done; await h.settle(); } };
+      return job;
+    };
+    return { ...h, asked, started, enter };
+  }
+
+  it("takes no slot while the tests are read, and starts whoever is ready", async () => {
+    const h = reading();
+    const slow = h.enter("slow"), quick = h.enter("quick");
+    await h.settle();
+    expect(h.asked).toEqual(["slow", "quick"]);
+    expect(h.gate.slots().active).toBe(0);
+    await quick.ready();
+    expect(h.started).toEqual(["quick"]);
+    await slow.ready();
+    expect(h.started).toEqual(["quick", "slow"]);
+    await Promise.all([slow.finish(), quick.finish()]);
+  });
+
+  it("reads two at a time and at most six ahead", async () => {
+    const h = reading();
+    const jobs = Array.from({ length: 20 }, (_, i) => h.enter(`s${i}`));
+    await h.settle();
+    expect(h.asked).toEqual(["s0", "s1"]);
+    for (const job of jobs.slice(0, 9)) await job.ready();
+    // Three run and six are ready behind them. The others are still only ids.
+    expect(h.started).toEqual(["s0", "s1", "s2"]);
+    expect(h.asked).toHaveLength(9);
+    await jobs[0]!.finish();
+    expect(h.started).toEqual(["s0", "s1", "s2", "s3"]);
+    expect(h.asked).toHaveLength(10);
+    for (const job of jobs.slice(9)) void job.ready();
+    for (const job of jobs.slice(1)) { await h.settle(); await job.finish(); }
+    expect(h.started).toEqual(jobs.map(job => job.name));
+  });
+
+  it("keeps a reader and the reserved slot available when large regrades cannot run", async () => {
+    const h = harness();
+    const practice = h.submit("practice", undefined, "background");
+    const sample = h.submit("sample", undefined, "background");
+    const reads: string[] = [];
+    let ready!: (chars: number) => void;
+    const first = new Promise<number>(resolve => { ready = resolve; });
+    const repairs = (["native-cpython", "native-gcc"] as const).map((engine, index) =>
+      h.gate.run({
+        memoryMb: 128, lane: "background", engine,
+        prepare: async () => { reads.push(engine); return index ? 9 * 1024 * 1024 : first; },
+      }, async () => { h.started.push(engine); }));
+    const student = (ownerId: string) => h.gate.run({
+      memoryMb: 128, lane: "official", engine: "native-cpython", ownerId,
+      prepare: async () => { reads.push(ownerId); return 40; },
+    }, async () => { h.started.push(ownerId); });
+    await h.settle();
+    const ann = student("ann");
+    await h.settle();
+    expect(h.started).toContain("ann");
+    ready(9 * 1024 * 1024);
+    await h.settle();
+    const bob = student("bob");
+    await h.settle();
+    expect(h.started).toEqual(["practice", "sample", "ann", "bob"]);
+    expect(reads).toEqual(["native-cpython", "ann", "bob"]);
+    await Promise.all([practice.finish(), sample.finish(), ann, bob, ...repairs]);
+    expect(h.started.slice(-2)).toEqual(["native-cpython", "native-gcc"]);
+  });
+
+  it("does not read further ahead while very large tests wait", async () => {
+    const h = reading();
+    const jobs = Array.from({ length: 10 }, (_, i) => h.enter(`s${i}`));
+    for (const job of jobs.slice(0, 3)) await job.ready();
+    await jobs[3]!.ready(20_000_000);
+    const asked = h.asked.length;
+    expect(asked).toBeLessThan(7);
+    await jobs[4]!.ready();
+    expect(h.asked).toHaveLength(asked);
+    await jobs[0]!.finish();
+    // The large one runs now: there is room again.
+    expect(h.asked.length).toBeGreaterThan(asked);
+    for (const job of jobs.slice(5)) void job.ready();
+    for (const job of jobs.slice(1)) { await h.settle(); await job.finish(); }
+  });
+
+  it("pauses new submissions after two waves of outstanding saves and resumes even on a failed write", async () => {
+    const h = reading();
+    let release!: () => void, reject!: (error: Error) => void;
+    const held = new Promise<void>(resolve => { release = resolve; });
+    const saves = Array.from({ length: 5 }, () => h.gate.saving(() => held));
+    const first = h.enter("first");
+    await first.ready();
+    expect(h.started).toEqual(["first"]);
+    const failed = h.gate.saving(() => new Promise<void>((_, fail) => { reject = fail; }));
+    const next = h.enter("next");
+    await h.settle();
+    expect(h.asked).toEqual(["first"]);
+    reject(new Error("write failed"));
+    await expect(failed).rejects.toThrow("write failed");
+    await next.ready();
+    expect(h.started).toEqual(["first", "next"]);
+    release();
+    await Promise.all([first.finish(), next.finish(), ...saves]);
+  });
+
+  it("reads nothing ahead for a student who already has a slot, and does not hold up classmates", async () => {
+    const h = reading();
+    const many = Array.from({ length: 8 }, (_, i) => h.enter(`a${i}`, "ann")), classmate = h.enter("b", "bob");
+    await h.settle();
+    expect(h.asked).toEqual(["a0", "b"]);
+    await many[0]!.ready(); await classmate.ready();
+    expect(h.started).toEqual(["a0", "b"]);
+    expect(h.asked).toEqual(["a0", "b"]);
+    for (const job of many) { void job.ready(); await h.settle(); await job.finish(); }
+    await classmate.finish();
+  });
+
+  it("lets a failed read fail only its own job", async () => {
+    const h = reading();
+    const lost = h.enter("lost"), next = h.enter("next");
+    await lost.broken();
+    await expect(lost.done).rejects.toThrow("database away");
+    await next.ready();
+    expect(h.started).toEqual(["next"]);
+    await next.finish();
+    expect(h.gate.slots().active).toBe(0);
+  });
+
+  it("makes one long program too many leave for a student whose tests are still being read", async () => {
+    const h = reading();
+    const loops = ["l0", "l1", "l2"].map(name => h.enter(name));
+    for (const job of loops) await job.ready();
+    h.advance(4000);
+    const short = h.enter("short"); await h.settle();
+    // Two long programs may stay. The third gives its slot up now: its next
+    // test can take seconds, and the student's data only milliseconds.
+    expect(loops[0]!.slot!.shouldYield()).toBe(true);
+    const back = loops[0]!.slot!.yield(); await h.settle();
+    expect(h.gate.slots().active).toBe(2);
+    await short.ready();
+    expect(h.started).toEqual(["l0", "l1", "l2", "short"]);
+    await short.finish(); await loops[1]!.finish(); await back;
+    await Promise.all([loops[0]!.finish(), loops[2]!.finish()]);
+  });
+
+  it("sends a waiting job back when the worker stops, even while its tests are read", async () => {
+    const h = reading();
+    const job = h.enter("a"); await h.settle();
+    h.gate.stop();
+    await expect(job.done).rejects.toBeInstanceOf(GateStoppedError);
+    await job.ready();
+    expect(h.started).toEqual([]);
+    expect(h.gate.slots().active).toBe(0);
+  });
+});
+
 describe("a limit on long work", () => {
   it("keeps the slot when nobody waits, and gives it to a short program at the next test", async () => {
     const h = harness();

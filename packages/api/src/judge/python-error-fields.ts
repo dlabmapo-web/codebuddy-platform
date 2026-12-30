@@ -22,6 +22,9 @@ const builtinErrors = new Set([
   "StopIteration", "SyntaxError", "TabError", "TypeError", "UnboundLocalError", "UnicodeError", "ValueError", "ZeroDivisionError",
 ]);
 
+/** PostgreSQL text cannot hold a NUL, which a program may print. */
+export const withoutNul = (value: string) => value.replaceAll("\u0000", "");
+
 /**
  * The exception a case ended with, as it is stored.
  *
@@ -44,9 +47,7 @@ export function casePythonError(input: {
   if (!input.isSample) {
     return builtinErrors.has(error.type) ? { pythonErrorType: error.type, pythonErrorMessage: null, pythonErrorLine: error.line } : noPythonError;
   }
-  // PostgreSQL text cannot hold a NUL, which a program may print.
-  const clean = (value: string) => value.replaceAll("\u0000", "");
-  return { pythonErrorType: clean(error.type), pythonErrorMessage: clean(error.message), pythonErrorLine: error.line };
+  return { pythonErrorType: withoutNul(error.type), pythonErrorMessage: withoutNul(error.message), pythonErrorLine: error.line };
 }
 
 /** A stored public case's exception as the shared contract names it. */

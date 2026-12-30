@@ -25,7 +25,7 @@ export class RegradeRunner {
 
   constructor(
     private readonly prisma: PrismaService,
-    private readonly grading?: GradingService,
+    private readonly grading?: Pick<GradingService, "grade">,
   ) {}
 
   async run(job: RegradeJob): Promise<void> {

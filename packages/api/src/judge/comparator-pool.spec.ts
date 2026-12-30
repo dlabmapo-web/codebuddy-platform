@@ -129,7 +129,7 @@ describe("ComparatorPool", () => {
     }
   });
 
-  it("answers equal text itself, by exactly the rule that Python applies", async () => {
+  it("agrees with Python for matching and different text", async () => {
     // A first line that only Python can match sends the same comparison there.
     const python = (actual: string, expected: string) => compare("STDOUT", `first \n${actual}`, `first\n${expected}`);
     const pieces = ["a", "b", "1", " ", "\t", "\n", "\r", "\r\n", "\f", "\v", "\u001c", "\u0085", "\u00a0", "\u2028", "\u3000", "\u200b"];
@@ -149,11 +149,28 @@ describe("ComparatorPool", () => {
   it("needs no interpreter for a correct answer, however long its end is", async () => {
     const idle = new ComparatorPool(1, { createWorker: () => new FakeWorker({ answer: "hang" }) });
     await idle.warmUp();
-    const busy = idle.compare({ comparator: "STDOUT", actual: "a", expected: "b" });
+    const busy = idle.compare({ comparator: "STDOUT_REGEX", actual: "a", expected: "b" });
     for (const [actual, expected] of [["4\n", "4"], ["4", "4"], ["", " \n"], [`4${" \n".repeat(2_000_000)}`, "4"]])
       expect((await idle.compare({ comparator: "STDOUT", actual: actual!, expected: expected!, deadlineAt: Date.now() + 1_000 })).kind).toBe("match");
     await idle.dispose();
     await busy;
+  });
+
+  it("judges different single-line ASCII answers even when the interpreter times out", async () => {
+    const busy = new ComparatorPool(1, { createWorker: () => new FakeWorker({ answer: { kind: "timeout" } }) });
+    try {
+      await busy.warmUp();
+      for (const [actual, expected] of [
+        ["6", "5"], ["6\r\n", "5 \t"], ["05", "5"], [" 5", "5"], ["a  b", "a b"], ["", "0"],
+      ] as const) {
+        expect(await busy.compare({ comparator: "STDOUT", actual, expected })).toEqual({ kind: "no-match" });
+      }
+      // Only Python handles its other line separators, whitespace and multi-line rules.
+      for (const actual of ["5\u00a0", "a\fb", "a \nb", "한글"])
+        expect(await busy.compare({ comparator: "STDOUT", actual, expected: "5" })).toEqual({ kind: "timeout" });
+    } finally {
+      await busy.dispose();
+    }
   });
 
   it("compares literals without waiting behind a busy Python worker", async () => {
@@ -294,8 +311,8 @@ describe("ComparatorPool", () => {
         // completes normally.
         await slowPool.compare({
           comparator: "STDOUT",
-          actual: "x".repeat(50_000),
-          expected: "x".repeat(50_000),
+          actual: "x".repeat(50_000) + " \nend",
+          expected: "x".repeat(50_000) + "\nend",
           budgetMs: 1,
         });
 
@@ -303,8 +320,8 @@ describe("ComparatorPool", () => {
 
         const after = await slowPool.compare({
           comparator: "STDOUT",
-          actual: "still here",
-          expected: "still here",
+          actual: "still \nhere",
+          expected: "still\nhere",
         });
         expect(after.kind).toBe("match");
       } finally {
@@ -369,7 +386,7 @@ describe("ComparatorPool", () => {
       });
       const warmUp = pool.warmUp().catch(() => undefined);
       await new Promise((resolve) => setTimeout(resolve, 0));
-      const leased = pool.compare({ comparator: "STDOUT", actual: "a", expected: "b" });
+      const leased = pool.compare({ comparator: "STDOUT_REGEX", actual: "a", expected: "b" });
       await new Promise((resolve) => setTimeout(resolve, 0));
       expect(pool.stats()).toEqual(
         expect.objectContaining({ leased: 1, starting: 1 }),
@@ -405,17 +422,17 @@ describe("ComparatorPool", () => {
       await pool.warmUp();
 
       // Kills the only thread; its replacement then fails every attempt.
-      expect((await pool.compare({ comparator: "STDOUT", actual: "a", expected: "b" })).kind)
+      expect((await pool.compare({ comparator: "STDOUT_REGEX", actual: "a", expected: "b" })).kind)
         .toBe("timeout");
       // Queued while the replacement is still being attempted.
-      const queued = pool.compare({ comparator: "STDOUT", actual: "a", expected: "b" });
+      const queued = pool.compare({ comparator: "STDOUT_REGEX", actual: "a", expected: "b" });
 
       expect(await settlesWithin(queued, 1_000)).toEqual(
         expect.objectContaining({ kind: "error", detail: expect.stringContaining("could not start") }),
       );
       expect(pool.stats().failed).toBe(true);
 
-      const later = pool.compare({ comparator: "STDOUT", actual: "a", expected: "b" });
+      const later = pool.compare({ comparator: "STDOUT_REGEX", actual: "a", expected: "b" });
       expect(await settlesWithin(later, 200)).toEqual(
         expect.objectContaining({ kind: "error" }),
       );
@@ -434,11 +451,11 @@ describe("ComparatorPool", () => {
 
       healthy = true;
       // This caller is told the truth and starts a recovery in the background.
-      expect((await pool.compare({ comparator: "STDOUT", actual: "a", expected: "b" })).kind)
+      expect((await pool.compare({ comparator: "STDOUT_REGEX", actual: "a", expected: "b" })).kind)
         .toBe("error");
       await new Promise((resolve) => setTimeout(resolve, 10));
 
-      expect((await pool.compare({ comparator: "STDOUT", actual: "a", expected: "b" })).kind)
+      expect((await pool.compare({ comparator: "STDOUT_REGEX", actual: "a", expected: "b" })).kind)
         .toBe("match");
       expect(pool.stats().failed).toBe(false);
       await pool.dispose();
@@ -451,7 +468,7 @@ describe("ComparatorPool", () => {
       });
       void pool.warmUp().catch(() => undefined);
       for (let index = 0; index < 5; index += 1) {
-        void pool.compare({ comparator: "STDOUT", actual: "a", expected: "b" });
+        void pool.compare({ comparator: "STDOUT_REGEX", actual: "a", expected: "b" });
       }
       expect(pool.stats().total).toBeLessThanOrEqual(2);
       await pool.dispose();
@@ -467,11 +484,11 @@ describe("ComparatorPool", () => {
         createWorker: () => new FakeWorker({ answer: "hang" }),
       });
       await pool.warmUp();
-      const busy = pool.compare({ comparator: "STDOUT", actual: "a", expected: "b" });
+      const busy = pool.compare({ comparator: "STDOUT_REGEX", actual: "a", expected: "b" });
 
       const startedAt = Date.now();
       const queued = await pool.compare({
-        comparator: "STDOUT",
+        comparator: "STDOUT_REGEX",
         actual: "a",
         expected: "b",
         deadlineAt: Date.now() + 50,
@@ -490,11 +507,11 @@ describe("ComparatorPool", () => {
         createWorker: () => new FakeWorker({ answer: "hang" }),
       });
       await pool.warmUp();
-      const busy = pool.compare({ comparator: "STDOUT", actual: "a", expected: "b" });
+      const busy = pool.compare({ comparator: "STDOUT_REGEX", actual: "a", expected: "b" });
 
       expect(
         await pool.compare({
-          comparator: "STDOUT",
+          comparator: "STDOUT_REGEX",
           actual: "a",
           expected: "b",
           deadlineAt: Date.now() - 1,
@@ -542,12 +559,12 @@ describe("ComparatorPool", () => {
       await mixed.warmUp();
       expect(mixed.version).toBe("pyodide-0.27.5");
 
-      await mixed.compare({ comparator: "STDOUT", actual: "a", expected: "b" });
+      await mixed.compare({ comparator: "STDOUT_REGEX", actual: "a", expected: "b" });
       await new Promise((resolve) => setTimeout(resolve, 10));
 
       expect(mixed.stats()).toEqual(expect.objectContaining({ total: 0, failed: true }));
       expect(
-        await mixed.compare({ comparator: "STDOUT", actual: "a", expected: "b" }),
+        await mixed.compare({ comparator: "STDOUT_REGEX", actual: "a", expected: "b" }),
       ).toEqual(expect.objectContaining({ kind: "error" }));
       expect(mixed.version).toBe("pyodide-0.27.5");
       await mixed.dispose();

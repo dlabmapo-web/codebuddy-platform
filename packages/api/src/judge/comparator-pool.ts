@@ -282,17 +282,20 @@ export type ComparatorPoolOptions = {
 const isTrailing = (code: number) => code === 0x20 || code === 0x0a || code === 0x0d || code === 0x09;
 
 /**
- * Equal texts, apart from spaces and line breaks at the very end.
- *
- * `STDOUT` strips the end of each line and then the end of the text, so what
- * follows the last visible character never decides. Any other difference is
- * not judged here.
+ * Python strips trailing whitespace on each line and at the end of the text.
+ * After dropping common trailing whitespace, identical texts always match.
+ * If both remaining strings contain only printable ASCII and tabs, neither
+ * can have another line boundary or any more trailing whitespace. A difference
+ * is therefore final too. Leave all other differences to Python.
  */
-function sameToTheEnd(actual: string, expected: string): boolean {
+function simpleStdout(actual: string, expected: string): ComparisonResult | undefined {
   let left = actual.length, right = expected.length;
   while (left && isTrailing(actual.charCodeAt(left - 1))) left--;
   while (right && isTrailing(expected.charCodeAt(right - 1))) right--;
-  return left === right && actual.slice(0, left) === expected.slice(0, right);
+  const a = actual.slice(0, left), b = expected.slice(0, right);
+  if (a === b) return { kind: "match" };
+  const needsPython = /[^\t\x20-\x7e]/;
+  if (!needsPython.test(a) && !needsPython.test(b)) return { kind: "no-match" };
 }
 
 /**
@@ -388,8 +391,11 @@ export class ComparatorPool implements OutputComparator {
       if (request.deadlineAt !== undefined && Date.now() > request.deadlineAt) return { kind: "deadline" };
       return { kind: matched ? "match" : "no-match" };
     }
-    // Nearly every correct answer. Different text goes to Python's own rules.
-    if (request.comparator === "STDOUT" && sameToTheEnd(request.actual, request.expected)) return { kind: "match" };
+    if (request.comparator === "STDOUT") {
+      const answer = simpleStdout(request.actual, request.expected);
+      if (request.deadlineAt !== undefined && Date.now() > request.deadlineAt) return { kind: "deadline" };
+      if (answer) return answer;
+    }
     let thread: ComparatorWorker;
     try {
       thread = await this.telemetry.time("comparator_acquire", () => this.acquire(request.deadlineAt));

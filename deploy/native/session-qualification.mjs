@@ -6,6 +6,7 @@
 // numbered 2 in a new jail and one higher in each test after that.
 import assert from 'node:assert/strict';
 import { readFile, readdir } from 'node:fs/promises';
+import { basename } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 
 /** Everything a grade depends on, so two ways of running a test can be compared. */
@@ -125,8 +126,8 @@ const INPUTS = ['첫째\n', 'two\nlines\n', '', 'x'.repeat(70000) + '\n'];
 
 // Docker gives the fixture its own PID namespace. A systemd unit shares
 // /proc with unrelated jobs, so use just its delegated cgroup tree there.
-export async function fixtureProcesses(root) {
-    if (root === '/sys/fs/cgroup') return (await readdir('/proc')).filter(n => /^\d+$/.test(n)).length;
+export async function fixturePids(root) {
+    if (root === '/sys/fs/cgroup') return new Set((await readdir('/proc')).filter(n => /^\d+$/.test(n)));
     const pids = new Set();
     async function visit(dir) {
         const members = await readFile(dir + '/cgroup.procs', 'utf8');
@@ -142,13 +143,28 @@ export async function fixtureProcesses(root) {
         }
     }
     await visit(root);
-    return pids.size;
+    return pids;
+}
+
+// The pool can replenish or expire between samples. Account for each current
+// standby by its exact cgroup and its two PIDs, never by a fixed allowance.
+export function assertIdleFixture(baseline, standby, groups, pids) {
+    const expected = new Set(baseline);
+    for (const jail of standby) {
+        assert.ok(!jail.exited && jail.child?.pid && jail.pid, 'standby is not live');
+        expected.add(String(jail.child.pid));
+        expected.add(jail.pid);
+    }
+    assert.deepEqual(groups.sort(), standby.map(jail => basename(jail.cgroup)).sort(), 'unaccounted case groups');
+    assert.deepEqual(pids, expected, 'unaccounted fixture processes');
 }
 
 /** Every part runs by default; naming some is for working on this file. */
 export async function qualifySessions({ runtime, config, parts = ['isolation', 'limits', 'verdicts', 'memory', 'gcc', 'many', 'cost'] }) {
     const { NativeExecutionService, NativeExecutionClient, NsJailBackend } = runtime;
-    const service = new NativeExecutionService({ ...config, backend: new NsJailBackend(config) });
+    const baseline = parts.includes('many') ? await fixturePids(config.cgroupRoot) : undefined;
+    const backend = new NsJailBackend(config);
+    const service = new NativeExecutionService({ ...config, backend });
     await service.listen();
     const client = (descriptor) => new NativeExecutionClient({ socketPath: config.socketPath, descriptor, lane: 'official' });
     const python = client(config.manifest.descriptor), gcc = config.manifest.gcc && client(config.manifest.gcc);
@@ -283,19 +299,28 @@ export async function qualifySessions({ runtime, config, parts = ['isolation', '
         let thousand;
         if (parts.includes('many')) {
             // --- Many sessions leave nothing behind.
-            const groups = async () => (await readdir(config.cgroupRoot)).filter((n) => n.startsWith('case-')).length;
-            const processes = () => fixtureProcesses(config.cgroupRoot);
             const heap = () => { globalThis.gc?.(); return Math.round(process.memoryUsage().rss / 1048576); };
-            const settled = async () => {
-                for (let i = 0; ; i++) {
-                    const { active, draining } = await python.health();
-                    if (active + draining === 0) return;
-                    if (i > 200) throw Error('A session kept capacity');
-                    await delay(10);
+            const sample = async () => {
+                const deadline = performance.now() + 5000;
+                for (;;) {
+                    await delay(50);
+                    const { active, draining, quarantined, standby } = service.bank.snapshot();
+                    if (active || draining || quarantined || standby !== backend.standby.length) {
+                        if (performance.now() >= deadline) throw Error('The session pool did not settle');
+                        continue;
+                    }
+                    const groups = (await readdir(config.cgroupRoot)).filter(n => n.startsWith('case-'));
+                    const pids = await fixturePids(config.cgroupRoot);
+                    try {
+                        assertIdleFixture(baseline, backend.standby, groups, pids);
+                        return { groups: groups.length, processes: pids.size, standby: backend.standby.length, rssMb: heap() };
+                    } catch (error) {
+                        // A standby may have turned over during the filesystem reads.
+                        if (!(error instanceof assert.AssertionError) || performance.now() >= deadline) throw error;
+                    }
                 }
             };
-            await settled(); await delay(300);
-            const before = { groups: await groups(), processes: await processes(), rssMb: heap() };
+            const before = await sample();
             const started = performance.now();
             let next = 0, reused = 0;
             const total = 1000;
@@ -311,10 +336,7 @@ export async function qualifySessions({ runtime, config, parts = ['isolation', '
                 }
             }));
             const seconds = (performance.now() - started) / 1000;
-            await settled(); await delay(300);
-            const after = { groups: await groups(), processes: await processes(), rssMb: heap() };
-            assert.ok(after.groups <= before.groups, `case groups grew from ${before.groups} to ${after.groups}`);
-            assert.ok(after.processes <= before.processes + 1, `processes grew from ${before.processes} to ${after.processes}`);
+            const after = await sample();
             assert.ok(after.rssMb < before.rssMb + 64, `launcher memory grew from ${before.rssMb} to ${after.rssMb} MB`);
             assert.equal(reused, 880, 'every session without a file or a loop used one jail');
             assert.equal((await python.health()).ready, true);
@@ -351,6 +373,7 @@ export async function qualifySessions({ runtime, config, parts = ['isolation', '
         await service.close();
     }
     assert.equal((await readdir(config.cgroupRoot)).filter((n) => n.startsWith('case-')).length, 0);
+    if (baseline) assert.deepEqual(await fixturePids(config.cgroupRoot), baseline, 'processes left after closing the pool');
 }
 
 async function qualifyGccSessions({ gcc, inSession, limits, compare, outputs }) {

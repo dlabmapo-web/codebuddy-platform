@@ -95,7 +95,7 @@ try {
         if (stages.size > 5000)
             stages.delete(stages.keys().next().value);
     };
-    worker = await bootstrapNativeWorker({ JUDGE_RUNTIME_FAMILY: 'native', NATIVE_GRADING_MANIFEST: manifestPath, NATIVE_GRADING_SOCKET: config.socketPath, DATABASE_URL: process.env.DATABASE_URL, REDIS_URL: process.env.REDIS_URL, DATABASE_POOL_MAX: 2, DATABASE_CONNECTION_BUDGET: 12, DATABASE_API_POOL_BUDGET: 6, DATABASE_OPERATIONAL_RESERVE: 2, JUDGE_FLEET_WORKER_COUNT: 1 }, { observe });
+    worker = await bootstrapNativeWorker({ JUDGE_RUNTIME_FAMILY: 'native', NATIVE_GRADING_MANIFEST: manifestPath, NATIVE_GRADING_SOCKET: config.socketPath, DATABASE_URL: process.env.DATABASE_URL, REDIS_URL: process.env.REDIS_URL, DATABASE_POOL_MAX: 2, DATABASE_CONNECTION_BUDGET: 12, DATABASE_API_POOL_BUDGET: 6, DATABASE_OPERATIONAL_RESERVE: 2, JUDGE_FLEET_WORKER_COUNT: 1, NATIVE_JAIL_SESSIONS: process.env.NATIVE_JAIL_SESSIONS }, { observe });
     const workerWarmMs = performance.now() - warmStarted;
     const identity = student => ({ authUserId: student.authId, email: 'synthetic@fixture.invalid' });
     const committed = async (id, expectedStudent) => { const row = await db.submission.findUniqueOrThrow({ where: { id }, include: { cases: true } }); if (row.materialId !== materialId || !students.has(row.userId) || (expectedStudent && row.userId !== expectedStudent))

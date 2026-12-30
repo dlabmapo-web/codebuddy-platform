@@ -7,7 +7,8 @@
 # one private loopback network. It starts the clock at the submit call and stops
 # it at the saved result, so it compares two images; it is not what a student
 # sees in a browser (deploy/native/README.md). COVE_CLASS_BURSTS sets the bursts
-# (default 5). The node is sized for a Docker VM of 4 GB.
+# (default 5), and NATIVE_JAIL_SESSIONS=true gives each submission one jail. The
+# node is sized for a Docker VM of 4 GB.
 set -euo pipefail
 bench_image="${1:?Grader image required}"; bench_out="${2:?New output directory required}"; shift 2
 [ "$#" -gt 0 ] || set -- 1 10 20 30
@@ -39,8 +40,8 @@ docker exec "$bench_redis" redis-cli SET cove-native-qualification-owner "$bench
 cat > "$bench_out/entry.mjs" <<'JS'
 import { readFileSync } from 'node:fs';
 const [artifact, environment] = process.argv.slice(2);
-const { DATABASE_URL, REDIS_URL } = JSON.parse(readFileSync(environment, 'utf8'));
-Object.assign(process.env, { DATABASE_URL, REDIS_URL, COVE_NATIVE_FIXTURE_ID: readFileSync('/run/fixture-id', 'utf8') });
+const { DATABASE_URL, REDIS_URL, NATIVE_JAIL_SESSIONS = 'false' } = JSON.parse(readFileSync(environment, 'utf8'));
+Object.assign(process.env, { DATABASE_URL, REDIS_URL, NATIVE_JAIL_SESSIONS, COVE_NATIVE_FIXTURE_ID: readFileSync('/run/fixture-id', 'utf8') });
 process.argv.splice(2, 2, artifact, '/run/cove-native/config.json', '/run/cove-native/authority.json');
 await import('/opt/cove/tools/application-fixture.mjs');
 JS
@@ -50,6 +51,7 @@ docker run -d --name "$bench_node" "${label[@]}" --init --network "container:$be
   --security-opt no-new-privileges:true --security-opt apparmor=unconfined --security-opt seccomp=unconfined \
   --cap-drop ALL --cap-add SYS_ADMIN --cap-add SYS_PTRACE --cap-add SETUID --cap-add SETGID --cap-add SYS_RESOURCE --cap-add DAC_OVERRIDE --cap-add CHOWN --cap-add SETPCAP \
   --cpus 3 --memory 2880m --memory-swap 2880m --pids-limit 256 \
+  -e "NATIVE_JAIL_SESSIONS=${NATIVE_JAIL_SESSIONS:-false}" \
   -e 'NATIVE_NODE_RESOURCES={"cpuSlots":3,"envelopeMemoryMb":2880,"serviceOverheadMb":896}' \
   -e 'DATABASE_URL=postgresql://postgres:native-fixture@127.0.0.1:5432/cove_native_test' -e 'REDIS_URL=redis://127.0.0.1:6379/0' \
   --tmpfs /run/cove-native:rw,nosuid,nodev,noexec,size=64m,mode=0700 --tmpfs /run/cove-native-shared:rw,nosuid,nodev,noexec,size=1m --tmpfs /tmp:rw,nosuid,nodev,noexec,size=64m \

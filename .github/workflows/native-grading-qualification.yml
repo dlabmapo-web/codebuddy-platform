@@ -106,16 +106,19 @@ jobs:
           set -euo pipefail
           kernel=native-linux-evidence/kernel.jsonl
           # Each gate must report PASS; a GCC-less manifest would skip GCC silently.
-          for gate in standby-behaviour cold-start actual-linux-gcc actual-linux-containment; do
+          for gate in standby-behaviour cold-start actual-linux-sessions actual-linux-gcc actual-linux-containment; do
             grep -q "\"gate\":\"$gate\",\"status\":\"PASS\"" "$kernel" || { echo "::error::Kernel gate $gate did not pass"; cat "$kernel"; exit 1; }
           done
-          grep -q '"gate":"actual-linux-crash","status":"PASS"' native-linux-evidence/crash.jsonl || { echo "::error::Crash recovery gate did not pass"; cat native-linux-evidence/crash.jsonl; exit 1; }
+          for gate in actual-linux-crash actual-linux-crash-session; do
+            grep -q "\"gate\":\"$gate\",\"status\":\"PASS\"" native-linux-evidence/crash.jsonl || { echo "::error::Crash recovery gate $gate did not pass"; cat native-linux-evidence/crash.jsonl; exit 1; }
+          done
           if grep -q '"status":"UNSUPPORTED_OR_FAILED"' "$kernel" native-linux-evidence/crash.jsonl; then echo "::error::A kernel gate failed"; exit 1; fi
-          { echo '### Kernel gates'; echo '```'; grep -o '"gate":"[^"]*","status":"[^"]*"\(,"passed":[0-9]*,"timings":{[^}]*}\)\?' "$kernel"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
-      - name: C and C++ browser acceptance on the candidate image
+          { echo '### Kernel gates'; echo '```'; grep -o '"gate":"[^"]*","status":"[^"]*"\(,"passed":[0-9]*,"timings":{[^}]*}\)\?' "$kernel"; grep -o '"cost":{.*"share":[0-9.]*}' "$kernel"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Browser acceptance with jail sessions enabled on the candidate image
         shell: bash
         env:
           COVE_CPP_NATIVE_IMAGE: cove-native-node:qualification
+          NATIVE_JAIL_SESSIONS: "true"
         run: bash packages/api/scripts/test-c-cpp-local.sh
       - name: Record Submit timings
         if: always()

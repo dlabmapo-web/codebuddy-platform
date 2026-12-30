@@ -17,6 +17,11 @@ if [[ "${1:-}" == --stop ]]; then
   exit 0
 fi
 if [[ "${1:-}" == --playground ]]; then cpp_mode=playground; shift; fi
+cpp_sessions="${NATIVE_JAIL_SESSIONS:-false}"
+case "$cpp_sessions" in
+  true|false) ;;
+  *) echo 'NATIVE_JAIL_SESSIONS must be true or false' >&2; exit 2 ;;
+esac
 # Keep the fixture's resource manifest in sync with Docker's actual limits.
 # The compact profile preserves the 512 MiB case limit and OS headroom on
 # a 4 GiB Docker VM. It leaves no spare budget for standby Python jails.
@@ -77,10 +82,11 @@ if [[ "${COVE_JAVA_PILOT_TEST:-0}" == 1 ]]; then
   eligibility_args=(-e 'NATIVE_ELIGIBILITY=[{"contexts":["live","preview"],"kinds":["official","staff-practice","sample","regrade","run"],"maxCaseTimeLimitMs":60000,"languages":["PYTHON","C","CPP"]}]'
     -e "JAVA_PILOT_ORGANIZATION_ID=$pilot_org" -e "JAVA_PILOT_ACADEMY_ID=$pilot_academy")
 fi
-docker run -d --name "$cpp_native" --label "cove.native.qualification=$cpp_owner" --network "$cpp_owner" \
+docker run -d --init --name "$cpp_native" --label "cove.native.qualification=$cpp_owner" --network "$cpp_owner" \
   --cgroupns=private --read-only --security-opt no-new-privileges:true --security-opt apparmor=unconfined --security-opt seccomp=unconfined \
   --cap-drop ALL --cap-add SYS_ADMIN --cap-add SYS_PTRACE --cap-add SETUID --cap-add SETGID --cap-add SYS_RESOURCE --cap-add DAC_OVERRIDE --cap-add CHOWN --cap-add SETPCAP \
   -e "NATIVE_COMPARATOR_POOL_SIZE=$comparators" \
+  -e "NATIVE_JAIL_SESSIONS=$cpp_sessions" \
   -e "NATIVE_NODE_RESOURCES={\"cpuSlots\":$slots,\"envelopeMemoryMb\":$memory,\"serviceOverheadMb\":$overhead}" \
   --cpus "$slots" --memory "${memory}m" --memory-swap "${memory}m" --pids-limit 256 \
   --tmpfs /run/cove-native:rw,nosuid,nodev,noexec,size=64m,mode=0700 --tmpfs /tmp:rw,nosuid,nodev,noexec,size=64m \
@@ -98,6 +104,13 @@ for cpp_try in {1..120}; do
   sleep 1
 done
 docker exec "$cpp_native" /opt/cove/node -e "fetch('http://127.0.0.1:4102/ready').then(async r=>{console.log(await r.text());process.exit(r.ok?0:1)}).catch(()=>process.exit(1))" > "$cpp_evidence/native-ready.json"
+# Check the value consumed by the worker. Its configuration also contains
+# credentials, so only print the switch, never the full file.
+docker exec "$cpp_native" /opt/cove/node -e '
+  const value = require("/run/cove-native/worker.json").NATIVE_JAIL_SESSIONS ?? "false";
+  if (value !== process.argv[1]) throw Error("Unexpected jail session mode");
+  console.log("NATIVE_JAIL_SESSIONS=" + value);
+' "$cpp_sessions" | tee "$cpp_evidence/session-mode.txt"
 export COVE_CPP_FIXTURE_DIR="$cpp_work" COVE_NATIVE_FIXTURE_ID="$cpp_owner" DOTENV_CONFIG_PATH=/dev/null
 export DATABASE_URL="postgresql://postgres:native-fixture@127.0.0.1:$cpp_pg_port/cove_native_test"
 export DIRECT_URL="$DATABASE_URL" REDIS_URL="redis://127.0.0.1:$cpp_redis_port/0"

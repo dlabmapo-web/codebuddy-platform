@@ -1,6 +1,6 @@
 // Real-kernel gate; all execution goes through NativeExecutionService + NsJailBackend.
 import assert from 'node:assert/strict';
-import { readFile, readdir, writeFile } from 'node:fs/promises';
+import { readFile, readdir, rm, rmdir, writeFile } from 'node:fs/promises';
 import { spawn } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -23,7 +23,9 @@ async function forgetReadFiles() {
 }
 let service, child, passed = 0;
 try {
-    if (mode === '--crash') {
+    // A launcher killed during a single case, and then during a session.
+    if (mode === '--crash') for (const inSession of [false, true]) {
+        if (inSession) await forgetReadFiles();
         child = spawn(process.execPath, [artifact + '/worker/node_modules/@cove/grading-runtime/dist/main.js', path], { stdio: ['ignore', 'inherit', 'inherit'] });
         for (let i = 0;; i++) {
             try {
@@ -36,7 +38,14 @@ try {
                 await delay(100);
             }
         }
-        const running = run('open("/tmp/native-crash-started","w").write("started"); import time; time.sleep(60)', { timeLimitMs: 2000 });
+        const started = 'open("/tmp/native-crash-started","w").write("started"); import time; time.sleep(60)';
+        // In a session, the second test of a shared jail is the one that is running.
+        const secondTest = async () => {
+            const session = await client.session({ code: `if input() == "2": ${started}`, memoryLimitMb: 128 });
+            assert.equal((await session.run({ stdin: '1', timeLimitMs: 2000 })).outcome, 'PASSED');
+            return session.run({ stdin: '2', timeLimitMs: 2000 });
+        };
+        const running = inSession ? secondTest() : run(started, { timeLimitMs: 2000 });
         void running.catch(() => { });
         const groups = async () => (await readdir(config.cgroupRoot)).filter(n => n.startsWith('case-'));
         for (let i = 0; !(await groups()).length; i++) {
@@ -85,7 +94,14 @@ try {
         }
         assert.ok((await groups()).length > 0);
         await assert.rejects(new NsJailBackend(config).prepare(), /Stale case cgroup|unaccounted allocations/);
-        console.log(JSON.stringify({ gate: 'actual-linux-crash', status: 'PASS', staleEvidence: await groups() }));
+        console.log(JSON.stringify({ gate: `actual-linux-crash${inSession ? '-session' : ''}`, status: 'PASS', staleEvidence: await groups() }));
+        // The next launcher starts clean, as in a new container.
+        for (const group of await groups()) {
+            const path = config.cgroupRoot + '/' + group;
+            for (const entry of await readdir(path, { withFileTypes: true })) if (entry.isDirectory()) await rmdir(path + '/' + entry.name);
+            await rmdir(path);
+        }
+        await rm(config.socketPath, { force: true });
     }
     else {
         service = new NativeExecutionService({ ...config, backend: new NsJailBackend(config) });
@@ -187,6 +203,7 @@ try {
         assert.equal((await readdir(config.cgroupRoot)).filter(n => n.startsWith('case-')).length, 0);
         passed++;
         // Without a pool every case starts its own jail; the same limits apply before GO.
+        await forgetReadFiles();
         service = new NativeExecutionService({ ...config, backend: new NsJailBackend({ ...config, standbyPerSlot: 0 }) });
         await service.listen();
         const cold = await run('x = bytearray(200 * 1024 * 1024); print(len(x))', { memoryLimitMb: 256, timeLimitMs: 1500 });
@@ -198,6 +215,10 @@ try {
         assert.equal((await readdir(config.cgroupRoot)).filter(n => n.startsWith('case-')).length, 0);
         passed++;
         console.log(JSON.stringify({ gate: 'cold-start', status: 'PASS', coldStartupMs: cold.timings.startupMs }));
+        // Sessions start a new launcher too. Leave room for its full compiler
+        // store before it checks readiness, just as for the GCC and Java suites.
+        await forgetReadFiles();
+        await (await import('./session-qualification.mjs')).qualifySessions({ runtime, config });
         await forgetReadFiles();
         if (config.manifest.gcc)
             await (await import('./gcc-qualification.mjs')).qualifyGcc({ runtime, config });

@@ -278,6 +278,23 @@ export type ComparatorPoolOptions = {
   spawnRetryMs?: number;
 };
 
+/** Whitespace that ends a line, or ends the text, for Python as well. */
+const isTrailing = (code: number) => code === 0x20 || code === 0x0a || code === 0x0d || code === 0x09;
+
+/**
+ * Equal texts, apart from spaces and line breaks at the very end.
+ *
+ * `STDOUT` strips the end of each line and then the end of the text, so what
+ * follows the last visible character never decides. Any other difference is
+ * not judged here.
+ */
+function sameToTheEnd(actual: string, expected: string): boolean {
+  let left = actual.length, right = expected.length;
+  while (left && isTrailing(actual.charCodeAt(left - 1))) left--;
+  while (right && isTrailing(expected.charCodeAt(right - 1))) right--;
+  return left === right && actual.slice(0, left) === expected.slice(0, right);
+}
+
 /**
  * A small pool of comparator interpreters, leased one at a time.
  *
@@ -371,6 +388,8 @@ export class ComparatorPool implements OutputComparator {
       if (request.deadlineAt !== undefined && Date.now() > request.deadlineAt) return { kind: "deadline" };
       return { kind: matched ? "match" : "no-match" };
     }
+    // Nearly every correct answer. Different text goes to Python's own rules.
+    if (request.comparator === "STDOUT" && sameToTheEnd(request.actual, request.expected)) return { kind: "match" };
     let thread: ComparatorWorker;
     try {
       thread = await this.telemetry.time("comparator_acquire", () => this.acquire(request.deadlineAt));

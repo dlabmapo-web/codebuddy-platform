@@ -129,6 +129,33 @@ describe("ComparatorPool", () => {
     }
   });
 
+  it("answers equal text itself, by exactly the rule that Python applies", async () => {
+    // A first line that only Python can match sends the same comparison there.
+    const python = (actual: string, expected: string) => compare("STDOUT", `first \n${actual}`, `first\n${expected}`);
+    const pieces = ["a", "b", "1", " ", "\t", "\n", "\r", "\r\n", "\f", "\v", "\u001c", "\u0085", "\u00a0", "\u2028", "\u3000", "\u200b"];
+    let seed = 7;
+    const random = (below: number) => (seed = (seed * 48_271) % 2_147_483_647) % below;
+    const text = (length: number) => Array.from({ length }, () => pieces[random(pieces.length)]).join("");
+    const seen = { match: 0, "no-match": 0 } as Record<string, number>;
+    for (let round = 0; round < 1_500; round++) {
+      const base = text(random(6)), actual = base + text(random(4)), expected = round % 3 ? base + text(random(4)) : base;
+      const answer = await compare("STDOUT", actual, expected);
+      expect(answer, JSON.stringify({ actual, expected })).toBe(await python(actual, expected));
+      seen[answer]!++;
+    }
+    expect(Math.min(...Object.values(seen))).toBeGreaterThan(200);
+  }, 60_000);
+
+  it("needs no interpreter for a correct answer, however long its end is", async () => {
+    const idle = new ComparatorPool(1, { createWorker: () => new FakeWorker({ answer: "hang" }) });
+    await idle.warmUp();
+    const busy = idle.compare({ comparator: "STDOUT", actual: "a", expected: "b" });
+    for (const [actual, expected] of [["4\n", "4"], ["4", "4"], ["", " \n"], [`4${" \n".repeat(2_000_000)}`, "4"]])
+      expect((await idle.compare({ comparator: "STDOUT", actual: actual!, expected: expected!, deadlineAt: Date.now() + 1_000 })).kind).toBe("match");
+    await idle.dispose();
+    await busy;
+  });
+
   it("compares literals without waiting behind a busy Python worker", async () => {
     const busy = pool.compare({ comparator: "STDOUT_REGEX", actual: "a".repeat(40) + "b", expected: "(a+)+$", budgetMs: 200 });
     const results = await Promise.all(Array.from({ length: 100 }, () => pool.compare({ comparator: "STDOUT_MATCH", actual: "한글 answer", expected: "answer", deadlineAt: Date.now() + 100 })));
@@ -232,8 +259,8 @@ describe("ComparatorPool", () => {
       // one interpreter, and the second overwrote the first's settle handler,
       // so a matching pair came back as a timeout.
       const results = await Promise.all([
-        pool.compare({ comparator: "STDOUT", actual: "same", expected: "same" }),
-        pool.compare({ comparator: "STDOUT", actual: "same", expected: "same" }),
+        pool.compare({ comparator: "STDOUT", actual: "same \nend", expected: "same\nend" }),
+        pool.compare({ comparator: "STDOUT", actual: "same \nend", expected: "same\nend" }),
       ]);
 
       expect(results.map((result) => result.kind)).toEqual(["match", "match"]);
@@ -342,7 +369,7 @@ describe("ComparatorPool", () => {
       });
       const warmUp = pool.warmUp().catch(() => undefined);
       await new Promise((resolve) => setTimeout(resolve, 0));
-      const leased = pool.compare({ comparator: "STDOUT", actual: "a", expected: "a" });
+      const leased = pool.compare({ comparator: "STDOUT", actual: "a", expected: "b" });
       await new Promise((resolve) => setTimeout(resolve, 0));
       expect(pool.stats()).toEqual(
         expect.objectContaining({ leased: 1, starting: 1 }),
@@ -378,17 +405,17 @@ describe("ComparatorPool", () => {
       await pool.warmUp();
 
       // Kills the only thread; its replacement then fails every attempt.
-      expect((await pool.compare({ comparator: "STDOUT", actual: "a", expected: "a" })).kind)
+      expect((await pool.compare({ comparator: "STDOUT", actual: "a", expected: "b" })).kind)
         .toBe("timeout");
       // Queued while the replacement is still being attempted.
-      const queued = pool.compare({ comparator: "STDOUT", actual: "a", expected: "a" });
+      const queued = pool.compare({ comparator: "STDOUT", actual: "a", expected: "b" });
 
       expect(await settlesWithin(queued, 1_000)).toEqual(
         expect.objectContaining({ kind: "error", detail: expect.stringContaining("could not start") }),
       );
       expect(pool.stats().failed).toBe(true);
 
-      const later = pool.compare({ comparator: "STDOUT", actual: "a", expected: "a" });
+      const later = pool.compare({ comparator: "STDOUT", actual: "a", expected: "b" });
       expect(await settlesWithin(later, 200)).toEqual(
         expect.objectContaining({ kind: "error" }),
       );
@@ -407,11 +434,11 @@ describe("ComparatorPool", () => {
 
       healthy = true;
       // This caller is told the truth and starts a recovery in the background.
-      expect((await pool.compare({ comparator: "STDOUT", actual: "a", expected: "a" })).kind)
+      expect((await pool.compare({ comparator: "STDOUT", actual: "a", expected: "b" })).kind)
         .toBe("error");
       await new Promise((resolve) => setTimeout(resolve, 10));
 
-      expect((await pool.compare({ comparator: "STDOUT", actual: "a", expected: "a" })).kind)
+      expect((await pool.compare({ comparator: "STDOUT", actual: "a", expected: "b" })).kind)
         .toBe("match");
       expect(pool.stats().failed).toBe(false);
       await pool.dispose();
@@ -424,7 +451,7 @@ describe("ComparatorPool", () => {
       });
       void pool.warmUp().catch(() => undefined);
       for (let index = 0; index < 5; index += 1) {
-        void pool.compare({ comparator: "STDOUT", actual: "a", expected: "a" });
+        void pool.compare({ comparator: "STDOUT", actual: "a", expected: "b" });
       }
       expect(pool.stats().total).toBeLessThanOrEqual(2);
       await pool.dispose();
@@ -440,13 +467,13 @@ describe("ComparatorPool", () => {
         createWorker: () => new FakeWorker({ answer: "hang" }),
       });
       await pool.warmUp();
-      const busy = pool.compare({ comparator: "STDOUT", actual: "a", expected: "a" });
+      const busy = pool.compare({ comparator: "STDOUT", actual: "a", expected: "b" });
 
       const startedAt = Date.now();
       const queued = await pool.compare({
         comparator: "STDOUT",
         actual: "a",
-        expected: "a",
+        expected: "b",
         deadlineAt: Date.now() + 50,
       });
 
@@ -463,13 +490,13 @@ describe("ComparatorPool", () => {
         createWorker: () => new FakeWorker({ answer: "hang" }),
       });
       await pool.warmUp();
-      const busy = pool.compare({ comparator: "STDOUT", actual: "a", expected: "a" });
+      const busy = pool.compare({ comparator: "STDOUT", actual: "a", expected: "b" });
 
       expect(
         await pool.compare({
           comparator: "STDOUT",
           actual: "a",
-          expected: "a",
+          expected: "b",
           deadlineAt: Date.now() - 1,
         }),
       ).toEqual({ kind: "deadline" });
@@ -515,12 +542,12 @@ describe("ComparatorPool", () => {
       await mixed.warmUp();
       expect(mixed.version).toBe("pyodide-0.27.5");
 
-      await mixed.compare({ comparator: "STDOUT", actual: "a", expected: "a" });
+      await mixed.compare({ comparator: "STDOUT", actual: "a", expected: "b" });
       await new Promise((resolve) => setTimeout(resolve, 10));
 
       expect(mixed.stats()).toEqual(expect.objectContaining({ total: 0, failed: true }));
       expect(
-        await mixed.compare({ comparator: "STDOUT", actual: "a", expected: "a" }),
+        await mixed.compare({ comparator: "STDOUT", actual: "a", expected: "b" }),
       ).toEqual(expect.objectContaining({ kind: "error" }));
       expect(mixed.version).toBe("pyodide-0.27.5");
       await mixed.dispose();

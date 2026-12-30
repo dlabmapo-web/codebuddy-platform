@@ -117,10 +117,10 @@ function ProgrammingWorkspace({
   React.useEffect(() => () => { sampleBatchRef.current = false; }, []);
   const problemDescription = useProblemDescription();
   const mobileTab = problemDescription.collapsed ? 'code' : 'problem';
-  // Entering on a historical attempt opens on its verdict; ordinary entry
-  // still opens on the terminal.
-  const [outputTab, setOutputTab] = React.useState<OutputTab>(
-    bootstrap.selectedSubmission || bootstrap.workspace.latestResult ? 'result' : 'terminal',
+  // Entering on a historical attempt opens on its verdict. Ordinary entry opens
+  // on the terminal, and null until the student does something there.
+  const [chosenTab, setOutputTab] = React.useState<OutputTab | null>(
+    bootstrap.selectedSubmission || bootstrap.workspace.latestResult ? 'result' : null,
   );
   const [revealedHints, setRevealedHints] = React.useState(0);
   const beforeTransitionRef =
@@ -200,6 +200,9 @@ function ProgrammingWorkspace({
     solveSessionId: solveSession.solveSessionId,
     reopenSolveSession: solveSession.reopen,
   });
+  // An attempt that was still being graded when the page opened shows its
+  // verdict when it comes, but never over output the student has asked for since.
+  const outputTab = chosenTab ?? (submission.result ? 'result' : 'terminal');
   const draft = useDraftAutosave({
     academyId,
     classId,

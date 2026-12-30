@@ -47,6 +47,20 @@ describe('bounded result polling', () => {
       expect(complete).toHaveBeenCalledTimes(1);
     } finally { await act(async () => root.unmount()); client.clear(); host.remove(); }
   });
+  it('keeps a verdict when a read from before it answers late', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
+    const root = createRoot(document.createElement('div'));
+    let answer!: (value: LatestSubmission) => void;
+    const read = vi.fn(() => new Promise<LatestSubmission>(resolve => { answer = resolve; }));
+    let result: ReturnType<typeof useSubmissionStatus>;
+    function Probe() { result = useSubmissionStatus({ queryKey: ['late-pending'], enabled: true, streamed: true, read }); return null; }
+    try {
+      await act(async () => { root.render(<QueryClientProvider client={client}><Probe /></QueryClientProvider>); });
+      await act(async () => { client.setQueryData(['late-pending'], { ...pending, status: 'GRADED', scoreHundredths: 500 }); await pause(10); });
+      await act(async () => { answer(pending); await pause(10); });
+      expect(result!.data).toMatchObject({ status: 'GRADED', scoreHundredths: 500 });
+    } finally { await act(async () => root.unmount()); client.clear(); }
+  });
   it('does not repeat the workspace read for a settled seed, but reads an in-progress one at once', async () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
     const host = document.createElement('div'); document.body.append(host); const root = createRoot(host);
@@ -66,6 +80,9 @@ describe('bounded result polling', () => {
   it('separates automatic execution, human review, terminal states and access failures', () => {
     const now = Date.parse(pending.createdAt);
     expect(submissionPollInterval(pending, now)).toBe(1000);
+    // A student's page follows the stream. It still tries a failed read again.
+    expect(submissionPollInterval(pending, now, 0, undefined, true)).toBe(false);
+    expect(submissionPollInterval(pending, now, 1, undefined, true)).toBe(2000);
     expect(submissionPollInterval({...pending,submissionPolicy:'MANUAL_REVIEW',status:'AWAITING_REVIEW'},now+1000)).toBe(false);
     expect(submissionPollInterval(pending, now + 120000)).toBe(false);
     expect(submissionPollInterval({ ...pending, status: 'AWAITING_REVIEW' }, now + 3600000)).toBe(15000);

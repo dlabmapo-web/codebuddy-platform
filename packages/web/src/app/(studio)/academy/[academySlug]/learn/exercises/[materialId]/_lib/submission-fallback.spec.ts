@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { createSubmissionFallback } from './submission-fallback';
@@ -17,7 +18,25 @@ describe('createSubmissionFallback', () => {
 
     expect(fetchOnce.mock.calls.length).toBeGreaterThan(1);
     vi.runAllTimers();
-    expect(fetchOnce).toHaveBeenCalledTimes(120);
+    expect(fetchOnce).toHaveBeenCalledTimes(36);
+    expect(fetchOnce).toHaveBeenLastCalledWith(true);
+  });
+
+  it('slows down after 24 reads and signals the last read once', () => {
+    vi.useFakeTimers();
+    const read = vi.fn();
+    const fallback = createSubmissionFallback(read, 15_000);
+    fallback.lost();
+    vi.advanceTimersByTime(232_000);
+    expect(read).toHaveBeenCalledTimes(24);
+    vi.advanceTimersByTime(29_999);
+    expect(read).toHaveBeenCalledTimes(24);
+    vi.advanceTimersByTime(1);
+    expect(read).toHaveBeenCalledTimes(25);
+    vi.runAllTimers();
+    fallback.touch();
+    vi.runAllTimers();
+    expect(read.mock.calls.filter(([last]) => last)).toHaveLength(1);
   });
 
   it('measures inactivity from the latest progress event', () => {

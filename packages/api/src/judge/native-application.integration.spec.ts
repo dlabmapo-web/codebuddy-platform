@@ -7,16 +7,17 @@ import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { ConfigService } from "@nestjs/config";
 import { NativeExecutionClient, NativeExecutionService, nativeRuntimeVersion } from "@cove/grading-runtime";
-import { defaultEliceGradingProfile, isTerminalStatus, type NativeReleaseManifest } from "@cove/shared";
+import { defaultEliceGradingProfile, isTerminalStatus, submissionResultEventSchema, submissionResultSchema, type NativeReleaseManifest } from "@cove/shared";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { PrismaPg } from "@prisma/adapter-pg";
-import { PrismaClient, type Prisma } from "../generated/prisma/client.js";
+import { Prisma, PrismaClient } from "../generated/prisma/client.js";
 import { PrismaService } from "../database/prisma.service.js";
 import { AcademyAccessService } from "../authorization/academy-access.service.js";
 import { SupportGrantResolver } from "../authorization/support-grant.resolver.js";
 import { PlatformAccessService } from "../authorization/platform-access.service.js";
 import { AuditService } from "../academies/audit.service.js";
 import { LearningClassContextService } from "../learn/learning-class-context.service.js";
+import { LearnService } from "../learn/learn.service.js";
 import { SubmissionService } from "../learn/submission.service.js";
 import { StaffPracticeService } from "../learn/staff-practice.service.js";
 import { SampleCheckService } from "../learn/sample-check.service.js";
@@ -162,7 +163,7 @@ describe.skipIf(!databaseUrl || !redisUrl)("native application launcher-contract
   it("delivers committed terminal state to buffered and reconnecting authorized SSE without enqueuing", async () => {
     const accepted = await submit(); await terminal(accepted.submissionId);
     const enqueue = vi.spyOn(queue, "enqueue");
-    const controller = new SubmissionController(submissions, db, { verifyAccessToken: async () => identity("student") } as never, queue);
+    const controller = new SubmissionController(submissions, { verifyAccessToken: async () => identity("student") } as never, queue);
     for (let n = 0; n < 2; n++) {
       const stream = await controller.stream(accepted.submissionId, ids.academy, "Bearer fixture");
       await delay(20);
@@ -170,8 +171,58 @@ describe.skipIf(!databaseUrl || !redisUrl)("native application launcher-contract
       const subscription = stream.subscribe(event => events.push(event));
       await until(async () => events, v => v.some(e => e.type === "result" && JSON.parse(e.data).status === "PASSED"));
       subscription.unsubscribe(); expect(JSON.stringify(events)).not.toContain("hidden");
+      // One event, with what the page would otherwise ask for.
+      expect(events).toHaveLength(1); expect(JSON.parse(events[0]!.data).submission).toEqual(await result(accepted.submissionId));
     }
     expect(enqueue).not.toHaveBeenCalled(); enqueue.mockRestore();
+  });
+  it("ends a stream with exactly what the page would ask for, in fewer statements", async () => {
+    const statements: string[] = [];
+    const counted = new PrismaClient({ adapter: new PrismaPg({ connectionString: databaseUrl! }), log: [{ emit: "event", level: "query" }] });
+    counted.$on("query", event => statements.push(event.query));
+    const reads = counted as unknown as PrismaService, access = new AcademyAccessService(reads, new SupportGrantResolver(reads));
+    const service = new SubmissionService(reads, access, config as never, new LearningClassContextService(reads), queue);
+    const learn = new LearnService(reads, undefined as never, access, undefined as never, service, new LearningClassContextService(reads));
+    const exam = randomUUID(), gradedAt = new Date();
+    const quiz = { version: 1, title: "Quiz", description: "Question", definition: { choices: [{ id: "a", text: "A" }, { id: "b", text: "B" }], correctChoiceId: "a", explanation: "Because A" } };
+    const case1 = { position: 1, isSample: true, outcome: "PASSED" as const, runtimeMs: 3, actualOutput: "ok", awardedWeight: 30 }, case2 = { position: 2, isSample: false, outcome: "PASSED" as const, runtimeMs: 4, awardedWeight: 70 };
+    const kinds: Record<string, Record<string, unknown>> = {
+      passed: { status: "PASSED", passedCount: 2, score: 100, earnedWeight: 100, possibleWeight: 100, appliedScoreHundredths: 10_000, cases: { create: [case1, case2] } },
+      failed: { status: "FAILED", passedCount: 1, score: 30, earnedWeight: 30, possibleWeight: 100, appliedScoreHundredths: 3_000, cases: { create: [case1, { ...case2, outcome: "WRONG_OUTPUT", awardedWeight: 0 }] } },
+      compileError: { status: "FAILED", score: 0, compileFailed: true, compileDiagnostics: "main.c:1: error", cases: { create: [{ ...case1, outcome: "SKIPPED", actualOutput: null, awardedWeight: 0 }] } },
+      judgeFault: { status: "ERRORED", failureReason: "ENGINE_FAILURE", gradingAborted: true },
+      workerLost: { status: "ERRORED", failureReason: "WORKER_LOST" },
+      quiz: { status: "PASSED", code: "a", totalCount: 1, passedCount: 1, score: 100, quizSnapshot: quiz, gradingCases: { create: [] } },
+      exam: { status: "FAILED", score: 0, testAttemptId: exam },
+      recorded: { status: "RECORDED", submissionPolicy: "MANUAL_REVIEW", score: null, totalCount: 0, gradedAt: null, executionQueue: null, executionRuntimeSnapshot: Prisma.DbNull, gradingCases: { create: [] }, manualAssessmentSnapshot: { version: 1, messageVersion: 1, maximumHundredths: 10_000, includeInScore: true } },
+    };
+    const examLecture = await db.lecture.create({ data: { courseModuleId: ids.module, title: "Exam", externalKey: "exam", position: 9, kind: "TEST", isVisible: true, test: { create: {} } } });
+    await db.testAttempt.create({ data: { id: exam, lectureId: examLecture.id, classId: ids.class1, userId: ids.student, attemptNo: 1, consentedAt: gradedAt, itemsSnapshot: [] } });
+    const text = (value: unknown) => JSON.parse(JSON.stringify(value)) as Record<string, unknown>;
+    try {
+      for (const [kind, data] of Object.entries(kinds)) {
+        const row = await rawAttempt("fixture:shown", { gradedAt, ...data }), input = { academyId: ids.academy, submissionId: row.id };
+        statements.length = 0;
+        const asked = await service.get(identity("student"), input), latest = await learn.getLatestSubmission(identity("student"), { academyId: ids.academy, materialId: ids.material, classId: ids.class1, mode: "student" });
+        const before = statements.length; statements.length = 0;
+        const { state, result: shown, latest: summary } = await service.watch(authIds.student, { ...input, graded: true });
+        const event = submissionResultEventSchema.parse(text({ status: state.status, submission: shown, latest: summary }));
+        expect(event.submission, kind).toEqual(submissionResultSchema.parse(text(asked))); expect(event.latest, kind).toEqual(text(latest));
+        expect(JSON.stringify(event), kind).not.toContain("hidden"); expect(JSON.stringify(event)).not.toContain("(?P<word>");
+        expect([kind, statements.length, before > statements.length]).toEqual([kind, kind === "recorded" ? 2 : 5, true]);
+      }
+      // While it waits: access, and one row.
+      const waiting = await rawAttempt("fixture:shown"); statements.length = 0;
+      expect((await service.watch(authIds.student, { academyId: ids.academy, submissionId: waiting.id })).state.status).toBe("QUEUED");
+      expect(statements).toHaveLength(2);
+      // A silent or refused stream can also trigger the page's recovery read.
+      statements.length = 0;
+      expect((await service.get(identity("student"), { academyId: ids.academy, submissionId: waiting.id })).status).toBe("QUEUED");
+      expect(statements).toHaveLength(5);
+      await expect(service.watch(authIds.other, { academyId: ids.academy, submissionId: waiting.id })).rejects.toThrow();
+      await expect(service.watch(authIds.other, { academyId: ids.academy, submissionId: waiting.id, graded: true })).rejects.toThrow();
+      await db.submission.delete({ where: { id: waiting.id } });
+    } finally { await db.submission.deleteMany({ where: { code: { in: ["fixture:shown", "a"] } } }); await counted.$disconnect(); }
   });
   it("executes idempotent staff practice and ephemeral public samples on their native queues", async () => {
     const studentRows = await db.submission.count(); const points = await db.pointAward.count();

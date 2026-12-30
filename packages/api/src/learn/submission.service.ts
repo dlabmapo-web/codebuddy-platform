@@ -13,7 +13,9 @@ import { HttpStatus, Injectable, Logger, Optional } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import {
   isSolveSessionExpired,
+  isTerminalStatus,
   solveElapsedSeconds,
+  type LatestSubmission,
   type LearnSelectedSubmission,
   type SubmissionResult,
   type SubmissionSummary,
@@ -28,24 +30,37 @@ import {
 import { AppException } from "../common/app-exception.js";
 import type { ApiEnvironment } from "../config/env.schema.js";
 import { PrismaService } from "../database/prisma.service.js";
-import type { Prisma } from "../generated/prisma/client.js";
+import type { CaseComparator, Prisma } from "../generated/prisma/client.js";
 import {
   gradingSnapshotFor,
   resolveGradingProfile,
 } from "../judge/grading-profile.js";
 import { JudgeQueue } from "../judge/judge.queue.js";
 import { reachableMaterialWhere } from "./curriculum-visibility.js";
+import { automaticLatestSubmission } from "./latest-submission.js";
 import { LearningClassContextService } from "./learning-class-context.service.js";
 
-/** The grading data a student's own read may join. Never a hidden expectation. */
-const ownedSubmissionInclude = {
-  cases: { orderBy: { position: "asc" } },
-  gradingCases: { orderBy: { position: "asc" } },
-} as const satisfies Prisma.SubmissionInclude;
+/** What the student-safe projection needs of the submission itself. */
+const ownedSubmissionSelect = {
+  id: true, materialId: true, sourceMaterialId: true, status: true, code: true,
+  createdAt: true, gradedAt: true, passedCount: true, totalCount: true, score: true,
+  runtimeMs: true, failureReason: true, gradingMode: true, gradingRevision: true,
+  gradingAborted: true, earnedWeight: true, possibleWeight: true, quizSnapshot: true,
+  compileFailed: true, compileDiagnostics: true, submissionPolicy: true,
+  manualAssessmentSnapshot: true, manualReviewResult: true,
+  appliedScoreHundredths: true, materialMaximumHundredths: true,
+} as const satisfies Prisma.SubmissionSelect;
 
 type OwnedSubmission = Prisma.SubmissionGetPayload<{
-  include: typeof ownedSubmissionInclude;
+  select: typeof ownedSubmissionSelect;
 }>;
+
+/** How far a submission is, and which grader has it. */
+const submissionStateSelect = {
+  status: true, passedCount: true, totalCount: true, executionAttempt: true,
+  executionRuntimeSnapshot: true,
+} as const satisfies Prisma.SubmissionSelect;
+type SubmissionState = Prisma.SubmissionGetPayload<{ select: typeof submissionStateSelect }>;
 
 /**
  * The one "this submission is mine, here, and still reachable" predicate.
@@ -113,7 +128,7 @@ export class SubmissionService {
        */
       examAttemptId?: string;
     },
-  ): Promise<{ submissionId: string; totalCount: number; result?: SubmissionResult }> {
+  ): Promise<{ submissionId: string; totalCount: number; result?: SubmissionResult; latest?: LatestSubmission }> {
     const actor = await this.access.requirePermission(
       identity.authUserId,
       input.academyId,
@@ -123,7 +138,7 @@ export class SubmissionService {
     const scope = learningScopeFor(input.academyId, actor);
 
 
-    let createdSubmission: { id: string; totalCount: number; descriptor: NativeAnyRuntimeDescriptor | null; result?: SubmissionResult };
+    let createdSubmission: { id: string; totalCount: number; descriptor: NativeAnyRuntimeDescriptor | null; result?: SubmissionResult; latest?: LatestSubmission | null };
     try {
       // A joined admission read freezes the whole definition in one statement.
       // READ COMMITTED lets a same-key waiter see the receipt committed by the lock holder.
@@ -151,7 +166,7 @@ export class SubmissionService {
             if (existing) {
               if (existing.testAttemptId !== (input.examAttemptId ?? null) || existing.sourceMaterialId !== input.materialId || existing.classId !== input.classId || !receiptCodeMatches(input, existing.code, existing.manualAssessmentSnapshot))
                 throw new AppException("CONTENT_EDIT_CONFLICT", HttpStatus.CONFLICT);
-              return { id: existing.id, totalCount: existing.totalCount, descriptor: frozenNativeDescriptor(existing.executionRuntimeSnapshot),
+              return { id: existing.id, totalCount: existing.totalCount, descriptor: frozenNativeDescriptor(existing.executionRuntimeSnapshot), latest: automaticLatestSubmission(existing),
                 ...(existing.submissionPolicy === 'MANUAL_REVIEW' ? {result: manualProgrammingResult(existing)} : {}) };
             }
           }
@@ -272,9 +287,9 @@ export class SubmissionService {
             problemPosition: material.position,
             gradingCases: { create: quiz ? [] : snapshot.cases },
           },
-          select: { id: true },
+          select: { id: true, createdAt: true, status: true, score: true, materialMaximumHundredths: true },
         });
-        return { id: created.id, totalCount: quiz ? 1 : exercise.testCases.length, descriptor };
+        return { id: created.id, totalCount: quiz ? 1 : exercise.testCases.length, descriptor, latest: automaticLatestSubmission(created) };
       });
     } catch (error) {
       if (isUniqueViolation(error) && input.requestId) {
@@ -295,33 +310,57 @@ export class SubmissionService {
     } catch (error) {
       this.logger.error(`enqueue failed for ${submissionId}: ${String(error)}`);
     }
-    return { submissionId, totalCount: createdSubmission.totalCount };
+    return { submissionId, totalCount: createdSubmission.totalCount, ...(createdSubmission.latest ? { latest: createdSubmission.latest } : {}) };
   }
 
   async get(
     identity: SupabaseIdentity,
     input: { academyId: string; submissionId: string },
   ): Promise<SubmissionResult> {
-    const actor = await this.access.requirePermission(
-      identity.authUserId,
-      input.academyId,
-      "curriculum.read",
-    );
-    const { userId } = actor;
-    const scope = learningScopeFor(input.academyId, actor);
-    const submission = await this.prisma.submission.findFirst({
-      where: ownedSubmissionWhere({
-        academyId: input.academyId,
-        userId,
-        scope,
-        submissionId: input.submissionId,
-      }),
-      include: ownedSubmissionInclude,
-    });
+    const { userId, where } = await this.owned(identity.authUserId, input);
+    const submission = await this.prisma.submission.findFirst({ where, select: ownedSubmissionSelect });
     if (!submission) {
       throw new AppException("SUBMISSION_NOT_FOUND", HttpStatus.NOT_FOUND);
     }
     return this.toResult(userId, submission);
+  }
+
+  /**
+   * How far the student's own submission is, for the live stream. A graded one
+   * comes with exactly the result that `get` returns, and with its summary.
+   *
+   * Access is checked again by every call: a stream outlives the moment it was
+   * opened. `graded` says that the grader has just finished, so the whole
+   * result is read at once instead of the state first.
+   */
+  async watch(
+    authUserId: string,
+    input: { academyId: string; submissionId: string; graded?: boolean },
+  ): Promise<{ state: SubmissionState; result?: SubmissionResult; latest?: LatestSubmission | null }> {
+    const { userId, where } = await this.owned(authUserId, input);
+    if (!input.graded) {
+      const state = await this.prisma.submission.findFirst({ where, select: submissionStateSelect });
+      if (!state) throw new AppException("SUBMISSION_NOT_FOUND", HttpStatus.NOT_FOUND);
+      if (!isTerminalStatus(state.status)) return { state };
+    }
+    const submission = await this.prisma.submission.findFirst({ where, select: { ...ownedSubmissionSelect, ...submissionStateSelect } });
+    if (!submission) throw new AppException("SUBMISSION_NOT_FOUND", HttpStatus.NOT_FOUND);
+    if (!isTerminalStatus(submission.status)) return { state: submission };
+    return { state: submission, result: await this.toResult(userId, submission), latest: automaticLatestSubmission(submission) };
+  }
+
+  /** The one check in front of a student's own submission. */
+  private async owned(authUserId: string, input: { academyId: string; submissionId: string }) {
+    const actor = await this.access.requirePermission(authUserId, input.academyId, "curriculum.read");
+    return {
+      userId: actor.userId,
+      where: ownedSubmissionWhere({
+        academyId: input.academyId,
+        userId: actor.userId,
+        scope: learningScopeFor(input.academyId, actor),
+        submissionId: input.submissionId,
+      }),
+    };
   }
 
   /**
@@ -352,7 +391,7 @@ export class SubmissionService {
         // different one would put somebody else's code under this statement.
         sourceMaterialId: input.materialId,
       },
-      include: ownedSubmissionInclude,
+      select: ownedSubmissionSelect,
     });
     if (!submission) return null;
 
@@ -364,29 +403,29 @@ export class SubmissionService {
     };
   }
 
-  /** The one student-safe projection. Both reads above go through it. */
+  /** The one student-safe projection. Every read above goes through it. */
   private async toResult(
     userId: string,
     submission: OwnedSubmission,
   ): Promise<SubmissionResult> {
     if (submission.submissionPolicy === "MANUAL_REVIEW") return manualProgrammingResult(submission);
-    const progress = submission.materialId
-      ? await this.prisma.studentExerciseProgress.findUnique({
-          where: {
-            userId_materialId: { userId, materialId: submission.materialId },
-          },
-          select: { attemptCount: true, gradingRevision: true },
-        })
-      : null;
+    const [cases, tests, progress] = await Promise.all([
+      this.prisma.submissionCase.findMany({ where: { submissionId: submission.id }, orderBy: { position: "asc" } }),
+      readShownTests(this.prisma, submission.id),
+      submission.materialId
+        ? this.prisma.studentExerciseProgress.findUnique({
+            where: {
+              userId_materialId: { userId, materialId: submission.materialId },
+            },
+            select: { attemptCount: true, gradingRevision: true },
+          })
+        : null,
+    ]);
     const sampleByPosition = new Map(
-      submission.gradingCases
-        .filter((testCase) => testCase.isSample)
-        .map((testCase) => [testCase.position, testCase]),
+      tests.filter((testCase) => testCase.isSample).map((testCase) => [testCase.position, testCase]),
     );
     const weighted = submission.gradingMode !== "LEGACY_STDIO";
-    const weightByPosition = new Map(
-      submission.gradingCases.map((testCase) => [testCase.position, testCase.weight]),
-    );
+    const weightByPosition = new Map(tests.map((testCase) => [testCase.position, testCase.weight]));
 
     return {
       quiz: quizFeedback(submission.quizSnapshot, submission.code, submission.status),
@@ -415,7 +454,7 @@ export class SubmissionService {
           : 0,
       createdAt: submission.createdAt.toISOString(),
       gradedAt: submission.gradedAt?.toISOString() ?? null,
-      cases: submission.cases.map((item) => {
+      cases: cases.map((item) => {
         const sample = item.isSample
           ? sampleByPosition.get(item.position)
           : undefined;
@@ -489,32 +528,6 @@ export class SubmissionService {
     };
   }
 
-  async assertOwnership(
-    authUserId: string,
-    academyId: string,
-    submissionId: string,
-  ): Promise<void> {
-    const actor = await this.access.requirePermission(
-      authUserId,
-      academyId,
-      "curriculum.read",
-    );
-    const { userId } = actor;
-    const scope = learningScopeFor(academyId, actor);
-    const owned = await this.prisma.submission.findFirst({
-      where: {
-        id: submissionId,
-        userId,
-        course: { academyId },
-        material: { is: reachableMaterialWhere(academyId, scope) },
-      },
-      select: { id: true },
-    });
-    if (!owned) {
-      throw new AppException("SUBMISSION_NOT_FOUND", HttpStatus.NOT_FOUND);
-    }
-  }
-
   /**
    * The sitting this attempt belongs to, or a refusal.
    *
@@ -571,6 +584,20 @@ export class SubmissionService {
       throw new AppException("GRADING_UNAVAILABLE", HttpStatus.SERVICE_UNAVAILABLE);
     }
   }
+}
+
+/**
+ * The tests of a graded submission as its student may see them. A hidden test
+ * gives its weight only. Its input and expected output can be large, and they
+ * stay in the database.
+ */
+function readShownTests(db: Pick<PrismaService, "$queryRaw">, submissionId: string) {
+  return db.$queryRaw<Array<{ position: number; weight: number; isSample: boolean; comparator: CaseComparator | null; input: string | null; expectedOutput: string | null }>>`
+    SELECT position, weight, is_sample AS "isSample",
+      CASE WHEN is_sample THEN comparator::text END AS comparator,
+      CASE WHEN is_sample THEN input END AS input,
+      CASE WHEN is_sample THEN expected_output END AS "expectedOutput"
+    FROM submission_grading_cases WHERE submission_id = ${submissionId}::uuid ORDER BY position`;
 }
 
 function isUniqueViolation(error: unknown): boolean {

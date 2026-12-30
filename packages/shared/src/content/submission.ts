@@ -1,6 +1,7 @@
 import { quizFeedbackSchema } from "./quiz.js";
 import { z } from "zod";
 import { caseComparatorSchema } from "./course.js";
+import { latestSubmissionSchema } from "./latest-submission.js";
 import { programmingAssessmentSchema } from "./programming-review.js";
 
 /**
@@ -203,6 +204,8 @@ export const submissionAcceptedSchema = z.object({
   submissionId: z.uuid(),
   totalCount: z.number().int().nonnegative(),
   result: submissionResultSchema.optional(),
+  /** What `getLatestSubmission` would answer now, so that the page need not ask. */
+  latest: latestSubmissionSchema.optional(),
 }).superRefine((value, ctx) => {
   if (value.totalCount === 0 && value.result?.status !== "RECORDED") ctx.addIssue({code: "custom", path: ["totalCount"], message: "Zero cases require a recorded manual submission."});
 });
@@ -228,6 +231,20 @@ export const submissionProgressEventSchema = z.object({
 export type SubmissionProgressEvent = z.infer<
   typeof submissionProgressEventSchema
 >;
+
+/**
+ * The stream's `result` event: how far the submission is. The last one also
+ * carries what `getSubmission` and `getLatestSubmission` would answer, so the
+ * page shows a verdict without another request. A part that is missing or not
+ * understood reads as absent, and the page then asks for it.
+ */
+export const submissionResultEventSchema = z.object({
+  status: submissionStatusSchema,
+  /** Runs that ended by a fault of the judge. */
+  retry: z.number().int().nonnegative().default(0),
+  submission: submissionResultSchema.optional().catch(undefined),
+  latest: latestSubmissionSchema.optional().catch(undefined),
+});
 
 /* ------------------------------------------------------------ pure logic */
 

@@ -8,15 +8,11 @@ import {
   Query,
   Sse,
 } from "@nestjs/common";
-import {
-  isTerminalStatus,
-  submissionProgressEventSchema,
-} from "@cove/shared";
+import { submissionProgressEventSchema } from "@cove/shared";
 import type { QueueEventsListener } from "bullmq";
-import { Observable, ReplaySubject } from "rxjs";
+import { Observable, ReplaySubject, of } from "rxjs";
 
 import { AppException } from "../common/app-exception.js";
-import { PrismaService } from "../database/prisma.service.js";
 import { JudgeQueue } from "../judge/judge.queue.js";
 import { SupabaseAuthService } from "../auth/supabase-auth.service.js";
 import { SubmissionService } from "./submission.service.js";
@@ -29,8 +25,19 @@ type SubmissionEvents = QueueEventsListener & {
 
 type StreamEvent = { type: string; data: string };
 
+/** How far a submission is and, once it is graded, the result that `getSubmission` returns. */
+function resultEvent({ state, result, latest }: Awaited<ReturnType<SubmissionService["watch"]>>): StreamEvent {
+  // Runs that ended by a fault of ours. The page drops the cases it has shown
+  // and says that the code is being checked again.
+  const retry = result ? 0 : state.executionAttempt - Number(state.status === "RUNNING");
+  return { type: "result", data: JSON.stringify({ status: state.status, passedCount: state.passedCount, totalCount: state.totalCount,
+    ...(retry > 0 ? { retry } : {}), ...(result ? { submission: result, latest } : {}) }) };
+}
+
 /** Comment frames keep proxies from closing an idle stream. */
 const KEEP_ALIVE_MS = 15_000;
+/** Finds a verdict whose queue event was lost. The events themselves are read at once. */
+const CHECK_MS = 10_000;
 /** A verdict always arrives well inside this; it bounds a leaked connection. */
 const MAX_STREAM_MS = 5 * 60_000;
 
@@ -39,7 +46,8 @@ const MAX_STREAM_MS = 5 * 60_000;
  *
  * A plain controller rather than an oRPC procedure: SSE does not fit the
  * contract model, so enqueue, fetch, and list stay in oRPC and only the stream
- * lives here. Replaces v1's polling loop, which ran up to 400 status queries
+ * lives here. The last event carries the whole result, so a page that receives
+ * it asks for nothing more. Replaces v1's polling loop, which ran up to 400 status queries
  * per submission and still left the student waiting after the result existed.
  */
 // `main.ts` sets a global `api` prefix, so this must not repeat it — the route
@@ -50,7 +58,6 @@ const MAX_STREAM_MS = 5 * 60_000;
 export class SubmissionController {
   constructor(
     private readonly submissions: SubmissionService,
-    private readonly prisma: PrismaService,
     private readonly auth: SupabaseAuthService,
     @Optional() private readonly queue?: JudgeQueue,
   ) {}
@@ -73,17 +80,9 @@ export class SubmissionController {
     const identity = await this.auth.verifyAccessToken(token);
     // Authorised before attaching: a subscriber must never receive events for
     // another student's submission.
-    await this.submissions.assertOwnership(
-      identity.authUserId,
-      academyId,
-      submissionId,
-    );
-
-    const routing = await this.prisma.submission.findUnique({ where: { id: submissionId }, select: { executionRuntimeSnapshot: true, status: true } });
-    if (routing?.status === 'RECORDED') return new Observable<StreamEvent>(subscriber => {
-      subscriber.next({type: 'result', data: JSON.stringify({status: 'RECORDED', passedCount: 0, totalCount: 0})}); subscriber.complete();
-    });
-    const descriptor = frozenNativeDescriptor(routing?.executionRuntimeSnapshot);
+    const opened = await this.submissions.watch(identity.authUserId, { academyId, submissionId });
+    if (opened.result) return of(resultEvent(opened));
+    const descriptor = frozenNativeDescriptor(opened.state.executionRuntimeSnapshot);
     const family = descriptor ? this.queue?.forRuntime(descriptor) : this.queue;
     const events = family?.events;
 
@@ -107,26 +106,22 @@ export class SubmissionController {
 
     let reading = false;
     let readAgain = false;
-    const emitResult = async () => {
+    let ended = false;
+    /** `graded`: the grader says that it is done, so the result is read with the state. */
+    const emitResult = async (graded = false) => {
       if (closed) return;
+      ended ||= graded;
       if (reading) { readAgain = true; return; }
       reading = true;
       try {
         do {
           readAgain = false;
-          await this.submissions.assertOwnership(identity.authUserId, academyId, submissionId);
-          const submission = await this.prisma.submission.findUnique({
-            where: { id: submissionId }, select: { status: true, passedCount: true, totalCount: true, executionAttempt: true },
-          });
-          if (closed || !submission) return;
+          const full = ended; ended = false;
+          const seen = await this.submissions.watch(identity.authUserId, { academyId, submissionId, graded: full });
+          if (closed) return;
+          subject.next(resultEvent(seen));
           // Only durable committed state can terminate a stream.
-          const terminal = isTerminalStatus(submission.status);
-          // Runs that ended by a fault of ours. The page drops the cases it has
-          // shown and says that the code is being checked again.
-          const retry = terminal ? 0 : submission.executionAttempt - Number(submission.status === "RUNNING");
-          subject.next({ type: "result", data: JSON.stringify({ status: submission.status, passedCount: submission.passedCount, totalCount: submission.totalCount,
-            ...(retry > 0 ? { retry } : {}) }) });
-          if (terminal) { finish(); return; }
+          if (seen.result) { finish(); return; }
         } while (readAgain && !closed);
       } catch {
         if (!closed) subject.next({ type: "error", data: JSON.stringify({ submissionId, reason: "JUDGE_UNAVAILABLE" }) });
@@ -152,14 +147,14 @@ export class SubmissionController {
     };
     const onCompleted = ({ jobId }: { jobId: string }) => {
       if (jobId !== submissionId) return;
-      void emitResult();
+      void emitResult(true);
     };
     const onFailed = ({ jobId }: {
       jobId: string;
       failedReason: string;
     }) => {
       if (jobId !== submissionId) return;
-      void emitResult();
+      void emitResult(true);
     };
 
     // A job is delayed only to be tried again after an engine failure.
@@ -175,20 +170,21 @@ export class SubmissionController {
 
     // A warm worker can start before the browser subscribes. Replay its latest
     // public phase or case once, including on an EventSource reconnect.
-    if (family && descriptor?.engine === "native-java" && routing && !isTerminalStatus(routing.status)) {
+    if (family && descriptor?.engine === "native-java") {
       void family.queue.getJob(submissionId).then(job => {
         if (!closed && job) onProgress({ jobId: submissionId, data: job.progress });
       }).catch(() => undefined);
     }
 
-    // A submission graded before the stream opened would otherwise never emit.
+    // A submission graded between the read above and the listeners would
+    // otherwise wait for the next check.
     void emitResult();
 
     timers.push(
       setInterval(() => subject.next({ type: "ping", data: "" }), KEEP_ALIVE_MS),
     );
     timers.push(setTimeout(finish, MAX_STREAM_MS));
-    timers.push(setInterval(() => void emitResult(), 2_000));
+    timers.push(setInterval(() => void emitResult(), CHECK_MS));
 
     return new Observable<StreamEvent>((subscriber) => {
       const subscription = subject.subscribe(subscriber);

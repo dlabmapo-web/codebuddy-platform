@@ -261,7 +261,7 @@ describe.skipIf(!url)('manual programming assessment on disposable PostgreSQL', 
       {...receipt,id:randomUUID(),materialId:p.material,sourceMaterialId:p.material,requestId:randomUUID(),manualAssessmentSnapshot:receipt.manualAssessmentSnapshot!,manualReviewResult:undefined,reviewVersion:0,gradingPolicySnapshot:undefined,executionRuntimeSnapshot:undefined,quizSnapshot:undefined,feedbackPolicy:undefined},
     ])});
     const expanded=await reads(); expect(expanded).toEqual(small);
-    expect(small).toEqual({student_result:4,staff_review:6,student_history:12,teacher_attempts:13,
+    expect(small).toEqual({student_result:2,staff_review:6,student_history:12,teacher_attempts:13,
       teacher_work_history:15,teacher_history_submission:20,teacher_problem_students:23,teacher_student_materials:22,latest:6,learner_bootstrap:13});
     counts.reads={small,expanded};
     // The v2 material metadata shape, measured against the same expanded fixture.

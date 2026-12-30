@@ -172,7 +172,7 @@ function createService(options?: {
   };
   const submissionCreate = options?.createError
     ? vi.fn().mockRejectedValue(options.createError)
-    : vi.fn().mockResolvedValue({ id: submissionId });
+    : vi.fn().mockResolvedValue({ id: submissionId, createdAt: new Date("2026-07-31T00:00:00Z"), status: "QUEUED", score: 0, materialMaximumHundredths: null });
   const solveSession =
     options?.solveSession === undefined
       ? { id: solveSessionId, startedAt: new Date("2026-07-31T00:00:00Z") }
@@ -192,6 +192,9 @@ function createService(options?: {
       findFirst: vi.fn().mockResolvedValue(submission),
       findMany: vi.fn().mockResolvedValue([]),
     },
+    submissionCase: { findMany: vi.fn().mockResolvedValue(submission.cases) },
+    // More than the statement returns: the projection must not trust it either.
+    $queryRaw: vi.fn().mockResolvedValue(submission.gradingCases),
     studentExerciseProgress: {
       findUnique: vi.fn().mockResolvedValue({
         attemptCount: 1,
@@ -266,7 +269,8 @@ describe("SubmissionService.submit", () => {
     const { service, prisma, queue } = createService();
     await expect(
       service.submit(identity, { academyId, classId, materialId, code: "print(1)" }),
-    ).resolves.toEqual({ submissionId, totalCount: 2 });
+    ).resolves.toEqual({ submissionId, totalCount: 2,
+      latest: { submissionId, createdAt: "2026-07-31T00:00:00.000Z", status: "PENDING", scoreHundredths: null, maximumHundredths: 10_000 } });
 
     expect(prisma.submission.create).toHaveBeenCalled();
     expect(prisma.submission.create).toHaveBeenCalledWith(

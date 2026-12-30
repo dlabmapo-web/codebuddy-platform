@@ -16,9 +16,10 @@ export COVE_NATIVE_FIXTURE_ID="native-$(date +%s)-$$-$(openssl rand -hex 4)"
 native_project="$COVE_NATIVE_FIXTURE_ID"
 native_unit="cove-$native_project"
 native_work="$(mktemp -d /run/cove-native-qualification-XXXXXXXX)"
-# Static credential-free assets must be traversable by the mapped host UID while
-# NsJail builds mounts. Secret configuration/socket/case work stays under0700.
-native_assets="$(mktemp -d /run/cove-native-assets-XXXXXXXX)"
+# /run can be mounted noexec. Keep credentials, sockets and case work private
+# there. Export only the credential-free toolchain under /opt, where the runner
+# installs its executables. The unit still mounts the artifact read-only.
+native_assets="$(mktemp -d /opt/cove-native-assets-XXXXXXXX)"
 chmod 0711 "$native_assets"
 native_artifact="$native_assets/artifact"
 native_container=''
@@ -46,9 +47,19 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
+for native_path in "$native_work" "$native_assets"; do
+  findmnt -n -o TARGET,FSTYPE,VFS-OPTIONS --target "$native_path"
+done | tee "$native_evidence/fixture-mounts.txt"
 docker image inspect "$native_image" > "$native_evidence/image.json"
 native_container="$(docker create --label "cove.native.qualification=$COVE_NATIVE_FIXTURE_ID" "$native_image")"
 docker cp "$native_container:/opt/cove" "$native_artifact"
+for native_binary in node nsjail rootfs/usr/local/bin/python3.12; do
+  if ! setpriv --reuid="$native_service_uid" --regid="$native_service_gid" --clear-groups --bounding-set=-all --inh-caps=-all --ambient-caps=-all --no-new-privs \
+    /usr/bin/test -x "$native_artifact/$native_binary"; then
+    echo "Runner cannot execute $native_binary on the exported toolchain mount" >&2
+    exit 78
+  fi
+done
 setpriv --reuid=65534 --regid=65534 --clear-groups --bounding-set=-all --inh-caps=-all --ambient-caps=-all --no-new-privs \
  /usr/bin/test -r "$native_artifact/rootfs/opt/cove/bootstrap.py"
 mkdir -m 700 "$native_work/evidence"

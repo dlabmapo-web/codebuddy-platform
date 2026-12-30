@@ -70,6 +70,10 @@ sudo env PATH="$PATH" HOME=/root PLAYWRIGHT_BROWSERS_PATH="$PLAYWRIGHT_BROWSERS_
   --isolated-host sha256:ACTUAL_LOCAL_IMAGE_ID /absolute/new-evidence-directory
 ```
 
+The disposable runner needs an executable filesystem under `/opt` for the
+read-only toolchain. The private work directory stays under `/run`, which can
+be mounted `noexec`. The job records both mounts in `fixture-mounts.txt`.
+
 This uses private owner-labelled Compose DB/Redis, synthetic loopback URLs and
 fixture sentinels, all migrations, a bounded delegated systemd unit, actual
 NsJail containment probes (CPython and, when the image carries GCC, the GCC

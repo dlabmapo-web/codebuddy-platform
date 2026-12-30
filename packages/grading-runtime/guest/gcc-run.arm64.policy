@@ -1,6 +1,7 @@
 // Run jail for native-gcc programs: the exec gate (PID 1) and the learner
-// program it forks (PID 2). Default-deny. The gate installs a second filter in
-// the program that also denies process/thread creation, memfd and seccomp/prctl.
+// program it forks, one at a time. Default-deny. The gate installs a second
+// filter in the program that also denies process/thread creation, waitid, memfd
+// and seccomp/prctl.
 // Nothing may name another process: the gate and program share uid 65534, and
 // Linux lets same-uid processes change each other's limits and scheduling, so
 // prlimit64/sched_getaffinity are allowed on the caller only and pidfd_*,
@@ -26,7 +27,7 @@ POLICY gcc_run {
     faccessat, faccessat2,
     mkdirat, unlinkat, renameat, renameat2, ftruncate, fsync, fdatasync,
     umask, fchmod, fchmodat, chdir, fchdir, getcwd,
-    memfd_create, wait4,
+    memfd_create, wait4, waitid,
     seccomp(op) { op == 1 },
     prctl(option) { option == 4 || option == 38 },
     clone(flags) { flags == 17 },

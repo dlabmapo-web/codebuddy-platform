@@ -11,13 +11,15 @@ RUN git init /build/nsjail && git -C /build/nsjail remote add origin https://git
  && git -C /build/nsjail submodule update --init --recursive \
  && make -C /build/nsjail -j2 \
  && install -m 0755 /build/nsjail/nsjail /usr/local/bin/nsjail
-COPY bootstrap.py python.amd64.policy python.arm64.policy check-policy.c /opt/cove/
+COPY bootstrap.py python-gate.c confine.h python.amd64.policy python.arm64.policy check-policy.c /opt/cove/
 ARG TARGETARCH
 RUN cp /opt/cove/python.${TARGETARCH}.policy /opt/cove/python.policy
 RUN cc -I/build/nsjail/kafel/include /opt/cove/check-policy.c /build/nsjail/kafel/libkafel.a -o /opt/cove/check-policy && /opt/cove/check-policy /opt/cove/python.amd64.policy /opt/cove/python.arm64.policy
 COPY tree-digest.py /opt/cove/tree_digest.py
 COPY build-rootfs.py /opt/cove/build-rootfs.py
-RUN python3 /opt/cove/build-rootfs.py
+RUN cd /opt/cove && gcc -shared -fPIC -O2 -Wall -Wextra -Werror -I/usr/local/include/python3.12 \
+  -o "_cove$(python3 -c 'import sysconfig; print(sysconfig.get_config_var("EXT_SUFFIX"))')" python-gate.c \
+ && python3 /opt/cove/build-rootfs.py
 # native-gcc: the static exec gate, both architectures' compile/run policies
 # compiled with the same Kafel, and the toolchain/run roots from the packages
 # already installed above (GCC 12.2 from the pinned snapshot).

@@ -8,21 +8,38 @@ import {
   type NativeReleaseManifest,
 } from "@cove/shared";
 import {
+  sessionMessageSchema,
   wireRequestSchema,
   type NativeBinaryRequest,
+  type NativeBinarySessionRequest,
   type NativeCompileRequest,
   type NativeCompileResult,
   type NativeExecutionRequest,
   type NativeExecutionResult,
+  type NativeSessionRequest,
+  type NativeSessionTest,
   type WireResponse,
   NativeInfrastructureError,
 } from "./contract.js";
 import { ArtifactLeaseError, ArtifactStoreBusyError } from "./artifact-store.js";
 import { GCC_COMPILE_LIMITS } from "./policy.js";
 import { ResourceBank } from "./resource-bank.js";
-import { FrameDecoder, encodeFrame } from "./framing.js";
+import { FrameDecoder, FrameInbox, encodeFrame } from "./framing.js";
 export class CleanupUncertainError extends NativeInfrastructureError {}
 export type CompiledEngine = "native-gcc" | "native-java";
+/**
+ * A session's worker sends its next test as soon as it has judged the last one.
+ * One silent for this long is stuck, and holds a slot others wait for.
+ */
+const SESSION_IDLE_MS = 30_000;
+type Allocation = ReturnType<ResourceBank["acquire"]>;
+type ResponseBody = Pick<WireResponse, "result" | "health" | "compiled" | "released" | "opened" | "closed" | "error">;
+/** The tests of one submission, one at a time. */
+export interface NativeSession {
+  run(test: NativeSessionTest, signal: AbortSignal): Promise<NativeExecutionResult>;
+  /** Resolves only after cleanup; uncertainty MUST throw CleanupUncertainError. */
+  close(): Promise<void>;
+}
 export interface NativeBackend {
   /** Must verify identity and exercise the actual kernel boundary before returning. */
   prepare(): Promise<void>;
@@ -64,6 +81,7 @@ export interface NativeBackend {
     format?: "elf" | "jar",
   ): Promise<NativeExecutionResult>;
   releaseLease?(lease: string, format?: "elf" | "jar"): void;
+  openSession?(request: NativeSessionRequest | NativeBinarySessionRequest): NativeSession;
 }
 export class NativeExecutionService {
   readonly generation = randomUUID();
@@ -138,7 +156,7 @@ export class NativeExecutionService {
       this.pendingFrameBytes -= reserved;
       reserved = 0;
     };
-    const decoder = new FrameDecoder(undefined, (bytes) => {
+    const reserve = (bytes: number) => {
       // Leave room for UTF-8 decode, JSON strings and service baseline inside overhead.
       if (
         this.pendingFrameBytes + bytes >
@@ -147,8 +165,11 @@ export class NativeExecutionService {
         throw new NativeInfrastructureError("Pending frame budget full");
       this.pendingFrameBytes += bytes;
       reserved = bytes;
-    });
+    };
+    const decoder = new FrameDecoder(undefined, reserve);
     let received = false;
+    let inbox: FrameInbox | undefined;
+    const converse = () => (inbox = new FrameInbox(reserve, releaseFrame));
     const timer = setTimeout(
       () => socket.destroy(),
       this.options.frameTimeoutMs ?? 5000,
@@ -159,16 +180,21 @@ export class NativeExecutionService {
       releaseFrame();
       this.sockets.delete(socket);
       controller.abort();
+      inbox?.end();
     });
     socket.on("data", (chunk) => {
       try {
+        if (inbox) {
+          inbox.push(chunk);
+          return;
+        }
         if (received) throw new Error("Only one request per connection");
         const parsed = decoder.push(chunk);
         if (parsed === undefined) return;
         received = true;
         clearTimeout(timer);
         releaseFrame();
-        const operation = this.handle(parsed, socket, controller);
+        const operation = this.handle(parsed, socket, controller, converse);
         this.runs.add(operation);
         void operation.finally(() => this.runs.delete(operation));
       } catch {
@@ -180,6 +206,7 @@ export class NativeExecutionService {
     raw: unknown,
     socket: Socket,
     controller: AbortController,
+    converse: () => FrameInbox,
   ) {
     const parsed = wireRequestSchema.safeParse(raw);
     if (!parsed.success) {
@@ -192,9 +219,7 @@ export class NativeExecutionService {
     const format = java ? "jar" : "elf";
     const descriptor = java ? this.manifest.java : gcc ? this.manifest.gcc : this.manifest.descriptor;
     const backend = this.options.backend;
-    const respond = async (
-      body: Pick<WireResponse, "result" | "health" | "compiled" | "released" | "error">,
-    ) => {
+    const respond = async (body: ResponseBody, last = true) => {
       if (socket.destroyed) return;
       const frame = encodeFrame({
         protocol: 2,
@@ -214,7 +239,8 @@ export class NativeExecutionService {
           resolve();
         };
         socket.once("close", finish);
-        socket.end(frame, finish);
+        if (last) socket.end(frame, finish);
+        else socket.write(frame, () => finish());
       });
     };
     if (!descriptor || !sameNativeRuntime(request.descriptor, descriptor)) {
@@ -271,14 +297,15 @@ export class NativeExecutionService {
         return;
       }
     }
+    const shared = request.session ?? request.binarySession;
+    if (shared && !backend.openSession) {
+      await respond({ error: "INVALID_REQUEST" });
+      return;
+    }
     const memoryLimitMb =
       request.operation === "compile"
         ? this.manifest.resources.maxCaseMemoryMb
-        : (request.binary ?? request.request)!.memoryLimitMb;
-    const limitMs =
-      request.operation === "compile"
-        ? GCC_COMPILE_LIMITS.wallMs
-        : (request.binary ?? request.request)!.timeLimitMs;
+        : (shared ?? request.binary ?? request.request)!.memoryLimitMb;
     let allocation;
     try {
       allocation = this.bank.acquire(memoryLimitMb, request.lane);
@@ -291,12 +318,21 @@ export class NativeExecutionService {
       });
       return;
     }
-    const timeout = setTimeout(
-      () => controller.abort(),
-      limitMs +
-        (this.options.startupAllowanceMs ?? 10000) +
-        (this.options.cleanupAllowanceMs ?? 5000),
-    );
+    if (shared) {
+      try {
+        await this.converse(backend.openSession!(shared), allocation, socket, controller, converse(), respond);
+        allocation.cleaned();
+        await respond({ closed: true });
+      } catch (error) {
+        await respond({ error: this.failed(error, allocation, gcc, java, controller.signal.aborted) });
+      }
+      return;
+    }
+    const limitMs =
+      request.operation === "compile"
+        ? GCC_COMPILE_LIMITS.wallMs
+        : (request.binary ?? request.request)!.timeLimitMs;
+    const timeout = setTimeout(() => controller.abort(), this.allowanceMs(limitMs));
     // The worker waits on this reply for its next case; cleanup of the finished
     // one continues behind it while the allocation stays charged.
     let replied: Promise<void> | undefined;
@@ -338,35 +374,88 @@ export class NativeExecutionService {
       await replied;
       allocation.cleaned();
     } catch (error) {
-      if (error instanceof CleanupUncertainError) allocation.quarantine();
-      else allocation.cleaned();
-      // A full store or a lapsed lease is contention, not a broken runtime.
-      const contention =
-        error instanceof ArtifactStoreBusyError ||
-        error instanceof ArtifactLeaseError;
-      // Setup failures remove the runtime from admission; capacity contention
-      // doesn't. GCC withdraws only itself unless cleanup is uncertain, which
-      // leaves the shared envelope unaccounted.
-      if (!controller.signal.aborted && !contention) {
-        if (java && !(error instanceof CleanupUncertainError))
-          backend.withdrawJava?.(error instanceof Error ? error.message : String(error));
-        else if (gcc && !(error instanceof CleanupUncertainError))
-          backend.withdrawGcc?.(error instanceof Error ? error.message : String(error));
-        else this.bank.quarantine();
-      }
-      await (replied ??
-        respond({
-          error: controller.signal.aborted
-            ? "CANCELLED"
-            : error instanceof ArtifactStoreBusyError
-              ? "UNAVAILABLE"
-              : contention
-                ? "INVALID_REQUEST"
-                : "INFRASTRUCTURE",
-        }));
+      const failure = this.failed(error, allocation, gcc, java, controller.signal.aborted);
+      await (replied ?? respond({ error: failure }));
     } finally {
       clearTimeout(timeout);
     }
+  }
+  /** A case's own limit, and time to start and to clean up around it. */
+  private allowanceMs(limitMs: number) {
+    return limitMs + (this.options.startupAllowanceMs ?? 10000) + (this.options.cleanupAllowanceMs ?? 5000);
+  }
+  /**
+   * Serves one submission's tests on one slot until the worker closes the
+   * session or is gone. Returns only once no jail of it is left.
+   */
+  private async converse(
+    session: NativeSession,
+    allocation: Allocation,
+    socket: Socket,
+    controller: AbortController,
+    inbox: FrameInbox,
+    respond: (body: ResponseBody, last?: boolean) => Promise<void>,
+  ) {
+    try {
+      await respond({ opened: true }, false);
+      for (;;) {
+        const idle = setTimeout(() => socket.destroy(), SESSION_IDLE_MS);
+        const raw = await inbox.next().finally(() => clearTimeout(idle));
+        if (raw === undefined) break;
+        controller.signal.throwIfAborted();
+        const message = sessionMessageSchema.safeParse(raw);
+        if (!message.success) {
+          socket.destroy();
+          break;
+        }
+        if ("close" in message.data) break;
+        const { test } = message.data;
+        // Twice: a test without a clear ending runs again in a jail of its own.
+        const timeout = setTimeout(() => controller.abort(), 2 * this.allowanceMs(test.timeLimitMs));
+        const result = await session.run(test, controller.signal).finally(() => clearTimeout(timeout));
+        // Cancellation can land while the backend drains output or retires
+        // the jail. A late success must never become a student's verdict.
+        controller.signal.throwIfAborted();
+        await respond({ result }, false);
+      }
+    } finally {
+      // No learner code is left to run: only memory until the cleanup is proven.
+      allocation.draining();
+      await session.close();
+    }
+  }
+  /** Gives a failed operation's slot back and withdraws what is broken. Returns the answer. */
+  private failed(
+    error: unknown,
+    allocation: Allocation,
+    gcc: boolean,
+    java: boolean,
+    cancelled: boolean,
+  ): NonNullable<WireResponse["error"]> {
+    const { backend } = this.options;
+    if (error instanceof CleanupUncertainError) allocation.quarantine();
+    else allocation.cleaned();
+    // A full store or a lapsed lease is contention, not a broken runtime.
+    const contention =
+      error instanceof ArtifactStoreBusyError ||
+      error instanceof ArtifactLeaseError;
+    // Setup failures remove the runtime from admission; capacity contention
+    // doesn't. GCC withdraws only itself unless cleanup is uncertain, which
+    // leaves the shared envelope unaccounted.
+    if (!cancelled && !contention) {
+      if (java && !(error instanceof CleanupUncertainError))
+        backend.withdrawJava?.(error instanceof Error ? error.message : String(error));
+      else if (gcc && !(error instanceof CleanupUncertainError))
+        backend.withdrawGcc?.(error instanceof Error ? error.message : String(error));
+      else this.bank.quarantine();
+    }
+    return cancelled
+      ? "CANCELLED"
+      : error instanceof ArtifactStoreBusyError
+        ? "UNAVAILABLE"
+        : contention
+          ? "INVALID_REQUEST"
+          : "INFRASTRUCTURE";
   }
   /** False when no slot is free. A failed check leaves the family withdrawn. */
   private async reprobe(engine: CompiledEngine): Promise<boolean> {

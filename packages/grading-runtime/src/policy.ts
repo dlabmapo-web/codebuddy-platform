@@ -207,10 +207,11 @@ exec_bin { path: "/opt/cove/exec-gate" arg: "exec" ${args.map((arg) => `arg: ${q
 `;
 }
 /**
- * The run jail for one case of a compiled program: the run root read-only,
+ * The run jail of a compiled program: the run root read-only,
  * the leased artifact bound read-only and executable at `/box/main`, `/tmp`
- * noexec. The exec gate forks the program and reports how it ended. The stack
- * may use the whole memory limit, so deep recursion behaves as on judges.
+ * noexec. The exec gate forks the program and reports how it ended, or in a
+ * session forks it once for each test. The stack may use the whole memory limit,
+ * so deep recursion behaves as on judges.
  */
 export function binaryJailConfig(
   paths: GccJailPaths & { artifact: string },
@@ -220,6 +221,7 @@ export function binaryJailConfig(
   startupTimeoutMs = 10000,
   cleanupTimeoutMs = 5000,
   java = false,
+  gate: "run" | "session" = "run",
 ): string {
   const q = JSON.stringify;
   const args = java ? javaRunArgs(memoryLimitMb) : ["/box/main"];
@@ -235,6 +237,6 @@ rlimit_nofile: 32
 rlimit_stack: ${memoryLimitMb}
 rlimit_stack_type: VALUE
 time_limit: ${Math.ceil((startupTimeoutMs + caseTimeLimitMs + cleanupTimeoutMs) / 1000)}
-exec_bin { path: "/opt/cove/exec-gate" arg: "run" ${args.map((arg) => `arg: ${q(arg)}`).join(" ")} }
+exec_bin { path: "/opt/cove/exec-gate" arg: ${q(gate)} ${args.map((arg) => `arg: ${q(arg)}`).join(" ")} }
 `;
 }

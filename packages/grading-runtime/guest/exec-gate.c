@@ -14,6 +14,11 @@
  *                                filter in the child, and reports the child's
  *                                wait status on FD 3: "X <code>\n" for an exit,
  *                                "S <signal>\n" for a signal. Exits 0.
+ *   exec-gate session PROGRAM    runs the program once for each test of one
+ *                                submission, as confine.h describes. Stdin
+ *                                carries nothing and must end first; each child
+ *                                reads the request line above, and its input,
+ *                                from a pipe of its own.
  *
  * The program is PID 2, never the namespace's init: as init its own SIGABRT
  * would be dropped. The gate stays init, so signals from the program cannot
@@ -29,11 +34,7 @@
 #define _GNU_SOURCE
 #include <errno.h>
 #include <fcntl.h>
-#include <linux/audit.h>
-#include <linux/filter.h>
-#include <linux/seccomp.h>
 #include <signal.h>
-#include <stddef.h>
 #include <stdio.h>
 #include <string.h>
 #include <sys/mman.h>
@@ -42,21 +43,13 @@
 #include <sys/syscall.h>
 #include <sys/wait.h>
 #include <unistd.h>
+#include "confine.h"
 
-#define CONTROL 3
 /* The shared stdin limit (gradingDataLimits.testTextChars) in UTF-8 bytes. */
 #define MAX_STDIN_BYTES (4ULL * 8 * 1024 * 1024)
 #define MAX_TIME_LIMIT_MS 120000ULL
 /* An interactive Run's typed input, held in one pipe buffer. */
 #define MAX_HELD_STDIN_BYTES (1024ULL * 1024)
-
-#if defined(__x86_64__)
-#define GATE_AUDIT_ARCH AUDIT_ARCH_X86_64
-#elif defined(__aarch64__)
-#define GATE_AUDIT_ARCH AUDIT_ARCH_AARCH64
-#else
-#error "Unsupported architecture"
-#endif
 
 extern char **environ;
 
@@ -107,10 +100,14 @@ static void read_header(unsigned long long *bytes, unsigned long long *limit, in
   if (*hold && *bytes > MAX_HELD_STDIN_BYTES) fail();
 }
 
-/* Copies exactly `bytes` of stdin into a sealed-size memory file, then EOF. */
-static int stdin_file(unsigned long long bytes) {
+static int memory_file(void) {
   int file = memfd_create("stdin", MFD_CLOEXEC);
   if (file < 0) fail();
+  return file;
+}
+
+/* Copies exactly `bytes` of stdin into the memory file, then EOF. */
+static int stdin_file(int file, unsigned long long bytes) {
   char chunk[65536];
   while (bytes > 0) {
     size_t want = bytes < sizeof chunk ? (size_t)bytes : sizeof chunk;
@@ -148,49 +145,19 @@ static int stdin_held(unsigned long long bytes, int *held) {
   return ends[0];
 }
 
-#define DENY(nr)                                       \
-  BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, (nr), 0, 1),     \
-  BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_KILL_PROCESS)
+static void expect(char wanted) {
+  char byte;
+  if (read(CONTROL, &byte, 1) != 1 || byte != wanted) fail();
+}
 
-/* No new processes. Only the Java build permits pthread creation. */
-static void program_filter(void) {
-  struct sock_filter filter[] = {
-    BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, arch)),
-    BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, GATE_AUDIT_ARCH, 1, 0),
-    BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_KILL_PROCESS),
-    BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, nr)),
-#if defined(__x86_64__)
-    /* x32 numbers carry this bit; none is ever the program's to use. */
-    BPF_JUMP(BPF_JMP | BPF_JGE | BPF_K, 0x40000000, 0, 1),
-    BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_KILL_PROCESS),
-    DENY(__NR_fork),
-    DENY(__NR_vfork),
-#endif
-#ifdef JAVA_GATE
-    /* Only the JVM's pthread_create flags, never a fork or new namespace. */
-    BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, __NR_clone, 0, 4),
-    BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, args[0])),
-    BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, 0x3d0f00, 1, 0),
-    BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_KILL_PROCESS),
-    BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW),
-    BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, __NR_clone3, 0, 1),
-    BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ERRNO | ENOSYS),
-#else
-    DENY(__NR_clone),
-    DENY(__NR_clone3),
-#endif
-    DENY(__NR_memfd_create),
-    DENY(__NR_seccomp),
-#ifndef JAVA_GATE
-    DENY(__NR_prctl),
-#endif
-    BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW),
-  };
-  struct sock_fprog program = {
-    .len = (unsigned short)(sizeof filter / sizeof filter[0]),
-    .filter = filter,
-  };
-  if (syscall(SYS_seccomp, SECCOMP_SET_MODE_FILTER, 0, &program) != 0) _exit(126);
+/* Lowers the CPU-time rlimit to this case, says so, and waits for GO. */
+static void armed(unsigned long long limit) {
+  /* Whole seconds above the case, as the CPython bootstrap sets them. */
+  rlim_t seconds = (rlim_t)((limit + 999) / 1000 + 1);
+  struct rlimit cpu = {seconds, seconds};
+  if (setrlimit(RLIMIT_CPU, &cpu) != 0) fail();
+  put(CONTROL, "A", 1);
+  expect('G');
 }
 
 static void exec_compiler(char **argv, int input) {
@@ -244,11 +211,54 @@ static void run_program(char **argv, int input) {
   _exit(0);
 }
 
+#ifndef JAVA_GATE
+/* One test in a child of its own. The memory file comes before the filter that denies it. */
+static void run_test(char **argv) {
+  own_pipes();
+  int file = memory_file();
+  program_filter();
+  put(CONTROL, "C", 1);
+  expect('I');
+  unsigned long long bytes, limit;
+  int hold;
+  read_header(&bytes, &limit, &hold);
+  if (hold) fail();
+  stdin_file(file, bytes);
+  armed(limit);
+  if (dup2(file, 0) != 0) _exit(126);
+  if (syscall(SYS_close_range, CONTROL, ~0U, 0) != 0) _exit(126);
+  char *const arguments[] = {"./main", NULL};
+  execve(argv[0], arguments, environ);
+  _exit(126);
+}
+
+static void run_session(char **argv) {
+  if (prctl(PR_SET_DUMPABLE, 0, 0, 0, 0) != 0) fail();
+  char byte;
+  if (read(0, &byte, 1) != 0) fail();
+  put(CONTROL, "S", 1);
+  for (pid_t child = 0;;) {
+    /* The launcher is done with this jail, or gone. */
+    if (read(CONTROL, &byte, 1) != 1 || byte != 'T') _exit(0);
+    if (child != 0 && child_ended(child, 0) != 0) fail();
+    child = (pid_t)syscall(SYS_clone, SIGCHLD, 0, 0, 0, 0);
+    if (child < 0) fail();
+    if (child == 0) run_test(argv);
+    if (child_ended(child, WNOWAIT) != 0) fail();
+    put(CONTROL, "E", 1);
+  }
+}
+#endif
+
 int main(int argc, char **argv) {
 #ifdef JAVA_GATE
   int run = argc >= 3 && strcmp(argv[1], "run") == 0;
 #else
   int run = argc == 3 && strcmp(argv[1], "run") == 0;
+  if (argc == 3 && strcmp(argv[1], "session") == 0) {
+    put(CONTROL, "R", 1);
+    run_session(argv + 2);
+  }
 #endif
   int exec = argc >= 3 && strcmp(argv[1], "exec") == 0;
   if (!run && !exec) fail();
@@ -258,14 +268,8 @@ int main(int argc, char **argv) {
   read_header(&bytes, &limit, &hold);
   if (exec && (bytes != 0 || hold)) fail();
   /* The held write end is closed in the child by close_range, kept here. */
-  int input = hold ? stdin_held(bytes, &held) : stdin_file(bytes);
-  /* Whole seconds above the case, as the CPython bootstrap sets them. */
-  rlim_t seconds = (rlim_t)((limit + 999) / 1000 + 1);
-  struct rlimit cpu = {seconds, seconds};
-  if (setrlimit(RLIMIT_CPU, &cpu) != 0) fail();
-  put(CONTROL, "A", 1);
-  char go;
-  if (read(CONTROL, &go, 1) != 1 || go != 'G') fail();
+  int input = hold ? stdin_held(bytes, &held) : stdin_file(memory_file(), bytes);
+  armed(limit);
   if (exec) exec_compiler(argv + 2, input);
   run_program(argv + 2, input);
   (void)held;

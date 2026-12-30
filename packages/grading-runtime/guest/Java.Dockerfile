@@ -4,7 +4,7 @@ ARG NODE_IMAGE=cove-native-node:qualification
 FROM ${GUEST_IMAGE} AS jdk
 RUN apt-get update && apt-get install -y --no-install-recommends openjdk-17-jdk-headless && rm -rf /var/lib/apt/lists/*
 ARG TARGETARCH
-COPY Compile.java exec-gate.c build-java.sh /opt/cove/
+COPY Compile.java exec-gate.c confine.h build-java.sh /opt/cove/
 RUN test -f /opt/cove/java.digest || sh /opt/cove/build-java.sh "$TARGETARCH"
 FROM ${NODE_IMAGE}
 COPY --from=jdk /opt/cove/java /opt/cove/java

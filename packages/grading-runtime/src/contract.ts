@@ -14,6 +14,7 @@ import {
   type InputPromptPolicy,
 } from "@cove/shared";
 import { gradingDataLimits } from "@cove/shared/grading-limits";
+import { POOL_CASE_TIME_LIMIT_MS } from "./policy.js";
 export const FRAME_LIMIT = gradingDataLimits.sandboxFrameBytes;
 export const STDERR_LIMIT = gradingDataLimits.stderrBytes;
 /** GCC's messages kept for one compile: enough for the first errors. */
@@ -62,6 +63,25 @@ export const binaryRequestSchema = z
 export type NativeBinaryRequest = z.infer<typeof binaryRequestSchema> & {
   signal?: AbortSignal;
 };
+/** What the tests of one submission share: a case without its input and its time limit. */
+export const sessionRequestSchema = requestSchema.omit({ stdin: true, timeLimitMs: true });
+export const binarySessionRequestSchema = binaryRequestSchema.omit({ stdin: true, timeLimitMs: true, holdStdin: true });
+export type NativeSessionRequest = z.infer<typeof sessionRequestSchema>;
+export type NativeBinarySessionRequest = z.infer<typeof binarySessionRequestSchema>;
+/** One test of a session. A longer one needs a jail of its own. */
+export const sessionTestSchema = z
+  .object({
+    stdin: requestSchema.shape.stdin,
+    timeLimitMs: z.number().int().min(1).max(POOL_CASE_TIME_LIMIT_MS),
+  })
+  .strict();
+export type NativeSessionTest = z.infer<typeof sessionTestSchema>;
+/** Every message of a session's connection after the one that opened it. */
+export const sessionMessageSchema = z.union([
+  z.object({ test: sessionTestSchema }).strict(),
+  z.object({ close: z.literal(true) }).strict(),
+]);
+export type SessionMessage = z.infer<typeof sessionMessageSchema>;
 /**
  * One compile: a single-file program as `code`, or a multi-file project as
  * `files` and the `sources` among them that are compiled, in order.
@@ -235,22 +255,28 @@ export type NativeHealth = z.infer<typeof healthSchema>;
  * runs source (`request`); GCC and Java compile (`compile`), run a leased artifact
  * (`binary`) and release the lease (`release`). `reprobe` checks a withdrawn
  * GCC or Java runtime again and answers with its health.
+ *
+ * `session` alone keeps its connection: it holds one slot for one submission,
+ * answers `opened`, and then answers one `SessionMessage` at a time. The end of
+ * the connection ends the session. Java has none: each of its tests is a JVM.
  */
 export const wireRequestSchema = z
   .object({
     protocol: z.literal(2),
     id: z.string().uuid(),
     descriptor: nativeAnyRuntimeDescriptorSchema,
-    operation: z.enum(["run", "health", "compile", "release", "reprobe"]),
+    operation: z.enum(["run", "health", "compile", "release", "reprobe", "session"]),
     lane: z.enum(["official", "background"]),
     request: requestSchema.optional(),
     binary: binaryRequestSchema.optional(),
     compile: compiledRequestSchema.optional(),
     release: releaseRequestSchema.optional(),
+    session: sessionRequestSchema.optional(),
+    binarySession: binarySessionRequestSchema.optional(),
   })
   .strict()
   .refine((x) => {
-    const bodies = [x.request, x.binary, x.compile, x.release].filter(
+    const bodies = [x.request, x.binary, x.compile, x.release, x.session, x.binarySession].filter(
       (body) => body !== undefined,
     ).length;
     const compiled = x.descriptor.engine !== "native-cpython";
@@ -266,6 +292,9 @@ export const wireRequestSchema = z
           (x.descriptor.engine === "native-java") === (x.compile.language === "JAVA");
       case "release":
         return bodies === 1 && compiled && Boolean(x.release);
+      case "session":
+        return bodies === 1 && x.descriptor.engine !== "native-java" &&
+          (compiled ? Boolean(x.binarySession) : Boolean(x.session));
     }
   }, "Request body must match its operation and runtime");
 export const wireResponseSchema = z
@@ -278,6 +307,9 @@ export const wireResponseSchema = z
     health: healthSchema.optional(),
     compiled: compileResultSchema.optional(),
     released: z.literal(true).optional(),
+    /** A session holds its slot, or has given it back with its cleanup proven. */
+    opened: z.literal(true).optional(),
+    closed: z.literal(true).optional(),
     error: z
       .enum(["UNAVAILABLE", "INVALID_REQUEST", "INFRASTRUCTURE", "CANCELLED"])
       .optional(),
@@ -285,7 +317,7 @@ export const wireResponseSchema = z
   .strict()
   .refine(
     (x) =>
-      [x.result, x.health, x.compiled, x.released, x.error].filter(
+      [x.result, x.health, x.compiled, x.released, x.opened, x.closed, x.error].filter(
         (x) => x !== undefined,
       ).length === 1,
     "Exactly one response body",

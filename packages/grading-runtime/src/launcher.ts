@@ -34,18 +34,33 @@ import {
   NativeInfrastructureError,
   terminationSignals,
   type NativeBinaryRequest,
+  type NativeBinarySessionRequest,
   type NativeCompileRequest,
   type NativeCompileResult,
   type NativeExecutionRequest,
   type NativeExecutionResult,
+  type NativeSessionRequest,
+  type NativeSessionTest,
 } from "./contract.js";
-import { CleanupUncertainError, type CompiledEngine, type NativeBackend } from "./service.js";
+import { CleanupUncertainError, type CompiledEngine, type NativeBackend, type NativeSession } from "./service.js";
+import { JailSession, type TestEnd } from "./session.js";
+import {
+  guestFilters,
+  jailState,
+  leftAsFound,
+  openTestPipes,
+  processStatus,
+  testEnding,
+  testProcess,
+  verifyConfined,
+  verifyCpuLimit,
+  type JailState,
+} from "./guest-process.js";
 import type { ResourceBank } from "./resource-bank.js";
 import { ByteCapture } from "./framing.js";
 import {
   binaryJailConfig,
   compileJailConfig,
-  cpuRlimitSeconds,
   GCC_COMPILE_ARGV,
   JAVA_COMPILER,
   JAVA_PIDS,
@@ -99,6 +114,8 @@ export type NsJailGccOptions = {
 type JailProfile = {
   standby: boolean;
   config: (cgroup: string, log: string) => string;
+  /** How long the supervisor lets the jail live, without its cleanup allowance. */
+  lifetimeMs: number;
   pidsMax: number;
   scratchBytes: number;
   /** Further mounts verified before GO: their mount options, present and absent. */
@@ -115,6 +132,24 @@ type CaseFacts = {
 };
 const MiB = 1024 * 1024;
 type TerminationSignal = (typeof terminationSignals)[number];
+/** What the tests of one session share, and how its program's own ending is judged. */
+type SessionOptions = {
+  claim: (signal: AbortSignal) => Promise<{ jail: Jail; prewarmed: boolean }>;
+  /** What the guest reads from stdin once, before the first test. */
+  bytes: Buffer;
+  /** Memory of the trusted parent that a test must not pay for. */
+  parentMb: number;
+  memoryLimitMb: number;
+  outputLimitBytes: number;
+  testBytes: (test: NativeSessionTest) => Buffer;
+  ending: (ending: { exit: number } | { signal: number }) => Pick<NativeExecutionResult, "outcome" | "termination">;
+  alone: (test: NativeSessionTest, signal: AbortSignal) => Promise<NativeExecutionResult>;
+};
+/**
+ * A Python test is a copy of the bootstrap's process and pays for each page it
+ * changes, while the original stays: about 1.7 MiB more than a process of its own.
+ */
+const PYTHON_PARENT_MB = 2;
 // Built from the reported names, not the host table: there SIGIOT aliases
 // SIGABRT and a later alias would win.
 const SIGNAL_NAMES = new Map<number, string>(
@@ -564,25 +599,9 @@ export class NsJailBackend implements NativeBackend {
     jail.inner = child;
     jail.pid = pids[0];
     const proc = `/proc/${pids[0]}`;
-    const status = readFileSync(`${proc}/status`, "utf8");
-    if (
-      !/^Uid:\s+65534\s+65534\s+65534\s+65534$/m.test(status) ||
-      !/^Gid:\s+65534\s+65534\s+65534\s+65534$/m.test(status) ||
-      !/^CapEff:\s+0+$/m.test(status) ||
-      !/^CapPrm:\s+0+$/m.test(status) ||
-      !/^CapInh:\s+0+$/m.test(status) ||
-      !/^CapAmb:\s+0+$/m.test(status) ||
-      !/^NoNewPrivs:\s+1$/m.test(status) ||
-      !/^Seccomp:\s+2$/m.test(status)
-    )
-      throw new NativeInfrastructureError(
-        "Guest privilege/seccomp controls absent",
-      );
     const own = this.own!;
-    const guestFilters = Number(
-      /^Seccomp_filters:\s+(\d+)$/m.exec(status)?.[1] ?? 0,
-    );
-    if (guestFilters <= own.filters)
+    jail.filters = guestFilters(processStatus(pids[0]));
+    if (jail.filters <= own.filters)
       throw new NativeInfrastructureError(
         "Guest seccomp filter was not installed",
       );
@@ -630,8 +649,11 @@ export class NsJailBackend implements NativeBackend {
   private pythonProfile(standby: boolean, caseTimeLimitMs: number): JailProfile {
     const o = this.options,
       r = this.manifest.resources;
+    // The supervisor's own backstop also covers the longest standby wait.
+    const startupMs = (o.startupTimeoutMs ?? 10000) + (standby ? STANDBY_TTL_MS : 0);
     return {
       standby,
+      lifetimeMs: startupMs + caseTimeLimitMs,
       pidsMax: r.maxCasePids,
       scratchBytes: r.scratchMb * MiB,
       mounts: [],
@@ -640,8 +662,7 @@ export class NsJailBackend implements NativeBackend {
           { rootfs: o.rootfsPath, policy: o.policyPath, cgroup, log },
           r,
           caseTimeLimitMs,
-          // The supervisor's own backstop also covers the longest standby wait.
-          (o.startupTimeoutMs ?? 10000) + (standby ? STANDBY_TTL_MS : 0),
+          startupMs,
           o.cleanupTimeoutMs ?? 5000,
         ),
     };
@@ -660,6 +681,7 @@ export class NsJailBackend implements NativeBackend {
       stderr: new ByteCapture(gradingDataLimits.stderrBytes),
       exited: false,
       earlyOutput: false,
+      livesUntil: performance.now() + profile.lifetimeMs,
     };
     const cancelled = () =>
       new NativeInfrastructureError("Native execution cancelled");
@@ -723,37 +745,7 @@ export class NsJailBackend implements NativeBackend {
       const gate = child.stdio[3] as Duplex;
       jail.gate = gate;
       gate.on("error", () => {});
-      await new Promise<void>((resolve, reject) => {
-        const timer = setTimeout(
-          () =>
-            finish(new NativeInfrastructureError("Native startup deadline")),
-          o.startupTimeoutMs ?? 10000,
-        );
-        const finish = (error?: unknown) => {
-          clearTimeout(timer);
-          gate.off("data", onData);
-          gate.off("end", onEnd);
-          signal?.removeEventListener("abort", onCancel);
-          if (error) reject(error);
-          else resolve();
-        };
-        const onData = (bytes: Buffer) =>
-          finish(
-            bytes.length === 1 && bytes[0] === 82
-              ? undefined
-              : new NativeInfrastructureError("Invalid bootstrap readiness"),
-          );
-        const onEnd = () =>
-          finish(
-            new NativeInfrastructureError("Jail failed before learner start"),
-          );
-        const onCancel = () => finish(cancelled());
-        gate.once("data", onData);
-        gate.once("end", onEnd);
-        signal?.addEventListener("abort", onCancel, { once: true });
-        if (signal?.aborted) onCancel();
-        void jail.processClosed!.then(() => onEnd(), finish);
-      });
+      await this.guestSays(jail, "R", "readiness", { signal });
       await this.verifyGatedChild(jail, profile);
       if (signal?.aborted) throw cancelled();
       return jail;
@@ -782,6 +774,50 @@ export class NsJailBackend implements NativeBackend {
     } finally {
       signal?.removeEventListener("abort", onAbort);
     }
+  }
+  /**
+   * The guest's next control byte. `send` gives it the word it answers, after
+   * the listener is in place. Anything else on FD 3, its end, or no answer in
+   * time is a fault.
+   */
+  private guestSays(
+    jail: Jail,
+    expected: "R" | "A" | "S" | "C" | "E",
+    what: string,
+    { send, signal, timeoutMs = this.options.startupTimeoutMs ?? 10000 }: { send?: () => void; signal?: AbortSignal; timeoutMs?: number } = {},
+  ): Promise<void> {
+    const gate = jail.gate!;
+    return new Promise<void>((resolve, reject) => {
+      const timer = setTimeout(
+        () => finish(new NativeInfrastructureError(`Native ${what} deadline`)),
+        timeoutMs,
+      );
+      const finish = (error?: unknown) => {
+        clearTimeout(timer);
+        gate.off("data", onData);
+        gate.off("end", onEnd);
+        signal?.removeEventListener("abort", onCancel);
+        if (error) reject(error);
+        else resolve();
+      };
+      const onData = (bytes: Buffer) =>
+        finish(
+          bytes.length === 1 && bytes[0] === expected.charCodeAt(0)
+            ? undefined
+            : new NativeInfrastructureError(`Invalid guest ${what}`),
+        );
+      const onEnd = () =>
+        finish(new NativeInfrastructureError(`Jail ended before its ${what}`));
+      const onCancel = () =>
+        finish(new NativeInfrastructureError("Native execution cancelled"));
+      gate.once("data", onData);
+      gate.once("end", onEnd);
+      signal?.addEventListener("abort", onCancel, { once: true });
+      void jail.processClosed!.then(() => onEnd(), finish);
+      if (signal?.aborted) onCancel();
+      else if (gate.readableEnded || gate.destroyed) onEnd();
+      else send?.();
+    });
   }
   /** Kills and reaps every descendant; uncertainty MUST throw CleanupUncertainError. */
   private async disposeJail(jail: Jail) {
@@ -929,18 +965,12 @@ export class NsJailBackend implements NativeBackend {
     this.replenish();
   }
   /**
-   * Applies one case's limits to a gated jail and reads every one back from
-   * the kernel before GO: memory on both case cgroups, normal CPU weight, and
-   * the CPU-time rlimit the bootstrap lowers once it holds the request.
+   * Gives a gated jail one submission's memory and a normal CPU weight, and
+   * reads every value back from the kernel.
    */
-  private async arm(
-    jail: Jail,
-    request: { bytes: Buffer; memoryLimitMb: number; timeLimitMs: number },
-    signal: AbortSignal,
-  ) {
-    const r = this.manifest.resources;
-    const inner = String(request.memoryLimitMb * 1024 * 1024);
-    const outer = String((request.memoryLimitMb + r.scratchMb) * 1024 * 1024);
+  private async setLimits(jail: Jail, memoryMb: number) {
+    const inner = String(memoryMb * MiB);
+    const outer = String((memoryMb + this.manifest.resources.scratchMb) * MiB);
     writeControl(join(jail.inner!, "memory.max"), inner);
     writeControl(join(jail.cgroup, "memory.max"), outer);
     writeControl(join(jail.cgroup, "cpu.weight"), "100");
@@ -950,41 +980,24 @@ export class NsJailBackend implements NativeBackend {
       (await readControl(join(jail.cgroup, "cpu.weight"))) !== "100"
     )
       throw new NativeInfrastructureError("Jail kernel controls mismatch");
-    const gate = jail.gate!;
-    await new Promise<void>((resolve, reject) => {
-      const timer = setTimeout(
-        () => finish(new NativeInfrastructureError("Native limit deadline")),
-        this.options.startupTimeoutMs ?? 10000,
-      );
-      const finish = (error?: unknown) => {
-        clearTimeout(timer);
-        gate.off("data", onData);
-        gate.off("end", onEnd);
-        signal.removeEventListener("abort", onCancel);
-        if (error) reject(error);
-        else resolve();
-      };
-      const onData = (bytes: Buffer) =>
-        finish(
-          bytes.length === 1 && bytes[0] === 65
-            ? undefined
-            : new NativeInfrastructureError("Invalid bootstrap limit acknowledgement"),
-        );
-      const onEnd = () =>
-        finish(new NativeInfrastructureError("Jail failed before learner start"));
-      const onCancel = () =>
-        finish(new NativeInfrastructureError("Native execution cancelled"));
-      gate.once("data", onData);
-      gate.once("end", onEnd);
-      signal.addEventListener("abort", onCancel, { once: true });
-      if (signal.aborted) onCancel();
-      jail.child!.stdin!.end(request.bytes);
+  }
+  /**
+   * Applies one case's limits to a gated jail and reads every one back from
+   * the kernel before GO: memory on both case cgroups, normal CPU weight, and
+   * the CPU-time rlimit the bootstrap lowers once it holds the request.
+   */
+  private async arm(
+    jail: Jail,
+    request: { bytes: Buffer; memoryLimitMb: number; timeLimitMs: number; confined?: boolean },
+    signal: AbortSignal,
+  ) {
+    await this.setLimits(jail, request.memoryLimitMb);
+    await this.guestSays(jail, "A", "limit acknowledgement", {
+      send: () => jail.child!.stdin!.end(request.bytes),
+      signal,
     });
-    const seconds = String(cpuRlimitSeconds(request.timeLimitMs));
-    const limits = readFileSync(`/proc/${jail.pid}/limits`, "utf8");
-    const cpu = /^Max cpu time\s+(\S+)\s+(\S+)\s+seconds\s*$/m.exec(limits);
-    if (!cpu || cpu[1] !== seconds || cpu[2] !== seconds)
-      throw new NativeInfrastructureError("Jail CPU rlimit mismatch");
+    verifyCpuLimit(jail.pid!, request.timeLimitMs);
+    if (request.confined) verifyConfined(jail, processStatus(jail.pid!));
   }
   async close() {
     this.closing = true;
@@ -1024,6 +1037,7 @@ export class NsJailBackend implements NativeBackend {
         timeLimitMs: request.timeLimitMs,
         wallLimitMs: request.timeLimitMs,
         outputLimitBytes: request.outputLimitBytes ?? gradingDataLimits.stdoutBytes,
+        confined: true,
       },
       ({ exit, oom, timedOut }) => {
         if (exit.signal && !timedOut)
@@ -1062,34 +1076,10 @@ export class NsJailBackend implements NativeBackend {
       throw new NativeInfrastructureError("Compiled runtime is not ready");
     const { signal: ignored, ...data } = raw;
     const request = binaryRequestSchema.parse(data),
-      r = this.manifest.resources,
-      g = this.options.gcc!;
+      r = this.manifest.resources;
     if (request.memoryLimitMb > r.maxCaseMemoryMb)
       throw new NativeInfrastructureError("Memory exceeds native certificate");
-    const held = this.store?.resolveArtifact(request.artifact, request.lease);
-    if (!held || held.format !== format) throw new ArtifactLeaseError("Artifact lease is not live");
-    const artifact = held.path;
-    const java = held.format === "jar";
-    const o = this.options;
-    const profile: JailProfile = {
-      standby: false,
-      pidsMax: java ? JAVA_PIDS : r.maxCasePids,
-      scratchBytes: r.scratchMb * MiB,
-      mounts: java
-        ? [{ dst: "/box/main", has: ["ro", "nosuid", "nodev", "noexec"], lacks: [] }]
-        : [{ dst: "/box/main", has: ["ro", "nosuid", "nodev"], lacks: ["noexec"] }],
-      config: (cgroup, log) =>
-        binaryJailConfig(
-          java ? { root: join(this.java!.root, "run"), policy: join(this.java!.root, "java.policy"), cgroup, log, artifact }
-            : { root: g.runRootPath, policy: g.runPolicyPath, cgroup, log, artifact },
-          r,
-          request.memoryLimitMb,
-          request.timeLimitMs,
-          o.startupTimeoutMs ?? 10000,
-          o.cleanupTimeoutMs ?? 5000,
-          java,
-        ),
-    };
+    const profile = this.binaryProfile(request, format, request.timeLimitMs, "run");
     return this.runCase(
       {
         claim: async () => ({ jail: await this.startJail(profile, signal), prewarmed: false }),
@@ -1111,19 +1101,196 @@ export class NsJailBackend implements NativeBackend {
         if (exit.signal || exit.code !== 0 || !ending)
           throw new NativeInfrastructureError("Exec gate reported no ending");
         const number = Number(ending[2]);
-        if (ending[1] === "X")
-          return number === 0
-            ? { outcome: "PASSED" }
-            : { outcome: "RUNTIME_ERROR", termination: { exit: number } };
-        // The kernel's CPU-time backstop fired before the host's own sampling.
-        if (number === osConstants.signals.SIGXCPU) return { outcome: "TIME_LIMIT" };
-        const signalName = (SIGNAL_NAMES.get(number) ?? "OTHER") as TerminationSignal;
-        return { outcome: "RUNTIME_ERROR", termination: { signal: signalName } };
+        return programEnding(ending[1] === "X" ? { exit: number } : { signal: number });
       },
       signal,
       draining,
       deliver,
     );
+  }
+  /** The run jail of one leased artifact, for one case or for a session's tests. */
+  private binaryProfile(
+    request: { artifact: string; lease: string; memoryLimitMb: number },
+    format: "elf" | "jar",
+    caseTimeLimitMs: number,
+    gate: "run" | "session",
+  ): JailProfile {
+    const o = this.options,
+      r = this.manifest.resources,
+      g = o.gcc!;
+    const held = this.store?.resolveArtifact(request.artifact, request.lease);
+    if (!held || held.format !== format) throw new ArtifactLeaseError("Artifact lease is not live");
+    const artifact = held.path;
+    const java = held.format === "jar";
+    const startupMs = o.startupTimeoutMs ?? 10000;
+    return {
+      standby: false,
+      lifetimeMs: startupMs + caseTimeLimitMs,
+      pidsMax: java ? JAVA_PIDS : r.maxCasePids,
+      scratchBytes: r.scratchMb * MiB,
+      mounts: java
+        ? [{ dst: "/box/main", has: ["ro", "nosuid", "nodev", "noexec"], lacks: [] }]
+        : [{ dst: "/box/main", has: ["ro", "nosuid", "nodev"], lacks: ["noexec"] }],
+      config: (cgroup, log) =>
+        binaryJailConfig(
+          java ? { root: join(this.java!.root, "run"), policy: join(this.java!.root, "java.policy"), cgroup, log, artifact }
+            : { root: g.runRootPath, policy: g.runPolicyPath, cgroup, log, artifact },
+          r,
+          request.memoryLimitMb,
+          caseTimeLimitMs,
+          startupMs,
+          o.cleanupTimeoutMs ?? 5000,
+          java,
+          gate,
+        ),
+    };
+  }
+  /**
+   * The tests of one submission in a shared jail, each in a new process
+   * (`guest/confine.h`). CPython takes its jail from the pool; a compiled
+   * program's jail is started for its artifact.
+   */
+  openSession(request: NativeSessionRequest | NativeBinarySessionRequest): NativeSession {
+    if (request.memoryLimitMb > this.manifest.resources.maxCaseMemoryMb)
+      throw new NativeInfrastructureError("Memory exceeds native certificate");
+    const shared = {
+      memoryLimitMb: request.memoryLimitMb,
+      outputLimitBytes: request.outputLimitBytes ?? gradingDataLimits.stdoutBytes,
+    };
+    if (!("artifact" in request)) {
+      const code = Buffer.from(request.code, "utf8");
+      return this.session({
+        ...shared,
+        claim: async (signal) => {
+          const standby = this.claimStandby();
+          return standby
+            ? { jail: standby, prewarmed: true }
+            : { jail: await this.startJail(this.pythonProfile(false, POOL_CASE_TIME_LIMIT_MS), signal), prewarmed: false };
+        },
+        bytes: Buffer.concat([
+          Buffer.from(`cove-session-1 ${code.length} ${request.inputPromptPolicy ?? "INCLUDE"}\n`),
+          code,
+        ]),
+        parentMb: PYTHON_PARENT_MB,
+        testBytes: ({ stdin, timeLimitMs }) => {
+          const input = Buffer.from(stdin, "utf8");
+          return Buffer.concat([Buffer.from(`cove-test-1 ${input.length} ${timeLimitMs}\n`), input]);
+        },
+        // How a Python program stopped is on its stderr, as without sessions.
+        ending: (ending) => ({ outcome: programEnding(ending).outcome }),
+        alone: (test, signal) => this.execute({ ...request, ...test }, signal, () => {}),
+      });
+    }
+    if (!this.gccReady) throw new NativeInfrastructureError("Compiled runtime is not ready");
+    return this.session({
+      ...shared,
+      claim: async (signal) => ({
+        jail: await this.startJail(this.binaryProfile(request, "elf", POOL_CASE_TIME_LIMIT_MS, "session"), signal),
+        prewarmed: false,
+      }),
+      bytes: Buffer.alloc(0),
+      // A new program replaces the gate's few pages at once.
+      parentMb: 0,
+      testBytes: ({ stdin, timeLimitMs }) => gateRequest(Buffer.from(stdin, "utf8"), timeLimitMs),
+      ending: programEnding,
+      alone: (test, signal) => this.executeBinary({ ...request, ...test }, signal, () => {}),
+    });
+  }
+  private session(options: SessionOptions): JailSession {
+    const states = new WeakMap<Jail, JailState>();
+    return new JailSession({
+      claim: async (signal) => {
+        const claimed = await options.claim(signal);
+        this.replenish();
+        const { jail } = claimed;
+        try {
+          await this.setLimits(jail, options.memoryLimitMb + options.parentMb);
+          await this.guestSays(jail, "S", "session start", { send: () => jail.child!.stdin!.end(options.bytes), signal });
+          states.set(jail, await jailState(jail));
+          return claimed;
+        } catch (error) {
+          // A cleanup uncertainty outranks the failure.
+          await this.disposeJail(jail);
+          throw error;
+        }
+      },
+      outlives: (jail, test) => !jail.exited && performance.now() + test.timeLimitMs <= jail.livesUntil,
+      test: (jail, test, signal) => this.testInSession(jail, states.get(jail)!, test, options, signal),
+      dispose: async (jail) => {
+        await this.disposeJail(jail);
+        this.replenish();
+      },
+      alone: options.alone,
+    });
+  }
+  /**
+   * One test in its own child of the jail: confined and attached before it has
+   * any input, its limit read back before GO, its ending read from the kernel.
+   */
+  private async testInSession(
+    jail: Jail,
+    before: JailState,
+    test: NativeSessionTest,
+    options: SessionOptions,
+    signal: AbortSignal,
+  ): Promise<TestEnd> {
+    const stdout = new ByteCapture(options.outputLimitBytes),
+      stderr = new ByteCapture(gradingDataLimits.stderrBytes);
+    const cleanupMs = this.options.cleanupTimeoutMs ?? 5000;
+    let timedOut = false,
+      fault: unknown;
+    let pipes: ReturnType<typeof openTestPipes> | undefined;
+    let limits: ReturnType<typeof watchLimits> | undefined;
+    const kill = () => {
+      void killCgroup(jail.cgroup).catch((error) => { fault = error; });
+      jail.child?.kill("SIGKILL");
+    };
+    signal.addEventListener("abort", kill, { once: true });
+    try {
+      const gate = jail.gate!;
+      await this.guestSays(jail, "C", "test process", { send: () => gate.write("T"), signal });
+      const pid = await testProcess(jail);
+      const { input, drained } = (pipes = openTestPipes(pid, stdout, stderr));
+      await this.guestSays(jail, "A", "limit acknowledgement", {
+        send: () => { gate.write("I"); input.end(options.testBytes(test)); },
+        signal,
+      });
+      verifyCpuLimit(pid, test.timeLimitMs);
+      const cpuStart = await cpuUsec(jail.cgroup), oomBefore = await oomKills(jail.cgroup);
+      const started = performance.now();
+      // The answer never comes when the jail is killed: then its gate closes.
+      const ended = this.guestSays(jail, "E", "test end", { send: () => gate.write("G"), signal, timeoutMs: test.timeLimitMs + cleanupMs })
+        .then(() => true, () => false);
+      limits = watchLimits({
+        cgroup: jail.cgroup, cpuStart, timeLimitMs: test.timeLimitMs, wallLimitMs: test.timeLimitMs,
+        over: () => { timedOut = true; kill(); },
+        failed: (error) => { fault = error; kill(); },
+      });
+      const clear = await ended;
+      await limits.stop();
+      const complete = await within(drained, cleanupMs);
+      const runtimeMs = Math.max(0, performance.now() - started);
+      if (signal.aborted) throw new NativeInfrastructureError("Native execution cancelled");
+      const oom = (await oomKills(jail.cgroup)) - oomBefore;
+      const ending = clear && complete && !fault ? testEnding(pid) : undefined;
+      // Host decisions outrank the program's ending, as in a jail of its own.
+      const decided = oom > 0 ? { outcome: "MEMORY_LIMIT" as const }
+        : timedOut ? { outcome: "TIME_LIMIT" as const }
+          : ending && options.ending(ending);
+      if (!decided) return { reusable: false };
+      return {
+        result: {
+          stdout: stdout.text(), stderr: stderr.text(), runtimeMs, ...decided,
+          ...(stdout.truncated ? { outputTruncated: true } : {}),
+        },
+        reusable: oom === 0 && !timedOut && !!ending && "exit" in ending &&
+          !stdout.truncated && !stderr.truncated && await leftAsFound(jail, before).catch(() => false),
+      };
+    } finally {
+      signal.removeEventListener("abort", kill);
+      void limits?.stop();
+      pipes?.close();
+    }
   }
   /**
    * The cache key of a compile. A single file keeps the key it always had; a
@@ -1229,6 +1396,7 @@ export class NsJailBackend implements NativeBackend {
         started = performance.now();
       const profile: JailProfile = {
         standby: false,
+        lifetimeMs: (o.startupTimeoutMs ?? 10000) + GCC_COMPILE_LIMITS.wallMs,
         pidsMax: java ? JAVA_PIDS : r.maxCompilePids,
         scratchBytes: GCC_COMPILE_LIMITS.scratchMb * MiB,
         mounts: [
@@ -1314,6 +1482,8 @@ export class NsJailBackend implements NativeBackend {
       outputLimitBytes: number;
       /** Read the exec gate's status record from FD 3 after GO. */
       record?: boolean;
+      /** The gated process runs the program itself and must carry its filter already. */
+      confined?: boolean;
       /** An interactive Run: a program parked reading its held input is waiting for input. */
       heldInput?: boolean;
       /** Runs after the case is killed and before its cgroup is removed. */
@@ -1332,11 +1502,9 @@ export class NsJailBackend implements NativeBackend {
       idleWatch: ReturnType<typeof setTimeout> | undefined,
       started: number | undefined,
       cpuStart = 0,
-      monitor: ReturnType<typeof setTimeout> | undefined,
       // A sample still in flight when the case ends must not schedule another.
-      watching = true,
-      wall: ReturnType<typeof setTimeout> | undefined;
-    let sample: Promise<void> | undefined;
+      watching = true;
+    let limits: ReturnType<typeof watchLimits> | undefined;
     let fault: unknown;
     let jail: Jail | undefined;
     let prewarmed = false;
@@ -1374,38 +1542,12 @@ export class NsJailBackend implements NativeBackend {
       cpuStart = await cpuUsec(jail.cgroup);
       started = performance.now();
       gate!.end("G");
-      wall = setTimeout(() => {
-        timedOut = true;
-        abort();
-      }, options.wallLimitMs);
       const cgroup = jail.cgroup;
-      // The case group runs on at most one CPU (its verified `cpu.max`), so its
-      // CPU time can reach the limit no sooner than the remaining allowance from
-      // now. Sample then rather than every 10 ms: a short case is never sampled.
-      const watch = (afterMs: number) => {
-        if (!watching) return;
-        monitor = setTimeout(() => {
-          sample = cpuUsec(cgroup)
-            .then(
-              (usage) => {
-                const remainingMs =
-                  options.timeLimitMs - (usage - cpuStart) / 1000;
-                if (remainingMs <= 0) {
-                  timedOut = true;
-                  abort();
-                } else watch(Math.max(CPU_SAMPLE_MIN_MS, remainingMs));
-              },
-              (error) => {
-                fault = error;
-                abort();
-              },
-            )
-            .finally(() => {
-              sample = undefined;
-            });
-        }, afterMs);
-      };
-      watch(options.timeLimitMs);
+      limits = watchLimits({
+        cgroup, cpuStart, timeLimitMs: options.timeLimitMs, wallLimitMs: options.wallLimitMs,
+        over: () => { timedOut = true; abort(); },
+        failed: (error) => { fault = error; abort(); },
+      });
       let idleSample: Promise<void> | undefined;
       if (options.heldInput) {
         // Parked in a read of the held input on two samples, with no CPU
@@ -1436,11 +1578,9 @@ export class NsJailBackend implements NativeBackend {
         idle();
       }
       const exit = await jail.processClosed!;
-      clearTimeout(wall);
       watching = false;
-      clearTimeout(monitor);
       clearTimeout(idleWatch);
-      await sample;
+      await limits.stop();
       await idleSample;
       const runtimeMs = Math.max(0, performance.now() - started);
       cleanupStarted = performance.now();
@@ -1469,10 +1609,9 @@ export class NsJailBackend implements NativeBackend {
       cleanupStarted ??= performance.now();
       draining();
       signal.removeEventListener("abort", abort);
-      clearTimeout(wall);
       watching = false;
-      clearTimeout(monitor);
       clearTimeout(idleWatch);
+      const limitsStopped = limits?.stop();
       if (completedResult) {
         // The supervisor has exited and every output pipe has closed, and policy
         // forbids process creation: nothing further can change this verdict.
@@ -1487,7 +1626,7 @@ export class NsJailBackend implements NativeBackend {
       }
       let cleanupError: unknown;
       try {
-        await sample;
+        await limitsStopped;
         await stop();
       } catch (cause) {
         cleanupError = new CleanupUncertainError("Native cleanup uncertain", {
@@ -1511,6 +1650,73 @@ export class NsJailBackend implements NativeBackend {
       if (!this.probing) this.replenish();
     }
   }
+}
+/**
+ * Calls `over` once the running case has used its wall or CPU time. `stop` ends
+ * the watch and settles a sample still in flight.
+ *
+ * The case group runs on at most one CPU (its verified `cpu.max`), so its CPU
+ * time can reach the limit no sooner than the remaining allowance from now.
+ * Sample then rather than every 10 ms: a short case is never sampled.
+ */
+function watchLimits(options: {
+  cgroup: string;
+  cpuStart: number;
+  timeLimitMs: number;
+  wallLimitMs: number;
+  over: () => void;
+  failed: (error: unknown) => void;
+}) {
+  let watching = true,
+    monitor: ReturnType<typeof setTimeout> | undefined,
+    sample: Promise<void> | undefined;
+  const wall = setTimeout(options.over, options.wallLimitMs);
+  const watch = (afterMs: number) => {
+    if (!watching) return;
+    monitor = setTimeout(() => {
+      sample = cpuUsec(options.cgroup)
+        .then((usage) => {
+          const remainingMs = options.timeLimitMs - (usage - options.cpuStart) / 1000;
+          if (remainingMs <= 0) options.over();
+          else watch(Math.max(CPU_SAMPLE_MIN_MS, remainingMs));
+        }, options.failed)
+        .finally(() => {
+          sample = undefined;
+        });
+    }, afterMs);
+  };
+  watch(options.timeLimitMs);
+  return {
+    stop: async () => {
+      watching = false;
+      clearTimeout(wall);
+      clearTimeout(monitor);
+      await sample;
+    },
+  };
+}
+/** Both pipes must report clean EOF before the deadline. */
+async function within(work: Promise<boolean>, ms: number): Promise<boolean> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      work,
+      new Promise<boolean>((resolve) => { timer = setTimeout(resolve, ms, false); }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+/** The verdict of a program that ended by itself: its exit code or its signal. */
+function programEnding(ending: { exit: number } | { signal: number }): Pick<NativeExecutionResult, "outcome" | "termination"> {
+  if ("exit" in ending)
+    return ending.exit === 0
+      ? { outcome: "PASSED" }
+      : { outcome: "RUNTIME_ERROR", termination: { exit: ending.exit } };
+  // The kernel's CPU-time backstop fired before the host's own sampling.
+  if (ending.signal === osConstants.signals.SIGXCPU) return { outcome: "TIME_LIMIT" };
+  const signal = (SIGNAL_NAMES.get(ending.signal) ?? "OTHER") as TerminationSignal;
+  return { outcome: "RUNTIME_ERROR", termination: { signal } };
 }
 /**
  * The exec gate's request: one header line, then exactly the stdin bytes.
@@ -1620,11 +1826,15 @@ export function guestRequest(request: NativeExecutionRequest): Buffer {
     stdin,
   ]);
 }
-type Jail = {
+export type Jail = {
   cgroup: string;
-  /** NsJail's own child group, holding the one gated Python process. */
+  /** NsJail's own child group, holding the gated process and any test's. */
   inner?: string;
   pid?: string;
+  /** Seccomp filters of the gated process as it was verified. */
+  filters?: number;
+  /** After this the supervisor may end the jail at any moment. */
+  livesUntil: number;
   created: boolean;
   directory?: string;
   child?: ChildProcess;

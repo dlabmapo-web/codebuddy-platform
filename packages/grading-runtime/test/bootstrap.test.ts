@@ -9,9 +9,36 @@ import { guestRequest } from "../src/launcher.js";
 const bootstrap = fileURLToPath(
   new URL("../guest/bootstrap.py", import.meta.url),
 );
+/**
+ * The jail's `_cove` module needs Linux. These tests are about the bootstrap's
+ * own order and meaning, so a stand-in forks without confining anything and
+ * gives test N the harness's file descriptor 3 + N as its stdin. Real jails
+ * check the confinement itself (deploy/native).
+ */
+const STAND_IN = `
+import os, sys
+cove = type(sys)("_cove")
+forks = 0
+def fork():
+    global forks
+    forks += 1
+    child = os.fork()
+    if not child:
+        os.dup2(3 + forks, 0)
+    return child
+cove.confine = lambda: None
+cove.fork = fork
+cove.wait = lambda child: os.waitpid(child, 0) and None
+cove.reap = lambda child: None
+sys.modules["_cove"] = cove
+with open(sys.argv[1], encoding="utf-8") as file:
+    source = file.read()
+exec(compile(source, sys.argv[1], "exec"), {"__name__": "__main__"})
+`;
+const python = ["-I", "-B", "-u", "-c", STAND_IN, bootstrap];
 /** Trusted synthetic semantic test only: never used for learner execution/containment. */
 async function guest(code: string, stdin = "", inputPromptPolicy: "INCLUDE" | "IGNORE" = "INCLUDE", timeLimitMs = 1000) {
-  const child = spawn("python3", ["-I", "-B", "-u", bootstrap], {
+  const child = spawn("python3", python, {
     stdio: ["pipe", "pipe", "pipe", "pipe"],
   });
   let stdout = "",
@@ -80,12 +107,12 @@ test("Python and Node canonical rootfs digests agree and include symlink/mode ch
     const script = fileURLToPath(
       new URL("../guest/tree-digest.py", import.meta.url),
     );
-    const python = spawn("python3", ["-B", script, dir]);
+    const digest = spawn("python3", ["-B", script, dir]);
     let stdout = "";
-    python.stdout.on("data", (b) => (stdout += b));
+    digest.stdout.on("data", (b) => (stdout += b));
     await new Promise<void>((resolve, reject) => {
-      python.once("error", reject);
-      python.once("close", (code) =>
+      digest.once("error", reject);
+      digest.once("close", (code) =>
         code === 0 ? resolve() : reject(new Error("tree digest failed")),
       );
     });
@@ -134,7 +161,7 @@ test("bootstrap refuses a malformed request before any source runs", async () =>
     Buffer.from("cove-request-1 8 0 INCLUDE 1000\nprint(1)extra"),
     Buffer.from("cove-request-1 8 0 SOMETIMES 1000\nprint(1)"),
   ]) {
-    const child = spawn("python3", ["-I", "-B", "-u", bootstrap], { stdio: ["pipe", "pipe", "pipe", "pipe"] });
+    const child = spawn("python3", python, { stdio: ["pipe", "pipe", "pipe", "pipe"] });
     let stdout = "";
     child.stdout.on("data", (b) => (stdout += b));
     (child.stdio[3] as Duplex).once("data", () => child.stdin.end(request));
@@ -161,4 +188,52 @@ test("learner-defined dataclasses can be pickled through registered __main__", a
     "import pickle\nfrom dataclasses import dataclass\n@dataclass\nclass Example:\n value: int\nx = Example(7)\nrestored = pickle.loads(pickle.dumps(x))\nprint(restored.value, type(restored) is Example)",
   );
   assert.deepEqual(result, { stdout: "7 True\n", stderr: "", exit: 0 });
+});
+
+/** The launcher's side of a session, one byte at a time, without a jail. */
+async function sessionOf(code: string, tests: { stdin: string; timeLimitMs?: number }[]) {
+  const child = spawn("python3", python, {
+    stdio: ["pipe", "pipe", "pipe", "pipe", ...tests.map(() => "pipe" as const)],
+  });
+  let stdout = "", stderr = "", control = "";
+  child.stdout.on("data", (b) => (stdout += b));
+  child.stderr.on("data", (b) => (stderr += b));
+  const gate = child.stdio[3] as Duplex;
+  let wanted: { length: number; resolve: () => void } | undefined;
+  gate.on("data", (b) => {
+    control += b;
+    if (wanted && control.length >= wanted.length) wanted.resolve();
+  });
+  const says = (bytes: string) => {
+    const length = control.length + bytes.length;
+    return new Promise<void>((resolve) => { wanted = { length, resolve }; });
+  };
+  const closed = new Promise<number | null>((resolve) => child.once("close", resolve));
+  let said = says("RS");
+  child.stdin.end(`cove-session-1 ${Buffer.byteLength(code)} INCLUDE\n${code}`);
+  await said;
+  for (const [index, { stdin, timeLimitMs = 1000 }] of tests.entries()) {
+    said = says("C"); gate.write("T"); await said;
+    said = says("A"); gate.write("I");
+    (child.stdio[4 + index] as Duplex).end(`cove-test-1 ${Buffer.byteLength(stdin)} ${timeLimitMs}\n${stdin}`);
+    await said;
+    said = says("E"); gate.write("G"); await said;
+  }
+  gate.end();
+  return { stdout, stderr, control, exit: await closed };
+}
+test("a session runs the program anew for each test and tells only that it ended", async () => {
+  const r = await sessionOf(
+    "import builtins, sys\nprint(input(), hasattr(builtins, 'left'), 'random' in sys.modules, 'gc' in sys.modules)\nbuiltins.left = 1\nimport random\nsys.exit(int(input()))",
+    [{ stdin: "하나\n0\n" }, { stdin: "two\n7\n" }, { stdin: "three\n0\n" }],
+  );
+  assert.equal(r.stdout, "하나 False False False\ntwo False False False\nthree False False False\n");
+  assert.equal(r.control, "RS" + "CAE".repeat(3));
+  assert.equal(r.exit, 0);
+});
+test("each test of a session has its own input, CPU limit and __main__", async () => {
+  const code = "import resource, sys, __main__\nprint(resource.getrlimit(resource.RLIMIT_CPU)[0], len(sys.stdin.read()), hasattr(__main__, 'seen'), hasattr(__main__, 'next_test'))\nseen = 1";
+  const r = await sessionOf(code, [{ stdin: "abc", timeLimitMs: 4000 }, { stdin: "", timeLimitMs: 1000 }, { stdin: "x".repeat(200_000), timeLimitMs: 2500 }]);
+  assert.equal(r.stderr, "");
+  assert.equal(r.stdout, "5 3 False False\n2 0 False False\n4 200000 False False\n");
 });

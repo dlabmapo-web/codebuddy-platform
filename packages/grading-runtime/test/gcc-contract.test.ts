@@ -118,6 +118,11 @@ test("compile and run jails expose only what each stage needs", () => {
   assert.match(runConfig, /rlimit_stack: 256\n/);
   assert.match(runConfig, /exec_bin \{ path: "\/opt\/cove\/exec-gate" arg: "run" arg: "\/box\/main" \}/);
   assert.match(runConfig, /cgroup_pids_max: 8\n/);
+  // A session's jail is a run's jail; only the gate's own mode differs.
+  assert.equal(
+    binaryJailConfig({ ...paths, policy: "/opt/cove/gcc-run.policy", artifact: "/a/bin-x" }, manifest.resources, 256, 2000, undefined, undefined, false, "session"),
+    runConfig.replace('arg: "run" arg: "/box/main"', 'arg: "session" arg: "/box/main"'),
+  );
 });
 
 test("a program's ending is an exit code or a named signal, nothing else", () => {

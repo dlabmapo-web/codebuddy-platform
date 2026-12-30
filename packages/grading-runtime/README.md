@@ -89,14 +89,18 @@ reaping and measured sizing; the launcher does not remount or grant itself contr
 
 ## Jail lifecycle and threat boundary
 
-Each case gets a unique child cgroup and fresh NsJail/CPython process. Only a
+Each case gets a unique child cgroup and fresh NsJail/CPython process, or, in a
+[session](#sessions), a new process in the jail of its submission. Only a
 Python-only rootfs is bind-mounted, read-only/nosuid/nodev, plus a private bounded
 nosuid/nodev/noexec tmpfs. There is no procfs, shell, host home, Docker socket,
 expected output, comparator or credential mount. The guest has private
 user/mount/PID/IPC/network/UTS/cgroup namespaces, UID/GID 65534, empty capabilities,
-no-new-privileges and a default-deny architecture-specific Kafel policy. Fork,
-clone, ptrace, sockets/connect, namespace and mount operations are denied.  Process/thread creation
-is deliberately unsupported and additionally bounded by the kernel PID limit.
+no-new-privileges and a default-deny architecture-specific Kafel policy. Ptrace,
+sockets/connect, namespace and mount operations are denied. That policy lets the
+trusted first process fork and install a filter. Learner code runs behind a second
+filter (`guest/confine.h`) that also denies fork, clone, `seccomp`, `prctl` and
+`memfd_create`; the host checks that filter before GO. Process/thread creation is
+deliberately unsupported and additionally bounded by the kernel PID limit.
 
 The immutable bootstrap writes one readiness byte (`R`) on FD3 before any request
 exists, so jails can wait verified ahead of demand. The host verifies child cgroup
@@ -113,6 +117,29 @@ or timing. Source cannot choose argv, executable, mounts, environment, cgroups,
 policy or socket.
 Top-level await remains a SyntaxError, matching the current Pyodide script runner; prompt INCLUDE/IGNORE, Unicode,
 `sys.stdin.buffer`, and SystemExit semantics are preserved for qualification.
+
+### Sessions
+
+The `session` operation of protocol 2 runs the tests of one submission, one after
+another, on one reservation. The first process of the jail never runs learner code.
+For each test, on FD3:
+
+| Byte | From → to | Meaning |
+| --- | --- | --- |
+| `S` | first process → host | Ready for tests; its stdin has ended |
+| `T` | host → first process | Fork a child |
+| `C` | child → host | The child holds its own pipes and the second filter |
+| `I` | host → child | The host checked the child and writes its input |
+| `A` | child → host | Input read, CPU-time rlimit lowered; the host reads the limit back |
+| `G` | host → child | Close FD3 and run |
+| `E` | first process → host | The child has ended and is still a zombie |
+
+A child inherits the first process's memory, so that process never holds a test's
+input, its output or how it ended. The host reads the ending from `/proc/PID/stat`.
+The jail serves another test only if the program exited by itself, stayed inside every
+limit and left no process, file or memory behind. Otherwise the next test gets a new
+jail. A test whose ending is not clear runs again in a jail of its own. A session that
+stays silent for 30 seconds is closed. The slot is free once cleanup is proven.
 
 Outcomes come from supervisor exit, the host deadline and retained hierarchical
 cgroup OOM counters, never learner-authored control JSON. The lifecycle waits for

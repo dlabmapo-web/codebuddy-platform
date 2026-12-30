@@ -1,5 +1,5 @@
 import { FRAME_LIMIT, NativeInfrastructureError } from "./contract.js";
-/** A single length-prefixed frame per connection. Allocate only after bounded header. */
+/** One length-prefixed frame. Allocate only after bounded header. */
 export class FrameDecoder {
   private header = Buffer.alloc(4);
   private headerBytes = 0;
@@ -39,6 +39,52 @@ export class FrameDecoder {
     return JSON.parse(
       new TextDecoder("utf-8", { fatal: true }).decode(payload),
     );
+  }
+}
+/**
+ * The messages of one connection, in turn: each side waits for the answer
+ * before it sends again, so a second message ahead of its turn is a fault.
+ */
+export class FrameInbox {
+  private decoder: FrameDecoder;
+  private held: { value: unknown } | undefined;
+  private take?: (value: unknown) => void;
+  private ended = false;
+  constructor(
+    private readonly reserve: (bytes: number) => void = () => {},
+    /** The bytes of a message are no longer held as a frame. */
+    private readonly release: () => void = () => {},
+  ) {
+    this.decoder = new FrameDecoder(undefined, reserve);
+  }
+  push(chunk: Buffer) {
+    if (this.held) throw new NativeInfrastructureError("Frame out of turn");
+    const value = this.decoder.push(chunk);
+    if (value === undefined) return;
+    this.release();
+    this.decoder = new FrameDecoder(undefined, this.reserve);
+    if (this.take) this.take(value);
+    else this.held = { value };
+  }
+  /** No more messages: whoever waits gets undefined. */
+  end() {
+    this.ended = true;
+    this.take?.(undefined);
+  }
+  /** The next message, or undefined once the connection has ended. */
+  next(): Promise<unknown> {
+    if (this.held) {
+      const { value } = this.held;
+      this.held = undefined;
+      return Promise.resolve(value);
+    }
+    if (this.ended) return Promise.resolve(undefined);
+    return new Promise((resolve) => {
+      this.take = (value) => {
+        this.take = undefined;
+        resolve(value);
+      };
+    });
   }
 }
 export function encodeFrame(value: unknown, limit = FRAME_LIMIT): Buffer {

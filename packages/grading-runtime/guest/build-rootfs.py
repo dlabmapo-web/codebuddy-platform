@@ -26,9 +26,14 @@ if not compileall.compile_dir(stdlib, ddir="/usr/local/lib/python3.12", quiet=1,
     sys.exit("stdlib bytecode compilation failed")
 if not any((stdlib / "json/__pycache__").glob("__init__.cpython-312.pyc")):
     sys.exit("stdlib bytecode missing from rootfs")
+# The bootstrap's own system calls, beside the standard extensions.
+for module in pathlib.Path("/opt/cove").glob("_cove.*.so"):
+    shutil.copy2(module, stdlib / "lib-dynload" / module.name)
+if not any((stdlib / "lib-dynload").glob("_cove.*.so")):
+    sys.exit("the bootstrap's _cove module was not built")
 # ldd is used only on the pinned trusted interpreter and shipped stdlib extensions.
 libs = set()
-for binary in ["/usr/local/bin/python3.12"] + list(map(str, pathlib.Path("/usr/local/lib/python3.12/lib-dynload").glob("*.so"))):
+for binary in ["/usr/local/bin/python3.12"] + list(map(str, (stdlib / "lib-dynload").glob("*.so"))):
     output = subprocess.check_output(["ldd", binary], text=True)
     for line in output.splitlines():
         for field in line.split():

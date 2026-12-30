@@ -1,6 +1,6 @@
 # Implement fast and reliable grading
 
-24 December 2026 · Base `15262eec` (v2.0.95) · Releases A and B built and tested locally, not deployed · Release C not started
+24 December 2026 · Base `15262eec` (v2.0.95) · Releases A, B and C built and tested locally, not deployed · Release C is off by default
 
 [Design, measurements and acceptance](../specs/2026-12-24-fast-reliable-grading-design.md) · [Grader operations](../../../deploy/native/README.md) · [Runtime performance](../../operations/runtime-performance.md)
 
@@ -244,7 +244,7 @@ ALTER TABLE submissions
 - [x] Release the test text before waiting to save. Pause admission of new submissions and regrades when outstanding saves reach twice the slot count.
 - [x] Start the time budget at the claim, as today.
 - [x] Do not let the next test wait for the progress message. Send progress in order, and wait for the last one before saving.
-- [x] In `ComparatorPool.compare`, return `match` when the comparator is `STDOUT` and both texts are identical, apart from blank space at the very end, which the comparator removes anyway. Leave regex and different text to Pyodide.
+- [x] In `ComparatorPool.compare`, return `match` when the comparator is `STDOUT` and both texts are identical apart from trailing spaces, tabs, CR and LF. Release C also returns `no-match` for different single lines containing only printable ASCII and tabs after this trim. Pyodide handles regex and all other differences.
 - [x] Try `NATIVE_DATABASE_POOL_MAX` at 4 and 8. Keep the smaller value if there is no clear gain. **Result:** no gain from 8, so it stays at 4. The connection budget check in `native-worker.ts` must still pass.
 
 **Tests:** a slow save does not block the next student's run. A failed save is retried under Task 5's rules and never awards points twice. SQL statements per graded submission do not increase (11 before, 8 after). One student's saves run one after another, so the daily points limit counts both.
@@ -299,62 +299,64 @@ The estimate says Release C will be needed, but the measurement decides.
 
 This is the main speed change and the main security change. Get a separate security review before release.
 
+**Status, 30 December 2026:** built, and tested on a local arm64 Mac. The switch is off. The amd64 run, the security review and Task 12 are open. Results: [Release C report](../../qa/2026-12-30-grading-speed-release-c.md). Reasons for each "Built differently": [design 4.1](../specs/2026-12-24-fast-reliable-grading-design.md#41-one-jail-per-submission-p1).
+
 ### 10a. Prove it first
 
-- [ ] Build a small prototype of the forked child with the real filter, control messages and cleanup. The 0.9 ms probe in the design had none of these.
-- [ ] Continue only if ten short tests cost less than half of today's CPU per submission on amd64. The design expects about a quarter.
+- [x] Build a small prototype of the forked child with the real filter, control messages and cleanup. The 0.9 ms probe in the design had none of these.
+- [ ] Continue only if ten short tests cost less than half of today's CPU per submission on amd64. The design expects about a quarter. **On arm64: 26% in one run (187 → 49 ms of CPU) and 33% in another (145 → 48 ms).** The amd64 run checks the same rule in the `cost` part and stays open.
 
 ### 10b. Guest
 
 **Files:** `packages/grading-runtime/guest/bootstrap.py`, a small C extension beside it, `python.*.policy`, `build-rootfs.py`, `exec-gate.c`, `gcc-run.*.policy`
 
-- [ ] Add a session loop to the bootstrap. For each test: fork, let the child read its input, wait, report the ending, empty `/tmp`, signal ready.
-- [ ] The parent must never read a test input. The launcher sends the next input only after it has confirmed the new child. The child reads the exact length without buffering ahead, then closes the channel.
-- [ ] Use a C extension for the child: fork, close descriptors from 3 up, set the CPU limit, set no-new-privileges, install the filter.
-- [ ] The jail policy must now allow the parent to fork and install a filter. The child's filter denies fork, clone, `memfd_create`, `seccomp` and `prctl`. Copy the approach in `gcc-run.amd64.policy`, including `pid == 0` for `prlimit64` and `sched_getaffinity`.
-- [ ] Give each child its own output pipes. The launcher must know which test each byte belongs to.
-- [ ] Import nothing new in the parent. Add a test that fails if `random` is loaded.
-- [ ] Extend `exec-gate run` in the same way for C and C++. Leave the Java gate unchanged.
+- [x] Add a session loop to the bootstrap. For each test: fork, let the child read its input, wait, report the ending, empty `/tmp`, signal ready. **Built differently:** the parent only says that the child has ended. The launcher reads how from the kernel. A jail whose `/tmp` was touched is thrown away, not emptied.
+- [x] The parent must never read a test input. The launcher sends the next input only after it has confirmed the new child. The child reads the exact length without buffering ahead, then closes the channel.
+- [x] Use a C extension for the child: fork, close descriptors from 3 up, set the CPU limit, set no-new-privileges, install the filter. `python-gate.c`. It shares `confine.h` with `exec-gate`, so there is one filter and one protocol to review. NsJail already sets no-new-privileges.
+- [x] The jail policy must now allow the parent to fork and install a filter. The child's filter denies fork, clone, `memfd_create`, `seccomp` and `prctl`. Copy the approach in `gcc-run.amd64.policy`, including `pid == 0` for `prlimit64` and `sched_getaffinity`.
+- [x] Give each child its own output pipes. The launcher must know which test each byte belongs to. The child makes them itself, after the fork, so the parent never holds them.
+- [x] Import nothing new in the parent. Add a test that fails if `random` is loaded.
+- [x] Extend `exec-gate run` in the same way for C and C++. Leave the Java gate unchanged. A separate mode, `exec-gate session`.
 
 ### 10c. Launcher and protocol
 
 **Files:** `contract.ts`, `service.ts`, `client.ts`, `launcher.ts`, `policy.ts`
 
-- [ ] Add a `session` operation: open, run a test, close. One session holds one slot and one memory reservation. Keep `run`.
-- [ ] Before each test, set its memory limit and read it back from the kernel. Confirm the child's filter count, CPU limit and user before it starts.
-- [ ] Account for memory per test. In 10a, compare a separate cgroup for each child with a shared one that must return to its starting level. Choose the shared one only if near-limit verdicts match today's.
-- [ ] Measure each test's CPU as a difference in the cgroup counter, and its wall time from GO. Enforce output limits per test.
-- [ ] On timeout, memory kill, excess output, protocol error or unexpected ending: destroy the jail and use a new one for the next test. A student's failure must never mark the node unhealthy.
-- [ ] A prepared jail lives for 40 seconds at most. Allow a test in it only while used time plus the test's limit is within 10 seconds; otherwise take a new jail.
-- [ ] If the worker disconnects, kill the jail and release the slot only after cleanup is proven.
+- [x] Add a `session` operation: open, run a test, close. One session holds one slot and one memory reservation. Keep `run`.
+- [x] Before each test, set its memory limit and read it back from the kernel. Confirm the child's filter count, CPU limit and user before it starts. **Built differently:** all tests of a submission have the same memory limit, so it is set and read back once for each jail. The child is checked before every test.
+- [x] Account for memory per test. In 10a, compare a separate cgroup for each child with a shared one that must return to its starting level. Choose the shared one only if near-limit verdicts match today's. **Shared cgroup, with 2 MiB more for the Python parent.** Never stricter than a jail of its own, and at most 1 MB more generous.
+- [x] Measure each test's CPU as a difference in the cgroup counter, and its wall time from GO. Enforce output limits per test.
+- [x] On timeout, memory kill, excess output, protocol error or unexpected ending: destroy the jail and use a new one for the next test. A student's failure must never mark the node unhealthy. An ending that is not clear is never judged: that test runs again in a jail of its own, and the grader logs it.
+- [x] A prepared jail lives for 40 seconds at most. Allow a test in it only while used time plus the test's limit is within 10 seconds; otherwise take a new jail. **Built differently:** a test is allowed when its full time limit ends before the jail's own lifetime does. This protects the same thing and wastes fewer jails.
+- [x] If the worker disconnects, kill the jail and release the slot only after cleanup is proven.
 
 ### 10d. Worker
 
 **Files:** `grading.service.ts`, `case-evaluator.ts`, `execution-engine.ts`, `native-telemetry.ts`, `native-worker.ts`
 
-- [ ] Add an optional session to the engine interface. Pyodide and Java do not implement it and keep today's path.
-- [ ] Keep all scoring in `evaluateEnhancedCase`, so both paths share one set of rules.
-- [ ] Use a session for 2 or more tests, at most 1 MiB of total input and test limits up to 10 seconds.
-- [ ] Add `NATIVE_JAIL_SESSIONS`, default `false`. It can be turned off without a new image.
+- [x] Add an optional session to the engine interface. Pyodide and Java do not implement it and keep today's path.
+- [x] Keep all scoring in `evaluateEnhancedCase`, so both paths share one set of rules.
+- [x] Use a session for 2 or more tests, at most 1 MiB of total input and test limits up to 10 seconds.
+- [x] Add `NATIVE_JAIL_SESSIONS`, default `false`. It can be turned off without a new image. It is a line in `deployment.env`; recreate the grader after a change.
 
 ### 10e. Tests
 
-Add to `deploy/native/kernel-qualification.mjs` and `gcc-qualification.mjs`. A test program must fail to:
+**Built** in `deploy/native/session-qualification.mjs`, which `kernel-qualification.mjs` calls. A tick means: passed in real jails on arm64. The amd64 run is still open. A test program must fail to:
 
-- [ ] read a file or variable left by an earlier test
-- [ ] find an earlier test's input anywhere in its own memory, including freed memory, using a unique marker in each input
-- [ ] read any control descriptor or the next test's input
-- [ ] fork, start a thread, or stay alive after its test
-- [ ] signal the parent, or change its limits or scheduling
-- [ ] write a fake result to the control channel
-- [ ] use the output or memory allowance of another test, or fail because an earlier test used a lot of memory
-- [ ] predict `random` values from an earlier test
+- [x] read a file or variable left by an earlier test
+- [x] find an earlier test's input anywhere in its own memory, including freed memory, using a unique marker in each input
+- [x] read any control descriptor or the next test's input
+- [x] fork, start a thread, or stay alive after its test
+- [x] signal the parent, or change its limits or scheduling
+- [x] write a fake result to the control channel
+- [x] use the output or memory allowance of another test, or fail because an earlier test used a lot of memory
+- [x] predict `random` values from an earlier test
 
 Also:
 
-- [ ] Compare old and new paths on `deploy/native/corpus.mjs`: correct, wrong, Unicode, prompts, exit codes, exceptions, recursion, memory near the limit, timeouts in the first, middle and last test, and all five comparators. Verdicts, scores and stop behaviour must match.
-- [ ] Repeat the launcher-crash test in the middle of a session.
-- [ ] Run 1,000 sessions and check for leftover cgroups, processes and memory growth.
+- [ ] Compare old and new paths, on amd64 too (`deploy/native/corpus.mjs`). Cover correct, wrong, Unicode, prompts, exit codes, exceptions, recursion, memory near the limit, timeouts in the first, middle and last test, and all five comparators. Verdicts, scores and stop behaviour must match. **On arm64**, output, error text, outcome and exit matched for the Python, C and C++ programs in the session checks. A separate run through real jails checked a match and a mismatch for each comparator in each language with sessions off and on. All 60 case verdicts matched expectations. Full score and stop behaviour parity on both architectures remains open.
+- [x] Repeat the launcher-crash test in the middle of a session.
+- [x] Run 1,000 sessions and check for leftover cgroups, processes and memory growth.
 
 ## Task 11. Join sessions with the long-work limit
 
@@ -362,12 +364,14 @@ Also:
 
 Task 4b already limits long work. A session adds one new case: the jail is still open when the submission pauses.
 
-- [ ] Close the session and prove its cleanup before returning the slot. Open a new one after the pause.
-- [ ] Never keep a paused jail. It would hold memory that the gate believes is free.
+- [x] Close the session and prove its cleanup before returning the slot. Open a new one after the pause.
+- [x] Never keep a paused jail. It would hold memory that the gate believes is free.
 
-**Tests:** repeat all of Task 4b's tests with sessions on. A paused submission holds no jail, slot or memory reservation.
+**Tests:** repeat all of Task 4b's tests with sessions on. A paused submission holds no jail, slot or memory reservation. Both suites run with sessions on and off.
 
 ## Task 12. Prove it with a class
+
+**Not started on AWS.** A local class run on arm64 is in the [Release C report](../../qa/2026-12-30-grading-speed-release-c.md#speed).
 
 - [ ] Use the same kind of temporary AWS server as the check after Release B, with the operator's approval. Delete it afterwards.
 - [ ] Use synthetic students and a disposable database. Run the load generator on another machine.
@@ -389,7 +393,7 @@ Task 4b already limits long work. A session adds one new case: the jail is still
 - [ ] Keep sessions off until 10e passes on amd64, verdicts match on the whole corpus, and the separate security review is signed off.
 - [ ] Turn sessions on for one small class outside lesson hours, then for everyone after two normal teaching days.
 - [ ] Turn sessions off if verdicts differ, the node becomes unready, cleanup fails or the error rate rises.
-- [ ] Update `deploy/native/README.md`, `docs/operations/runtime-performance.md` and the isolation comments in `compose.production.yml`. They all say every case has a new jail.
+- [x] Update `deploy/native/README.md`, `docs/operations/runtime-performance.md` and the isolation comments in `compose.production.yml`. They all say every case has a new jail.
 
 ## Finished when
 

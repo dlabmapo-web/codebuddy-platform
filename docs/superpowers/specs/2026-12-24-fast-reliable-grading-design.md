@@ -1,6 +1,6 @@
 # Fast and reliable grading
 
-24 December 2026 · Reviewed at `15262eec` (v2.0.95) · Releases A and B built and tested locally, not deployed · Release C not started
+24 December 2026 · Reviewed at `15262eec` (v2.0.95) · Releases A, B and C built and tested locally, not deployed · Release C is off by default
 
 [Implementation plan](../plans/2026-12-24-fast-reliable-grading-implementation.md)
 
@@ -88,7 +88,7 @@ After:  [jail+Python] → fork test 1 → fork test 2 → … ×10
 1. The launcher claims one prepared jail for the submission.
 2. The trusted Python bootstrap stays as the parent and never runs student code.
 3. For each test it forks a child. The child applies its own CPU limit, reads that test's input itself, installs a stricter system-call filter, then runs the program.
-4. The parent reports how the child ended. The launcher records output, time and outcome.
+4. The parent reports that the child has ended. The launcher reads how from the kernel, and records output, time and outcome.
 5. After a timeout, memory kill or any unclear ending, the launcher destroys the jail. Remaining tests use a new one.
 
 C and C++ use the same idea: `exec-gate` already forks the program under a second filter, so it can do this once per test. Java keeps its current path.
@@ -101,10 +101,25 @@ C and C++ use the same idea: `exec-gate` already forks the program under a secon
 - **Each test gets its full memory limit.** Memory left by an earlier test must not count against a later one, and a memory kill must be charged to the test that caused it. If memory use does not return to the jail's starting level, use a new jail.
 - The child closes every descriptor except its own input, output and error before student code runs.
 - The child cannot create processes, install filters, signal the parent or change the parent's limits. The Python policy allows `prlimit64` on any process today; it must be limited to the caller, as `gcc-run` already does.
-- `/tmp` is emptied between tests.
+- No test sees a file from an earlier one. If a test touched `/tmp`, the next test gets a new jail.
 - The parent must not import `random` or other modules that keep state. Otherwise every test would see the same random sequence.
 
 **One accepted difference:** Python picks a random hash seed at startup. Tests of one submission will share it, so the order of a set of strings can repeat between tests. Today it can differ in every test. No seed is shared between submissions.
+
+**Changed while building it (30 December 2026):**
+
+| First plan | Built | Why |
+| --- | --- | --- |
+| The parent reports the exit code | The launcher reads it from `/proc/PID/stat` while the child is a zombie | The next child inherits the parent's memory. One exit code can carry eight bits of a hidden input |
+| The parent prepares the output pipes | The child makes its own after the fork, and the launcher opens them through `/proc/PID/fd` | The parent never holds a test's output |
+| Empty `/tmp` between tests | Throw the jail away if anything in `/tmp` changed | Emptying is code that a student's files could trick. Most programs write no file |
+| A test may start while used time plus its limit is within 10 seconds | A test may start when its limit ends before the jail's lifetime does | Same protection, fewer new jails |
+| The memory limit is set before each test | Set once for each jail, plus 2 MiB for the Python parent | All tests of a submission have the same limit |
+| An unclear ending means a new jail for the next test | That test itself also runs again, alone | A student must not get a wrong verdict because of an unclear signal |
+
+A jail is used again only after a program exited by itself, with any exit code, inside every limit, and left nothing. A single Python test now runs behind the second filter too, because the jail's own policy has to let the parent fork.
+
+**A second accepted difference:** `os.getpid()` shows which test of the submission is running. The order of tests is not secret.
 
 **Off until proven:** sessions stay disabled until the containment tests, the old/new verdict comparison and a separate security review have all passed.
 

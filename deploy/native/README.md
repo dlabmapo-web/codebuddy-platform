@@ -178,6 +178,27 @@ the end of a test a long one gives its slot to anyone waiting and continues late
 Its time limit counts only its own running time. When all work is long, the third
 slot can stay idle on purpose: it is kept for the next short program.
 
+### One jail per submission
+
+`NATIVE_JAIL_SESSIONS=true` in `deployment.env` runs the tests of one Python, C or
+C++ submission in one jail, each in a new process with a second system-call filter.
+It is `false` by default. Turn it on only after the session checks pass on the
+production architecture and the separate security review is signed off. Recreate the
+grader after changing it (`docker compose --profile native up -d native-grader`); no
+new image is needed.
+
+Java, a single test, more than 1 MiB of input together and a test above 10 seconds
+always use a jail of their own. After a time limit, a memory kill, too much output, a
+signal or a file in `/tmp`, the next test gets a new jail. A log line
+`A test runs again in a jail of its own` means an ending was not clear and was not
+judged. One now and then is harmless. Turn sessions off if it keeps appearing.
+
+For browser checks, run `NATIVE_JAIL_SESSIONS=true bash packages/api/scripts/test-c-cpp-local.sh`
+with `COVE_CPP_NATIVE_IMAGE` set to the candidate image. The script checks the
+worker's configuration and records the switch in `test-results/c-cpp-local/session-mode.txt`.
+GitHub runs the compiled exercise browser suite with sessions on. The local
+script defaults to off, as does production.
+
 Alerts, self-repair and the metrics token are in
 [runtime performance](../../docs/operations/runtime-performance.md#the-native-grader).
 
@@ -191,6 +212,8 @@ academy; exercises above 512 MiB or with a case over 60 s stay on `judge-worker`
   finishes on the node.
 - Containment checks on the real host, beside the running node (a separate
   envelope): `docker compose --profile native run --rm native-grader qualify`.
+  It checks sessions as well, whatever the switch says. Only on a test machine, add
+  `--crash`: it kills the launcher during a single test and during a session.
 - On stop (each release replaces the node), the worker withdraws readiness,
   finishes queued native work for up to five minutes, then closes
   (`stop_grace_period` 6 minutes). A rollback to a release without

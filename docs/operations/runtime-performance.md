@@ -182,11 +182,13 @@ earlier ones are raw Pyodide time. A native-CPython engine uses scale 1. See the
 ## Native grading
 
 New submissions, staff practice, server sample checks and repairs are graded by
-native CPython in a fresh NsJail jail per case (`native-grader`), at authored
+native CPython in NsJail jails (`native-grader`), at authored
 (Elice) time with no `JUDGE_TIME_SCALE`. The API sends work there only while the
 node reports ready, so `judge-worker` keeps grading during node restarts and
 for exercises above 512 MiB or with a case over 60 s. Prewarmed jails start a
-case in a few milliseconds.
+case in a few milliseconds. Every test has a jail of its own, unless
+`NATIVE_JAIL_SESSIONS=true`: then the tests of one submission share a jail, each in
+a new process ([operations](../../deploy/native/README.md#one-jail-per-submission)).
 
 Measured on a GitHub x86 runner with two CPU slots (production has three), a
 ten-case submission took 0.29 s from admission to its committed grade for one

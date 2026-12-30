@@ -16,6 +16,7 @@ import { casePythonError, noPythonError, type PythonErrorFields, withoutNul } fr
 import { differenceOf } from "./output-difference.js";
 import type { CompileResult, ExecutionEngine, ExecutionResult } from "./execution-engine.js";
 import { evaluateEnhancedCase, GRADING_OVERHEAD_MS } from "./case-evaluator.js";
+import { submissionEngine, type SubmissionEngine } from "./submission-session.js";
 import {
   awardedWeightFor,
   caseOutcomeFor,
@@ -35,6 +36,13 @@ import type { GradingProgress } from "./judge.queue.js";
 import type { GateSlot } from "./native-job-gate.js";
 import { timeScaleOf } from "./time-scaled-engine.js";
 import { compileInputFor, redactCompileResult } from "./compile-input.js";
+
+/**
+ * After the last test nobody waits for the jail: the node counts it until it is
+ * gone, as it does after a test that ran on its own. The worker also ends its
+ * connection now, which ends the session too, so a failure here says nothing.
+ */
+const endSession = (runner: SubmissionEngine) => { void runner.close().catch(() => undefined); };
 
 /** Everything about a submission that grading reads. All of it was frozen when the student submitted. */
 const gradingSelect = {
@@ -243,6 +251,10 @@ export class GradingService {
       run: request => this.telemetry.time("engine", () => engine.run(request)),
       ...(engine.compile ? { compile: request => engine.compile!(request) } : {}),
       ...(engine.release ? { release: lease => engine.release!(lease) } : {}),
+      ...(engine.openSession ? { openSession: async request => {
+        const session = await engine.openSession!(request);
+        return { run: test => this.telemetry.time("engine", () => session.run(test)), close: () => session.close() };
+      } } : {}),
       dispose: () => engine.dispose(),
     };
     this.comparator = { get version() { return comparator.version; }, compare: request => this.telemetry.time("compare", () => comparator.compare(request)) };
@@ -424,6 +436,7 @@ export class GradingService {
   ): Promise<SaveGrade> {
     const submissionId = submission.id;
     const results: CaseRow[] = [];
+    const runner = submissionEngine(this.engine, submission.gradingCases.map(({ input }) => ({ input, limitMs: submission.timeLimitMs })));
 
     try {
       let stopped = false;
@@ -435,9 +448,12 @@ export class GradingService {
           results.push(skipped(position, isSample));
           continue;
         }
-        if (results.length && this.slot?.shouldYield()) await this.pause(this.slot, submission);
+        if (results.length && this.slot?.shouldYield()) {
+          await runner.close();
+          await this.pause(this.slot, submission);
+        }
 
-        const run = await this.engine.run({
+        const run = await runner.engine.run({
           inputPromptPolicy: submission.inputPromptPolicy,
           code: submission.code,
           stdin: testCase.input,
@@ -481,6 +497,8 @@ export class GradingService {
     } catch (error) {
       this.logger.error(`grading ${submissionId} threw: ${String(error)}`);
       return () => sink ? sink.fail("ENGINE_FAILURE") : this.failOrQueueAgain(submission);
+    } finally {
+      endSession(runner);
     }
 
     const summary = summarizeRun(
@@ -514,6 +532,8 @@ export class GradingService {
     const results: CaseRow[] = [];
     const cases = submission.gradingCases;
     let build: { artifact: string; lease: string } | undefined;
+    const caseLimitMs = (testCase: (typeof cases)[number]) => testCase.effectiveTimeLimitMs ?? submission.timeLimitMs;
+    const runner = submissionEngine(this.engine, cases.map(testCase => ({ input: testCase.input, limitMs: caseLimitMs(testCase) })));
 
     try {
       if (isCompiledLanguage(submission.language)) {
@@ -539,6 +559,8 @@ export class GradingService {
 
         if (results.length && this.slot?.shouldYield()) {
           const pausedAt = Date.now();
+          // The slot is free only once the submission's jail is gone.
+          await runner.close();
           // A lease could end during the pause, and a leased program cannot be
           // removed when the store is full. The cache normally still has it.
           const { lease } = build ?? {};
@@ -555,7 +577,7 @@ export class GradingService {
         }
 
         const evaluation = await evaluateEnhancedCase(
-          { engine: this.engine, comparator: this.comparator },
+          { engine: runner.engine, comparator: this.comparator },
           {
             inputPromptPolicy: submission.inputPromptPolicy,
             code: submission.code,
@@ -569,7 +591,7 @@ export class GradingService {
               expectedOutput: testCase.expectedOutput,
               comparator: testCase.comparator,
               softTimeLimitMs: testCase.softTimeLimitMs,
-              caseLimitMs: testCase.effectiveTimeLimitMs ?? submission.timeLimitMs,
+              caseLimitMs: caseLimitMs(testCase),
             },
             ...(build ? { build } : {}),
           },
@@ -594,7 +616,7 @@ export class GradingService {
         const outcome = evaluation.outcome;
         executionBudgetMs -= Math.min(
           executionBudgetMs,
-          testCase.effectiveTimeLimitMs ?? submission.timeLimitMs,
+          caseLimitMs(testCase),
           Math.max(0, run.runtimeMs),
         );
         results.push({
@@ -657,6 +679,7 @@ export class GradingService {
       }
       return async () => undefined;
     } finally {
+      endSession(runner);
       // After the last case and its cleanup: the program may now be evicted.
       if (build) await this.releaseBuild(submissionId, build.lease);
     }

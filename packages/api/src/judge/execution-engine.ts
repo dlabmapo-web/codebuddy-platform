@@ -55,6 +55,20 @@ export type CompileResult =
   | { status: "COMPILED"; artifact: string; lease: string; diagnostics: string; compileMs: number; cached: boolean }
   | { status: "COMPILE_ERROR"; reason: "ERRORS" | "LIMITS"; diagnostics: string; compileMs: number; cached: boolean };
 
+/** What the tests of one submission share. */
+export type SessionRequest = Omit<ExecutionRequest, "stdin" | "timeLimitMs" | "holdStdin">;
+
+/**
+ * The tests of one submission, run one after another without starting a new
+ * sandbox for each. A test can find nothing of an earlier one. After a failure
+ * the session is over, as a run that throws is.
+ */
+export type ExecutionSession = {
+  run(test: Pick<ExecutionRequest, "stdin" | "timeLimitMs">): Promise<ExecutionResult>;
+  /** Resolves once the sandbox is gone and its capacity is free. */
+  close(): Promise<void>;
+};
+
 /**
  * Runs untrusted student code.
  *
@@ -80,5 +94,7 @@ export interface ExecutionEngine {
    */
   compile?(request: CompileRequest): Promise<CompileResult>;
   release?(lease: string): Promise<void>;
+  /** Absent on an engine that starts anew for every test: Pyodide and Java. */
+  openSession?(request: SessionRequest): Promise<ExecutionSession>;
   dispose(): Promise<void>;
 }

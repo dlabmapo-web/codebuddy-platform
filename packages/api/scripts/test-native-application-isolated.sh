@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 if [ "${COVE_NATIVE_SANITIZED:-}" != 1 ]; then
-  exec env -i PATH="$PATH" HOME="$HOME" TMPDIR="${TMPDIR:-/tmp}" COVE_NATIVE_SANITIZED=1 bash "$0" "$@"
+  # NATIVE_JAIL_SESSIONS=true runs the same checks with one session per submission.
+  exec env -i PATH="$PATH" HOME="$HOME" TMPDIR="${TMPDIR:-/tmp}" COVE_NATIVE_SANITIZED=1 NATIVE_JAIL_SESSIONS="${NATIVE_JAIL_SESSIONS:-false}" bash "$0" "$@"
 fi
 native_repo="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../.." && pwd)"
 cd "$native_repo"

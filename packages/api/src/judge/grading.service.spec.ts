@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { PrismaService } from "../database/prisma.service.js";
 import type { ComparisonResult, OutputComparator } from "./comparator-pool.js";
@@ -7,6 +7,14 @@ import type { PointAwardService } from "../points/point-award.service.js";
 import { GradingRetry, GradingService } from "./grading.service.js";
 
 const submissionId = "50000000-0000-4000-8000-000000000001";
+
+/** With sessions the engine runs a submission's tests in one sandbox. No verdict, score or message may change. */
+let sessions = false;
+const describeBoth = (name: string, suite: () => void) =>
+  describe.each([["a sandbox for every test", false], ["one session", true]] as const)(`${name} (%s)`, (_label, enabled) => {
+    beforeEach(() => { sessions = enabled; return () => { sessions = false; }; });
+    suite();
+  });
 
 const legacyCase = {
   comparator: "STDOUT",
@@ -155,6 +163,8 @@ function createService(options?: {
         }),
     dispose: vi.fn(),
   } as unknown as ExecutionEngine;
+  // The same runs, asked for through a session.
+  if (sessions) engine.openSession = async shared => ({ run: test => engine.run({ ...shared, ...test }), close: async () => undefined });
   const comparator = {
     version:
       options?.comparatorVersion === undefined ? "pyodide-0.27.5" : options.comparatorVersion,
@@ -195,7 +205,7 @@ function answers(correct: number[], runtimeMs = 10) {
   };
 }
 
-describe("GradingService.grade", () => {
+describeBoth("GradingService.grade", () => {
   it.each([false, true])("uses the frozen prompt policy and keeps equality strict, enhanced=%s", async (enhanced) => {
     const profile = enhanced ? { ...eliceProfile, inputPromptPolicy: "IGNORE", gradingSemanticVersion: "elice-v2",
       gradingPolicySnapshot: { ...eliceProfile.gradingPolicySnapshot, version: 3, semanticVersion: "elice-v2", inputPromptPolicy: "IGNORE" } }
@@ -325,7 +335,7 @@ describe("GradingService.grade", () => {
   });
 });
 
-describe("GradingService.grade — weighted profiles", () => {
+describeBoth("GradingService.grade — weighted profiles", () => {
   const grade = async (correct: number[]) => {
     const created = createService({
       profile: eliceProfile,
@@ -592,7 +602,7 @@ describe("GradingService.grade — weighted profiles", () => {
 
 });
 
-describe("GradingService.grade — the total deadline covers every wait", () => {
+describeBoth("GradingService.grade — the total deadline covers every wait", () => {
   it("passes an older submission's frozen output ceiling to the engine", async () => {
     const {service, engine} = createService({profile: eliceProfile, cases: weightedCases(), run: answers([1, 2, 3])});
     await service.grade(submissionId, vi.fn().mockResolvedValue(undefined));
@@ -844,7 +854,7 @@ describe("GradingService — read, run, save", () => {
   });
 });
 
-describe("GradingService.grade — one more try after a fault of ours", () => {
+describeBoth("GradingService.grade — one more try after a fault of ours", () => {
   const broken = async () => { throw new Error("launcher went away"); };
 
   it.each([["weighted", eliceProfile], ["legacy", {}]])("queues a %s submission again after its first engine failure", async (_, profile) => {
@@ -962,7 +972,7 @@ describe("GradingService.grade — recorded runtimes", () => {
   });
 });
 
-describe("GradingService.grade — a run given up on is still waited for", () => {
+describeBoth("GradingService.grade — a run given up on is still waited for", () => {
   it("does not finish a submission while its abandoned engine request is still running", async () => {
     // The shared evaluator's side of issue 1: official grading must not end,
     // and free its job, while the engine is still executing its code.

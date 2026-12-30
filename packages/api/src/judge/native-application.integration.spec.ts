@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { ConfigService } from "@nestjs/config";
-import { NativeExecutionClient, NativeExecutionService, nativeRuntimeVersion } from "@cove/grading-runtime";
+import { NativeExecutionClient, NativeExecutionService, nativeRuntimeVersion, type NativeExecutionResult } from "@cove/grading-runtime";
 import { defaultEliceGradingProfile, isTerminalStatus, submissionResultEventSchema, submissionResultSchema, type NativeReleaseManifest } from "@cove/shared";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { PrismaPg } from "@prisma/adapter-pg";
@@ -54,11 +54,13 @@ describe.skipIf(!databaseUrl || !redisUrl)("native application launcher-contract
   const ids = { org: randomUUID(), academy: randomUUID(), manager: randomUUID(), student: randomUUID(), other: randomUUID(), course: randomUUID(), module: randomUUID(), lecture: randomUUID(), material: randomUUID(), class1: randomUUID(), class2: randomUUID() };
   const authIds = { manager: randomUUID(), student: randomUUID(), other: randomUUID() };
   const identity = (who: keyof typeof authIds) => ({ authUserId: authIds[who], email: `${who}@fixture.invalid` }) as SupabaseIdentity;
+  /** Jails that sessions hold now, and all they ever opened. NATIVE_JAIL_SESSIONS=true makes the worker use them. */
+  const sessions = { on: process.env.NATIVE_JAIL_SESSIONS === "true", opened: 0, jails: 0 };
   let calls = 0, blocked: ((stdin: string, code: string) => Promise<void> | undefined) | undefined;
   const settings: Record<string, unknown> = {};
   const boot = (more: Record<string, unknown> = {}, options?: Parameters<typeof bootstrapNativeWorker>[1]) => bootstrapNativeWorker({ JUDGE_RUNTIME_FAMILY: "native", NATIVE_GRADING_MANIFEST: manifestPath, NATIVE_GRADING_SOCKET: socketPath,
     DATABASE_URL: databaseUrl, REDIS_URL: redisUrl, DATABASE_POOL_MAX: 3, DATABASE_CONNECTION_BUDGET: 20,
-    DATABASE_API_POOL_BUDGET: 6, DATABASE_OPERATIONAL_RESERVE: 2, JUDGE_FLEET_WORKER_COUNT: 2, ...more }, options);
+    DATABASE_API_POOL_BUDGET: 6, DATABASE_OPERATIONAL_RESERVE: 2, JUDGE_FLEET_WORKER_COUNT: 2, NATIVE_JAIL_SESSIONS: sessions.on, ...more }, options);
   const input = (code = "fixture:correct", who: "student" | "other" = "student") => ({ academyId: ids.academy, materialId: ids.material, classId: who === "student" ? ids.class1 : ids.class2, code });
   const submit = (code = "fixture:correct", who: "student" | "other" = "student") => submissions.submit(identity(who), input(code, who));
   async function until<T>(read: () => Promise<T>, check: (value: T) => boolean, timeout = 15_000): Promise<T> {
@@ -77,10 +79,17 @@ describe.skipIf(!databaseUrl || !redisUrl)("native application launcher-contract
       gradingCases: { create: snapshot.cases }, ...overrides } as never });
   }
   async function startService() {
-    service = new NativeExecutionService({ socketPath, manifest, backend: { prepare: async () => undefined, execute: async request => {
+    const execute = async (request: { stdin: string; code: string }): Promise<NativeExecutionResult> => {
       calls++; await blocked?.(request.stdin, request.code);
       if (request.code === "fixture:infra") throw new Error("deterministic fixture launcher fault");
       return { stdout: request.code === "fixture:wrong" && request.stdin === "hidden" ? "wrong" : request.code === "fixture:nul" ? "ok\u0000\u0000" : "ok\n", stderr: "", outcome: "PASSED", runtimeMs: 1 };
+    };
+    service = new NativeExecutionService({ socketPath, manifest, backend: { prepare: async () => undefined, execute, openSession: shared => {
+      let jail = false;
+      return {
+        run: async test => { if (!jail) { jail = true; sessions.opened++; sessions.jails++; } return execute({ ...shared, ...test } as { stdin: string; code: string }); },
+        close: async () => { if (jail) sessions.jails--; jail = false; },
+      };
     } } });
     await service.listen();
   }
@@ -481,6 +490,10 @@ describe.skipIf(!databaseUrl || !redisUrl)("native application launcher-contract
       await queue.enqueue(short, manifest.descriptor);
       await until(() => db.submission.findUniqueOrThrow({ where: { id: short } }), row => row.status === "PASSED");
       expect(await db.submission.count({ where: { ...slow, status: { in: ["QUEUED", "RUNNING"] } } })).toBe(40);
+      // Forty have started and are paused, or run one of the two slots: a paused one holds no jail and no memory.
+      expect(sessions.jails).toBeLessThanOrEqual(manifest.resources.cpuSlots);
+      expect(service.bank.snapshot().memoryMb).toBeLessThanOrEqual(manifest.resources.cpuSlots * (128 + 128 + 16));
+      expect(sessions.opened > 40).toBe(sessions.on);
       release();
       await until(() => db.submission.count({ where: { ...slow, status: "PASSED" } }), count => count === 40);
       expect(await db.submissionCase.count({ where: { submissionId: slow.id } })).toBe(80);

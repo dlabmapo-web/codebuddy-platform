@@ -63,6 +63,8 @@ export const nativeWorkerEnvironmentSchema = z.object({
   /** Where the node counts its own restarts. Without it, it never restarts itself. */
   NATIVE_RECOVERY_STATE: z.string().startsWith("/").optional(),
   JUDGE_COMPARATOR_POOL_SIZE: z.coerce.number().int().min(1).max(8).default(1),
+  /** One jail for all tests of a submission (Python, C and C++). Off: a new jail for every test. */
+  NATIVE_JAIL_SESSIONS: z.preprocess(v => v === "true" || v === true, z.boolean()).default(false),
 }).superRefine((e, ctx) => {
   if (e.DATABASE_API_POOL_BUDGET + e.DATABASE_OPERATIONAL_RESERVE + e.DATABASE_POOL_MAX * e.JUDGE_FLEET_WORKER_COUNT > e.DATABASE_CONNECTION_BUDGET)
     ctx.addIssue({ code: "custom", message: "Fleet database pools exceed connection budget" });
@@ -251,7 +253,7 @@ export async function bootstrapNativeWorker(configuration: Record<string, unknow
             if (lane === "official" || frozen.engine === "native-java") throw new RuntimeOfflineBeforeClaim();
             throw error;
           }
-          return await action(grading.withEngine(measuredNativeClient(client, telemetry), slot), client);
+          return await action(grading.withEngine(measuredNativeClient(client, telemetry, { sessions: env.NATIVE_JAIL_SESSIONS }), slot), client);
         } finally { await client.dispose(); }
       }).catch((error: unknown) => {
         // The node stops before this submission got a slot.

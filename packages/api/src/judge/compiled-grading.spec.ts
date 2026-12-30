@@ -133,7 +133,7 @@ function createService(options: {
   return { prisma, tx, engine, compile, run, release, points, service: new GradingService(prisma, engine, points, comparator) };
 }
 
-describe("a long submission that gives its slot to others", () => {
+describe.each([["a jail for every test", false], ["one session", true]] as const)("a long submission that gives its slot to others (%s)", (_label, sessions) => {
   afterEach(() => { vi.useRealTimers(); });
   const secondLease = "60000000-0000-4000-8000-000000000002";
 
@@ -151,6 +151,10 @@ describe("a long submission that gives its slot to others", () => {
       order.push(`${request.stdin} on ${request.lease?.at(-1)}`);
       return { stdout: `answer-${request.stdin.split("-")[1]}\n`, stderr: "", outcome: "PASSED" as const, runtimeMs: 2 };
     });
+    if (sessions) s.engine.openSession = async shared => {
+      order.push("open");
+      return { run: test => s.engine.run({ ...shared, ...test }), close: async () => { await Promise.resolve(); order.push("closed"); } };
+    };
     return { ...s, slot, order, paused: s.service.withEngine(s.engine, slot) };
   }
 
@@ -160,11 +164,22 @@ describe("a long submission that gives its slot to others", () => {
 
     await s.paused.grade(submissionId, vi.fn().mockResolvedValue(undefined));
 
-    expect(s.order).toEqual(["case-1 on 1", "release 1", "wait", "case-2 on 2", "case-3 on 2", "release 2"]);
+    // A session's jail is gone before the slot is given up. After the last test nobody waits for it.
+    expect(s.order).toEqual(sessions
+      ? ["open", "case-1 on 1", "closed", "release 1", "wait", "open", "case-2 on 2", "case-3 on 2", "release 2", "closed"]
+      : ["case-1 on 1", "release 1", "wait", "case-2 on 2", "case-3 on 2", "release 2"]);
     // Ten minutes away, against a budget of one: same result as without a pause.
     expect(s.tx.submission.updateMany).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ status: "PASSED", earnedWeight: 100, runtimeMs: 2 }) }));
     // The new lease covers what is left of the budget, not what the pause used.
     expect(s.compile.mock.calls[1]![0].leaseMs).toBeGreaterThan(60_000);
+  });
+
+  it.runIf(sessions)("keeps its slot, and tries once more, when its jail cannot be proven gone", async () => {
+    const s = pausing({ profile: { executionAttempt: 1 } });
+    s.engine.openSession = async shared => ({ run: test => s.engine.run({ ...shared, ...test }), close: async () => { throw new Error("Native execution INFRASTRUCTURE"); } });
+    await expect(s.paused.grade(submissionId, vi.fn().mockResolvedValue(undefined))).rejects.toBeInstanceOf(GradingRetry);
+    expect(s.slot.yield).not.toHaveBeenCalled();
+    expect(s.order).toEqual(["case-1 on 1", "release 1"]);
   });
 
   // The fixture's engine and comparator read the part before the filler.

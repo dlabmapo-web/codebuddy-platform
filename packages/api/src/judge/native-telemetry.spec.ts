@@ -33,3 +33,24 @@ it("counts a Java compile once and forwards release for cached builds", async ()
   expect(released).toBe("java-lease");
   expect(telemetry.snapshot()).toMatchObject([{ stage: "compile", kind: "official", count: 1 }]);
 });
+
+it("offers sessions only when they are on, never for Java, and measures their tests as any other", async () => {
+  const telemetry = new ExecutionTelemetry();
+  const closed: string[] = [];
+  const client = (engine: string) => ({
+    descriptor: { engine },
+    session: async () => ({
+      run: async ({ stdin }: { stdin: string }) => ({ outcome: "PASSED", stdout: stdin, stderr: "", runtimeMs: 4.6, timings: { startupMs: 2, executionMs: 3, cleanupMs: 0, acquisitionMs: 1 } }),
+      close: async () => { closed.push(engine); },
+    }),
+  }) as unknown as NativeExecutionClient;
+  expect(measuredNativeClient(client("native-cpython"), telemetry).openSession).toBeUndefined();
+  expect(measuredNativeClient(client("native-java"), telemetry, { sessions: true }).openSession).toBeUndefined();
+  await withExecutionKind("official", async () => {
+    const session = await measuredNativeClient(client("native-gcc"), telemetry, { sessions: true }).openSession!({ code: "", memoryLimitMb: 128 });
+    expect(await session.run({ stdin: "a", timeLimitMs: 1000 })).toMatchObject({ stdout: "a", runtimeMs: 5 });
+    await session.close();
+  });
+  expect(closed).toEqual(["native-gcc"]);
+  expect(telemetry.snapshot().map(({ stage, sum }) => [stage, sum])).toEqual([["prepare", .002], ["execute", .003], ["cleanup", 0], ["acquire", .001]]);
+});

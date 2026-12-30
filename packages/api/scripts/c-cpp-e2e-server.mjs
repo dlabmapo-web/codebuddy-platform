@@ -257,7 +257,9 @@ SampleCheckService.prototype.get = async function (...args) {
   return view;
 };
 NestFactory.create = async (...args) => loopbackApplication(await create(...args), async () => {
-  await writeFile(resolve(directory, 'browser.json'), JSON.stringify({ ids, slug, sources, auth }), { mode: 0o600 });
+  // Earlier exercises can exhaust the shared student's daily points.
+  const javaLearner = { name: peers[0].name, userId: peers[0].id, membershipId: peers[0].membership };
+  await writeFile(resolve(directory, 'browser.json'), JSON.stringify({ ids, slug, sources, auth, javaLearner }), { mode: 0o600 });
   apiReady = true;
   console.log('Local C/C++ acceptance API ready');
 });

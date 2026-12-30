@@ -194,6 +194,54 @@ test('C++ submits all ten cases through the native worker', async ({ browser }) 
   await context.close();
 });
 
+test('a submission brings its own result to the page, also after a reload in the middle of grading', async ({ browser }) => {
+  const f = fixture(), id = f.ids.CPP10;
+  const context = await browser.newContext({ storageState: f.auth.student });
+  const page = await context.newPage();
+  const calls: string[] = [];
+  page.on('request', request => {
+    const name = /\/learn\/(submit|getSubmission|getLatestSubmission)$|\/(stream)$/.exec(new URL(request.url()).pathname);
+    if (name) calls.push(name[1] ?? name[2]);
+  });
+  const url = routes.academyLearnExercise(f.slug, id, { classId: f.ids.class });
+  await page.goto(url);
+  await expect(page.getByRole('button', { name: 'Submit', exact: true })).toBeEnabled();
+  // Ten tests of 0.4 s each leave time to look at the page and to reload it.
+  const slow = (answer: string) => `#include <iostream>\n#include <unistd.h>\nint main() { int a, b; std::cin >> a >> b; usleep(400000); std::cout << ${answer}; } // ${Date.now()}\n`;
+
+  calls.length = 0;
+  await submit(page, id, slow('a + b'));
+  await expect(page.getByTestId('result-passed')).toContainText('10 / 10');
+  await expect(page.getByRole('button', { name: 'Submit', exact: true })).toBeEnabled();
+  // Long enough for a late read of the result or of the summary to show up.
+  await page.waitForTimeout(3_000);
+  // Opening the page reads the summary once, sometimes after Submit is ready.
+  expect(calls.slice(calls.indexOf('submit'))).toEqual(['submit', 'stream']);
+
+  const before = (await latest(id)).id;
+  await setCode(page, slow('a + b + 1'));
+  // The row can exist before the first page has sent its stream request.
+  // Count that request on the original page, then measure the reload alone.
+  const originalStream = page.waitForRequest(request => {
+    const path = new URL(request.url()).pathname;
+    return path.startsWith('/api/learn/submissions/') && path.endsWith('/stream') && !path.includes(before);
+  });
+  await page.getByRole('button', { name: 'Submit', exact: true }).click();
+  const stream = await originalStream;
+  const running = await latest(id);
+  expect(running.id).not.toBe(before);
+  expect(new URL(stream.url()).pathname).toBe(`/api/learn/submissions/${running.id}/stream`);
+  calls.length = 0;
+  await page.reload();
+  expect((await latest(id)).graded_at, 'reloaded while grading').toBeNull();
+  // Nobody presses Submit again: the page follows the attempt it finds.
+  await expect(page.getByTestId('result-passed')).toContainText('0 / 10', { timeout: 45_000 });
+  expect(await latest(id)).toMatchObject({ id: running.id, score: 0 });
+  // The summary says that an attempt is running, and the stream brings the rest.
+  expect(calls).toEqual(['getLatestSubmission', 'stream']);
+  await context.close();
+});
+
 test('repeated C++ checks keep every polling response valid', async ({ request }) => {
   const f = fixture();
   const session = JSON.parse(Buffer.from(f.auth.student.cookies.find((c: any) => c.name === 'sb-127-auth-token').value.slice(7), 'base64url').toString());
@@ -689,34 +737,37 @@ test('Java execution recovers a dropped status read and stops before rerun in st
 
 test('Java official grading, weighted scores, retries, progress and teacher review', async ({ browser }) => {
   test.setTimeout(240_000);
-  const f = fixture(), id = f.ids.JAVA;
-  const ctx = await browser.newContext({ storageState: f.auth.student, viewport: { width: 1580, height: 1080 } });
+  const f = fixture(), id = f.ids.JAVA, learner = f.javaLearner;
+  const storageState = f.auth[learner.name];
+  const ctx = await browser.newContext({ storageState, viewport: { width: 1580, height: 1080 } });
   const page = await ctx.newPage();
   await page.goto(routes.academyLearnExercise(f.slug, id, { classId: f.ids.class }));
   await page.getByRole('tab', { name: /Calculator.java/ }).click();
-  const initial = async () => (await db.query('SELECT attempt_count, best_score FROM student_exercise_progress WHERE material_id=$1', [id])).rows[0];
+  const initial = async () => (await db.query('SELECT attempt_count, best_score FROM student_exercise_progress WHERE material_id=$1 AND user_id=$2', [id, learner.userId])).rows[0];
   const attempts = (await initial())?.attempt_count ?? 0;
   const salt = Date.now();
   const timings: unknown[] = [];
   await page.evaluate(() => {
     const phases = new Set<string>();
-    const timer = { started: 0, elapsed: 0, phases };
+    const timer = { started: 0, elapsed: 0, compilingSeen: false, phases };
     (window as any).javaTimer = timer;
     document.addEventListener('click', e => {
       if ((e.target as Element).closest('button')?.textContent?.trim() === 'Submit') {
         timer.started = performance.now();
         timer.elapsed = 0;
+        timer.compilingSeen = false;
       }
     }, true);
     new MutationObserver(() => {
       const label = document.querySelector('[data-testid="result-hero"] h3')?.textContent;
       if (label) phases.add(label);
+      if (label === 'Compiling your code') timer.compilingSeen = true;
       if (timer.started && !timer.elapsed && /[0-9]+ \/ 100/.test(document.querySelector('[data-testid="result-score"]')?.textContent ?? ''))
         timer.elapsed = Math.round(performance.now() - timer.started);
     }).observe(document.getElementById('workspace-result-panel')?.parentElement ?? document.body, { subtree: true, childList: true, characterData: true });
   });
   const panel = page.locator('#workspace-result-panel');
-  const headers = { Authorization: 'Bearer ' + JSON.parse(Buffer.from(f.auth.student.cookies.find((c: any) => c.name === 'sb-127-auth-token').value.slice(7), 'base64url').toString()).access_token };
+  const headers = { Authorization: 'Bearer ' + JSON.parse(Buffer.from(storageState.cookies.find((c: any) => c.name === 'sb-127-auth-token').value.slice(7), 'base64url').toString()).access_token };
   const url = 'http://127.0.0.1:4317/api/rpc/learn/';
   const send = async (statement: string, score: number, passed: number, name: string) => {
     await setFile(page, 'Calculator.java', 'public class Calculator {\n    public static int add(int a, int b) {\n        ' + statement + '\n    }\n}\n// ' + salt);
@@ -724,14 +775,16 @@ test('Java official grading, weighted scores, retries, progress and teacher revi
     await page.getByRole('button', { name: 'Submit', exact: true }).click();
     const sent = await request;
     if (name === 'compile') {
-      await expect(page.getByTestId('result-hero')).toContainText('Compiling your code');
+      // A fast compile error can replace this heading between two Playwright
+      // polls. Check what the DOM actually showed since this Submit click.
+      await page.waitForFunction(() => (window as any).javaTimer.compilingSeen);
       await page.screenshot({ path: test.info().outputPath('java-compiling.png') });
     }
     await expect(page.getByTestId('result-score')).toHaveText(new RegExp('(^|[^0-9])' + score + ' / 100'), { timeout: 45000 });
     await expect(page.getByTestId('result-passed')).toContainText(passed + ' / 3');
     const elapsed = await page.evaluate(() => (window as any).javaTimer.elapsed);
     expect(elapsed).toBeGreaterThan(0);
-    const row = (await db.query('SELECT id,score,compile_failed,applied_score_hundredths,grading_policy_snapshot,created_at,started_at,graded_at FROM submissions WHERE material_id=$1 ORDER BY created_at DESC LIMIT 1', [id])).rows[0];
+    const row = (await db.query('SELECT id,score,compile_failed,applied_score_hundredths,grading_policy_snapshot,created_at,started_at,graded_at FROM submissions WHERE material_id=$1 AND user_id=$2 ORDER BY created_at DESC LIMIT 1', [id, learner.userId])).rows[0];
     expect(row).toMatchObject({ score, applied_score_hundredths: score * 100, grading_policy_snapshot: { version: 7, language: 'JAVA', runtime: { engine: 'native-java' }, project: { sources: ['Main.java', 'Calculator.java'] } } });
     timings.push({ name, elapsed });
     await page.screenshot({ path: test.info().outputPath('java-' + name + '.png') });
@@ -757,7 +810,7 @@ test('Java official grading, weighted scores, retries, progress and teacher revi
   await expect(panel).toContainText('exit code 1');
   await send('return a + b;', 100, 3, 'final');
   expect(await initial()).toMatchObject({ attempt_count: attempts + 8, best_score: 100 });
-  const awards = (await db.query('SELECT count(*)::int AS n FROM point_awards WHERE material_id=$1', [id])).rows[0].n;
+  const awards = (await db.query('SELECT count(*)::int AS n FROM point_awards WHERE material_id=$1 AND membership_id=$2', [id, learner.membershipId])).rows[0].n;
   expect(awards).toBe(1);
   expect(await page.evaluate(() => Array.from((window as any).javaTimer.phases))).toEqual(expect.arrayContaining(['Waiting for the judge', 'Compiling your code', 'Running test cases']));
   console.log('Java official ms', JSON.stringify(timings));
@@ -768,7 +821,7 @@ test('Java official grading, weighted scores, retries, progress and teacher revi
   await page.screenshot({ path: test.info().outputPath('java-history.png') });
   const staff = await browser.newContext({ storageState: f.auth.teacher, viewport: { width: 1600, height: 1070 } });
   const teacher = await staff.newPage();
-  await teacher.goto(routes.academyTeachSubmission(f.slug, f.ids.class, f.ids.studentMembership, success.id));
+  await teacher.goto(routes.academyTeachSubmission(f.slug, f.ids.class, learner.membershipId, success.id));
   await teacher.getByRole('tab', { name: 'Calculator.java' }).click();
   await expect(teacher.locator('.view-lines').filter({ hasText: /return\s+a/ }).first()).toBeVisible();
   await teacher.screenshot({ path: test.info().outputPath('java-teacher.png') });

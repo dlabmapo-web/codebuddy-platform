@@ -12,6 +12,14 @@ import { setTimeout as delay } from 'node:timers/promises';
 /** Everything a grade depends on, so two ways of running a test can be compared. */
 const verdict = ({ outcome, stdout, stderr, termination, outputTruncated }) => ({ outcome, stdout, stderr, termination, outputTruncated });
 
+// Match the worker's order in both halves of a verdict comparison. Running
+// the reference cases concurrently on a two-CPU unit skews wall deadlines.
+export async function runSeparately(engine, opening, tests) {
+    const results = [];
+    for (const test of tests) results.push(await engine.run({ ...opening, ...test }));
+    return results;
+}
+
 // Finds a marker in the process's own readable memory, freed memory included. The
 // kernel copies each page into a pipe and refuses one that is not there, so a scan
 // needs no map and cannot crash. A refused copy still takes a place in the pipe
@@ -266,8 +274,9 @@ export async function qualifySessions({ runtime, config, parts = ['isolation', '
             for (const inputPromptPolicy of ['INCLUDE', 'IGNORE'])
                 for (const [label, code] of Object.entries(PYTHON_PROGRAMS)) {
                     const timeLimitMs = label.endsWith('never ends') ? 200 : 2000;
-                    const alone = await Promise.all(INPUTS.map((stdin) => python.run({ ...limits, code, stdin, timeLimitMs, inputPromptPolicy })));
-                    compare(label, alone, await py(code, INPUTS.map((stdin) => ({ stdin, timeLimitMs })), { inputPromptPolicy }));
+                    const tests = INPUTS.map((stdin) => ({ stdin, timeLimitMs }));
+                    const alone = await runSeparately(python, { ...limits, code, inputPromptPolicy }, tests);
+                    compare(label, alone, await py(code, tests, { inputPromptPolicy }));
                     passed++;
                 }
         }
@@ -429,14 +438,22 @@ async function qualifyGccSessions({ gcc, inSession, limits, compare, outputs }) 
     };
     for (const [label, code] of Object.entries(programs))
         await built(code, async (program) => {
-            const tests = ['1 2\n', '', '한 글\n'].map((stdin) => ({ stdin, timeLimitMs: 400 }));
-            const alone = await Promise.all(tests.map((test) => gcc.run({ ...limits, code: '', ...program, ...test })));
+            // Keep the short deadlines for actual timeout checks. Signal
+            // tests use the same one-second budget as gcc-qualification.mjs.
+            const timeout = ['loop', 'waits for ever', 'stops itself'].includes(label);
+            const tests = ['1 2\n', '', '한 글\n'].map((stdin) => ({ stdin, timeLimitMs: timeout ? 400 : 1000 }));
+            const alone = await runSeparately(gcc, { ...limits, code: '', ...program }, tests);
+            if (timeout) assert.deepEqual(alone.map(r => r.outcome), tests.map(() => 'TIME_LIMIT'), label);
+            if (label === 'abort') for (const result of alone) {
+                assert.equal(result.outcome, 'RUNTIME_ERROR');
+                assert.deepEqual(result.termination, { signal: 'SIGABRT' });
+            }
             compare(`C, ${label}`, alone, await inSession(gcc, program, tests));
             passed++;
         });
     await built('#include <iostream>\n#include <vector>\n#include <stdexcept>\nint main() { int n = 0; std::cin >> n; std::vector<int> v(4); std::cout << v.size() + n << std::endl; return v.at(n); }\n', async (program) => {
         const tests = ['1', '9', '3'].map((stdin) => ({ stdin, timeLimitMs: 1000 }));
-        const alone = await Promise.all(tests.map((test) => gcc.run({ ...limits, code: '', ...program, ...test })));
+        const alone = await runSeparately(gcc, { ...limits, code: '', ...program }, tests);
         expect('C++ exception', alone.map((r) => r.termination), [undefined, { signal: 'SIGABRT' }, undefined]);
         compare('C++', alone, await inSession(gcc, program, tests));
     }, 'CPP');

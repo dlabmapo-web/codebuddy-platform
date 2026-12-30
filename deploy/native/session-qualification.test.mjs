@@ -3,7 +3,21 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { assertIdleFixture, fixturePids } from './session-qualification.mjs';
+import { assertIdleFixture, fixturePids, runSeparately } from './session-qualification.mjs';
+
+test('reference cases run one at a time in input order with their own deadlines', async () => {
+    const tests = [{ stdin: 'first', timeLimitMs: 400 }, { stdin: 'second', timeLimitMs: 1000 }];
+    let running = false;
+    const engine = { async run(request) {
+        assert.equal(running, false, 'overlapping reference cases');
+        running = true;
+        await Promise.resolve();
+        running = false;
+        return request;
+    } };
+    assert.deepEqual(await runSeparately(engine, { code: 'example' }, tests),
+        tests.map(test => ({ ...test, code: 'example' })));
+});
 
 test('the systemd session check counts only the fixture and its children', async t => {
     const base = await mkdtemp(join(tmpdir(), 'native-process-count-'));

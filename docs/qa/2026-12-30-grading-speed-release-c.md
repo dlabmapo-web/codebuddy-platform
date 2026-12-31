@@ -65,7 +65,7 @@ One full run through the real container entry passed: 183 session checks, 39 con
 | Many | 1,000 sessions. Control groups 7 before and after, processes 16 before and after, launcher memory 161 → 165 MB |
 | Crash | The launcher is killed during a single test and during a session. No program survives, and a restart is refused until cleanup |
 
-**Memory near the limit.** A session was never stricter than a jail per test and at most 1 MB more generous: with a 32 MB limit a program could take 29 MB in one block instead of 28, with 128 MB it was 125 instead of 124.
+**Original memory observation, superseded on 31 December.** The original one-way check used different Python sources. In that sample, with a 32 MB limit a program could take 29 MB in one block instead of 28, with 128 MB it was 125 instead of 124. The [follow-up review](2026-12-31-release-c-security-review.md) explains the new checks and the removal of the extra Python allowance.
 
 **Accepted differences.** Tests of one submission share Python's hash seed, so the order of a set of strings can repeat between them. `os.getpid()` shows which test is running.
 

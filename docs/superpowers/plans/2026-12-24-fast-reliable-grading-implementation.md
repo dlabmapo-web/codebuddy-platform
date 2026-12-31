@@ -324,7 +324,7 @@ This is the main speed change and the main security change. Get a separate secur
 
 - [x] Add a `session` operation: open, run a test, close. One session holds one slot and one memory reservation. Keep `run`.
 - [x] Before each test, set its memory limit and read it back from the kernel. Confirm the child's filter count, CPU limit and user before it starts. **Built differently:** all tests of a submission have the same memory limit, so it is set and read back once for each jail. The child is checked before every test.
-- [x] Account for memory per test. In 10a, compare a separate cgroup for each child with a shared one that must return to its starting level. Choose the shared one only if near-limit verdicts match today's. **Shared cgroup, with 2 MiB more for the Python parent.** Never stricter than a jail of its own, and at most 1 MB more generous.
+- [x] Account for memory per test. In 10a, compare a separate cgroup for each child with a shared one that must return to its starting level. Choose the shared one only if near-limit verdicts match today's. **Shared cgroup with the authored cap.** Compare non-cache usage at both boundaries. Resolve near-limit cases on the single-test path after verified cleanup.
 - [x] Measure each test's CPU as a difference in the cgroup counter, and its wall time from GO. Enforce output limits per test.
 - [x] On timeout, memory kill, excess output, protocol error or unexpected ending: destroy the jail and use a new one for the next test. A student's failure must never mark the node unhealthy. An ending that is not clear is never judged: that test runs again in a jail of its own, and the grader logs it.
 - [x] A prepared jail lives for 40 seconds at most. Allow a test in it only while used time plus the test's limit is within 10 seconds; otherwise take a new jail. **Built differently:** a test is allowed when its full time limit ends before the jail's own lifetime does. This protects the same thing and wastes fewer jails.
@@ -354,7 +354,7 @@ This is the main speed change and the main security change. Get a separate secur
 
 Also:
 
-- [ ] Compare old and new paths, on amd64 too (`deploy/native/corpus.mjs`). Cover correct, wrong, Unicode, prompts, exit codes, exceptions, recursion, memory near the limit, timeouts in the first, middle and last test, and all five comparators. Verdicts, scores and stop behaviour must match. **On arm64**, output, error text, outcome and exit matched for the Python, C and C++ programs in the session checks. A separate run through real jails checked a match and a mismatch for each comparator in each language with sessions off and on. All 60 case verdicts matched expectations. Full score and stop behaviour parity on both architectures remains open.
+- [ ] Compare old and new paths, on amd64 too (`deploy/native/corpus.mjs`). Cover correct, wrong, Unicode, prompts, exit codes, exceptions, recursion, memory near the limit, timeouts in the first, middle and last test, and all five comparators. Verdicts, scores and stop behaviour must match. The automated gate now compares memory verdicts for first and later tests, runs weighted grades through the real comparator and matches 111 saved grades in each mode. Check the evidence for the exact candidate before marking this complete.
 - [x] Repeat the launcher-crash test in the middle of a session.
 - [x] Run 1,000 sessions and check for leftover cgroups, processes and memory growth.
 

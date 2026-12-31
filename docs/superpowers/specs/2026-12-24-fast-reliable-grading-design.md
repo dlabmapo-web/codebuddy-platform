@@ -114,10 +114,12 @@ C and C++ use the same idea: `exec-gate` already forks the program under a secon
 | The parent prepares the output pipes | The child makes its own after the fork, and the launcher opens them through `/proc/PID/fd` | The parent never holds a test's output |
 | Empty `/tmp` between tests | Throw the jail away if anything in `/tmp` changed | Emptying is code that a student's files could trick. Most programs write no file |
 | A test may start while used time plus its limit is within 10 seconds | A test may start when its limit ends before the jail's lifetime does | Same protection, fewer new jails |
-| The memory limit is set before each test | Set once for each jail, plus 2 MiB for the Python parent | All tests of a submission have the same limit |
+| The memory limit is set before each test | Set and verify the authored limit once for each jail, with no parent allowance | All tests of a submission have the same limit |
 | An unclear ending means a new jail for the next test | That test itself also runs again, alone | A student must not get a wrong verdict because of an unclear signal |
 
 A jail is used again only after a program exited by itself, with any exit code, inside every limit, and left nothing. A single Python test now runs behind the second filter too, because the jail's own policy has to let the parent fork.
+
+**Memory accounting update, 31 December.** Compare usage excluding file cache at both boundaries. Shared memory stays charged. Any unexplained growth over 1 MiB or an uncertain reading prevents reuse. The tolerance is for kernel accounting batches and never increases the configured limit. If the kernel reports a memory kill or a completed test peaks within 4 MiB of the limit, retire the jail and decide the test in a fresh one. Remaining tests in that session use the single-test path. Cancellation or unverified disposal prevents replay.
 
 **A second accepted difference:** `os.getpid()` shows which test of the submission is running. The order of tests is not secret.
 

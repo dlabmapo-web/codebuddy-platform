@@ -197,6 +197,17 @@ signal or a file in `/tmp`, the next test gets a new jail. A log line
 `A test runs again in a jail of its own` means an ending was not clear and was not
 judged. One now and then is harmless. Turn sessions off if it keeps appearing.
 
+Both modes use the same hard memory cap. A memory kill or a completed test
+within 4 MiB of the cap triggers a fresh single-test run after verified cleanup.
+Only that run supplies the result. Subsequent tests in that session also run
+separately. A memory-heavy submission may therefore take longer.
+
+In the Linux qualification artifact, `grade-parity.jsonl` compares weighted
+scores and stop decisions for identical programs. `application-parity.json`
+covers the saved Python grades and counts actual test replies over the session
+protocol. The memory sweeps in `kernel.jsonl` record standalone, first and
+later verdicts. Keep the switch off if any comparison fails.
+
 For browser checks, run `NATIVE_JAIL_SESSIONS=true bash packages/api/scripts/test-c-cpp-local.sh`
 with `COVE_CPP_NATIVE_IMAGE` set to the candidate image. The script checks the
 worker's configuration and records the switch in `test-results/c-cpp-local/session-mode.txt`.

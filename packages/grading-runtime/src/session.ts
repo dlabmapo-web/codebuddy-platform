@@ -7,7 +7,8 @@ export type TestEnd = {
   result?: NativeExecutionResult;
   /** The program exited by itself and left the jail as it was. */
   reusable: boolean;
-};
+  verifyMemory?: never;
+} | { reusable: false; result?: never; verifyMemory: true };
 export type SessionHost = {
   /** A verified jail with this submission's limits and program, ready for a test. */
   claim(signal: AbortSignal): Promise<{ jail: Jail; prewarmed: boolean }>;
@@ -29,9 +30,11 @@ export type SessionHost = {
  */
 export class JailSession implements NativeSession {
   private jail?: Jail;
+  private singleTests = false;
   private retired: Promise<void> = Promise.resolve();
   constructor(private readonly host: SessionHost) {}
   async run(test: NativeSessionTest, signal: AbortSignal): Promise<NativeExecutionResult> {
+    if (this.singleTests) return this.host.alone(test, signal);
     const called = performance.now();
     let prewarmed = true;
     let end: TestEnd | undefined;
@@ -55,7 +58,11 @@ export class JailSession implements NativeSession {
       return { ...result, timings: { startupMs: Math.max(0, performance.now() - called - executionMs), executionMs, cleanupMs: 0, prewarmed } };
     }
     await this.retired;
-    console.error(`A test runs again in a jail of its own: ${reason}`);
+    signal.throwIfAborted();
+    // At most one extra execution for memory per submission session. Once
+    // near the limit, use the reference path directly for the remaining tests.
+    if (end?.verifyMemory) this.singleTests = true;
+    else console.error(`A test runs again in a jail of its own: ${reason}`);
     return this.host.alone(test, signal);
   }
   /** Resolves once no jail of this session is left. */

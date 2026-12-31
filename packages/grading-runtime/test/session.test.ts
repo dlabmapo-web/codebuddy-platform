@@ -10,7 +10,7 @@ import { ArtifactLeaseError } from "../src/artifact-store.js";
 import { NativeExecutionClient } from "../src/client.js";
 import { NativeInfrastructureError, sessionMessageSchema, wireRequestSchema, type NativeSessionTest } from "../src/contract.js";
 import { ByteCapture, encodeFrame, FrameDecoder, FrameInbox } from "../src/framing.js";
-import { captureTestOutput, endingOf } from "../src/guest-process.js";
+import { captureTestOutput, endingOf, heldBytes, nearMemoryLimit, withinMemorySlack } from "../src/guest-process.js";
 import type { Jail } from "../src/launcher.js";
 import { CleanupUncertainError, NativeExecutionService, type NativeBackend, type NativeSession } from "../src/service.js";
 import { JailSession, type SessionHost, type TestEnd } from "../src/session.js";
@@ -19,6 +19,30 @@ import { gcc, java, manifest, request, result } from "./fixtures.js";
 const signal = new AbortController().signal;
 const one = { stdin: "1", timeLimitMs: 1000 };
 const failed = { ...result, stdout: "", outcome: "RUNTIME_ERROR" as const };
+
+test("only new file cache can explain growth, and shared pages still count", () => {
+  const mb = 1024 * 1024;
+  const held = (total: number, file: number, shared = 0) =>
+    heldBytes(String(total * mb), `shmem ${shared * mb}\nfile_mapped 0\nfile ${file * mb}`);
+  const before = held(10, 4);
+  assert.equal(withinMemorySlack(before, held(12, 4)), false);
+  assert.equal(withinMemorySlack(before, held(12, 6)), true);
+  assert.equal(withinMemorySlack(before, held(12, 6, 2)), false);
+  assert.equal(withinMemorySlack(before, held(9, 1)), false);
+  assert.equal(withinMemorySlack(before, held(11, 4)), true);
+  assert.equal(withinMemorySlack(before, held(11, 4) + 1), false);
+});
+test("incomplete or inconsistent memory accounts never authorize reuse", () => {
+  for (const raw of ["", "0", "max", "-1", "1.2", "9007199254740992"])
+    assert.throws(() => heldBytes(raw, "file 0\nshmem 0"), NativeInfrastructureError);
+  for (const stat of ["file 0", "shmem 0", "file 1\nshmem 2", "file 11\nshmem 1",
+    "file 0\nfile 0\nshmem 0", "file bad\nshmem 0", "file 0\nshmem -1"])
+    assert.throws(() => heldBytes("10", stat), NativeInfrastructureError);
+  assert.throws(() => nearMemoryLimit("", 32), NativeInfrastructureError);
+  assert.equal(nearMemoryLimit(String((28 << 20) - 1), 32), false);
+  assert.equal(nearMemoryLimit(String(28 << 20), 32), true);
+  assert.equal(nearMemoryLimit("0", 32), true);
+});
 
 test("only a clean end of the test pipe proves the output is complete", async () => {
   for (const how of ["end", "close", "error"] as const) {
@@ -54,6 +78,26 @@ function host(ends: (TestEnd | Error)[], overrides: Partial<SessionHost> = {}) {
   return { session, log };
 }
 const run = (session: JailSession, stdin: string) => session.run({ ...one, stdin }, signal);
+
+test("a memory boundary is decided alone after cleanup and costs at most one replay", async () => {
+  const { session, log } = host([{ result, reusable: true }, { reusable: false, verifyMemory: true }]);
+  for (const input of ["1", "2", "3"]) assert.equal((await run(session, input)).outcome, result.outcome);
+  await session.close();
+  assert.deepEqual(log, ["claim 1", "test 1 in 1", "test 2 in 1", "dispose 1", "alone 2", "alone 3"]);
+});
+test("uncertain cleanup or a cancellation during disposal prevents memory replay", async () => {
+  for (const cancel of [true, false]) {
+    const controller = new AbortController();
+    const { session, log } = host([{ reusable: false, verifyMemory: true }], {
+      dispose: async () => {
+        if (cancel) controller.abort();
+        else throw new CleanupUncertainError("left");
+      },
+    });
+    await assert.rejects(session.run(one, controller.signal), cancel ? /abort/i : CleanupUncertainError);
+    assert.deepEqual(log, ["claim 1", "test 1 in 1"]);
+  }
+});
 
 test("tests that end by themselves share a jail; any other ending costs the next one a new jail", async () => {
   const { session, log } = host([

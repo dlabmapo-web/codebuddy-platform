@@ -105,7 +105,36 @@ export function endingOf(stat: string): { exit: number } | { signal: number } {
 export const testEnding = (pid: string) => endingOf(readFileSync(`/proc/${pid}/stat`, "utf8"));
 /** Memory the kernel may still account to the jail after a test, in its own batches. */
 const MEMORY_SLACK_BYTES = 1024 * 1024;
-export type JailState = { scratch: string; memory: number };
+export type JailState = { scratch: string; heldBytes: number };
+const counter = (raw: string) => {
+  const value = Number(raw);
+  if (!/^\d+$/.test(raw) || !Number.isSafeInteger(value))
+    throw new NativeInfrastructureError("Invalid jail memory accounting");
+  return value;
+};
+/** Subtract clean file cache at EACH boundary. Shared memory is charged to
+ * file too, but remains part of the test's footprint. Never credit a missing
+ * or inconsistent reading, even if total usage appears to have fallen. */
+export function heldBytes(current: string, stat: string): number {
+  const field = (name: string) => {
+    const lines = stat.split("\n").filter(line => line.startsWith(name + " "));
+    return counter(lines.length === 1 ? lines[0]!.slice(name.length + 1) : "");
+  };
+  const total = counter(current), file = field("file"), shared = field("shmem");
+  if (!total || file < shared || file > total)
+    throw new NativeInfrastructureError("Inconsistent jail memory accounting");
+  return total - (file - shared);
+}
+export function withinMemorySlack(before: number, after: number): boolean {
+  return after - before <= MEMORY_SLACK_BYTES;
+}
+/** Close to the limit, copy-on-write and the resident parent can change a
+ * verdict. Only the original single-test path decides those cases. A peak
+ * from an earlier test can only cause a conservative retirement. */
+export function nearMemoryLimit(peak: string, limitMb: number): boolean {
+  const bytes = counter(peak);
+  return bytes === 0 || bytes >= (limitMb - 4) * 1024 * 1024;
+}
 /**
  * What the next test could find. For scratch that is more than its files: the
  * directory's times and the numbers of new files would tell of files long gone.
@@ -114,11 +143,11 @@ export async function jailState(jail: Jail): Promise<JailState> {
   const s = statSync(`/proc/${jail.pid}/root/tmp`, { bigint: true });
   return {
     scratch: [s.dev, s.ino, s.mode, s.uid, s.gid, s.nlink, s.size, s.mtimeNs, s.ctimeNs, s.atimeNs].join(),
-    memory: await heldMemory(jail),
+    heldBytes: heldBytes(
+      await readControl(join(jail.inner!, "memory.current")),
+      await readControl(join(jail.inner!, "memory.stat")),
+    ),
   };
-}
-async function heldMemory(jail: Jail) {
-  return Number(await readControl(join(jail.inner!, "memory.current")));
 }
 /** Nothing of the last test is left: no process, no trace in scratch, no memory. */
 export async function leftAsFound(jail: Jail, before: JailState): Promise<boolean> {
@@ -126,11 +155,5 @@ export async function leftAsFound(jail: Jail, before: JailState): Promise<boolea
   if ((await readControl(join(jail.inner!, "cgroup.procs"))) !== jail.pid) return false;
   const after = await jailState(jail);
   if (after.scratch !== before.scratch) return false;
-  const grown = after.memory - before.memory;
-  if (grown <= MEMORY_SLACK_BYTES) return true;
-  // The first reader of a library is charged for its pages. They are clean, and
-  // the kernel gives them up before it ends a process.
-  const stat = await readControl(join(jail.inner!, "memory.stat"));
-  const bytes = (name: string) => Number(new RegExp(`^${name} (\\d+)$`, "m").exec(stat)?.[1] ?? 0);
-  return grown - (bytes("file") - bytes("shmem")) <= MEMORY_SLACK_BYTES;
+  return withinMemorySlack(before.heldBytes, after.heldBytes);
 }

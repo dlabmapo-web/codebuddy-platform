@@ -48,6 +48,7 @@ import {
   guestFilters,
   jailState,
   leftAsFound,
+  nearMemoryLimit,
   openTestPipes,
   processStatus,
   testEnding,
@@ -137,19 +138,12 @@ type SessionOptions = {
   claim: (signal: AbortSignal) => Promise<{ jail: Jail; prewarmed: boolean }>;
   /** What the guest reads from stdin once, before the first test. */
   bytes: Buffer;
-  /** Memory of the trusted parent that a test must not pay for. */
-  parentMb: number;
   memoryLimitMb: number;
   outputLimitBytes: number;
   testBytes: (test: NativeSessionTest) => Buffer;
   ending: (ending: { exit: number } | { signal: number }) => Pick<NativeExecutionResult, "outcome" | "termination">;
   alone: (test: NativeSessionTest, signal: AbortSignal) => Promise<NativeExecutionResult>;
 };
-/**
- * A Python test is a copy of the bootstrap's process and pays for each page it
- * changes, while the original stays: about 1.7 MiB more than a process of its own.
- */
-const PYTHON_PARENT_MB = 2;
 // Built from the reported names, not the host table: there SIGIOT aliases
 // SIGABRT and a later alias would win.
 const SIGNAL_NAMES = new Map<number, string>(
@@ -1171,7 +1165,6 @@ export class NsJailBackend implements NativeBackend {
           Buffer.from(`cove-session-1 ${code.length} ${request.inputPromptPolicy ?? "INCLUDE"}\n`),
           code,
         ]),
-        parentMb: PYTHON_PARENT_MB,
         testBytes: ({ stdin, timeLimitMs }) => {
           const input = Buffer.from(stdin, "utf8");
           return Buffer.concat([Buffer.from(`cove-test-1 ${input.length} ${timeLimitMs}\n`), input]);
@@ -1189,8 +1182,6 @@ export class NsJailBackend implements NativeBackend {
         prewarmed: false,
       }),
       bytes: Buffer.alloc(0),
-      // A new program replaces the gate's few pages at once.
-      parentMb: 0,
       testBytes: ({ stdin, timeLimitMs }) => gateRequest(Buffer.from(stdin, "utf8"), timeLimitMs),
       ending: programEnding,
       alone: (test, signal) => this.executeBinary({ ...request, ...test }, signal, () => {}),
@@ -1204,7 +1195,7 @@ export class NsJailBackend implements NativeBackend {
         this.replenish();
         const { jail } = claimed;
         try {
-          await this.setLimits(jail, options.memoryLimitMb + options.parentMb);
+          await this.setLimits(jail, options.memoryLimitMb);
           await this.guestSays(jail, "S", "session start", { send: () => jail.child!.stdin!.end(options.bytes), signal });
           states.set(jail, await jailState(jail));
           return claimed;
@@ -1274,9 +1265,10 @@ export class NsJailBackend implements NativeBackend {
       const oom = (await oomKills(jail.cgroup)) - oomBefore;
       const ending = clear && complete && !fault ? testEnding(pid) : undefined;
       // Host decisions outrank the program's ending, as in a jail of its own.
-      const decided = oom > 0 ? { outcome: "MEMORY_LIMIT" as const }
-        : timedOut ? { outcome: "TIME_LIMIT" as const }
-          : ending && options.ending(ending);
+      if (oom > 0 || (!timedOut && nearMemoryLimit(
+        await readControl(join(jail.inner!, "memory.peak")), options.memoryLimitMb,
+      ))) return { reusable: false, verifyMemory: true };
+      const decided = timedOut ? { outcome: "TIME_LIMIT" as const } : ending && options.ending(ending);
       if (!decided) return { reusable: false };
       return {
         result: {

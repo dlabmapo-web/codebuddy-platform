@@ -100,11 +100,13 @@ jobs:
         run: |
           # The qualification builds shared packages as root; later steps build as the runner.
           sudo chown -R --no-dereference -- "$(id -u):$(id -g)" "$GITHUB_WORKSPACE"
-      - name: Every kernel gate passed, GCC's included
+      - name: Verify kernel checks and identical grades with sessions off and on
         shell: bash
         run: |
           set -euo pipefail
           kernel=native-linux-evidence/kernel.jsonl
+          jq -e '.gate == "application-parity" and .status == "PASS" and .pairs == 111' native-linux-evidence/application-parity.json
+          jq -se 'last | .gate == "grade-parity" and .status == "PASS" and .pairs == 6' native-linux-evidence/grade-parity.jsonl
           # Each gate must report PASS; a GCC-less manifest would skip GCC silently.
           for gate in standby-behaviour cold-start actual-linux-sessions actual-linux-gcc actual-linux-containment; do
             grep -q "\"gate\":\"$gate\",\"status\":\"PASS\"" "$kernel" || { echo "::error::Kernel gate $gate did not pass"; cat "$kernel"; exit 1; }

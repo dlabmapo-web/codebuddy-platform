@@ -193,6 +193,23 @@ export async function qualifySessions({ runtime, config, parts = ['isolation', '
     const expect = (label, actual, expected) => { assert.deepEqual(actual, expected, label); passed++; };
     const compare = (label, alone, together) => together.forEach((r, i) => assert.deepEqual(verdict(r), verdict(alone[i]), `${label}, input ${i + 1}`));
     const edges = {};
+    // Exercise the boundary both as the first test and after a light test.
+    // Keep the source, inputs, limits and order identical in the reference run.
+    const checkMemory = async (engine, program, label, memoryLimitMb, mb) => {
+        const opening = { ...program, memoryLimitMb };
+        const tests = ['light', 'edge'].map(stdin => ({ stdin, timeLimitMs: 4000 }));
+        const reference = await runSeparately(engine, { ...limits, code: '', ...opening }, tests);
+        const later = await inSession(engine, opening, tests);
+        const first = await inSession(engine, opening, [tests[1]]);
+        const key = `${label} ${mb}/${memoryLimitMb} MiB`;
+        const outcomes = [reference[1], first[0], later[1]].map(r => r.outcome);
+        assert.equal(reference[0].outcome, 'PASSED', key);
+        assert.ok(['PASSED', 'MEMORY_LIMIT'].includes(outcomes[0]), key + ': ' + outcomes);
+        compare(key + ' later: ' + outcomes, reference, later);
+        compare(key + ' first: ' + outcomes, reference.slice(1), first);
+        (edges[`${label} at ${memoryLimitMb} MiB`] ??= []).push({ mb, alone: outcomes[0], first: outcomes[1], later: outcomes[2] });
+        passed++;
+    };
     const ids = 'import os; print(os.getpid())\n';
     try {
         if (parts.includes('isolation')) {
@@ -281,30 +298,22 @@ export async function qualifySessions({ runtime, config, parts = ['isolation', '
                 }
         }
         if (parts.includes('memory')) {
-            // Memory near the limit, a MiB at a time: whatever fits a jail of its own fits a session.
             for (const memoryLimitMb of [32, 128])
-                for (const [shape, build] of [['one block', (mb) => `x = bytearray(${mb} << 20)`], ['many objects', (mb) => `x = [bytes(1000) for _ in range(${mb} * 1000)]`]]) {
-                    const fits = async (mb) => {
-                        const code = build(mb) + '\nprint("fits")';
-                        const [alone, shared] = await Promise.all([
-                            python.run({ ...limits, memoryLimitMb, code, stdin: '', timeLimitMs: 4000 }),
-                            // The second test: the first of a jail is not the hard one.
-                            py(code + '\nimport os', [{ stdin: '', timeLimitMs: 4000 }, { stdin: '', timeLimitMs: 4000 }], { memoryLimitMb }).then((r) => r[1]),
-                        ]);
-                        return [alone.outcome, shared.outcome];
-                    };
-                    let edge = [0, 0];
+                for (const [shape, build] of [['one block', (mb) => `x = bytearray(${mb} << 20)`], ['many objects', (mb) => `x = [bytes(1000) for _ in range(${mb} * 1000)]`]])
                     for (let mb = memoryLimitMb - 14; mb <= memoryLimitMb; mb++) {
-                        const [alone, shared] = await fits(mb);
-                        if (alone === 'PASSED') edge[0] = mb;
-                        if (shared === 'PASSED') edge[1] = mb;
-                        assert.ok(alone !== 'PASSED' || shared === 'PASSED', `${memoryLimitMb} MB, ${shape} of ${mb} MB: alone ${alone}, in a session ${shared}`);
+                        const code = `if input() == "edge": ${build(mb)}\nprint("fits")`;
+                        await checkMemory(python, { code }, 'Python ' + shape, memoryLimitMb, mb);
                     }
-                    edges[`${memoryLimitMb} MB, ${shape}`] = { alone: edge[0], session: edge[1] };
-                    passed++;
-                }
         }
-        if (gcc && parts.includes('gcc')) passed += await qualifyGccSessions({ gcc, inSession, limits, compare, outputs });
+        if (gcc && parts.includes('gcc')) {
+            // checkMemory increments the outer counter while this call runs.
+            const gccPassed = await qualifyGccSessions({ gcc, inSession, limits, compare, outputs, checkMemory });
+            passed += gccPassed;
+        }
+        for (const [label, sweep] of Object.entries(edges)) {
+            assert.ok(sweep.some(row => row.alone === 'PASSED'), label + ' never fit');
+            assert.ok(sweep.some(row => row.alone === 'MEMORY_LIMIT'), label + ' never reached the limit');
+        }
         let thousand;
         if (parts.includes('many')) {
             // --- Many sessions leave nothing behind.
@@ -385,7 +394,7 @@ export async function qualifySessions({ runtime, config, parts = ['isolation', '
     if (baseline) assert.deepEqual(await fixturePids(config.cgroupRoot), baseline, 'processes left after closing the pool');
 }
 
-async function qualifyGccSessions({ gcc, inSession, limits, compare, outputs }) {
+async function qualifyGccSessions({ gcc, inSession, limits, compare, outputs, checkMemory }) {
     let passed = 0;
     const expect = (label, actual, expected) => { assert.deepEqual(actual, expected, label); passed++; };
     const head = '#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n#include <unistd.h>\n#include <signal.h>\n#include <errno.h>\n#include <fcntl.h>\n#include <sys/syscall.h>\n#include <sys/resource.h>\n#include <sys/stat.h>\n';
@@ -459,11 +468,8 @@ async function qualifyGccSessions({ gcc, inSession, limits, compare, outputs }) 
     }, 'CPP');
     for (const memoryLimitMb of [32, 128])
         for (let mb = memoryLimitMb - 5; mb <= memoryLimitMb; mb++)
-            await built(C(`char *p = malloc(${mb} << 20); if (!p) return 5; memset(p, 1, ${mb} << 20); printf("%d", p[99]); return 0;`), async (program) => {
-                const alone = await gcc.run({ ...limits, memoryLimitMb, code: '', ...program, stdin: '', timeLimitMs: 2000 });
-                const [, shared] = await inSession(gcc, { ...program, memoryLimitMb }, [{ stdin: '', timeLimitMs: 2000 }, { stdin: '', timeLimitMs: 2000 }]);
-                assert.ok(alone.outcome !== 'PASSED' || shared.outcome === 'PASSED', `C, ${mb} of ${memoryLimitMb} MB: alone ${alone.outcome}, in a session ${shared.outcome}`);
-            });
+            await built(C(`if (getchar() != 'e') return 0; char *p = malloc(${mb} << 20); if (!p) return 5; memset(p, 1, ${mb} << 20); printf("%d", p[99]); return 0;`),
+                program => checkMemory(gcc, program, 'C', memoryLimitMb, mb));
     // A session whose program is gone is refused; the runtime stays healthy.
     await assert.rejects(inSession(gcc, { artifact: `sha256:${'0'.repeat(64)}`, lease: '00000000-0000-4000-8000-000000000000' }, ['']), /INVALID_REQUEST/);
     expect('C: the node is still healthy', (await gcc.health()).ready, true);

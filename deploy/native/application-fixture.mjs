@@ -25,6 +25,21 @@ const { SubmissionService } = await load('/dist/src/learn/submission.service.js'
 const { JudgeQueue, runtimeQueueName } = await load('/dist/src/judge/judge.queue.js');
 const { bootstrapNativeWorker } = await load('/dist/src/judge/native-worker.js');
 const { nativeRuntimeVersion, NativeExecutionClient } = await load('/node_modules/@cove/grading-runtime/dist/index.js');
+// Count completed test RPCs in this disposable process. An environment
+// setting alone cannot prove that the real worker selected the session path.
+let sessionTests = 0;
+const open = NativeExecutionClient.prototype.session;
+NativeExecutionClient.prototype.session = async function (request) {
+    const session = await open.call(this, request);
+    return {
+        run: async test => {
+            const result = await session.run(test);
+            sessionTests++;
+            return result;
+        },
+        close: () => session.close(),
+    };
+};
 const { isTerminalStatus } = await load('/node_modules/@cove/shared/dist/index.js');
 for (const [name, protocol, path] of [['DATABASE_URL', 'postgresql:', '/cove_native_test'], ['REDIS_URL', 'redis:', '/0']]) {
     const u = new URL(process.env[name]);
@@ -99,7 +114,7 @@ try {
     const workerWarmMs = performance.now() - warmStarted;
     const identity = student => ({ authUserId: student.authId, email: 'synthetic@fixture.invalid' });
     const committed = async (id, expectedStudent) => { const row = await db.submission.findUniqueOrThrow({ where: { id }, include: { cases: true } }); if (row.materialId !== materialId || !students.has(row.userId) || (expectedStudent && row.userId !== expectedStudent))
-        throw Error('Fixture ownership mismatch'); return { terminal: isTerminalStatus(row.status), status: row.status, score: row.score, totalCount: row.totalCount, caseOutcomes: row.cases.map(c => c.outcome), committed: row.gradedAt !== null && row.cases.length === cases, runtimeFingerprint: row.engineVersion, executionQueue: row.executionQueue, stages: stages.get(id) ?? null }; };
+        throw Error('Fixture ownership mismatch'); return { terminal: isTerminalStatus(row.status), status: row.status, score: row.score, totalCount: row.totalCount, caseOutcomes: row.cases.sort((a, b) => a.position - b.position).map(c => c.outcome), committed: row.gradedAt !== null && row.cases.length === cases, runtimeFingerprint: row.engineVersion, executionQueue: row.executionQueue, stages: stages.get(id) ?? null }; };
     server = createServer((request, response) => {
         void (async () => {
             const authUrl = new URL(request.url, 'http://127.0.0.1');
@@ -124,7 +139,7 @@ try {
             if (request.method === 'GET' && url.pathname === '/ready') {
                 const health = await probe.health();
                 const checks = { launcher: health.ready, worker: await worker.health(), api: nativeApiReady, next: !nextOrigin || await fetch(nextOrigin + '/login', { redirect: 'manual', signal: AbortSignal.timeout(5000) }).then(r => r.status < 500) };
-                value = { ready: Object.values(checks).every(value => value === true), checks, fixtureId, backend: 'nsjail', runtimeFingerprint: nativeRuntimeVersion(manifest.descriptor), workerWarmMs, resources: { configured: manifest.resources, physicalMemoryBytes: totalmem(), effectiveCpus: availableParallelism(), controls: Object.fromEntries(await Promise.all(['cpu.max', 'memory.max', 'memory.current', 'memory.peak', 'memory.events', 'memory.swap.max', 'pids.max', 'pids.current', 'cpu.stat'].map(async (name) => [name, (await readFile(config.cgroupRoot + '/' + name, 'utf8')).trim()]))), health }, timings: worker.metrics() };
+                value = { ready: Object.values(checks).every(value => value === true), checks, fixtureId, backend: 'nsjail', runtimeFingerprint: nativeRuntimeVersion(manifest.descriptor), workerWarmMs, resources: { configured: manifest.resources, physicalMemoryBytes: totalmem(), effectiveCpus: availableParallelism(), controls: Object.fromEntries(await Promise.all(['cpu.max', 'memory.max', 'memory.current', 'memory.peak', 'memory.events', 'memory.swap.max', 'pids.max', 'pids.current', 'cpu.stat'].map(async (name) => [name, (await readFile(config.cgroupRoot + '/' + name, 'utf8')).trim()]))), health }, timings: worker.metrics(), sessions: process.env.NATIVE_JAIL_SESSIONS === 'true', sessionTests };
             }
             else if (request.method === 'POST') {
                 let body = '';

@@ -294,7 +294,7 @@ async function main() {
                             result.displayMs = displayMs;
                         }
                         const correct = matchesExpectedGrade(result, student, options.cases, ready.runtimeFingerprint);
-                        rows.push({ student: student.id, workload: student.workload.kind, sourceDigest: 'sha256:' + createHash('sha256').update(student.workload.code).digest('hex'), submissionId, correct, elapsedMs: browser ? result.displayMs : result.elapsedMs, status: result.status, commitVerified: result.committed === true, clickEvidence: result.clickEvidence ?? null, stages: submissionStages(result.stages, { acceptedMs, visibleAt }, clock) });
+                        rows.push({ student: student.id, workload: student.workload.kind, sourceDigest: 'sha256:' + createHash('sha256').update(student.workload.code).digest('hex'), submissionId, correct, elapsedMs: browser ? result.displayMs : result.elapsedMs, status: result.status, score: result.score, caseOutcomes: result.caseOutcomes, commitVerified: result.committed === true, clickEvidence: result.clickEvidence ?? null, stages: submissionStages(result.stages, { acceptedMs, visibleAt }, clock) });
                     }
                     catch (error) {
                         if (browser) await captureBrowserDiagnostics();

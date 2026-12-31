@@ -320,7 +320,7 @@ export class NativeExecutionService {
     }
     if (shared) {
       try {
-        await this.converse(backend.openSession!(shared), allocation, socket, controller, converse(), respond);
+        await this.converse(backend.openSession!(shared), socket, controller, converse(), respond);
         allocation.cleaned();
         await respond({ closed: true });
       } catch (error) {
@@ -390,7 +390,6 @@ export class NativeExecutionService {
    */
   private async converse(
     session: NativeSession,
-    allocation: Allocation,
     socket: Socket,
     controller: AbortController,
     inbox: FrameInbox,
@@ -419,9 +418,14 @@ export class NativeExecutionService {
         await respond({ result }, false);
       }
     } finally {
-      // No learner code is left to run: only memory until the cleanup is proven.
-      allocation.draining();
-      await session.close();
+      // A lost worker can leave a live child. Hold both CPU and memory until
+      // close proves the whole session gone, including any pending retirement.
+      try {
+        await session.close();
+      } catch (error) {
+        if (error instanceof CleanupUncertainError) throw error;
+        throw new CleanupUncertainError("Could not verify session cleanup");
+      }
     }
   }
   /** Gives a failed operation's slot back and withdraws what is broken. Returns the answer. */

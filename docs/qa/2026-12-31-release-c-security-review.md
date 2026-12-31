@@ -72,3 +72,9 @@ The observations above refer to the earlier commit. The follow-up uses the same 
 | `application-parity.json` | Match the source digest, status, score and ordered case results of 111 saved grades per mode, with 555 session replies when enabled and zero when disabled. |
 
 A passing run applies to its exact commit and image. Record the decision separately with those identities so a documentation commit does not change the candidate under review.
+
+## Independent review follow-up on d9d6d6b9
+
+The independent AI reviewer withheld approval because disconnecting a worker could free CPU capacity while the session was still closing. The memory allocation stayed charged. A blocked-cleanup regression test on that commit showed one available CPU slot when both should have been held.
+
+The follow-up keeps the entire session reservation active until close succeeds. Any failed close quarantines the reservation, even if the backend returns a generic error. The new test checks admission during cleanup, successful release and both failure paths. The regression test and all 103 runtime tests passed locally after the change. This requires fresh candidate qualification and a separate decision.

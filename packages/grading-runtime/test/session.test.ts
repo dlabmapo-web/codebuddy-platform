@@ -281,7 +281,7 @@ test("one session answers every test on one slot and gives it back only after cl
     }
     const closing = session.close();
     await delay(10);
-    assert.deepEqual([f.service.bank.snapshot().active, f.service.bank.snapshot().draining], [0, 1]);
+    assert.deepEqual([f.service.bank.snapshot().active, f.service.bank.snapshot().draining], [1, 0]);
     await closing;
     assert.equal(cleaned, true);
     assert.equal(f.service.bank.snapshot().memoryMb, 0);
@@ -322,6 +322,55 @@ test("a worker that cancels or disappears ends the session and its running test"
       assert.deepEqual([aborted, closed], [true, true]);
       assert.equal(f.service.bank.ready, true);
     } finally { await f.close(); }
+  }
+});
+test("disconnect holds CPU and memory until cleanup succeeds or quarantines the slot", { timeout: 5000 }, async () => {
+  for (const failure of [undefined, new CleanupUncertainError("left"), new Error("close failed")]) {
+    let started!: () => void, closing!: () => void, finish!: () => void;
+    const running = new Promise<void>(resolve => { started = resolve; });
+    const disposing = new Promise<void>(resolve => { closing = resolve; });
+    const cleanup = new Promise<void>(resolve => { finish = resolve; });
+    const f = await fixture(() => ({
+      run: (_test, signal) => new Promise((_, reject) => {
+        signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+        started();
+      }),
+      close: async () => {
+        closing();
+        await cleanup;
+        if (failure) throw failure;
+      },
+    }));
+    const bank = f.service.bank;
+    const other = bank.acquire(128, "official");
+    try {
+      const session = await f.client.session(opening);
+      const cancelled = assert.rejects(session.run(one));
+      await running;
+      const reserved = bank.snapshot().memoryMb;
+      await f.client.dispose();
+      await Promise.all([cancelled, disposing]);
+      assert.equal(bank.idleSlots, 0);
+      assert.equal(bank.snapshot().memoryMb, reserved);
+      assert.throws(() => bank.acquire(128, "official"), /capacity unavailable/);
+      finish();
+      other.cleaned();
+      await f.settled();
+      assert.equal(bank.ready, !failure);
+      assert.equal(bank.snapshot().quarantined, failure ? 1 : 0);
+      if (failure) {
+        assert.ok(bank.snapshot().memoryMb > 0);
+        assert.throws(() => bank.acquire(128, "official"), /capacity unavailable/);
+      } else {
+        assert.equal(bank.snapshot().memoryMb, 0);
+        assert.equal(bank.idleSlots, 2);
+        bank.acquire(128, "official").cleaned();
+      }
+    } finally {
+      finish();
+      other.cleaned();
+      await f.close();
+    }
   }
 });
 test("a test that outlasts twice its allowance is cancelled, never judged", async () => {
